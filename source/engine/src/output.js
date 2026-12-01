@@ -285,14 +285,8 @@ let panoEnv = null, panoEnvSrc = null;
 // background sphere: 360 layer, or a studio / outdoor gradient
 const skyGroup = new THREE.Group();
 scene.add(skyGroup);
-const skyMat = new THREE.ShaderMaterial({
-  uniforms: { uTex: { value: blankTex }, uMode: { value: 0 }, uYaw: { value: 0 }, uPitch: { value: 0 }, uOpacity: { value: 1 }, uHf: { value: Math.PI * 2 }, uVf: { value: Math.PI }, uProj: { value: 0 }, uStereo: { value: 0 }, uPad: { value: new THREE.Vector2() }, uSrcRot: { value: 0 }, uZoom: { value: 1 }, uAdj: { value: new THREE.Vector4(0, 1, 1, 0) } },
-  vertexShader: `varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-  fragmentShader: /* glsl */`
-  precision highp float;
-  uniform sampler2D uTex; uniform int uMode; uniform float uYaw, uPitch, uOpacity, uHf, uVf;
-  uniform int uProj, uStereo, uSrcRot; uniform vec2 uPad; uniform float uZoom;
-  varying vec3 vDir;
+// the 360 picture (or a studio / outdoor sky) seen in direction d, shared by the sky sphere and the direct pass
+const SKYFN = /* glsl */`
   const float PI = 3.14159265359;
   ${ADJUST}
   // 3D (stereo) videos: use the left eye. Top-bottom puts it in the top half, side-by-side in the left half.
@@ -334,8 +328,7 @@ const skyMat = new THREE.ShaderMaterial({
     // the frame has a 2 pixel margin round each row of faces
     return vec2((uf + fu) * (1.0 - 2.0 * uPad.x) / 3.0 + uPad.x, 1.0 - (vf * (0.5 - 2.0 * uPad.y) + uPad.y + 0.5 * fv));
   }
-  void skyMain(){
-    vec3 d = normalize(vDir);
+  vec4 skyColor(vec3 d){
     if(uMode == 1 && uZoom != 1.0){
       // field of view: spread the angles round and up, the way the Igloo's cylinder does, so more of the picture fits
       // on the screens while the horizon and upright lines stay straight
@@ -349,25 +342,22 @@ const skyMat = new THREE.ShaderMaterial({
       float lat = asin(clamp(e.y, -1.0, 1.0));
       if(uProj == 1){
         vec3 er = vec3(cos(lat) * sin(lon), sin(lat), -cos(lat) * cos(lon));
-        gl_FragColor = vec4(textureLod(uTex, eyeUV(eacUV(er)), 0.0).rgb, 1.0);
-        return;
+        return vec4(textureLod(uTex, eyeUV(eacUV(er)), 0.0).rgb, 1.0);
       }
       float v = lat / uVf + 0.5;
       float vm = smoothstep(0.0, 0.004, v) * smoothstep(1.0, 0.996, v);
-      if(v < 0.0 || v > 1.0){ gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
+      if(v < 0.0 || v > 1.0){ return vec4(0.0, 0.0, 0.0, 1.0); }
       if(uHf < 6.28){              // partial panorama: covers uHf radians across, centred on the front
         float lw = mod(lon + PI, 2.0*PI) - PI;
         float u = lw / uHf + 0.5;
-        if(u < 0.0 || u > 1.0){ gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
+        if(u < 0.0 || u > 1.0){ return vec4(0.0, 0.0, 0.0, 1.0); }
         float um = smoothstep(0.0, 0.004, u) * smoothstep(1.0, 0.996, u);
-        gl_FragColor = vec4(texture(uTex, eyeUV(vec2(u, v))).rgb * um * vm, 1.0);
-        return;
+        return vec4(texture(uTex, eyeUV(vec2(u, v))).rgb * um * vm, 1.0);
       }
       float u1 = fract(lon / (2.0*PI) + 0.5), u2 = fract(lon / (2.0*PI));
       vec2 dx1 = dFdx(vec2(u1, v)), dy1 = dFdy(vec2(u1, v)), dx2 = dFdx(vec2(u2, v)), dy2 = dFdy(vec2(u2, v));
       vec2 dx = abs(dx1.x) < abs(dx2.x) ? dx1 : dx2, dy = abs(dy1.x) < abs(dy2.x) ? dy1 : dy2;
-      gl_FragColor = vec4(textureGrad(uTex, eyeUV(vec2(u1, v)), eyeD(dx), eyeD(dy)).rgb * vm, 1.0);
-      return;
+      return vec4(textureGrad(uTex, eyeUV(vec2(u1, v)), eyeD(dx), eyeD(dy)).rgb * vm, 1.0);
     }
     vec3 c;
     if(uMode == 2){            // studio: soft dark grey dome
@@ -378,11 +368,43 @@ const skyMat = new THREE.ShaderMaterial({
       c = mix(vec3(0.72, 0.80, 0.88), vec3(0.25, 0.47, 0.80), t);
       if(d.y < 0.0) c = mix(vec3(0.72, 0.80, 0.88), vec3(0.34, 0.33, 0.30), smoothstep(0.0, -0.08, d.y));
     }
-    gl_FragColor = vec4(c, 1.0);
+    return vec4(c, 1.0);
   }
-  void main(){ skyMain(); if(uMode == 1) gl_FragColor.rgb = adjust(gl_FragColor.rgb); }`,
+`;
+const skyMat = new THREE.ShaderMaterial({
+  uniforms: { uTex: { value: blankTex }, uMode: { value: 0 }, uYaw: { value: 0 }, uPitch: { value: 0 }, uOpacity: { value: 1 }, uHf: { value: Math.PI * 2 }, uVf: { value: Math.PI }, uProj: { value: 0 }, uStereo: { value: 0 }, uPad: { value: new THREE.Vector2() }, uSrcRot: { value: 0 }, uZoom: { value: 1 }, uAdj: { value: new THREE.Vector4(0, 1, 1, 0) } },
+  vertexShader: `varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: /* glsl */`
+  precision highp float;
+  uniform sampler2D uTex; uniform int uMode; uniform float uYaw, uPitch, uOpacity, uHf, uVf;
+  uniform int uProj, uStereo, uSrcRot; uniform vec2 uPad; uniform float uZoom;
+  varying vec3 vDir;
+  ${SKYFN}
+  void main(){ gl_FragColor = skyColor(normalize(vDir)); if(uMode == 1) gl_FragColor.rgb = adjust(gl_FragColor.rgb); }`,
   side: THREE.BackSide, depthWrite: false, depthTest: false,
 });
+// A 360 picture on its own (no 3D model): each screen pixel works out which way it faces from the viewer and reads
+// the picture directly. No sphere, no 3D scene and no cube texture, so it is much cheaper and as sharp as it can be.
+const skyDirectMat = new THREE.ShaderMaterial({
+  uniforms: { ...skyMat.uniforms, ...surfUniforms(), uEye: { value: new THREE.Vector3() } },   // shares the sky's values
+  vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.0,1.0); }`,
+  fragmentShader: /* glsl */`
+  precision highp float;
+  uniform sampler2D uTex; uniform int uMode; uniform float uYaw, uPitch, uOpacity, uHf, uVf;
+  uniform int uProj, uStereo, uSrcRot; uniform vec2 uPad; uniform float uZoom;
+  uniform vec3 uEye;
+  varying vec2 vUv;
+  ${UNFOLD}
+  ${SKYFN}
+  void main(){
+    vec2 st = stOf(vUv);
+    if(!stInside(st)) discard;
+    gl_FragColor = skyColor(normalize(posOf(st) - uEye));
+    if(uMode == 1) gl_FragColor.rgb = adjust(gl_FragColor.rgb);
+  }`,
+  depthTest: false, depthWrite: false,
+});
+const skyDirectQuad = new FullScreenQuad(skyDirectMat);
 const sky = new THREE.Mesh(new THREE.SphereGeometry(800, 64, 32), skyMat);
 sky.renderOrder = -100;
 skyGroup.add(sky);
@@ -890,8 +912,19 @@ function forwardToFrame(frame, m) {
 function forwardKey(frame, e, type) {
   let win; try { win = frame.contentWindow; if (!win.document) return; } catch (err) { return; }
   const K = win.KeyboardEvent || KeyboardEvent;
-  const ev = new K(type, { key: e.key, code: e.code, keyCode: e.keyCode, which: e.which, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, altKey: e.altKey, metaKey: e.metaKey, bubbles: true, cancelable: true });
-  (win.document.activeElement || win.document.body).dispatchEvent(ev);
+  const make = (t) => {
+    const ev = new K(t, { key: e.key, code: e.code, location: e.location, repeat: e.repeat, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, altKey: e.altKey, metaKey: e.metaKey, bubbles: true, cancelable: true, view: win });
+    // the browser leaves the old number codes at 0 on made-up key events, and many games still read them
+    const kc = e.keyCode || 0, cc = t === 'keypress' ? (e.key.length === 1 ? e.key.charCodeAt(0) : 13) : 0;
+    Object.defineProperty(ev, 'keyCode', { get: () => (t === 'keypress' ? cc : kc) });
+    Object.defineProperty(ev, 'which', { get: () => (t === 'keypress' ? cc : kc) });
+    Object.defineProperty(ev, 'charCode', { get: () => cc });
+    return ev;
+  };
+  const target = win.document.activeElement && win.document.activeElement !== win.document.body ? win.document.activeElement : (win.document.body || win.document.documentElement);
+  target.dispatchEvent(make(type));
+  // older games listen for keypress as well
+  if (type === 'keydown' && (e.key.length === 1 || e.key === 'Enter') && !e.ctrlKey && !e.metaKey) target.dispatchEvent(make('keypress'));
 }
 
 // ============================================================ camera and screen layers
@@ -1451,10 +1484,62 @@ function canvasCursor(e) {
   if (f) { if (arranging()) return cvDrag ? 'grabbing' : 'move'; const r = rt.get(f.id); return r && (r.slides || (r.video && !r.live)) ? 'pointer' : 'default'; }
   return turnTarget() ? (cvDrag ? 'grabbing' : 'grab') : 'default';
 }
+// ============================================================ FPS look
+// On 360 content (360 video, images, pages and games, 3D models) a click captures the mouse: moving it turns the view,
+// like a first-person game, and clicks go to the content at the crosshair in the middle of the main screen. Esc lets
+// go. The turning is done here, on the picture, so games and pages carry on exactly as they were made.
+const look = { el: null, last: 0 };
+function lookTarget() { return arranging() ? null : turnTarget(); }
+function crosshair() { const R = wallRect(); return [R.x + R.w / 2, R.y + R.h / 2]; }
+function lockLook() { try { const p = document.body.requestPointerLock({ unadjustedMovement: true }); if (p && p.catch) p.catch(() => document.body.requestPointerLock()); } catch (e) { document.body.requestPointerLock(); } }
+if (MASTER && !PREVIEW) {
+  document.addEventListener('pointerlockchange', () => {
+    const on = document.pointerLockElement === document.body;
+    if (on && !look.el) { look.el = document.createElement('div'); look.el.id = 'crosshair'; document.body.append(look.el); }
+    if (look.el) { look.el.style.display = on ? 'block' : 'none'; const [x, y] = crosshair(); Object.assign(look.el.style, { left: x + 'px', top: y + 'px' }); }
+    if (!on) { const t = turnTarget(); if (t) { const d = defs.find((z) => z.id === t.id); if (d && rt.get(d.id) && rt.get(d.id).kind === 'pano') sendEdit(d.id, { yaw: d.yaw, pitch: d.pitch }, true); } }
+  });
+  const atCross = () => { const pg = frontPage(); if (!pg) return null; const [x, y] = crosshair(); const q = pagePointAt(x, y, pg.d, pg.r); return q ? { pg, q } : null; };
+  addEventListener('pointerdown', (e) => {
+    const locked = document.pointerLockElement === document.body;
+    if (locked) {
+      e.stopImmediatePropagation(); e.preventDefault();
+      const a = atCross(); if (a) forwardToFrame(a.pg.r.page.frame, { type: 'down', ...a.q, button: e.button, buttons: 1 });
+      return;
+    }
+    if (!e.isTrusted || e.button !== 0 || activeCube() || e.target.closest('#fs') || mapping.on) return;   // clicks passed on from the control panel go straight through
+    const cp = canvasPoint(e.clientX, e.clientY);
+    if (!cp || flatUnder(cp) || (SHELL && webHit(e.clientX, e.clientY)) || !lookTarget()) return;
+    e.stopImmediatePropagation(); e.preventDefault();
+    lockLook();
+  }, true);
+  addEventListener('pointerup', (e) => {
+    if (document.pointerLockElement !== document.body) return;
+    e.stopImmediatePropagation();
+    const a = atCross(); if (a) forwardToFrame(a.pg.r.page.frame, { type: 'up', ...a.q, button: e.button });
+  }, true);
+  addEventListener('pointermove', (e) => {
+    if (document.pointerLockElement !== document.body) return;
+    e.stopImmediatePropagation();
+    const t = turnTarget(); if (!t) return;
+    const d = defs.find((z) => z.id === t.id), r = rt.get(t.id); if (!d || !r) return;
+    const dx = e.movementX || 0, dy = e.movementY || 0;
+    if (r.kind === 'pano') sendEdit(d.id, { yaw: (((d.yaw || 0) - dx * 0.1 + 540) % 360) - 180, pitch: clamp((d.pitch || 0) + dy * 0.07, -60, 60) });
+    else commands.spin({ id: d.id, dyaw: dx * 0.004, dpitch: dy * 0.003 });
+    // hovering: the page sees the pointer at the crosshair
+    const now = performance.now();
+    if (now - look.last > 33) { look.last = now; const a = atCross(); if (a) forwardToFrame(a.pg.r.page.frame, { type: 'move', ...a.q, buttons: e.buttons }); }
+  }, true);
+}
 if ((MASTER && !PREVIEW) || PREVIEW_SHELL) {
   addEventListener('contextmenu', (e) => e.preventDefault());
   addEventListener('pointerdown', (e) => {
     if (activeCube() || e.target.closest('#fs')) return;
+    if (e.button === 2) {
+      // right-drag: turn the view. The game or page is never told, so it carries on as it was made.
+      const t = canvasPoint(e.clientX, e.clientY) && turnTarget();
+      if (t) { cvDrag = { mode: 'turn', id: t.id, x: e.clientX, y: e.clientY, moved: true, look: true }; try { document.body.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } return; }
+    }
     if (!arranging() && SHELL && webHit(e.clientX, e.clientY)) return;
     const cp = canvasPoint(e.clientX, e.clientY);
     if (!cp) return;
@@ -1974,8 +2059,15 @@ addEventListener('message', (e) => { if (e.origin === location.origin && e.data 
 // ============================================================ keyboard (on the cube windows) + fullscreen
 const keys = new Set();
 const KEYMAP = { ArrowLeft: 'Left', ArrowRight: 'Right', ArrowUp: 'Up', ArrowDown: 'Down', ' ': 'Space', Enter: 'Enter', Backspace: 'Backspace', Tab: 'Tab', Escape: 'Escape', Delete: 'Delete', Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown' };
+// the web page with the keyboard: the one clicked last, or the front layer if that is a web page
+function keyWeb() {
+  if (webFocus && rt.get(webFocus) && rt.get(webFocus).web) return webFocus;
+  for (let i = defs.length - 1; i >= 0; i--) { const d = defs[i], r = rt.get(d.id); if (!r || !r.loaded || d.visible === false) continue; return r.web ? d.id : null; }
+  return null;
+}
 function webKey(e, type) {
-  if (!(SHELL && MASTER && webFocus && rt.get(webFocus) && rt.get(webFocus).web) || arranging()) return false;
+  const webFocus = keyWeb();
+  if (!(SHELL && MASTER && webFocus) || arranging()) return false;
   const code = KEYMAP[e.key] || (e.key.length === 1 ? e.key : null);
   if (!code) return true;
   const mods = []; if (e.shiftKey) mods.push('shift'); if (e.ctrlKey) mods.push('control'); if (e.altKey) mods.push('alt');
@@ -1990,6 +2082,7 @@ addEventListener('keydown', (e) => {
   // Escape leaves mapping, or else gets out of the canvas back to the control panel. Shift+Esc goes to the page.
   if (e.key === 'Escape' && !e.shiftKey) {
     e.preventDefault(); e.stopImmediatePropagation();
+    if (document.pointerLockElement) { document.exitPointerLock(); return; }
     if (mapping.on) { chan.postMessage({ t: 'mapEsc' }); return; }
     if (SHELL && window.cubeShell.hideCanvas) window.cubeShell.hideCanvas();
     else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -2257,6 +2350,14 @@ function updateCube(frameNo) {
   renderer.setRenderTarget(null);
   renderer.setViewport(vp); renderer.setScissor(scs); renderer.setScissorTest(sc);
 }
+// new video frames, as each playing video gets them
+let videoFresh = false, lastVideoDraw = 0, lastPvDraw = 0, dirtyLater = false;
+function hookVideo(v) {
+  if (v.__cubeHooked || !v.requestVideoFrameCallback) { if (!v.requestVideoFrameCallback) videoFresh = true; return; }
+  v.__cubeHooked = true;
+  const cb = () => { videoFresh = true; v.requestVideoFrameCallback(cb); };
+  v.requestVideoFrameCallback(cb);
+}
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
@@ -2268,7 +2369,7 @@ function frame(now) {
     if (!r || d.visible === false || !r.loaded) continue;
     if (r.kind === 'pano' && texOf(r)) pano = { d, r };
     if (r.kind === 'model') model = { d, r };
-    if (r.video && !r.video.paused) videoPlaying = true;
+    if (r.video && !r.video.paused) { videoPlaying = true; hookVideo(r.video); }
   }
   const cube = activeCube();
   const cubeShowing = cube && !testOn;
@@ -2278,7 +2379,11 @@ function frame(now) {
     if (stepMaster(dt)) animating = true;
     if (animating || dirty) sendSync(false);
   }
-  if (videoPlaying) animating = true;
+  // a playing video needs a new picture only when it has a new frame (usually 30 a second), not on every refresh
+  if (videoPlaying && (videoFresh || now - lastVideoDraw > 100)) animating = true;
+  // while the canvas window is open the preview is only a guide: 15 pictures a second is plenty
+  if (PREVIEW && canvasOpen() && now - lastPvDraw < 66) { animating = false; if (dirty) dirtyLater = true; dirty = false; }
+  else if (dirtyLater) { dirty = true; dirtyLater = false; }
 
   // ---- a cube build: the master shows the build's iframe, the others show its live feed
   const showFeed = cubeShowing && !MASTER && cubeFeedFor(PREVIEW ? rigNames(cfg) : [ROLE]);
@@ -2290,7 +2395,7 @@ function frame(now) {
   if (okey !== overlayKey) { overlayKey = okey; drawOverlay(); }
 
   if (cubeShowing || (!animating && !dirty)) { tick(dt); return; }
-  dirty = false;
+  dirty = false; videoFresh = false; lastVideoDraw = now; lastPvDraw = now;
 
   // ---- prepare the 3D scene
   applyNav();
@@ -2369,8 +2474,12 @@ function frame(now) {
       cutIt();
       return;
     }
+    const sc = rigOf(cfg).geo[n].canvas;
     const drawFlat = (d) => {
       const lr = rt.get(d.id);
+      // only on the screens it touches
+      const fr = lr.yt && lr.yt.ad ? presets(cfg).main.rect : d.rect || [0, 0, 1, 1];
+      if (fr[0] > sc[0] + sc[2] || fr[0] + fr[2] < sc[0] || fr[1] > sc[1] + sc[3] || fr[1] + fr[3] < sc[1]) return;
       const u = flatMat.uniforms;
       setSurfaceUniforms(u, n, i, c);
       const cr = cropOf(d);
@@ -2384,7 +2493,10 @@ function frame(now) {
       flatQuad.render(renderer);
     };
     flatsBelow.forEach(drawFlat);
-    if (has3D && complexSurface(n)) {
+    if (pano && !model) {
+      setSurfaceUniforms(skyDirectMat.uniforms, n, i, c); skyDirectMat.uniforms.uEye.value.copy(EYE);
+      skyDirectQuad.render(renderer);
+    } else if (has3D && complexSurface(n)) {
       updateCube(fpsFrame);
       setSurfaceUniforms(cubeMat.uniforms, n, i, c); cubeMat.uniforms.uEye.value.copy(EYE);
       cubeQuad.render(renderer);

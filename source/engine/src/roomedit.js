@@ -105,7 +105,7 @@ export function mountRoomEditor(el, api) {
     gp.rotation.set(x.pitch * D2R, x.yaw * D2R, x.roll * D2R, 'YXZ');
   }
   function sync(next) {
-    state = next;
+    state = next; need = true;
     const seen = new Set();
     state.surfs.forEach((x, i) => {
       seen.add(x.n);
@@ -226,22 +226,27 @@ export function mountRoomEditor(el, api) {
     orbit.update();
   }
 
-  let alive = true, w0 = 0, h0 = 0;
+  let alive = true, w0 = 0, h0 = 0, need = true, copyAt = 0;
+  orbit.addEventListener('change', () => { need = true; });
+  tc.addEventListener('change', () => { need = true; });
   const loop = () => {
     if (!alive) return;
     // hidden (another tab, or Setup on Basic): wait without drawing, and carry on when it comes back
     if (!el.isConnected || !el.clientWidth) { requestAnimationFrame(loop); return; }
     const w = el.clientWidth, h = el.clientHeight;
-    if (w !== w0 || h !== h0) { w0 = w; h0 = h; renderer.setSize(w, h, false); renderer.domElement.style.width = w + 'px'; renderer.domElement.style.height = h + 'px'; cam.aspect = w / Math.max(1, h); cam.updateProjectionMatrix(); }
-    orbit.update();
+    if (w !== w0 || h !== h0) { need = true; w0 = w; h0 = h; renderer.setSize(w, h, false); renderer.domElement.style.width = w + 'px'; renderer.domElement.style.height = h + 'px'; cam.aspect = w / Math.max(1, h); cam.updateProjectionMatrix(); }
+    // draw only when something changed: the camera moving, an edit, or (at most 15 times a second) the live canvas
+    if (orbit.update()) need = true;
     eyeG.visible = cam.position.distanceTo(eyeG.position) > 0.6;   // not in the way when looking from the viewer
-    if (contentTex && contentVideo && contentVideo.width) {
+    const nowT = performance.now();
+    if (contentTex && contentVideo && contentVideo.width && nowT - copyAt > 66) {
+      copyAt = nowT; need = true;
       if (contentCopy.width !== contentVideo.width || contentCopy.height !== contentVideo.height) {
         contentCopy.width = contentVideo.width; contentCopy.height = contentVideo.height; contentTex.dispose();
       }
       try { contentCopy.getContext('2d').drawImage(contentVideo, 0, 0); contentTex.needsUpdate = true; } catch (e) { /* the preview is reloading */ }
     }
-    renderer.render(scene, cam);
+    if (need || tc.dragging) { need = false; renderer.render(scene, cam); }
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);

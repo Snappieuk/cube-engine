@@ -135,6 +135,10 @@ The switch in the top bar sets what the mouse does on the canvas. M on the canva
 - Interact: clicks go to the content. Web pages and games take clicks and typing. Click slides to go on
   (right-click goes back) and click a video to play or pause it. Drag to look round a 360 or turn a 3D model.
 - Arrange: drag any item to move it, web pages included. Scroll over it to resize it. Nothing reaches the content.
+360 content (360 video and images, 360 pages and games, 3D models) works like a first-person game:
+click into the canvas and the mouse is captured. Moving it turns the view, a click goes to the content at the
+crosshair in the middle of the main screen, and Esc lets go. Right-drag also turns the view.
+The turning happens in Cube Engine, so games carry on exactly as they were made. Keys go to the game or page in front.
 I on the canvas shows or hides stats: frame rate, and for each video its size, how much is buffered and dropped frames.
 Page Down, Page Up and the arrow keys (or a presentation clicker) step through slides and cues.
 Escape hides the canvas and brings the control panel back. Open canvas or Ctrl+Alt+C shows it again,

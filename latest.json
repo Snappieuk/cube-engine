@@ -1,10 +1,10 @@
 {
   "engine": {
-    "version": "1.1.6",
-    "file": "engine/1.1.6.tar.gz",
-    "sha256": "a5b1c1d56ee885e49af6f8dd32f092581829ec6452bf23831510a89bdb50ef37",
+    "version": "1.1.7",
+    "file": "engine/1.1.7.tar.gz",
+    "sha256": "67d5e6565fb3aa0a6426bcd1e2d01c9f0fcfafccebf55f6d0c565fe7a3e349f2",
     "minShell": "1.1.0",
-    "size": 1515077
+    "size": 1516348
   },
   "shell": {
     "version": "1.1.2",
@@ -12,6 +12,6 @@
     "sha256": "7d7b210c6c94fc3197f118f52df68177d2b6557ed154f86a98901bb8fe42ac23",
     "size": 17107
   },
-  "published": "2026-12-01T22:27:19.106Z",
-  "notes": "Video controls (play, pause, seek, mute, restart, volume) and the timeline work while the canvas window is closed, including YouTube 360."
+  "published": "2026-12-01T22:33:49.069Z",
+  "notes": "Faster: 360 content is drawn straight onto each screen (no 3D scene or cube texture), the canvas redraws at the video's frame rate, pictures are only drawn on screens they touch, and the preview and 3D views do less work. FPS-style mouse look on 360 content and games. Keys reach games properly."
 }
