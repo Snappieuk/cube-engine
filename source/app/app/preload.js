@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('cubeShell', {
   closeCanvas: () => ipcRenderer.invoke('shell:closeCanvas'),
   canvasState: () => ipcRenderer.invoke('shell:canvasState'),
   refreshCanvas: () => ipcRenderer.invoke('shell:refreshCanvas'),
+  setTitleBar: (o) => ipcRenderer.send('shell:titleBar', o),
   hideCanvas: () => ipcRenderer.invoke('shell:hideCanvas'),
   info: () => ipcRenderer.invoke('shell:info'),
   setAutoStart: (on) => ipcRenderer.invoke('shell:setAutoStart', on),

@@ -211,7 +211,7 @@ export function mountRoomEditor(el, api) {
     if (box.isEmpty()) return;
     const c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3()).length();
     orbit.target.copy(c);
-    const dir = new THREE.Vector3(0.45, 0.55, 1).normalize();
+    const dir = new THREE.Vector3(0.4, 0.32, 1).normalize();   // from the front, a little above: looking into the room
     cam.position.copy(c).addScaledVector(dir, Math.max(4, sz * 1.1));
     orbit.update();
   }

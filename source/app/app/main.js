@@ -118,7 +118,7 @@ function createControl() {
     width: 1440, height: 900, x: p ? p.left + 40 : undefined, y: p ? p.top + 30 : undefined,
     backgroundColor: '#0d0d0d', title: 'Cube Engine', autoHideMenuBar: true, show: false, icon: path.join(__dirname, 'icon.png'),
     // our own grey title bar: the page draws it, Windows draws the minimise, maximise and close buttons in matching colours
-    titleBarStyle: 'hidden', titleBarOverlay: { color: '#262626', symbolColor: '#c8c8c8', height: 30 },
+    titleBarStyle: 'hidden', titleBarOverlay: { color: '#0e0e0e', symbolColor: '#cdcdcd', height: 34 },
     // the preview inside the control panel runs YouTube and 360 pages from other sites while the canvas is closed
     webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, backgroundThrottling: false, webSecurity: false, autoplayPolicy: 'no-user-gesture-required' },
   });
@@ -220,6 +220,12 @@ ipcMain.handle('shell:openCanvas', () => openCanvas());
 ipcMain.handle('shell:refreshCanvas', () => openCanvas(true));
 ipcMain.handle('shell:closeCanvas', () => closeCanvas());
 ipcMain.handle('shell:canvasState', () => canvasState());
+// the engine's theme sets the colours of the window's own buttons
+ipcMain.on('shell:titleBar', (_e, o) => {
+  if (!controlWin || controlWin.isDestroyed() || !controlWin.setTitleBarOverlay || !o) return;
+  const hex = (c) => (/^#[0-9a-f]{6}$/i.test(c) ? c : undefined);
+  try { controlWin.setTitleBarOverlay({ color: hex(o.color), symbolColor: hex(o.symbolColor), height: Math.max(24, Math.min(48, +o.height || 34)) }); } catch (e) { /* not on this system */ }
+});
 ipcMain.handle('shell:hideCanvas', () => { if (canvasWin && !canvasWin.isDestroyed()) canvasWin.hide(); if (controlWin) { if (controlWin.isMinimized()) controlWin.restore(); controlWin.show(); controlWin.focus(); } return canvasState(); });
 ipcMain.handle('shell:info', () => {
   const nets = [];

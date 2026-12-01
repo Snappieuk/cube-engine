@@ -526,6 +526,13 @@ function computeLayout() {
   computeBuildLayout();
   dirty = true;
 }
+// the screens' areas in this window, for the mouse. The preview draws nothing over itself (its list of visible
+// screens stays empty) but still needs to know where each screen is, as the unfolded canvas fills it.
+function ptrRegions() {
+  if (!PREVIEW) return visible;
+  const rg = rigOf(cfg);
+  return rg.names.map((n) => { const c = rg.geo[n].canvas; return { name: n, rect: { x: c[0] * innerWidth, y: c[1] * innerHeight, w: c[2] * innerWidth, h: c[3] * innerHeight } }; });
+}
 function wallRect() { const v = visible.find((x) => x.name === rigMaster(cfg)); return v ? v.rect : { x: 0, y: 0, w: innerWidth, h: innerHeight }; }
 
 // cube builds draw one canvas covering all three surfaces. Only the master window hosts them.
@@ -673,6 +680,7 @@ async function createRt(d) {
       throw new Error('Cube builds were made for the older one-wall layout and do not run on this setup yet.');
     } else if (d.type === 'cube' || d.type === 'web') {
       if (MASTER) r.iframe = makeFrame(d.type === 'cube' ? cubeSrc(d) : (d.url || contentUrl(d.src)), d.type);
+      else if (d.type === 'web' && PREVIEW_SHELL && await hostHere(r)) { if (r.dead) return; r.iframe = makeFrame(d.url || contentUrl(d.src), 'web'); placeFrames(); }
       r.loaded = true;
     } else if (d.type === 'model') {
       const { obj, animations } = await loadModel(d.src);
@@ -845,7 +853,7 @@ function frontPage() {
 }
 // a point in this window -> where that direction lands in the page's picture (page CSS pixels)
 function pagePointAt(x, y, d, r) {
-  for (const v of visible) {
+  for (const v of ptrRegions()) {
     const R = v.rect;
     if (x < R.x || x > R.x + R.w || y < R.y || y > R.y + R.h) continue;
     const st = stAt(cfg, v.name, (x - R.x) / R.w, 1 - (y - R.y) / R.h);
@@ -1325,7 +1333,7 @@ if (SHELL && MASTER) {
 }
 // which web layer (and where on its page) is under a point in this window
 function webHit(clientX, clientY) {
-  for (const v of visible) {
+  for (const v of ptrRegions()) {
     const R = v.rect;
     if (clientX < R.x || clientX > R.x + R.w || clientY < R.y || clientY > R.y + R.h) continue;
     const st = stAt(cfg, v.name, (clientX - R.x) / R.w, 1 - (clientY - R.y) / R.h);
@@ -1385,15 +1393,15 @@ const arranging = () => cfg.canvasMouse === 'arrange';
 // the other way: a canvas point -> where it is in this window (the control panel's 3D view clicks through this)
 function clientOfCanvas(cu, cv) {
   const geo = rigOf(cfg).geo;
-  for (const v of visible) {
+  for (const v of ptrRegions()) {
     const c = geo[v.name] && geo[v.name].canvas;
     if (!c || cu < c[0] || cu > c[0] + c[2] || cv < c[1] || cv > c[1] + c[3]) continue;
     const st = [(cu - c[0]) / c[2], 1 - (cv - c[1]) / c[3]];
-    const ax = stAxes(cfg, v.name);
+    const ax = stAxes(PREVIEW ? NOROT() : cfg, v.name);
     // st = A + x B + y C: solve for the display-area point (x, y)
     const det = ax.B[0] * ax.C[1] - ax.B[1] * ax.C[0], dx = st[0] - ax.A[0], dy = st[1] - ax.A[1];
     let q = [(dx * ax.C[1] - dy * ax.C[0]) / det, (ax.B[0] * dy - ax.B[1] * dx) / det];
-    const pins = pinsOf(cfg, v.name);
+    const pins = !PREVIEW && pinsOf(cfg, v.name);
     if (pins) { const [u, w] = q; q = [0, 1].map((k) => (1 - u) * (1 - w) * pins[0][k] + u * (1 - w) * pins[1][k] + u * w * pins[2][k] + (1 - u) * w * pins[3][k]); }
     const R = v.rect;
     return [R.x + q[0] * R.w, R.y + (1 - q[1]) * R.h];
@@ -1401,7 +1409,7 @@ function clientOfCanvas(cu, cv) {
   return null;
 }
 function canvasPoint(x, y) {
-  for (const v of visible) {
+  for (const v of ptrRegions()) {
     const R = v.rect;
     if (x < R.x || x > R.x + R.w || y < R.y || y > R.y + R.h) continue;
     const st = stAt(PREVIEW ? NOROT() : cfg, v.name, (x - R.x) / R.w, 1 - (y - R.y) / R.h, PREVIEW);
@@ -1439,7 +1447,7 @@ function canvasCursor(e) {
   if (f) { if (arranging()) return cvDrag ? 'grabbing' : 'move'; const r = rt.get(f.id); return r && (r.slides || (r.video && !r.live)) ? 'pointer' : 'default'; }
   return turnTarget() ? (cvDrag ? 'grabbing' : 'grab') : 'default';
 }
-if (MASTER && !PREVIEW) {
+if ((MASTER && !PREVIEW) || PREVIEW_SHELL) {
   addEventListener('contextmenu', (e) => e.preventDefault());
   addEventListener('pointerdown', (e) => {
     if (activeCube() || e.target.closest('#fs')) return;
@@ -1683,6 +1691,18 @@ function makeFrame(src, kind) {
 }
 function activeCube() { for (let i = defs.length - 1; i >= 0; i--) if (defs[i].type === 'cube' && defs[i].visible !== false) return defs[i]; return null; }
 function placeFrames() {
+  if (PREVIEW_SHELL) {
+    defs.forEach((d, i) => {
+      const r = rt.get(d.id);
+      if (!r || !r.iframe || d.type !== 'web') return;
+      const [u, v, w, h] = d.rect || [0, 0.4, 1, 0.2];
+      const [pw, ph] = webPageSize(d);
+      const bw = w * innerWidth, bh = h * innerHeight;
+      Object.assign(r.iframe.style, { left: u * innerWidth + 'px', top: v * innerHeight + 'px', width: pw + 'px', height: ph + 'px',
+        transform: `scale(${bw / pw}, ${bh / ph})`, transformOrigin: '0 0', zIndex: String(2 + i), display: d.visible === false || testOn ? 'none' : 'block' });
+    });
+    return;
+  }
   if (!MASTER) return;
   const mc = rigOf(cfg).geo[rigMaster(cfg)].canvas;
   const wb = [mc[1], mc[1] + mc[3]];
@@ -1740,9 +1760,11 @@ if (MASTER) {
     try { if (window.opener && !window.opener.closed) { window.opener.__cubeWins = window.opener.__cubeWins || {}; window.opener.__cubeWins.master = window; } } catch (e) { /* ignore */ }
   }, 1000);
 }
-function forwardPointer(m) {
-  const cube = activeCube();
-  const r = cube && rt.get(cube.id);
+// a click or drag into an embedded page, at a point in its own coordinates
+function framePointer(frame, m) { forwardPointer(m, frame); }
+function forwardPointer(m, frame) {
+  const cube = !frame && activeCube();
+  const r = frame ? { iframe: frame } : cube && rt.get(cube.id);
   if (!r || !r.iframe) return;
   let doc; try { doc = r.iframe.contentDocument; } catch (e) { return; }
   if (!doc) return;
@@ -1860,8 +1882,20 @@ const commands = {
   cue: (m) => startCue(m),
   // a press, drag or release from the control panel's 3D view, at a canvas point: played here as if on the screens
   vpointer: (m) => {
-    if (!MASTER || PREVIEW) return;
+    // to the canvas window when it is open, else to the preview, which is then playing everything itself
+    if (m.to === 'preview' ? !PREVIEW_SHELL : (!MASTER || PREVIEW)) return;
     const p = clientOfCanvas(m.cu, m.cv); if (!p) return;
+    if (PREVIEW) {
+      // an embedded web page under the point takes it directly
+      for (let i = defs.length - 1; i >= 0; i--) {
+        const d = defs[i], r = rt.get(d.id);
+        if (!r || !r.iframe || d.type !== 'web' || d.visible === false) continue;
+        const b = r.iframe.getBoundingClientRect(), [pw, ph] = webPageSize(d);
+        if (p[0] < b.left || p[0] > b.right || p[1] < b.top || p[1] > b.bottom) continue;
+        framePointer(r.iframe, { type: m.type, x: (p[0] - b.left) * pw / b.width, y: (p[1] - b.top) * ph / b.height, buttons: m.type === 'up' ? 0 : 1, deltaY: m.deltaY });
+        return;
+      }
+    }
     const target = document.elementFromPoint(p[0], p[1]) || document.body;
     const base = { bubbles: true, cancelable: true, clientX: p[0], clientY: p[1], screenX: p[0], screenY: p[1], button: m.button || 0, buttons: m.type === 'up' ? 0 : 1 };
     const pe = (type) => new PointerEvent(type, { ...base, pointerId: 77, pointerType: 'mouse', isPrimary: true });
@@ -2382,4 +2416,5 @@ window.__out = {
       layers: defs.map((d) => { const r = rt.get(d.id) || {}; return { id: d.id, type: d.type, kind: r.kind, loaded: !!r.loaded, error: r.error, spin: r.spin, slide: r.slides ? r.slides.index : null, stream: !!(r.video && r.video.srcObject), web: r.web ? [r.web.w, r.web.h] : undefined, rect: d.rect, yaw: d.yaw, muted: r.video ? r.video.muted : null }; }) };
   },
   get frames() { return fpsN; },
+  probe(cu, cv) { return { previewShell: PREVIEW_SHELL, master: MASTER, preview: PREVIEW, at: clientOfCanvas(cu, cv), visible: visible.map((v) => v.name) }; },
 };

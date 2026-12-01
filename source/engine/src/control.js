@@ -131,7 +131,7 @@ addEventListener('keydown', (e) => {
   if (k === 'z' && !e.shiftKey) { e.preventDefault(); undoStep(-1); }
   else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); undoStep(1); }
 });
-function pushCfg() { noteChange(); if (!cfg.roomManual) cfg.room = mergeConfig(cfg).room; chan.postMessage({ t: 'cfg', cfg: { ...cfg, canvas: { layers } } }); saveConfig(); reopenCanvasSoon(); }
+function pushCfg() { noteChange(); if (!cfg.roomManual) cfg.room = mergeConfig(cfg).room; chan.postMessage({ t: 'cfg', cfg: { ...cfg, canvas: { layers } } }); saveConfig(); reopenCanvasSoon(); try { roomSync(); } catch (e) { /* not set up yet */ } }   // both 3D views follow every change
 function pushLayers(rerender = true) {
   noteChange();
   chan.postMessage({ t: 'state', layers });
@@ -916,9 +916,11 @@ function snapLines() {
 function snap(val, lines, tolPx, sizePx) { for (const L of lines) if (Math.abs(val - L) * sizePx < tolPx) return L; return val; }
 function pvCapture(e) { if (!e.cuv) pv.setPointerCapture(e.pointerId); }
 function pvRect(e) { if (!e.cuv) return pv.getBoundingClientRect(); const { W, T } = canvasDims(cfg); return { width: 1400, height: 1400 * T / W }; }
+let pvClick = null;   // Interact: a press on the flat preview that turns out to be a click goes to the content
 function pvDown(e) {
   if (!e.cuv) pv.focus();
   const [u, v] = pvUV(e);
+  pvClick = !e.cuv && cfg.canvasMouse !== 'arrange' && e.button !== 1 ? { cuv: [u, v], x: e.clientX, y: e.clientY, button: e.button } : null;
   const rect = pvRect(e);
   const tolU = 9 / rect.width, tolV = 9 / rect.height;
   const s = selLayer();
@@ -943,6 +945,7 @@ function pvDown(e) {
 }
 pv.addEventListener('pointerdown', pvDown);
 function pvMove(e) {
+  if (pvClick && Math.hypot(e.clientX - pvClick.x, e.clientY - pvClick.y) > 4) pvClick = null;
   if (!drag) return;
   const l = layers.find((x) => x.id === drag.id);
   if (!l) return;
@@ -980,7 +983,10 @@ function pvMove(e) {
 }
 pv.addEventListener('pointermove', pvMove);
 function pvUp() { if (drag) renderProps(); drag = null; }
-pv.addEventListener('pointerup', pvUp);
+pv.addEventListener('pointerup', () => {
+  pvUp();
+  if (pvClick) { const c = pvClick; pvClick = null; vpointer('down', c); vpointer('up', c); }
+});
 pv.addEventListener('wheel', (e) => {
   const s = selLayer() || [...layers].reverse().find((l) => kindOf(l) === 'model');
   if (!s || kindOf(s) !== 'model') return;
@@ -1084,6 +1090,8 @@ function renderSetup() {
   const layoutSel = h('select', { onchange: (e) => { cfg.layout = e.target.value; pushCfg(); renderSetup(); } },
     Object.entries(LAYOUTS).filter(([k, l]) => (SHELL ? k !== 'three' : !l.shell)).map(([k, l]) => h('option', { value: k, selected: cfg.layout === k }, l.label)));
   const diag = h('canvas', { width: 480, height: 300, class: 'diag' });
+  // updates first, where they are easy to find
+  if (SHELL && window.cubeShell.onUpdate) { const ub = h('div', { id: 'updbox' }); fillUpdates(ub); box.append(h('section', {}, h('h3', {}, 'Updates'), ub)); }
   box.append(renderRigSetup());
   const sec = h('section', {}, h('h3', {}, 'Output'), h('div', { class: 'row' }, h('label', {}, 'Layout'), layoutSel));
   if (cfg.layout === 'three' || cfg.layout === 'span') {
@@ -1250,7 +1258,8 @@ $('pvframe').addEventListener('load', () => { setTimeout(() => { if (view3d.ed) 
 // the 3D view on the Canvas tab: the canvas on the screens. Content works on the picture, Screens moves the screens.
 const view3d = { on: false, el: null, ed: null, tool: 'content' };
 const v3 = { live: false };
-function vpointer(type, e) { chan.postMessage({ t: 'vpointer', type, cu: e.cuv[0], cv: e.cuv[1], button: e.button || 0 }); }
+// to the canvas window when it is open, else to the preview (which plays everything itself while the canvas is closed)
+function vpointer(type, e) { chan.postMessage({ t: 'vpointer', to: outputOpen() ? 'canvas' : 'preview', type, cu: e.cuv[0], cv: e.cuv[1], button: e.button || 0 }); }
 // the preview may not be ready when a 3D view opens: keep trying until its picture is there
 setInterval(() => {
   const c = liveCanvas(); if (!c) return;
@@ -1261,7 +1270,7 @@ function contentApi() {
   return {
     // Interact (with the canvas open): the press goes to the canvas window, like clicking the real screens.
     // Arrange, or no canvas window: move and resize things, as in the flat preview.
-    contentDown: (e) => { v3.live = cfg.canvasMouse !== 'arrange' && outputOpen(); if (v3.live) vpointer('down', e); else pvDown(e); },
+    contentDown: (e) => { v3.live = cfg.canvasMouse !== 'arrange'; if (v3.live) vpointer('down', e); else pvDown(e); },
     contentMove: (e) => { if (v3.live) vpointer('move', e); else pvMove(e); },
     contentUp: (e) => { if (v3.live) vpointer('up', e); else pvUp(); v3.live = false; },
     change: (n, patch) => editSurf(n, patch, 'gizmo'),
@@ -1806,7 +1815,9 @@ if (SHELL && window.cubeShell.onUpdate) {
   window.cubeShell.onUpdate((st) => { upd = st; renderUpdateBtn(); const box = $('updbox'); if (box) fillUpdates(box); });
   window.cubeShell.updateState().then((st) => { upd = st; renderUpdateBtn(); });
 }
+function renderVersion() { const v = $('verlbl'); if (v && upd) { v.textContent = upd.engine ? 'v' + upd.engine : ''; v.title = `App ${upd.shell}, engine ${upd.engine}. Updates are in Setup.`; } }
 function renderUpdateBtn() {
+  renderVersion();
   const b = $('updbtn'); if (!b) return;
   const a = updAction();
   b.hidden = !a;
@@ -1826,7 +1837,6 @@ function fillUpdates(box) {
     h('p', { class: 'hint' }, 'Updates download in the background and wait for you to press Reload or Restart, so nothing changes in the middle of a show.'));
 }
 function renderShellSetup(box) {
-  if (window.cubeShell.onUpdate) { const ub = h('div', { id: 'updbox' }); fillUpdates(ub); box.append(h('section', {}, h('h3', {}, 'Updates'), ub)); }
   const sec = h('section', {}, h('h3', {}, 'Desktop app'));
   const info = shellInfo || {};
   const auto = h('input', { type: 'checkbox', checked: !!info.autoStart, onchange: async (e) => { shellInfo.autoStart = await window.cubeShell.setAutoStart(e.target.checked); } });
@@ -1847,7 +1857,8 @@ function drawDiagram(cv) {
   const names = rigNames(cfg);
   const col = Object.fromEntries(names.map((n, i) => [n, PAL[i % PAL.length]]));
   let rects;
-  if (cfg.layout === 'span' && names.every((n) => cfg.screens[n])) {
+  if (cfg.layout === 'span') { drawDisplayMap(cv, ctx); return; }
+  if (false) {
     // where the displays sit on the Windows desktop
     const sc = names.map((n) => cfg.screens[n]);
     const x0 = Math.min(...sc.map((d) => d.left)), y0 = Math.min(...sc.map((d) => d.top));
@@ -1865,6 +1876,45 @@ function drawDiagram(cv) {
     ctx.fillStyle = '#eaeaea'; ctx.font = '600 14px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(surfLabel(cfg, s).toUpperCase(), x + w / 2, y + hh / 2 - (label ? 9 : 0));
     if (label) { ctx.font = '500 12px system-ui'; ctx.fillText(label, x + w / 2, y + hh / 2 + 10); }
+  }
+}
+// The desktop as Windows has it: every display, with the part of the room each one shows. Screens that share a
+// display (the half-cube's wall) are one box. Outputs with no display yet are listed underneath.
+function drawDisplayMap(cv, ctx) {
+  const units = displayUnits();
+  const sameDisp = (a, b) => a && b && a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height;
+  const known = (detected && detected.length ? detected : []).map((d) => ({ left: d.left, top: d.top, width: d.width, height: d.height, label: d.label || 'Display' }));
+  for (const u of units) { const sc = cfg.screens[u.names[0]]; if (sc && !known.some((d) => sameDisp(d, sc))) known.push({ left: sc.left, top: sc.top, width: sc.width, height: sc.height, label: sc.label || 'Display' }); }
+  const missing = units.filter((u) => !cfg.screens[u.names[0]]);
+  const listH = missing.length ? 22 : 0;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  if (!known.length) { ctx.fillStyle = '#6a6a6a'; ctx.font = '13px system-ui'; ctx.fillText('No displays found yet. Press Detect again.', cv.width / 2, cv.height / 2); return; }
+  const x0 = Math.min(...known.map((d) => d.left)), y0 = Math.min(...known.map((d) => d.top));
+  const x1 = Math.max(...known.map((d) => d.left + d.width)), y1 = Math.max(...known.map((d) => d.top + d.height));
+  const k = Math.min((cv.width - 12) / (x1 - x0), (cv.height - 12 - listH) / (y1 - y0));
+  const box = (d) => [6 + (d.left - x0) * k, 6 + (d.top - y0) * k, d.width * k, d.height * k];
+  const fit = (t, max, size, weight) => { let px = size; do { ctx.font = `${weight} ${px}px system-ui`; px -= 1; } while (ctx.measureText(t).width > max && px > 8); };
+  // every display, outlined
+  for (const d of known) {
+    const [x, y, w, hh] = box(d);
+    ctx.strokeStyle = '#3a3a3a'; ctx.lineWidth = 1; ctx.strokeRect(x + 2.5, y + 2.5, w - 5, hh - 5);
+    ctx.fillStyle = '#5a5a5a'; fit(d.label, w - 12, 11, 400); ctx.fillText(d.label, x + w / 2, y + hh - 12);
+  }
+  // the part of the room on each one
+  const PAL = ['#3e5a72', '#2f6b4a', '#7a5a2a', '#5a3e72', '#2a6b6b', '#6b2a3e'];
+  units.forEach((u, i) => {
+    const sc = cfg.screens[u.names[0]]; if (!sc) return;
+    const [bx, by, bw, bh] = box(sc);
+    const sb = (!u.group && cfg.sub && cfg.sub[u.names[0]]) || [0, 0, 1, 1];
+    const x = bx + sb[0] * bw, y = by + sb[1] * bh, w = sb[2] * bw, hh = sb[3] * bh;
+    ctx.fillStyle = PAL[i % PAL.length]; ctx.fillRect(x + 4, y + 4, w - 8, hh - 8);
+    ctx.fillStyle = '#eaeaea'; fit(u.label.toUpperCase(), w - 16, 14, 600); ctx.fillText(u.label.toUpperCase(), x + w / 2, y + hh / 2 - 9);
+    const sub = u.sides ? u.sides : `${surfacePx(cfg, u.names[0]).join('×')}`;
+    fit(sub, w - 16, 12, 400); ctx.fillStyle = '#d0d0d0'; ctx.fillText(sub, x + w / 2, y + hh / 2 + 10);
+  });
+  if (missing.length) {
+    ctx.fillStyle = '#c9a04a'; fit('Not assigned yet: ' + missing.map((u) => u.label).join(', '), cv.width - 16, 12, 400);
+    ctx.fillText('Not assigned yet: ' + missing.map((u) => u.label).join(', '), cv.width / 2, cv.height - 11);
   }
 }
 function cropTable() {
@@ -2164,6 +2214,8 @@ addEventListener('resize', drawPreview);
 (async () => {
   try { const r = await fetch('/api/config', { cache: 'no-store' }); const raw = await r.json(); cfg = mergeConfig(raw); migrateHalfCube(); layers = (cfg.canvas && cfg.canvas.layers) || []; cues = (cfg.canvas && cfg.canvas.cues) || []; } catch (e) { /* defaults */ }
   undoBaseline();
+  // the window's own minimise, maximise and close buttons, in the top bar's colours
+  if (SHELL && window.cubeShell.setTitleBar) window.cubeShell.setTitleBar({ color: '#0e0e0e', symbolColor: '#cdcdcd', height: 34 });
   if (SHELL && window.cubeShell.updateOk) { window.cubeShell.updateOk(); window.cubeShell.setUpdateAuto(cfg.updateAuto !== false); }
   sel = layers.length ? layers[layers.length - 1].id : null;
   if (SHELL) {
