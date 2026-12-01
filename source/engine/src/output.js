@@ -1879,6 +1879,8 @@ function setConfig(c) {
   positionFsButton();
   dirty = true;
 }
+// the window playing the content: the canvas, or the preview while the canvas is closed
+function hosting() { return (MASTER && !PREVIEW) || (PREVIEW_SHELL && !canvasOpen()); }
 function layerCmd(m) {
   const r = rt.get(m.id);
   if (!r) return;
@@ -1939,7 +1941,7 @@ const commands = {
   cfg: (m) => { const was = cfg.canvasMouse; setConfig(m.cfg); if (MASTER && !PREVIEW && was && was !== cfg.canvasMouse) modeToast(cfg.canvasMouse === 'arrange' ? 'ARRANGE: drag to move, scroll to resize' : 'INTERACT: clicks go to the content'); },
   state: (m) => setLayers(m.layers || []),
   sync: (m) => applySync(m),
-  layerCmd: (m) => { if (MASTER) layerCmd(m); },
+  layerCmd: (m) => { if (hosting()) layerCmd(m); },
   nav: (m) => { if (!MASTER) return; nav.v = { fwd: 0, strafe: 0, turn: 0, rise: 0, ...(m.v || {}) }; nav.vt = performance.now(); if (m.id) nav.owner = m.id; },
   spin: (m) => {
     if (!MASTER) return;
@@ -1958,7 +1960,7 @@ const commands = {
     dirty = true;
   },
   walkStart: (m) => { if (!MASTER) return; const r = rt.get(m.id); const d = defs.find((x) => x.id === m.id); if (r && d && r.loaded) resetWalk(d, r); },
-  volume: (m) => { cfg.volume = m.v; if (MASTER) for (const r of rt.values()) if (r.video) r.video.volume = m.v; },
+  volume: (m) => { cfg.volume = m.v; if (hosting()) for (const r of rt.values()) if (r.video) r.video.volume = m.v; },
   test: (m) => { if (!MASTER) return; testOn = !!m.on; placeFrames(); postStatus(); sendSync(true); dirty = true; },
   hello: () => { postStatus(); sendSync(true); },
   ptr: (m) => { if (MASTER) forwardPointer(m); },
@@ -2412,7 +2414,15 @@ function tick(dt) {
     if (FOLLOW && ++beat % 2 === 0) chan.postMessage({ t: 'mirror', role: ROLE, fullscreen: !!document.fullscreenElement, connected: true, fps: Math.round(fpsNow) });
     if (PREVIEW && ++beat % 2 === 0) {
       const layers = {};
-      for (const d of defs) { const r = rt.get(d.id); if (r) layers[d.id] = { loaded: r.loaded, error: r.error, kind: r.kind, aspect: r.aspect, size: r.size0 ? r.size0.toArray().map((x) => +x.toFixed(3)) : null, anim: !!r.mixer }; }
+      // while the canvas is closed the preview plays everything, so it also reports playback
+      for (const d of defs) {
+        const r = rt.get(d.id); if (!r) continue;
+        const v = r.video;
+        layers[d.id] = { loaded: r.loaded, error: r.error, kind: r.kind, aspect: r.aspect, size: r.size0 ? r.size0.toArray().map((x) => +x.toFixed(3)) : null, anim: !!r.mixer,
+          playing: v ? !v.paused : false, time: v ? v.currentTime : 0, duration: ytDuration(r) || (v && isFinite(v.duration) ? v.duration : 0), muted: v ? v.muted : false,
+          ad: !!(r.yt && r.yt.ad), title: r.yt ? r.yt.title : undefined, proj: r.yt ? r.yt.proj : undefined, vsize: v ? [v.videoWidth, v.videoHeight] : null,
+          slide: r.slides ? r.slides.index : null, slides: r.slides ? r.slides.files.length : null };
+      }
       chan.postMessage({ t: 'pstatus', layers });
     }
   }

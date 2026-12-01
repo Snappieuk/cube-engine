@@ -126,7 +126,7 @@ function createControl() {
     webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, backgroundThrottling: false, webSecurity: false, autoplayPolicy: 'no-user-gesture-required' },
   });
   controlWin.removeMenu();
-  controlWin.loadURL(`http://localhost:${srv.port}/control?shell=1`);
+  controlWin.loadURL(`http://localhost:${srv.port}/control?shell=1${process.env.CUBE_YT_BASE ? '&ytbase=' + encodeURIComponent(process.env.CUBE_YT_BASE) : ''}`);   // ytbase: testing only
   controlWin.once('ready-to-show', () => controlWin.show());
   controlWin.on('closed', () => { controlWin = null; app.quit(); });
 }

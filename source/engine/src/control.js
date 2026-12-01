@@ -842,6 +842,8 @@ function updateLive() {
 const pv = $('preview');
 const pctx = pv.getContext('2d');
 const pvframe = $('pvframe');
+// testing only: a stand-in YouTube for the preview too
+{ const yb = new URLSearchParams(location.search).get('ytbase'); if (yb) $('pvframe').src = '/output?role=preview&aa=1&ytbase=' + encodeURIComponent(yb); }
 // the preview is a tiny copy of the renderer (role=preview) drawing ceiling, wall and floor unfolded
 function sizePreview() {
   const { W, T } = canvasDims(cfg);
@@ -1970,8 +1972,17 @@ chan.onmessage = (e) => {
   if (m.t === 'hello' && m.from !== 'control') { chan.postMessage({ t: 'cfg', cfg: { ...cfg, canvas: { layers } } }); chan.postMessage({ t: 'state', layers }); }
   if (m.t === 'mirror') mirrors[m.role] = { t: Date.now(), fullscreen: m.fullscreen, connected: m.connected };
   if (m.t === 'pstatus') {
-    const key = JSON.stringify(m.layers);
-    if (key !== pstatus._k) { pstatus = m.layers; pstatus._k = key; if (!outputOpen()) { renderLayers(); if (!drag) renderProps(); } }
+    // redraw only when something meaningful changes. The play position just moves the timeline.
+    const key = JSON.stringify(Object.entries(m.layers || {}).map(([id, s2]) => [id, s2.loaded, s2.error, s2.kind, s2.playing, s2.slide, s2.muted, !!s2.size, s2.ad, s2.title]));
+    pstatus = m.layers; const changed = key !== pstatus._k; pstatus._k = key;
+    if (!outputOpen()) {
+      for (const l of layers) {
+        const s2 = m.layers && m.layers[l.id];
+        if (l.type === 'youtube' && l.autoName && s2 && s2.title && !s2.ad && l.name !== s2.title) { l.name = s2.title; l.autoName = false; pushLayers(); saveLink('https://www.youtube.com/watch?v=' + l.yt, s2.title, true); }
+      }
+      if (changed) { renderLayers(); if (!drag) renderProps(); }
+      updateLive();
+    }
   }
   if (m.t === 'canvasEdit') {
     noteChange();
