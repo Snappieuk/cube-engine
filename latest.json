@@ -1,10 +1,10 @@
 {
   "engine": {
-    "version": "1.1.1",
-    "file": "engine/1.1.1.tar.gz",
-    "sha256": "6740a342846e94c4dc793db6dcc3e90137ef4357c24cbe44689a612e79e4bc2e",
+    "version": "1.1.2",
+    "file": "engine/1.1.2.tar.gz",
+    "sha256": "306759bb0ae3279c9d2d28620c214c5a6db7a6904eea8c0a4113ee755cdd44c3",
     "minShell": "1.1.0",
-    "size": 1512720
+    "size": 1512780
   },
   "shell": {
     "version": "1.1.0",
@@ -12,6 +12,6 @@
     "sha256": "b5ce438efa64a66e0c9c2c9775dd9c7fa974e301c9a5ae11b57ae3460d5f619b",
     "size": 16729
   },
-  "published": "2026-12-01T21:46:08.912Z",
-  "notes": "Undo keeps canvas content and screen layout separate, so Ctrl+Z on the canvas never changes the layout."
+  "published": "2026-12-01T21:48:51.947Z",
+  "notes": "New look: dark and flat, with spaced monospace headings, hairlines and quieter buttons."
 }
