@@ -1090,8 +1090,6 @@ function renderSetup() {
   const layoutSel = h('select', { onchange: (e) => { cfg.layout = e.target.value; pushCfg(); renderSetup(); } },
     Object.entries(LAYOUTS).filter(([k, l]) => (SHELL ? k !== 'three' : !l.shell)).map(([k, l]) => h('option', { value: k, selected: cfg.layout === k }, l.label)));
   const diag = h('canvas', { width: 480, height: 300, class: 'diag' });
-  // updates first, where they are easy to find
-  if (SHELL && window.cubeShell.onUpdate) { const ub = h('div', { id: 'updbox' }); fillUpdates(ub); box.append(h('section', {}, h('h3', {}, 'Updates'), ub)); }
   box.append(renderRigSetup());
   const sec = h('section', {}, h('h3', {}, 'Output'), h('div', { class: 'row' }, h('label', {}, 'Layout'), layoutSel));
   if (cfg.layout === 'three' || cfg.layout === 'span') {
@@ -1157,6 +1155,8 @@ function renderSetup() {
   box.append(h('section', {}, h('h3', {}, 'Screen orientation'),
     h('p', { class: 'hint' }, 'Turn on the test pattern. If a screen is upside down or mirrored, fix it here.'),
     h('button', { class: 'testbtn', onclick: toggleTest }, status && status.test ? 'Hide test pattern' : 'Show test pattern'), orient));
+  // updates last, at the bottom of Setup
+  if (SHELL && window.cubeShell.onUpdate) { const ub = h('div', { id: 'updbox' }); fillUpdates(ub); box.append(h('section', {}, h('h3', {}, 'Updates'), ub)); }
 }
 // ------------------------------------------------------------ display setup: the room model
 // Every screen is a surface in 3D: flat or curved, placed, turned and sized freely. Templates only give a starting point.
