@@ -1139,6 +1139,10 @@ function renderSetup() {
   sec.append(h('p', { class: 'hint' }, (cfg.layout === 'span' ? `Drawn at ${Math.round(P.wall * 100)}% of full resolution. ` : `${surfLabel(cfg, rigMaster(cfg))} drawn at ${Math.round(P.wall * 100)}% of its resolution, the other screens at ${Math.round(P.side * 100)}%. `)
     + `${P.shadow ? 'Shadows on' : 'Shadows off'}, smoothing ${P.aa ? 'on' : 'off'}.` + (SHELL ? ' The canvas window reopens to apply changes.' : ' Smoothing changes take effect when the cube windows are opened again.')
     + (status && status.render ? ` The main window is drawing ${status.render[0]}×${status.render[1]} at ${status.fps} fps.` : '')));
+  sec.append(h('div', { class: 'row' }, h('label', {}, 'YouTube quality'),
+    h('select', { onchange: (e) => { cfg.ytQuality = e.target.value; pushCfg(); } },
+      [['hd1080', 'Up to 1080p'], ['hd1440', 'Up to 1440p'], ['hd2160', 'Up to 4K (recommended)'], ['highres', 'Up to 8K (needs a strong PC)']].map(([k, t]) => h('option', { value: k, selected: (cfg.ytQuality || 'hd2160') === k }, t)))),
+    h('p', { class: 'hint' }, 'The most YouTube may send. Lower it if YouTube videos stutter.'));
   box.append(sec);
   drawDiagram(diag);
   box.append(renderMapping());

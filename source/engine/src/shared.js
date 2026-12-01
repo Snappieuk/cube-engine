@@ -76,6 +76,7 @@ export function mergeConfig(c) {
   out.autoOpen = !!c.autoOpen;
   out.canvasMouse = c.canvasMouse === 'arrange' ? 'arrange' : 'interact';
   out.updateAuto = c.updateAuto !== false;   // check for updates by itself
+  out.ytQuality = ['hd1080', 'hd1440', 'hd2160', 'highres'].includes(c.ytQuality) ? c.ytQuality : 'hd2160';   // the most YouTube may send
   if (c.lan !== undefined) out.lan = !!c.lan;
   if (c.rig && RIGS[c.rig.kind]) {
     const r = c.rig;

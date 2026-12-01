@@ -1001,7 +1001,7 @@ async function createYouTube(d, r) {
   f.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture';
   f.referrerPolicy = 'strict-origin-when-cross-origin';
   // big enough that YouTube picks a sharp stream, and behind the canvas so it is never seen
-  Object.assign(f.style, { position: 'fixed', left: '0px', top: '0px', width: '7680px', height: '4320px', border: '0', zIndex: '-1', pointerEvents: 'none' });
+  Object.assign(f.style, { position: 'fixed', left: '0px', top: '0px', width: '2560px', height: '1440px', border: '0', zIndex: '-1', pointerEvents: 'none' });
   const base = Q.get('ytbase') || 'https://www.youtube.com/embed/';   // ytbase is only for testing
   f.src = `${base}${id}?autoplay=1&controls=0&loop=1&playlist=${id}&playsinline=1&enablejsapi=1&rel=0&iv_load_policy=3&disablekb=1&fs=0&vq=hd2160&origin=${encodeURIComponent(location.origin)}`;
   document.body.append(f);
@@ -1197,13 +1197,17 @@ function ytDetect(r) {
 function ytQuality(r) {
   const p = ytPlayer(r);
   try {
-    // YouTube picks a stream for the player's size and the connection. Ask for its best every time it drops.
-    const lv = p && p.getAvailableQualityLevels && p.getAvailableQualityLevels().filter((q) => q !== 'auto');
+    // YouTube picks a stream for the player's size and the connection. Ask for the best one up to the chosen
+    // limit (Setup > Performance), and again whenever it drops. 8K is too heavy for most PCs to play smoothly.
+    const ORDER = ['highres', 'hd2880', 'hd2160', 'hd1440', 'hd1080', 'hd720', 'large', 'medium', 'small', 'tiny'];
+    const cap = ORDER.indexOf(cfg.ytQuality || 'hd2160');
+    const lv = p && p.getAvailableQualityLevels && p.getAvailableQualityLevels().filter((q) => ORDER.indexOf(q) >= cap);
     if (!lv || !lv.length) return;
+    const want = lv.sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b))[0];
     const now = p.getPlaybackQuality && p.getPlaybackQuality();
-    if (now === lv[0]) return;
-    if (p.setPlaybackQualityRange) p.setPlaybackQualityRange(lv[0], lv[0]);
-    if (p.setPlaybackQuality) p.setPlaybackQuality(lv[0]);
+    if (now === want) return;
+    if (p.setPlaybackQualityRange) p.setPlaybackQualityRange(want, want);
+    if (p.setPlaybackQuality) p.setPlaybackQuality(want);
   } catch (e) { /* ignore */ }
 }
 function ytPoll(id) {
@@ -1533,6 +1537,29 @@ if ((MASTER && !PREVIEW) || PREVIEW_SHELL) {
   }, { passive: true });
 }
 
+// I on the canvas: how fast it draws, and for each video how YouTube or the file is keeping up
+let statsT = null;
+function toggleStats() {
+  let el = document.getElementById('stats');
+  if (statsT) { clearInterval(statsT); statsT = null; if (el) el.remove(); return; }
+  el = document.createElement('div'); el.id = 'stats'; document.body.append(el);
+  const show = () => {
+    const v0 = visible.find((x) => x.name === rigMaster(cfg)) || visible[0];
+    if (v0) { el.style.left = (v0.rect.x + 12) + 'px'; el.style.top = (v0.rect.y + 12) + 'px'; }
+    const lines = [`CANVAS  ${fpsNow.toFixed(0)} fps  ${renderer.getSize(new THREE.Vector2()).toArray().join('x')}`];
+    for (const d of defs) {
+      const r = rt.get(d.id); if (!r || !r.video) continue;
+      const v = r.video, q = v.getVideoPlaybackQuality ? v.getVideoPlaybackQuality() : null;
+      let ahead = 0; try { for (let i = 0; i < v.buffered.length; i++) if (v.buffered.start(i) <= v.currentTime + 0.1) ahead = Math.max(ahead, v.buffered.end(i) - v.currentTime); } catch (e) { /* none */ }
+      let ytq = ''; try { const p = r.yt && ytPlayer(r); if (p && p.getPlaybackQuality) ytq = '  youtube ' + p.getPlaybackQuality(); } catch (e) { /* none */ }
+      lines.push(`${(d.name || d.type).slice(0, 28).toUpperCase()}  ${v.videoWidth}x${v.videoHeight}${ytq}`,
+        `   ${v.paused ? 'paused' : 'playing'}  buffered ${ahead.toFixed(1)} s  dropped ${q ? q.droppedVideoFrames : '?'} of ${q ? q.totalVideoFrames : '?'} frames${v.readyState < 3 ? '  WAITING FOR DATA' : ''}`);
+    }
+    if (lines.length === 1) lines.push('No video playing');
+    el.textContent = lines.join('\n');
+  };
+  show(); statsT = setInterval(show, 500);
+}
 // a short message in the middle of the main screen
 let mtoastT = null;
 function modeToast(text) {
@@ -1977,6 +2004,7 @@ addEventListener('keydown', (e) => {
   if (k === 'f') { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else goFullscreen(); return; }
   if (!MASTER) return;
   if (k === 'm') { chan.postMessage({ t: 'mouseMode', mode: arranging() ? 'interact' : 'arrange' }); return; }
+  if (k === 'i') { toggleStats(); return; }
   if (k === 't') { testOn = !testOn; placeFrames(); postStatus(); sendSync(true); dirty = true; return; }
   if (k === ' ') { e.preventDefault(); for (const r of rt.values()) if (r.video) { if (r.video.paused) r.video.play().catch(() => {}); else r.video.pause(); } return; }
   if (['pagedown', 'pageup', 'arrowright', 'arrowleft'].includes(k) && !(topModel() && modelOpts(topModel()).mode === 'walk')) {

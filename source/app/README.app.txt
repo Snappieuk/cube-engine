@@ -135,6 +135,7 @@ The switch in the top bar sets what the mouse does on the canvas. M on the canva
 - Interact: clicks go to the content. Web pages and games take clicks and typing. Click slides to go on
   (right-click goes back) and click a video to play or pause it. Drag to look round a 360 or turn a 3D model.
 - Arrange: drag any item to move it, web pages included. Scroll over it to resize it. Nothing reaches the content.
+I on the canvas shows or hides stats: frame rate, and for each video its size, how much is buffered and dropped frames.
 Page Down, Page Up and the arrow keys (or a presentation clicker) step through slides and cues.
 Escape hides the canvas and brings the control panel back. Open canvas or Ctrl+Alt+C shows it again,
 with everything still running. Shift+Esc sends Escape to a game or page that needs it.
@@ -221,6 +222,7 @@ YouTube 360s are played in a large hidden player and asked for their best qualit
 A 360 spreads its picture right round you, so even a 4K 360 is softer than 4K on one screen.
 Curved and mapped screens draw 360s at the sharpness their pixels need.
 Setup > Performance "Best quality" draws at full resolution. Balanced draws at 75%.
+Setup > Performance > YouTube quality sets the most YouTube may send (4K by default). Lower it if YouTube stutters.
 
 FIELD OF VIEW (360 LAYERS)
 100% is true perspective: things are the size they would really look from the sweet spot.

@@ -19,7 +19,10 @@ app.commandLine.appendSwitch('disable-background-timer-throttling');
 // YouTube layers: the canvas window reads the video inside YouTube's own embedded player, like Igloo's YouTube player does.
 // That needs the embed in the same process as the canvas page, and the canvas window's same-origin wall turned off.
 app.commandLine.appendSwitch('disable-site-isolation-trials');
-app.commandLine.appendSwitch('disable-features', 'IsolateOrigins,site-per-process,WebRtcHideLocalIpsWithMdns');
+// No throttling of the hidden players behind the canvas (YouTube's player feeds its video from timers), and none for
+// a canvas window that Windows thinks is covered
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+app.commandLine.appendSwitch('disable-features', 'IsolateOrigins,site-per-process,WebRtcHideLocalIpsWithMdns,CalculateNativeWinOcclusion,ThrottleUnimportantFrameTimers,IntensiveWakeUpThrottling,ThrottleDisplayNoneAndVisibilityHiddenCrossOriginIframes,ThrottleOffscreenAnimatingSvgImages,BackgroundVideoTrackOptimization');
 // a plain Chrome user agent, so YouTube treats the app like a normal browser
 {
   const osPart = process.platform === 'win32' ? 'Windows NT 10.0; Win64; x64' : process.platform === 'darwin' ? 'Macintosh; Intel Mac OS X 10_15_7' : 'X11; Linux x86_64';

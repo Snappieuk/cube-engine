@@ -1,17 +1,17 @@
 {
   "engine": {
-    "version": "1.1.4",
-    "file": "engine/1.1.4.tar.gz",
-    "sha256": "7004ad1c785b3969b3baff9a958f1bc37e08b76d6c7a023a647f9a653715207b",
+    "version": "1.1.5",
+    "file": "engine/1.1.5.tar.gz",
+    "sha256": "01aae00eeaf71b35961515a4e1b3941a4040c3b4b44202e16960b1c5c93c177b",
     "minShell": "1.1.0",
-    "size": 1513954
+    "size": 1514828
   },
   "shell": {
-    "version": "1.1.1",
-    "file": "shell/1.1.1.tar.gz",
-    "sha256": "64a00a22e279e854aa2b45cc6ad4fe9cfeaf8f599aa519846470b778d855259e",
-    "size": 16898
+    "version": "1.1.2",
+    "file": "shell/1.1.2.tar.gz",
+    "sha256": "5074c72257ddc23cc712d55f4d4c1069faacade0ce89a1fd7977abc037f81e73",
+    "size": 17079
   },
-  "published": "2026-12-01T22:18:17.709Z",
-  "notes": "Updates is back at the bottom of Setup."
+  "published": "2026-12-01T22:22:13.968Z",
+  "notes": "Smoother YouTube: quality capped at 4K by default (new YouTube quality setting), and Chrome's throttling of hidden players turned off (app 1.1.2). I on the canvas shows playback stats."
 }
