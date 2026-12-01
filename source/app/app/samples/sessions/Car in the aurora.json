@@ -1,0 +1,42 @@
+{
+ "name": "Car in the aurora",
+ "layers": [
+  {
+   "id": "Ldemo1",
+   "name": "Aurora over the sea",
+   "src": "360/Aurora over the sea.jpg",
+   "url": null,
+   "files": null,
+   "media": "image",
+   "visible": true,
+   "opacity": 1,
+   "type": "pano",
+   "yaw": 0,
+   "pitch": 0,
+   "loop": true
+  },
+  {
+   "id": "Ldemo2",
+   "name": "Toy car",
+   "src": "3d/Toy car.glb",
+   "url": null,
+   "files": null,
+   "media": "model",
+   "visible": true,
+   "opacity": 1,
+   "type": "model",
+   "model": {
+    "mode": "showcase",
+    "size": 2.4,
+    "height": 1.3,
+    "distance": 3.2,
+    "autoRotate": true,
+    "scale": 1,
+    "speed": 1.6,
+    "light": "pano",
+    "ground": true,
+    "exposure": 1.2
+   }
+  }
+ ]
+}

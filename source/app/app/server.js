@@ -1,0 +1,393 @@
+// Cube Engine server (Node port of server.py): engine pages, content library with video seeking, config and sessions.
+'use strict';
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+
+const VIDEO = new Set(['.mp4', '.m4v', '.webm', '.mov', '.ogv']);
+const IMAGE = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp', '.avif']);
+const MODEL = new Set(['.glb', '.gltf', '.obj', '.fbx', '.stl', '.ply']);
+const FOLDER_KINDS = { '360': 'pano', flat: 'flat', slides: 'slides', cube: 'cube', web: 'web', '3d': 'model', youtube: 'youtube' };
+const { spawn } = require('child_process');
+const os = require('os');
+function youtubeId(u) {
+  const m = String(u || '').match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/|v\/))([A-Za-z0-9_-]{11})/);
+  return m ? m[1] : null;
+}
+// a name that is safe as a file name on Windows
+function cleanName(n) { return String(n || '').replace(/[<>:"/\\|?*\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 120) || 'Untitled'; }
+// "name.ext", or "name (2).ext" if that is taken
+function freePath(dir, base, ext) {
+  let f = path.join(dir, base + ext), n = 2;
+  while (fs.existsSync(f)) f = path.join(dir, `${base} (${n++})${ext}`);
+  return f;
+}
+function run(cmd, args, opts = {}) {
+  return new Promise((resolve) => {
+    let out = '', p;
+    try { p = spawn(cmd, args, { windowsHide: true, ...opts }); } catch (e) { resolve({ code: -1, out: String(e) }); return; }
+    p.stdout && p.stdout.on('data', (d) => { out += d; });
+    p.stderr && p.stderr.on('data', (d) => { out += d; });
+    p.on('error', (e) => resolve({ code: -1, out: String(e) }));
+    const t = setTimeout(() => { try { p.kill(); } catch (e) { /* ignore */ } }, opts.timeout || 180000);
+    p.on('close', (code) => { clearTimeout(t); resolve({ code, out }); });
+  });
+}
+// PowerPoint (or LibreOffice) turns a presentation into a PDF, which the control panel turns into slide pictures
+const PPT_TO_PDF = `$ErrorActionPreference = 'Stop'
+$app = New-Object -ComObject PowerPoint.Application
+try {
+  $pres = $app.Presentations.Open($env:CUBE_IN, $true, $false, $false)
+  $pres.SaveAs($env:CUBE_OUT, 32)
+  $pres.Close()
+} finally { $app.Quit() }`;
+async function presentationToPdf(input) {
+  const out = input.replace(/\.[^.]+$/, '') + '.pdf';
+  const tried = [];
+  if (process.platform === 'win32') {
+    const r = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', PPT_TO_PDF],
+      { env: { ...process.env, CUBE_IN: input, CUBE_OUT: out } });
+    if (fs.existsSync(out)) return out;
+    tried.push('PowerPoint: ' + r.out.trim().split(/\r?\n/)[0]);
+  }
+  const office = process.platform === 'win32'
+    ? ['C:\\Program Files\\LibreOffice\\program\\soffice.exe', 'C:\\Program Files (x86)\\LibreOffice\\program\\soffice.exe'].filter((f) => fs.existsSync(f))
+    : ['soffice', 'libreoffice'];
+  for (const exe of office) {
+    const r = await run(exe, ['--headless', '--convert-to', 'pdf', '--outdir', path.dirname(input), input]);
+    if (fs.existsSync(out)) return out;
+    tried.push('LibreOffice: ' + r.out.trim().split(/\r?\n/)[0]);
+  }
+  throw new Error('This PC needs PowerPoint or LibreOffice to open presentations. Or save the presentation as a PDF in PowerPoint and add the PDF.' + (tried.length ? ' (' + tried.join(' | ') + ')' : ''));
+}
+// save a request body to a file without holding it all in memory
+function saveBody(req, file) {
+  return new Promise((resolve, reject) => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const tmp = file + '.part';
+    const w = fs.createWriteStream(tmp);
+    req.pipe(w);
+    w.on('finish', () => { try { fs.renameSync(tmp, file); resolve(); } catch (e) { reject(e); } });
+    w.on('error', (e) => { try { fs.unlinkSync(tmp); } catch (e2) { /* ignore */ } reject(e); });
+    req.on('error', reject);
+  });
+}
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.htm': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8',
+  '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.ogv': 'video/ogg',
+  '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif', '.bmp': 'image/bmp', '.avif': 'image/avif', '.svg': 'image/svg+xml',
+  '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json', '.bin': 'application/octet-stream', '.obj': 'text/plain', '.mtl': 'text/plain',
+  '.fbx': 'application/octet-stream', '.stl': 'model/stl', '.ply': 'application/octet-stream', '.ktx2': 'image/ktx2',
+  '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg',
+};
+
+const naturalKey = (s) => s.split(/(\d+)/).map((t) => (/^\d+$/.test(t) ? t.padStart(12, '0') : t.toLowerCase())).join('');
+const byNatural = (a, b) => (naturalKey(a) < naturalKey(b) ? -1 : naturalKey(a) > naturalKey(b) ? 1 : 0);
+
+function readUrlFile(p) {
+  try {
+    for (let line of fs.readFileSync(p, 'utf8').split(/\r?\n/)) {
+      line = line.trim();
+      if (/^URL=/i.test(line)) return line.slice(4).trim();
+      if (/^https?:\/\//.test(line)) return line;
+    }
+  } catch (e) { /* ignore */ }
+  return null;
+}
+
+function scanLibrary(contentDir) {
+  const items = [];
+  if (!fs.existsSync(contentDir)) return items;
+  const walk = (dir, parts) => {
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return; }
+    const dirs = entries.filter((e) => e.isDirectory() && !e.name.startsWith('.')).map((e) => e.name).sort(byNatural);
+    const files = entries.filter((e) => e.isFile()).map((e) => e.name).sort(byNatural);
+    const relDir = parts.join('/');
+    const top = (parts[0] || '').toLowerCase();
+    const hint = FOLDER_KINDS[top];
+    if (hint === 'slides' && parts.length >= 2) {
+      const imgs = files.filter((f) => IMAGE.has(path.extname(f).toLowerCase()));
+      let place = null;
+      try { place = JSON.parse(fs.readFileSync(path.join(dir, 'place.json'), 'utf8')).place || null; } catch (e) { /* plain slides */ }
+      let size = 0, mtime = 0;
+      for (const f of imgs) { try { const st = fs.statSync(path.join(dir, f)); size += st.size; mtime = Math.max(mtime, st.mtimeMs); } catch (e) { /* ignore */ } }
+      if (imgs.length && parts.length === 2) items.push({ id: relDir, name: parts[1], folder: parts[0], kind: 'slides', media: 'image', files: imgs.map((f) => relDir + '/' + f), place, size, mtime: Math.round(mtime) });
+    } else {
+      for (const fn of files) {
+        if (fn.startsWith('.') || ['thumbs.db', 'desktop.ini'].includes(fn.toLowerCase())) continue;
+        const ext = path.extname(fn).toLowerCase();
+        const rel = parts.length ? relDir + '/' + fn : fn;
+        const item = { id: rel, name: path.basename(fn, path.extname(fn)), folder: parts[0] || '' };
+        if (VIDEO.has(ext)) Object.assign(item, { media: 'video', kind: hint === 'pano' || hint === 'flat' ? hint : 'auto', src: rel });
+        else if (IMAGE.has(ext)) {
+          if (hint === 'slides') Object.assign(item, { media: 'image', kind: 'slides', files: [rel] });
+          else Object.assign(item, { media: 'image', kind: hint === 'pano' || hint === 'flat' ? hint : 'auto', src: rel });
+        } else if (MODEL.has(ext)) Object.assign(item, { media: 'model', kind: 'model', src: rel, fmt: ext.slice(1) });
+        else if (ext === '.html' || ext === '.htm') Object.assign(item, { media: 'page', kind: hint === 'web' ? 'web' : hint === 'pano' ? 'web360' : 'cube', src: rel });
+        else if (ext === '.url') {
+          const url = readUrlFile(path.join(dir, fn));
+          if (!url) continue;
+          const yt = youtubeId(url);
+          if (yt) Object.assign(item, { media: 'video', kind: 'youtube', url, yt });
+          else Object.assign(item, { media: 'page', kind: hint === 'pano' ? 'web360' : 'web', url });
+        } else continue;
+        try { const st = fs.statSync(path.join(dir, fn)); item.size = st.size; item.mtime = Math.round(st.mtimeMs); } catch (e) { /* ignore */ }
+        items.push(item);
+      }
+    }
+    for (const d of dirs) walk(path.join(dir, d), [...parts, d]);
+  };
+  walk(contentDir, []);
+  return items;
+}
+
+function safeJoin(base, rel) {
+  rel = decodeURIComponent(rel).replace(/\\/g, '/');
+  const parts = rel.split('/').filter((p) => p && p !== '.' && p !== '..');
+  const full = path.resolve(base, ...parts);
+  const root = path.resolve(base);
+  return full === root || full.startsWith(root + path.sep) ? full : null;
+}
+
+function sendJson(res, obj, code = 200) {
+  const body = Buffer.from(JSON.stringify(obj));
+  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': body.length, 'Cache-Control': 'no-store' });
+  res.end(body);
+}
+
+function sendFile(req, res, file, noCache) {
+  let st;
+  try { st = fs.statSync(file); } catch (e) { st = null; }
+  if (!file || !st || !st.isFile()) { res.writeHead(404); res.end('Not found'); return; }
+  const size = st.size;
+  const type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
+  let start = 0, end = size - 1, partial = false;
+  const m = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
+  if (m) {
+    if (m[1]) { start = +m[1]; if (m[2]) end = Math.min(+m[2], size - 1); }
+    else if (m[2]) start = Math.max(0, size - +m[2]);
+    if (start > end || start >= size) { res.writeHead(416, { 'Content-Range': `bytes */${size}` }); res.end(); return; }
+    partial = true;
+  }
+  const headers = { 'Content-Type': type, 'Content-Length': end - start + 1, 'Accept-Ranges': 'bytes', 'Cache-Control': noCache ? 'no-store' : 'max-age=60' };
+  if (partial) headers['Content-Range'] = `bytes ${start}-${end}/${size}`;
+  res.writeHead(partial ? 206 : 200, headers);
+  if (req.method === 'HEAD') { res.end(); return; }
+  fs.createReadStream(file, { start, end }).on('error', () => res.end()).pipe(res);
+}
+
+function readBody(req, limit = 20 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = []; let n = 0;
+    req.on('data', (c) => { n += c.length; if (n > limit) { reject(new Error('too large')); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+}
+
+const SESSION_RE = /^[\w\- .()']+$/;
+function sessionPath(dir, name) {
+  name = decodeURIComponent(name).trim();
+  if (!name || name.length > 80 || !SESSION_RE.test(name) || name.startsWith('.')) return null;
+  return path.join(dir, name + '.json');
+}
+
+function writeJsonAtomic(file, data) {
+  const tmp = file + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(data, null, 2));
+  fs.renameSync(tmp, file);
+}
+
+// start the server; resolves with { server, port }
+// content browser helpers
+const crypto = require('crypto');
+let electronShell = null;
+try { electronShell = require('electron').shell; } catch (e) { electronShell = null; }
+const thumbKey = (id) => crypto.createHash('sha1').update(String(id)).digest('hex');
+// what deleting or moving an item really means on disk: a model kept in its own folder with its textures goes as a whole folder
+function itemTarget(contentDir, id) {
+  const full = safeJoin(contentDir, id);
+  if (!full || full === path.resolve(contentDir) || !fs.existsSync(full)) return null;
+  const rel = path.relative(contentDir, full).split(path.sep);
+  if (rel.length < 2) return null;                    // never the top-level folders themselves
+  if (fs.statSync(full).isFile() && rel.length >= 3 && rel[0].toLowerCase() === '3d') {
+    const dir = path.dirname(full);
+    const models = fs.readdirSync(dir).filter((f) => MODEL.has(path.extname(f).toLowerCase()));
+    if (models.length === 1) return dir;
+  }
+  return full;
+}
+function startServer({ engineDir: engineDirOpt, dataDir, port = 8765, host = '127.0.0.1', onConfig }) {
+  // the engine folder can change while running (updates): a function is asked each time
+  const ED = () => (typeof engineDirOpt === 'function' ? engineDirOpt() : engineDirOpt);
+  const contentDir = path.join(dataDir, 'content');
+  const sessionsDir = path.join(dataDir, 'sessions');
+  const configFile = path.join(dataDir, 'config.json');
+  fs.mkdirSync(contentDir, { recursive: true });
+  fs.mkdirSync(sessionsDir, { recursive: true });
+  const loadConfig = () => { try { return JSON.parse(fs.readFileSync(configFile, 'utf8')); } catch (e) { return {}; } };
+
+  const handler = async (req, res) => {
+    try {
+      const url = new URL(req.url, 'http://x');
+      const p = url.pathname;
+      if (req.method === 'GET' || req.method === 'HEAD') {
+        if (p === '/' || p === '/index.html') { res.writeHead(302, { Location: '/control' }); res.end(); return; }
+        if (p === '/control') return sendFile(req, res, path.join(ED(), 'control.html'), true);
+        if (p === '/output') return sendFile(req, res, path.join(ED(), 'output.html'), true);
+        if (p.startsWith('/engine/')) return sendFile(req, res, safeJoin(ED(), p.slice(8)), true);
+        if (p.startsWith('/content/')) return sendFile(req, res, safeJoin(contentDir, p.slice(9)), false);
+        if (p === '/api/library') return sendJson(res, { items: scanLibrary(contentDir) });
+        if (p === '/api/thumb') {
+          const f = path.join(dataDir, '.thumbs', thumbKey(url.searchParams.get('id')) + '.jpg');
+          if (!fs.existsSync(f) || fs.statSync(f).mtimeMs < +(url.searchParams.get('v') || 0)) { res.writeHead(404); res.end(); return; }
+          return sendFile(req, res, f, true);
+        }
+        if (p === '/api/config') return sendJson(res, loadConfig());
+        if (p === '/api/sessions') {
+          const list = fs.readdirSync(sessionsDir).filter((f) => f.endsWith('.json') && !f.startsWith('_')).sort(byNatural)
+            .map((f) => ({ name: f.slice(0, -5), modified: fs.statSync(path.join(sessionsDir, f)).mtimeMs / 1000 }));
+          return sendJson(res, { sessions: list });
+        }
+        if (p.startsWith('/api/sessions/')) {
+          const f = sessionPath(sessionsDir, p.slice(14));
+          if (!f || !fs.existsSync(f)) return sendJson(res, { error: 'not found' }, 404);
+          return sendJson(res, JSON.parse(fs.readFileSync(f, 'utf8')));
+        }
+      } else if (req.method === 'POST') {
+        if (p === '/api/config') {
+          const data = JSON.parse(await readBody(req) || '{}');
+          if (typeof data !== 'object' || Array.isArray(data) || !data) return sendJson(res, { ok: false, error: 'config must be an object' }, 400);
+          writeJsonAtomic(configFile, data);
+          if (onConfig) onConfig(data);
+          return sendJson(res, { ok: true });
+        }
+        if (p.startsWith('/api/sessions/')) {
+          const f = sessionPath(sessionsDir, p.slice(14));
+          if (!f) return sendJson(res, { ok: false, error: 'bad name' }, 400);
+          writeJsonAtomic(f, JSON.parse(await readBody(req) || '{}'));
+          return sendJson(res, { ok: true });
+        }
+        // add a file to the content folder: ?folder=360&name=Beach.jpg (a taken name gets " (2)")
+        // ?dir=1 makes a new empty folder instead (for slides), and returns its name
+        if (p === '/api/upload') {
+          const folder = String(url.searchParams.get('folder') || '').replace(/\\/g, '/');
+          const dir = safeJoin(contentDir, folder);
+          if (!dir || !folder) return sendJson(res, { ok: false, error: 'bad folder' }, 400);
+          const raw = url.searchParams.get('name') || 'Untitled';
+          const ext = path.extname(raw).toLowerCase().replace(/[^.a-z0-9]/g, '');
+          const base = cleanName(path.basename(raw, path.extname(raw)));
+          if (url.searchParams.get('dir') === '1') {
+            const d = freePath(dir, cleanName(raw), '');
+            fs.mkdirSync(d, { recursive: true });
+            req.resume();
+            return sendJson(res, { ok: true, folder: path.relative(contentDir, d).split(path.sep).join('/') });
+          }
+          const f = url.searchParams.get('replace') === '1' ? path.join(dir, base + ext) : freePath(dir, base, ext);
+          await saveBody(req, f);
+          return sendJson(res, { ok: true, path: path.relative(contentDir, f).split(path.sep).join('/') });
+        }
+        if (p === '/api/thumb') {
+          const dir = path.join(dataDir, '.thumbs');
+          fs.mkdirSync(dir, { recursive: true });
+          await saveBody(req, path.join(dir, thumbKey(url.searchParams.get('id')) + '.jpg'));
+          return sendJson(res, { ok: true });
+        }
+        if (p === '/api/content/rename' || p === '/api/content/move' || p === '/api/content/delete') {
+          const data = JSON.parse(await readBody(req) || '{}');
+          const target = itemTarget(contentDir, String(data.id || ''));
+          if (!target) return sendJson(res, { ok: false, error: 'That item was not found.' }, 404);
+          const relOf = (f) => path.relative(contentDir, f).split(path.sep).join('/');
+          if (p === '/api/content/delete') {
+            if (electronShell && electronShell.trashItem) await electronShell.trashItem(target);
+            else {
+              const bin = path.join(dataDir, 'Deleted content');
+              fs.mkdirSync(bin, { recursive: true });
+              const ext = path.extname(target);
+              fs.renameSync(target, freePath(bin, path.basename(target, ext), ext));
+            }
+            return sendJson(res, { ok: true });
+          }
+          if (p === '/api/content/rename') {
+            const isDir = fs.statSync(target).isDirectory();
+            const full = safeJoin(contentDir, String(data.id));
+            if (isDir && full !== target) {          // a model in its own folder: rename the model file, keep the folder
+              const ext = path.extname(full);
+              const dst = freePath(path.dirname(full), cleanName(data.name), ext);
+              fs.renameSync(full, dst);
+              return sendJson(res, { ok: true, id: relOf(dst) });
+            }
+            const ext = isDir ? '' : path.extname(target);
+            const dst = freePath(path.dirname(target), cleanName(data.name), ext);
+            fs.renameSync(target, dst);
+            return sendJson(res, { ok: true, id: relOf(dst) });
+          }
+          const folder = String(data.folder || '');
+          if (!FOLDER_KINDS[folder.toLowerCase()]) return sendJson(res, { ok: false, error: 'bad folder' }, 400);
+          const dir = path.join(contentDir, folder);
+          fs.mkdirSync(dir, { recursive: true });
+          const ext = fs.statSync(target).isDirectory() ? '' : path.extname(target);
+          const dst = freePath(dir, path.basename(target, ext), ext);
+          fs.renameSync(target, dst);
+          return sendJson(res, { ok: true, id: relOf(dst) });
+        }
+        // save a web page or YouTube link in the library as a .url shortcut
+        if (p === '/api/link') {
+          const data = JSON.parse(await readBody(req) || '{}');
+          const link = String(data.url || '');
+          if (!/^https?:\/\//i.test(link)) return sendJson(res, { ok: false, error: 'bad address' }, 400);
+          const folder = youtubeId(link) ? 'youtube' : /igloo/i.test(link) ? '360' : 'web';
+          const dir = path.join(contentDir, folder);
+          fs.mkdirSync(dir, { recursive: true });
+          const same = fs.readdirSync(dir).find((fn) => fn.toLowerCase().endsWith('.url') && readUrlFile(path.join(dir, fn)) === link);
+          if (same && data.rename) {
+            const f = freePath(dir, cleanName(data.name), '.url');
+            fs.renameSync(path.join(dir, same), f);
+            return sendJson(res, { ok: true, path: folder + '/' + path.basename(f) });
+          }
+          if (same) return sendJson(res, { ok: true, path: folder + '/' + same });
+          const f = freePath(dir, cleanName(data.name), '.url');
+          fs.writeFileSync(f, `[InternetShortcut]\r\nURL=${link}\r\n`);
+          return sendJson(res, { ok: true, path: folder + '/' + path.basename(f) });
+        }
+        // PowerPoint file in, PDF out
+        if (p === '/api/convert') {
+          const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cube-ppt-'));
+          const raw = url.searchParams.get('name') || 'slides.pptx';
+          const ext = path.extname(raw).toLowerCase().replace(/[^.a-z0-9]/g, '') || '.pptx';
+          const input = path.join(tmpDir, 'presentation' + ext);
+          try {
+            await saveBody(req, input);
+            const pdf = await presentationToPdf(input);
+            const body = fs.readFileSync(pdf);
+            res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': body.length, 'Cache-Control': 'no-store' });
+            res.end(body);
+          } catch (e) {
+            sendJson(res, { ok: false, error: String(e && e.message || e) }, 501);
+          } finally { fs.rmSync(tmpDir, { recursive: true, force: true }); }
+          return;
+        }
+      } else if (req.method === 'DELETE' && p.startsWith('/api/sessions/')) {
+        const f = sessionPath(sessionsDir, p.slice(14));
+        if (f && fs.existsSync(f)) fs.unlinkSync(f);
+        return sendJson(res, { ok: true });
+      }
+      res.writeHead(404); res.end('Not found');
+    } catch (e) {
+      try { sendJson(res, { ok: false, error: String(e && e.message || e) }, 500); } catch (e2) { /* ignore */ }
+    }
+  };
+
+  return new Promise((resolve, reject) => {
+    const tryPort = (pt, left) => {
+      const server = http.createServer(handler);
+      server.once('error', (err) => { if (err.code === 'EADDRINUSE' && left > 0) tryPort(pt + 1, left - 1); else reject(err); });
+      server.listen(pt, host, () => resolve({ server, port: pt, loadConfig, configFile, contentDir }));
+    };
+    tryPort(port, 10);
+  });
+}
+
+module.exports = { startServer, scanLibrary };

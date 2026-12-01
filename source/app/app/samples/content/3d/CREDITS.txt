@@ -1,0 +1,8 @@
+Sample 3D models
+
+Toy car.glb
+  From the Khronos glTF Sample Assets. Public domain (CC0 1.0).
+  Initial car model by Guido Odendahl.
+
+Server room.glb
+  Made for the Cube Engine. Free to use.

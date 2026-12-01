@@ -1,0 +1,48 @@
+# Builds the Windows app from source/ and puts it on a release, ready to download.
+# Runs when the source changes, or by hand from the Actions tab (Run workflow).
+name: Build the Windows app
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['source/**', '.github/workflows/build.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build the engine
+        working-directory: source/engine
+        run: |
+          npm ci
+          node build.mjs
+      - name: Package the app
+        working-directory: source/app
+        shell: pwsh
+        run: |
+          npm ci
+          if (Test-Path app/engine) { Remove-Item -Recurse -Force app/engine }
+          Copy-Item -Recurse ../engine/CubeEngine/engine app/engine
+          node pack.mjs
+          $d = "dist/Cube Engine-win32-x64"
+          Get-ChildItem "$d/locales" -Filter *.pak | Where-Object { $_.Name -notin 'en-US.pak', 'en-GB.pak' } | Remove-Item
+          Copy-Item README.app.txt "$d/README.txt"
+          Rename-Item $d "Cube Engine"
+          $v = (Get-Content ../engine/VERSION -Raw).Trim()
+          Compress-Archive -Path "dist/Cube Engine" -DestinationPath "CubeEngine-$v-Windows.zip"
+          "VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Put it on a release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VERSION }}
+          name: Cube Engine ${{ env.VERSION }}
+          make_latest: true
+          files: source/app/CubeEngine-${{ env.VERSION }}-Windows.zip
+          body: |
+            Download **CubeEngine-${{ env.VERSION }}-Windows.zip** below. Unzip it somewhere your account can write to (Documents is fine) and run **Cube Engine.exe**.
+            After that the app updates itself. Setup > Updates > Check for updates.

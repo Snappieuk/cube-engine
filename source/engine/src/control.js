@@ -1,0 +1,2187 @@
+// Cube Engine control panel (v3): library, merged-canvas editor with live preview, layers, sessions and setup.
+import { SURFS, LAYOUTS, TILED, contentUrl, newId, mergeConfig, eyeOf, stackLayout, surfacePx, autoAssign, screenInfo, matchScreen, cornersFor,
+  canvasDims, presets, bands, layerFromItem, TYPE_LABEL, MODEL_DEFAULTS, PERF, panoCoverage, youtubeId, resolveProj,
+  RIGS, rigOf, rigNames, rigMaster, surfLabel, presetKeys, tiledFractions, rigToSurfs, surfAxes, surfBand, halfCubeTemplate, groupSubs } from './shared.js';
+
+const chan = new BroadcastChannel('cube-engine');
+const SHELL = !!(window.cubeShell && window.cubeShell.isShell);   // running inside the Cube Engine desktop app
+let shellInfo = null;
+const $ = (id) => document.getElementById(id);
+const h = (tag, attrs = {}, ...kids) => {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') el.className = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (v !== false && v !== null && v !== undefined) el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of kids.flat()) if (c !== null && c !== undefined && c !== false) el.append(c.nodeType ? c : document.createTextNode(String(c)));
+  return el;
+};
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const cap = (s) => s[0].toUpperCase() + s.slice(1);
+const fmt = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+
+// ------------------------------------------------------------ state
+let cfg = mergeConfig({});
+let library = [];
+let status = null;           // latest status from the wall window
+let lastSeen = 0;
+const mirrors = {};
+let layers = [];             // index 0 = back, last = front
+let sel = null;              // selected layer id
+let filter = '';
+let sessionName = '';
+const GROUPS = [['3d', '3D models'], ['360', '360° videos and images'], ['youtube', 'YouTube'], ['flat', 'Flat videos and images'], ['slides', 'Slides'],
+  ['web', 'Web pages'], ['cube', 'Cube builds'], ['', 'Other']];
+const selLayer = () => layers.find((l) => l.id === sel) || null;
+let pstatus = {};   // what the preview has loaded, used while the cube windows are closed
+const lstat = (id) => (outputOpen() && status && status.layers && status.layers[id]) || pstatus[id] || {};
+const outputOpen = () => status && Date.now() - lastSeen < 2000;
+const kindOf = (l) => (l.type === 'auto' ? lstat(l.id).kind || 'auto'
+  : l.type === 'youtube' ? (l.as === 'flat' ? 'flat' : 'pano')
+  : l.type === 'camera' || l.type === 'screen' ? (l.as === 'pano' ? 'pano' : 'flat')
+  : l.type === 'text' || l.type === 'colour' ? 'flat'
+  : l.type === 'web' && l.as === 'pano' ? 'pano' : l.type);
+
+// ------------------------------------------------------------ pushing state + persistence
+let saveTimer = null;
+function saveConfig() {
+  noteChange();
+  clearTimeout(saveTimer);
+  $('saved').textContent = 'Saving…';
+  saveTimer = setTimeout(async () => {
+    try {
+      cfg.canvas = { layers, cues };
+      await fetch('/api/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cfg) });
+      $('saved').textContent = 'Saved';
+    } catch (e) { $('saved').textContent = 'Could not save (is the engine server running?)'; }
+  }, 500);
+}
+async function saveNow() {
+  clearTimeout(saveTimer);
+  cfg.canvas = { layers, cues };
+  try { await fetch('/api/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cfg) }); $('saved').textContent = 'Saved'; } catch (e) { /* ignore */ }
+}
+// the desktop app re-creates its canvas window when the layout, displays or performance change
+let reopenT = null;
+function reopenCanvasSoon() {
+  if (!SHELL) return;
+  clearTimeout(reopenT);
+  reopenT = setTimeout(async () => { const st = await window.cubeShell.canvasState(); if (st.open) { await saveNow(); (window.cubeShell.refreshCanvas || window.cubeShell.openCanvas)(); } }, 600);
+}
+// ------------------------------------------------------------ undo
+// Two separate histories, so undoing never mixes them: the canvas content (layers), and the screen layout
+// (screens, displays, mapping, orientation, kept together because they belong together). Ctrl+Z undoes the
+// layout on the Setup tab and the content everywhere else.
+const undo = { content: { past: [], future: [], last: null }, layout: { past: [], future: [], last: null }, t: 0, busy: false };
+const snapOf = {
+  content: () => JSON.stringify(layers),
+  layout: () => JSON.stringify({ rig: cfg.rig, eye: cfg.eye, sub: cfg.sub, map: cfg.map, rot: cfg.rot, flip: cfg.flip, screens: cfg.screens }),
+};
+function snapState() { return snapOf.content() + snapOf.layout(); }
+function undoBaseline() { for (const k of ['content', 'layout']) undo[k].last = snapOf[k](); }
+function noteChange() {
+  if (undo.busy) return;
+  clearTimeout(undo.t);
+  undo.t = setTimeout(() => {
+    for (const k of ['content', 'layout']) {
+      const u = undo[k], now = snapOf[k]();
+      if (u.last === null) { u.last = now; continue; }
+      if (now === u.last) continue;
+      u.past.push(u.last); if (u.past.length > 100) u.past.shift();
+      u.future = []; u.last = now;
+    }
+  }, 350);
+}
+function restoreState(k, json) {
+  const st = JSON.parse(json);
+  undo.busy = true;
+  undo[k].last = json;
+  if (k === 'content') {
+    layers = st;
+    if (!layers.find((l) => l.id === sel)) sel = null;
+    chan.postMessage({ t: 'state', layers });
+    saveConfig();
+    renderLayers(); renderProps();
+  } else {
+    Object.assign(cfg, st);
+    chan.postMessage({ t: 'cfg', cfg: { ...cfg, canvas: { layers } } });
+    saveConfig(); reopenCanvasSoon();      // the canvas window moves to the restored displays
+    sizePreview(); drawPreview(); roomSync();
+    if ($('page-setup').style.display !== 'none') renderSetup(); else renderRoomProps();
+  }
+  undo.busy = false;
+}
+function undoStep(dir, area) {
+  const k = area || ($('page-setup').style.display !== 'none' ? 'layout' : 'content');
+  const u = undo[k];
+  clearTimeout(undo.t);
+  // first catch up with anything not recorded yet
+  for (const kk of ['content', 'layout']) { const v = undo[kk], now = snapOf[kk](); if (v.last !== null && now !== v.last) { v.past.push(v.last); v.future = []; v.last = now; } }
+  const from = dir < 0 ? u.past : u.future, to = dir < 0 ? u.future : u.past;
+  if (!from.length) return;
+  to.push(u.last);
+  restoreState(k, from.pop());
+}
+addEventListener('keydown', (e) => {
+  if (!(e.ctrlKey || e.metaKey)) return;
+  const t = e.target;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+  const k = e.key.toLowerCase();
+  if (k === 'z' && !e.shiftKey) { e.preventDefault(); undoStep(-1); }
+  else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); undoStep(1); }
+});
+function pushCfg() { noteChange(); if (!cfg.roomManual) cfg.room = mergeConfig(cfg).room; chan.postMessage({ t: 'cfg', cfg: { ...cfg, canvas: { layers } } }); saveConfig(); reopenCanvasSoon(); }
+function pushLayers(rerender = true) {
+  noteChange();
+  chan.postMessage({ t: 'state', layers });
+  saveConfig();
+  if (rerender) { renderLayers(); renderProps(); }
+}
+function updateLayer(id, patch, rerender = false) {
+  const l = layers.find((x) => x.id === id);
+  if (!l) return;
+  for (const [k, v] of Object.entries(patch)) {
+    if (k === 'model') l.model = { ...MODEL_DEFAULTS, ...(l.model || {}), ...v }; else l[k] = v;
+  }
+  pushLayers(rerender);
+}
+
+// ------------------------------------------------------------ cube windows
+let detected = null;
+async function screenDetails() {
+  if (SHELL) { const list = await window.cubeShell.displays(); detected = list; return { screens: list }; }
+  if (!('getScreenDetails' in window)) return null;
+  try { const sd = await window.getScreenDetails(); detected = sd.screens; return sd; } catch (e) { return null; }
+}
+function featFor(scr, i) {
+  if (scr) return `popup,left=${scr.availLeft},top=${scr.availTop},width=${scr.availWidth},height=${scr.availHeight}`;
+  return `popup,width=960,height=540,left=${60 + i * 40},top=${60 + i * 40}`;
+}
+function openRole(role, sd, i = 0) {
+  const scr = sd && matchScreen(sd.screens, cfg.screens[role]);
+  const aa = (PERF[cfg.perf] || PERF.balanced).aa ? 1 : 0;
+  const url = `/output?role=${cfg.layout === 'tiled' ? 'main' : role}&aa=${aa}${role === rigMaster(cfg) ? '&master=1' : ''}`;
+  const w = window.open(url, 'cube-' + role, featFor(scr, i));
+  if (w) { window.__cubeWins = window.__cubeWins || {}; window.__cubeWins[role] = w; }
+  return w;
+}
+async function openOutput() {
+  if (SHELL) {
+    const sd = await screenDetails();
+    let note = '';
+    if (cfg.layout === 'span' && !rigNames(cfg).every((s) => matchScreen(sd.screens, cfg.screens[s]))) {
+      const a = autoAssign(sd.screens, cfg);
+      if (a) { cfg.screens = a; chan.postMessage({ t: 'cfg', cfg: { ...cfg, canvas: { layers } } }); note = 'Displays were assigned automatically. Check them in the Setup tab. '; }
+      else note = `Fewer than ${rigNames(cfg).length} displays were found, so the canvas opened as a normal window. Assign the displays in the Setup tab. `;
+    }
+    await saveNow();
+    await window.cubeShell.openCanvas();
+    $('outnote').textContent = note;
+    if ($('page-setup').style.display !== 'none') renderSetup();
+    return;
+  }
+  const sd = await screenDetails();
+  let note = '';
+  if (sd && cfg.layout === 'three' && !rigNames(cfg).every((s) => matchScreen(sd.screens, cfg.screens[s]))) {
+    const a = autoAssign(sd.screens, cfg);
+    if (a) { cfg.screens = a; pushCfg(); note = 'Displays were assigned automatically. Check them in the Setup tab. '; }
+    else note = 'Not enough extra displays were found, so the windows opened on this screen. ';
+  }
+  if (!sd) note = 'This browser could not list the displays. Drag each window onto its display. ';
+  const roles = cfg.layout === 'tiled' ? [rigMaster(cfg)] : [rigMaster(cfg), ...rigNames(cfg).filter((n) => n !== rigMaster(cfg))];
+  const blocked = [];
+  roles.forEach((r, i) => { if (!openRole(r, sd, i)) blocked.push(r); });
+  const box = $('outnote');
+  box.innerHTML = '';
+  if (blocked.length) {
+    box.append(note + 'Chrome blocked some windows. Open the rest here: ',
+      ...blocked.map((r) => h('button', { class: 'mini', onclick: async (e) => { if (openRole(r, await screenDetails())) e.target.remove(); } }, `Open ${r} window`)));
+  } else box.append(note + 'If a cube window is not fullscreen, click its "Click here to go fullscreen" button once.');
+}
+// Chrome only lets a window go fullscreen straight after a click in that window. Each click here is handed
+// to the next cube window that is not fullscreen yet (fullscreen capability delegation). With chrome-policies.reg
+// merged, the broadcast below makes every window go fullscreen at once.
+function isFull(role) {
+  if (role === rigMaster(cfg)) return !!(status && status.fullscreen && outputOpen());
+  const m = mirrors[role]; return !!(m && Date.now() - m.t < 2000 && m.fullscreen);
+}
+function fullscreenAll() {
+  chan.postMessage({ t: 'fullscreen' });
+  const roles = cfg.layout === 'tiled' ? [rigMaster(cfg)] : [rigMaster(cfg), ...rigNames(cfg).filter((n) => n !== rigMaster(cfg))];
+  const wins = window.__cubeWins || {};
+  const next = roles.find((r) => !isFull(r) && wins[r] && !wins[r].closed);
+  if (!next) { $('outnote').textContent = roles.every(isFull) ? 'All cube windows are fullscreen.' : 'Open the cube windows first.'; return; }
+  try { wins[next].postMessage({ t: 'goFullscreen' }, { targetOrigin: location.origin, delegate: 'fullscreen' }); }
+  catch (e) { wins[next].postMessage({ t: 'goFullscreen' }, location.origin); }
+  setTimeout(() => {
+    const left = roles.filter((r) => !isFull(r) && r !== next);
+    $('outnote').textContent = left.length ? `Press "Fullscreen all" again for the ${left.join(' and ')} window${left.length > 1 ? 's' : ''}. Merging chrome-policies.reg makes this one click.` : 'All cube windows are fullscreen.';
+    renderHeader();
+  }, 700);
+}
+function closeOutputs() {
+  if (SHELL) { window.cubeShell.closeCanvas(); return; }
+  chan.postMessage({ t: 'closeOutputs' });
+  for (const w of Object.values(window.__cubeWins || {})) { try { w.close(); } catch (e) { /* ignore */ } }
+  window.__cubeWins = {};
+}
+
+// ------------------------------------------------------------ library
+async function loadLibrary() {
+  try { const r = await fetch('/api/library', { cache: 'no-store' }); library = (await r.json()).items || []; } catch (e) { library = []; }
+  renderLibrary();
+}
+function groupOf(it) { const f = (it.folder || '').toLowerCase(); return GROUPS.some((g) => g[0] === f) ? f : ''; }
+const BADGE = { model: ['3D', 'b-model'], pano: ['360', 'b-pano'], flat: ['FLAT', 'b-flat'], slides: ['SLIDES', 'b-slides'], web: ['WEB', 'b-web'], web360: ['360 PAGE', 'b-pano'], youtube: ['YOUTUBE', 'b-pano'], cube: ['BUILD', 'b-cube'], auto: ['MEDIA', 'b-flat'] };
+const TYPE_BADGE = { web360: ['360 PAGE', 'b-pano'], text: ['TEXT', 'b-text'], colour: ['COLOUR', 'b-colour'], camera: ['CAMERA', 'b-live'], screen: ['SCREEN', 'b-live'], youtube: ['YOUTUBE', 'b-pano'] };
+const famOf = (k, media, type) => (TYPE_BADGE[type] || (k === 'flat' && media === 'slides' ? BADGE.slides : BADGE[k] || BADGE.auto));
+let libShut = new Set();
+// sections start closed: this remembers the ones opened
+let libOpen = new Set();
+try { libOpen = new Set(JSON.parse(localStorage.getItem('cubeLibOpen') || '[]')); } catch (e) { /* ignore */ }
+function renderLibrary() {
+  const box = $('library');
+  box.innerHTML = '';
+  const q = filter.trim().toLowerCase();
+  let n = 0;
+  for (const [key, title] of GROUPS) {
+    const items = library.filter((it) => groupOf(it) === key && (!q || it.name.toLowerCase().includes(q)));
+    if (!items.length) continue;
+    const shut = !q && !libOpen.has(key);     // a search opens every section
+    box.append(h('button', { class: 'ghead' + (shut ? ' shut' : ''), title: shut ? 'Show this section' : 'Hide this section',
+      onclick: () => { if (libOpen.has(key)) libOpen.delete(key); else libOpen.add(key); try { localStorage.setItem('cubeLibOpen', JSON.stringify([...libOpen])); } catch (e) { /* ignore */ } renderLibrary(); } },
+    h('span', { class: 'tw' }, shut ? '▸' : '▾'), title, h('span', { class: 'gn' }, String(items.length))));
+    if (shut) { n += items.length; continue; }
+    for (const it of items) {
+      n++;
+      const [bt, bc] = BADGE[it.kind] || [it.media === 'video' ? 'VIDEO' : 'IMAGE', 'b-flat'];
+      box.append(h('div', { class: 'item ' + bc, title: it.id },
+        h('button', { class: 'iname', onclick: () => showItem(it), title: 'Show on its own' }, it.name),
+        h('span', { class: 'tag' }, bt),
+        h('button', { class: 'add', onclick: () => addItem(it), title: 'Add as a new layer on top' }, '+')));
+    }
+  }
+  if (!n) box.append(h('div', { class: 'empty' }, library.length ? 'Nothing matches that search.' : 'The content folder is empty. Add files, then press Refresh.'));
+  if ($('page-content').style.display !== 'none') renderBrowser();
+}
+
+// ------------------------------------------------------------ content browser
+let cbFolder = 'all', cbSel = null, cbQuery = '';
+const FOLDER_OF = { model: '3d', pano: '360', youtube: 'youtube', flat: 'flat', slides: 'slides', web: 'web', cube: 'cube' };
+const MOVE_TO = [['360', '360°'], ['flat', 'Flat'], ['slides', 'Slides'], ['3d', '3D models'], ['web', 'Web pages'], ['cube', 'Cube builds']];
+const fmtSize = (b) => (!b ? '' : b < 1024 * 1024 ? Math.max(1, Math.round(b / 1024)) + ' KB' : b < 1024 ** 3 ? (b / 1024 / 1024).toFixed(b < 10 * 1024 * 1024 ? 1 : 0) + ' MB' : (b / 1024 ** 3).toFixed(1) + ' GB');
+const fmtDate = (t) => (t ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+function typeName(it) {
+  return { model: '3D model', pano: '360°', web360: '360 web page', youtube: 'YouTube', flat: 'Flat', slides: 'Slides', web: 'Web page', cube: 'Cube build' }[it.kind]
+    || (it.media === 'video' ? 'Video' : 'Picture');
+}
+// thumbnails: made once in this window, then kept by the server
+const thumbMem = new Map();
+let thumbBusy = 0;
+const thumbQueue = [];
+function thumbFor(it, img) {
+  if (it.kind === 'youtube' && it.yt) { img.src = `https://i.ytimg.com/vi/${it.yt}/mqdefault.jpg`; return; }
+  const src = it.kind === 'slides' ? it.files && it.files[0] : it.src;
+  if (!src || !(it.media === 'image' || it.media === 'video')) return;
+  const key = it.id + '#' + (it.mtime || 0);
+  if (thumbMem.has(key)) { img.src = thumbMem.get(key); return; }
+  img.onerror = () => { img.onerror = null; img.removeAttribute('src'); thumbQueue.push({ it, img, src, key }); pumpThumbs(); };
+  img.src = `/api/thumb?id=${encodeURIComponent(it.id)}&v=${it.mtime || 0}`;
+}
+async function pumpThumbs() {
+  while (thumbBusy < 2 && thumbQueue.length) {
+    const job = thumbQueue.shift();
+    thumbBusy++;
+    makeThumb(job).finally(() => { thumbBusy--; pumpThumbs(); });
+  }
+}
+async function makeThumb({ it, img, src, key }) {
+  const c = document.createElement('canvas'); c.width = 480; c.height = 270;
+  const g = c.getContext('2d');
+  const url = contentUrl(src);
+  try {
+    let drawn = null;
+    if (it.media === 'video') {
+      const v = document.createElement('video'); v.muted = true; v.preload = 'auto'; v.src = url;
+      await new Promise((res, rej) => { v.onloadedmetadata = res; v.onerror = rej; setTimeout(rej, 15000); });
+      v.currentTime = Math.min(2, (v.duration || 4) * 0.1);
+      await new Promise((res, rej) => { v.onseeked = res; v.onerror = rej; setTimeout(res, 8000); });
+      drawn = [v, v.videoWidth, v.videoHeight];
+    } else {
+      const bmp = await createImageBitmap(await (await fetch(url)).blob());
+      drawn = [bmp, bmp.width, bmp.height];
+    }
+    const [el, w, hh] = drawn;
+    const sc = Math.max(c.width / w, c.height / hh);           // cover the card
+    g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(el, (c.width - w * sc) / 2, (c.height - hh * sc) / 2, w * sc, hh * sc);
+    if (el.close) el.close();
+    const blob = await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.82));
+    const local = URL.createObjectURL(blob);
+    thumbMem.set(key, local);
+    if (img.isConnected) img.src = local;
+    fetch(`/api/thumb?id=${encodeURIComponent(it.id)}`, { method: 'POST', body: blob }).catch(() => {});
+  } catch (e) { /* leave the placeholder */ }
+}
+function cbItems() {
+  const q = cbQuery.trim().toLowerCase();
+  let list = library.filter((it) => (cbFolder === 'all' || groupOf(it) === cbFolder) && (!q || it.name.toLowerCase().includes(q) || it.id.toLowerCase().includes(q)));
+  const sort = $('cbsort').value;
+  if (sort === 'new') list = list.sort((a, b) => (b.mtime || 0) - (a.mtime || 0));
+  else if (sort === 'size') list = list.sort((a, b) => (b.size || 0) - (a.size || 0));
+  else list = list.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+  return list;
+}
+function renderBrowser() {
+  const nav = $('cbfolders');
+  nav.innerHTML = '';
+  nav.append(h('div', { class: 'fh' }, 'Folders'));
+  const count = (k) => (k === 'all' ? library.length : library.filter((it) => groupOf(it) === k).length);
+  for (const [k, title] of [['all', 'All content'], ...GROUPS]) {
+    if (k === '' && !count('')) continue;
+    if (k === 'youtube' && !SHELL && !count(k)) continue;
+    nav.append(h('button', { class: cbFolder === k ? 'on' : '', onclick: () => { cbFolder = k; renderBrowser(); } }, title, h('span', { class: 'n' }, String(count(k)))));
+  }
+  const grid = $('cbgrid');
+  grid.innerHTML = '';
+  const list = cbItems();
+  if (!list.length) grid.append(h('div', { class: 'cbempty' }, library.length ? 'Nothing here. Try another folder or search.' : 'No content yet. Press "+ Add" or drag files onto this window.'));
+  for (const it of list) {
+    const [bt, bc] = BADGE[it.kind] || [it.media === 'video' ? 'VIDEO' : 'IMAGE', 'b-flat'];
+    const img = h('img', { alt: '', draggable: 'false' });
+    const ph = h('span', { class: 'ph' }, it.kind === 'model' ? (it.fmt || '3D').toUpperCase() : it.kind === 'web' ? (it.url ? 'LINK' : 'HTML') : it.kind === 'cube' ? 'BUILD' : '');
+    img.addEventListener('load', () => { img.classList.add('ok'); ph.remove(); });
+    const card = h('div', { class: 'card' + (cbSel === it.id ? ' on' : ''), title: it.id,
+      onclick: () => { cbSel = it.id; grid.querySelectorAll('.card.on').forEach((x) => x.classList.remove('on')); card.classList.add('on'); renderCbInfo(); },
+      ondblclick: () => showItem(it) },
+    h('div', { class: 'thumb ' + bc }, ph, img, h('span', { class: 'bd' }, bt)),
+    h('div', { class: 'cn' }, it.name),
+    h('div', { class: 'cm' }, [typeName(it), it.kind === 'slides' && it.files ? it.files.length + ' slides' : '', fmtSize(it.size), fmtDate(it.mtime)].filter(Boolean).join(', ')));
+    grid.append(card);
+    thumbFor(it, img);
+  }
+  renderCbInfo();
+}
+// keep layers on the canvas pointing at an item after it is renamed or moved
+function relinkLayers(oldId, newId) {
+  let changed = false;
+  for (const l of layers) {
+    if (l.src === oldId) { l.src = newId; changed = true; }
+    if (l.files && l.files.some((f) => f === oldId || f.startsWith(oldId + '/'))) { l.files = l.files.map((f) => (f === oldId ? newId : f.startsWith(oldId + '/') ? newId + f.slice(oldId.length) : f)); changed = true; }
+  }
+  if (changed) pushLayers();
+}
+async function contentAction(kind, body) {
+  const r = await fetch('/api/content/' + kind, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.error || 'That did not work.');
+  return j;
+}
+function renderCbInfo() {
+  const box = $('cbinfo');
+  box.innerHTML = '';
+  const it = library.find((x) => x.id === cbSel);
+  if (!it) { box.append(h('div', { class: 'empty' }, 'Select something to see it here. Double-click to show it on the canvas.')); return; }
+  const img = h('img', { alt: '' });
+  img.addEventListener('load', () => img.classList.add('ok'));
+  const [bt, bc] = BADGE[it.kind] || [it.media === 'video' ? 'VIDEO' : 'IMAGE', 'b-flat'];
+  box.append(h('div', { class: 'big thumb ' + bc }, h('span', { class: 'ph' }, it.kind === 'model' ? (it.fmt || '3D').toUpperCase() : ''), img, h('span', { class: 'bd' }, bt)));
+  thumbFor(it, img);
+  const moveSel = h('select', { title: 'Move to another folder' }, h('option', { value: '' }, 'Move to…'),
+    MOVE_TO.filter(([k]) => k !== (it.folder || '').toLowerCase()).map(([k, t]) => h('option', { value: k }, t)));
+  moveSel.addEventListener('change', async () => {
+    const folder = moveSel.value; if (!folder) return;
+    try { const j = await contentAction('move', { id: it.id, folder }); relinkLayers(it.id, j.id); cbSel = j.id; await loadLibrary(); } catch (e) { impStatus(e.message, true); }
+  });
+  const where = it.url ? it.url : 'content/' + it.id;
+  box.append(h('div', { class: 'det' },
+    h('div', { class: 't' }, it.name),
+    h('div', { class: 'k' }, [typeName(it), it.kind === 'slides' && it.files ? it.files.length + ' slides' + (it.place && it.place !== 'wall' && it.place !== 'main' ? ', ' + (presets(cfg)[it.place] || {}).label : '') : '', fmtSize(it.size), fmtDate(it.mtime)].filter(Boolean).join(', ')),
+    h('div', { class: 'k', title: where }, where),
+    h('div', { class: 'acts' },
+      h('button', { class: 'primary', onclick: () => showItem(it) }, 'Show on canvas'),
+      h('button', { onclick: () => addItem(it) }, 'Add as layer'),
+      h('button', { onclick: async () => {
+        const name = ((await ask('New name:', { input: it.name, ok: 'Rename' })) || '').trim();
+        if (!name || name === it.name) return;
+        try { const j = await contentAction('rename', { id: it.id, name }); relinkLayers(it.id, j.id); cbSel = j.id; await loadLibrary(); } catch (e) { impStatus(e.message, true); }
+      } }, 'Rename'),
+      moveSel,
+      SHELL ? h('button', { onclick: () => window.cubeShell.showItem(it.id) }, 'Show in folder') : null,
+      h('button', { onclick: async () => {
+        if (!await ask(SHELL ? `Move "${it.name}" to the Recycle Bin?` : `Move "${it.name}" to the "Deleted content" folder?`, { ok: 'Delete' })) return;
+        try {
+          await contentAction('delete', { id: it.id });
+          const before = layers.length;
+          layers = layers.filter((l) => !(l.src === it.id || (l.files && l.files.some((f) => f === it.id || f.startsWith(it.id + '/')))));
+          if (layers.length !== before) { if (!layers.find((l) => l.id === sel)) sel = layers.length ? layers[layers.length - 1].id : null; pushLayers(); }
+          cbSel = null; await loadLibrary();
+        } catch (e) { impStatus(e.message, true); }
+      } }, 'Delete'))));
+}
+$('cbsearch').addEventListener('input', (e) => { cbQuery = e.target.value; renderBrowser(); });
+$('cbsort').addEventListener('change', renderBrowser);
+$('cbadd').addEventListener('click', (e) => { e.stopPropagation(); $('addmenu').hidden = !$('addmenu').hidden; });
+$('cbopen').addEventListener('click', () => { if (SHELL) window.cubeShell.openContentFolder(); else impStatus('The content folder is the "content" folder next to start-engine.bat.'); });
+function showItem(it) {
+  const l = layerFromItem(it, cfg);
+  layers = [l]; sel = l.id;
+  pushLayers();
+  hintIfClosed();
+}
+function addItem(it) {
+  const l = layerFromItem(it, cfg);
+  if (l.type === 'cube') layers = layers.filter((x) => x.type !== 'cube');
+  if (l.type === 'pano' || l.type === 'youtube' || l.as === 'pano') layers.unshift(l); else layers.push(l);
+  sel = l.id;
+  pushLayers();
+  hintIfClosed();
+}
+function hintIfClosed() { if (!outputOpen()) $('outnote').textContent = 'The cube windows are not open. Press "Open cube windows".'; }
+
+// ------------------------------------------------------------ layers list
+function moveLayer(id, dir) {
+  const i = layers.findIndex((l) => l.id === id);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= layers.length) return;
+  [layers[i], layers[j]] = [layers[j], layers[i]];
+  pushLayers();
+}
+function removeLayer(id) { layers = layers.filter((l) => l.id !== id); if (sel === id) sel = layers.length ? layers[layers.length - 1].id : null; pushLayers(); }
+function renderLayers() {
+  const box = $('layers');
+  box.innerHTML = '';
+  if (!layers.length) { box.append(h('div', { class: 'empty' }, 'The canvas is empty. Press a name in the library to show it, or "+ Add" to stack layers.')); return; }
+  [...layers].reverse().forEach((l) => {
+    const st = lstat(l.id);
+    const state = st.error ? h('span', { class: 'lerr', title: st.error }, 'error') : st.loaded === false ? h('span', { class: 'lload' }, 'loading') : null;
+    const [ft, fc] = famOf(kindOf(l), l.media, l.type === 'web' && l.as === 'pano' ? 'web360' : l.type);
+    box.append(h('div', { class: 'layer ' + fc + (l.id === sel ? ' on' : '') + (l.visible === false ? ' off' : ''), onclick: (e) => { if (e.target.closest('button,input')) return; sel = l.id; renderLayers(); renderProps(); } },
+      h('input', { type: 'checkbox', class: 'vis', checked: l.visible !== false, title: 'Show or hide', onchange: (e) => updateLayer(l.id, { visible: e.target.checked }, true) }),
+      h('span', { class: 'lname' }, l.name), state,
+      h('span', { class: 'tag' }, ft),
+      h('button', { class: 'icon', title: 'Bring forward', onclick: () => moveLayer(l.id, 1) }, '▲'),
+      h('button', { class: 'icon', title: 'Send back', onclick: () => moveLayer(l.id, -1) }, '▼'),
+      h('button', { class: 'icon', title: 'Remove', onclick: () => removeLayer(l.id) }, '✕')));
+  });
+}
+
+// ------------------------------------------------------------ properties
+function seg(label, options, value, onpick) {
+  return h('div', { class: 'row' }, h('label', {}, label),
+    h('div', { class: 'seg' }, options.map(([v, text]) => h('button', { class: v === value ? 'on' : '', onclick: () => onpick(v) }, text))));
+}
+function slider(label, min, max, step, value, oninput, suffix = '', digits = 0) {
+  const fill = h('div', { class: 'fill' }), txt = h('span', { class: 'fv' });
+  const field = h('div', { class: 'field', tabindex: 0, title: 'Drag to change. Double-click to type a value.' }, fill, txt);
+  let v = +value;
+  const set = (nv, emit) => {
+    nv = clamp(Math.round(nv / step) * step, min, max);
+    v = +nv.toFixed(6);
+    fill.style.width = ((v - min) / (max - min) * 100) + '%';
+    txt.textContent = v.toFixed(digits) + suffix;
+    if (emit) oninput(v);
+  };
+  set(v, false);
+  field.addEventListener('pointerdown', (e) => {
+    if (e.target.tagName === 'INPUT') return;
+    field.setPointerCapture(e.pointerId);
+    const r = field.getBoundingClientRect();
+    const upd = (ev) => set(min + clamp((ev.clientX - r.left) / r.width, 0, 1) * (max - min), true);
+    upd(e);
+    field.onpointermove = upd;
+    field.onpointerup = () => { field.onpointermove = null; };
+  });
+  field.addEventListener('dblclick', () => {
+    const inp = h('input', { type: 'text', class: 'fedit', value: v.toFixed(digits) });
+    field.append(inp); inp.focus(); inp.select();
+    const done = (ok) => { if (!inp.isConnected) return; const val = inp.value; inp.remove(); if (ok && isFinite(parseFloat(val))) set(parseFloat(val), true); };
+    inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') done(true); if (e.key === 'Escape') done(false); });
+    inp.addEventListener('blur', () => done(true));
+  });
+  field.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); set(v - step, true); }
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); set(v + step, true); }
+  });
+  return h('div', { class: 'row' }, h('label', {}, label), field);
+}
+function check(label, value, onchange) {
+  const b = h('button', { class: 'toggle' + (value ? ' on' : '') }, value ? 'On' : 'Off');
+  b.addEventListener('click', () => { value = !value; b.classList.toggle('on', value); b.textContent = value ? 'On' : 'Off'; onchange(value); });
+  return h('div', { class: 'row' }, h('label', {}, label), b);
+}
+function cmd(id, c, extra = {}) { chan.postMessage({ t: 'layerCmd', id, cmd: c, ...extra }); }
+function renderProps() {
+  const box = $('props');
+  box.innerHTML = '';
+  const l = selLayer();
+  if (!l) { box.append(h('p', { class: 'hint' }, 'Select a layer to change it.')); return; }
+  const st = lstat(l.id);
+  const kind = kindOf(l);
+  const [ft, fc] = famOf(kind, l.media);
+  box.append(h('div', { class: 'ophead ' + fc }, h('span', { class: 'tag' }, ft), h('span', { class: 'ptitle' }, l.name)));
+  if (st.error) box.append(h('p', { class: 'hint err' }, st.error));
+
+  if (l.type === 'auto' || ((l.type === 'pano' || l.type === 'flat') && l.media !== 'slides')) {
+    box.append(seg('Show as', [['pano', '360°'], ['flat', 'Flat']], kind, (v) => updateLayer(l.id, { type: v, rect: l.rect || presets(cfg).main.rect.slice() }, true)));
+  }
+  if (l.type === 'youtube') {
+    const fmtv = l.as === 'flat' ? 'flat' : l.proj === 'auto' && l.stereo === 'auto' ? 'auto'
+      : l.proj === 'eac' ? (l.stereo === 'sbs' || l.stereo === 'tb' ? 'eac3d' : 'eac') : l.stereo === 'tb' ? '3d' : 'equi';
+    const F = { auto: { as: 'pano', proj: 'auto', stereo: 'auto' }, equi: { as: 'pano', proj: 'equirect', stereo: 'mono' },
+      eac: { as: 'pano', proj: 'eac', stereo: 'mono' }, '3d': { as: 'pano', proj: 'equirect', stereo: 'tb' },
+      eac3d: { as: 'pano', proj: 'eac', stereo: 'sbs' }, flat: { as: 'flat' } };
+    box.append(h('div', { class: 'row' }, h('label', {}, 'Format'),
+      h('div', { class: 'chips' }, [['auto', 'Auto'], ['equi', '360 (2:1)'], ['eac', '360 (16:9)'], ['3d', '3D 360'], ['eac3d', '3D 360 (16:9)'], ['flat', 'Non-360']]
+        .map(([k, t]) => h('button', { class: k === fmtv ? 'on' : '', onclick: () => updateLayer(l.id, F[k], true) }, t)))));
+    if (l.as !== 'flat') box.append(seg('Turn', [['auto', 'Auto'], ['0', '0°'], ['1', '90°'], ['2', '180°'], ['3', '270°']], l.rot === undefined ? 'auto' : String(l.rot),
+      (v) => updateLayer(l.id, { rot: v === 'auto' ? undefined : +v }, true)),
+    h('p', { class: 'hint' }, 'If the picture is on its side or upside down, turn it here. Auto turns YouTube\'s 3D cubemaps the right way.'));
+    if (st.loaded) {
+      const pr = resolveProj(l, st.aspect || 2, st.proj);
+      const what = st.ad ? 'Advert playing on the wall. The video starts after it.'
+        : l.as === 'flat' ? 'Showing as a flat video.'
+        : `Showing as ${pr.proj === 'eac' ? 'YouTube cubemap' : 'equirectangular'}${pr.stereo === 'tb' ? ', 3D top and bottom, left eye' : pr.stereo === 'sbs' ? ', 3D side by side, left eye' : ''}${pr.rot ? `, turned ${pr.rot * 90}°` : ''}.`;
+      box.append(h('p', { class: 'hint' }, (st.vsize ? `Stream ${st.vsize[0]}×${st.vsize[1]}. ` : '') + what));
+    }
+    box.append(h('p', { class: 'hint' }, 'If the picture looks folded or doubled, pick the format by hand. Most YouTube 360 videos are "360 (16:9)" while they stream. Adverts play on the wall before the video, just like on YouTube.'));
+  }
+  // media transport
+  if (l.media === 'video') {
+    const tr = h('div', { class: 'transport' },
+      h('button', { class: 'big', onclick: () => cmd(l.id, 'toggle') }, st.playing ? '❚❚ Pause' : '▶ Play'),
+      h('button', { onclick: () => cmd(l.id, 'restart') }, '⟲ Restart'));
+    const seek = h('input', { type: 'range', min: 0, max: Math.max(1, st.duration || 1), step: 0.1, value: st.time || 0, id: 'seek' });
+    seek.addEventListener('pointerdown', () => { seek.dataset.drag = '1'; });
+    seek.addEventListener('change', () => { cmd(l.id, 'seek', { time: +seek.value }); delete seek.dataset.drag; });
+    box.append(tr, h('div', { class: 'row' }, h('span', { class: 'val', id: 'tcur' }, fmt(st.time)), seek, h('span', { class: 'val' }, fmt(st.duration))),
+      check('Loop', l.loop !== false, (v) => updateLayer(l.id, { loop: v })),
+      check('Mute', !!st.muted, (v) => { l.muted = v; cmd(l.id, 'mute', { on: v }); pushLayers(false); }),
+      slider('Volume', 0, 100, 1, Math.round(cfg.volume * 100), (v) => { cfg.volume = v / 100; chan.postMessage({ t: 'volume', v: cfg.volume }); saveConfig(); }, '%'));
+  }
+  if (l.media === 'slides') {
+    box.append(h('div', { class: 'transport' },
+      h('button', { onclick: () => cmd(l.id, 'slide', { delta: -1 }) }, '◀ Previous'),
+      h('span', { class: 'muted' }, st.slides ? `Slide ${st.slide + 1} of ${st.slides}` : ''),
+      h('button', { onclick: () => cmd(l.id, 'slide', { delta: 1 }) }, 'Next ▶')));
+  }
+  if (kind === 'flat' || kind === 'web') {
+    const P = presets(cfg);
+    const keys = kind === 'web' && !SHELL ? ['main'] : presetKeys(cfg);
+    box.append(h('div', { class: 'row' }, h('label', {}, 'Place on'),
+      h('div', { class: 'chips' }, keys.map((k) => h('button', { onclick: () => updateLayer(l.id, { rect: P[k].rect.slice() }, true) }, P[k].label)))));
+    if (kind === 'flat') {
+      box.append(seg('Size', [['fit', 'Fit'], ['fill', 'Fill'], ['stretch', 'Stretch']], l.fit || 'fit', (v) => updateLayer(l.id, { fit: v }, true)));
+      box.append(check('Glow', !!l.glow, (v) => updateLayer(l.id, { glow: v })));
+      box.append(slider('Opacity', 0, 100, 1, Math.round((l.opacity ?? 1) * 100), (v) => updateLayer(l.id, { opacity: v / 100 }), '%'));
+    }
+    if (kind === 'web' && SHELL) {
+      const urlIn = h('input', { type: 'text', value: l.url || '', class: 'urlin' });
+      urlIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { window.cubeShell.webNav(l.id, 'load', urlIn.value); } });
+      box.append(h('div', { class: 'row' }, h('label', {}, 'Address'), urlIn),
+        h('div', { class: 'transport' },
+          h('button', { onclick: () => window.cubeShell.webNav(l.id, 'back') }, '◀ Back'),
+          h('button', { onclick: () => window.cubeShell.webNav(l.id, 'forward') }, 'Forward ▶'),
+          h('button', { onclick: () => window.cubeShell.webNav(l.id, 'reload') }, '⟳ Reload')),
+        slider('Zoom', 25, 400, 5, l.zoom || 100, (v) => updateLayer(l.id, { zoom: v }), '%'),
+        h('p', { class: 'hint' }, 'The page is drawn at the full resolution of the screens it covers. Raise the zoom to make its text bigger.'),
+        slider('Opacity', 0, 100, 1, Math.round((l.opacity ?? 1) * 100), (v) => updateLayer(l.id, { opacity: v / 100 }), '%'),
+        h('p', { class: 'hint' }, 'The page is drawn onto the canvas, so it can go anywhere, even across the corners. Click and type on it on the cube itself. Pages that are not shown in the preview still appear on the cube.'));
+    } else box.append(h('p', { class: 'hint' }, kind === 'web'
+      ? 'Web pages show on the wall only. Drag the box in the preview to move or resize it. Some websites refuse to be shown inside another page.'
+      : 'Drag the box in the preview to move it, or drag a corner to resize. It can fold across the corners onto the floor or ceiling.'));
+  }
+  if (kind === 'pano') {
+    const prj = resolveProj(l, st.aspect || 2);
+    const auto = prj.proj === 'eac' || l.type === 'youtube' ? [360, 180] : panoCoverage(prj.eyeAspect);
+    const hf = l.hfov || auto[0], vf = l.vfov || auto[1];
+    box.append(slider('Turn', -180, 180, 1, l.yaw || 0, (v) => updateLayer(l.id, { yaw: v }), '°'),
+      slider('Tilt', -45, 45, 1, l.pitch || 0, (v) => updateLayer(l.id, { pitch: v }), '°'),
+      h('div', { class: 'row' }, h('label', {}, 'Field of view'),
+        h('div', { class: 'seg' }, h('button', { class: l.fov ? '' : 'on', onclick: () => updateLayer(l.id, { fov: undefined }, true) }, 'Auto'))),
+      slider('', 30, 400, 5, l.fov || 100, (v) => updateLayer(l.id, { fov: v }), '%'),
+      h('p', { class: 'hint' }, '100% is true perspective. Higher fits more of the 360 picture onto the screens, like stepping back inside it. Auto uses true perspective, except for 360 pages (Igloo games) on screens that are not the half-cube, which fit about as much as the Igloo shows.'),
+      slider('Covers across', 30, 360, 1, hf, (v) => updateLayer(l.id, { hfov: v }), '°'),
+      slider('Covers up/down', 10, 180, 1, vf, (v) => updateLayer(l.id, { vfov: v }), '°'),
+      h('div', { class: 'transport' }, h('button', { onclick: () => updateLayer(l.id, { hfov: null, vfov: null }, true) }, 'Detect from picture shape')),
+      h('p', { class: 'hint' }, 'How much of the view the picture covers. A full 360° picture is 360° × 180°. A phone panorama usually covers about 360° × 60°. Uncovered parts stay black.'),
+      h('p', { class: 'hint' }, 'Drag in the preview to turn the 360° picture. Put a 3D model above it to use it as the model\'s surroundings.'));
+  }
+  if (l.type === 'web' && SHELL) {
+    box.append(seg('Show as', [['flat', 'Flat page'], ['pano', '360 page']], l.as === 'pano' ? 'pano' : 'flat', (v) => updateLayer(l.id, { as: v === 'pano' ? 'pano' : undefined }, true)));
+    if (l.as === 'pano') {
+      box.append(seg('Detail', [['low', 'Low'], ['std', 'Standard'], ['high', 'High'], ['max', 'Max']], l.res || 'std', (v) => updateLayer(l.id, { res: v === 'std' ? undefined : v }, true)),
+        h('p', { class: 'hint' }, 'For pages that draw a 360 picture, such as the Igloo games. The page runs in Igloo mode and its picture wraps round the room in true perspective. Click and type on the screens to play. Low is lighter on the graphics card. High and Max are sharper and need a strong one. Max matches the Igloo (7680 × 3840).'),
+        h('div', { class: 'transport' }, h('button', { onclick: () => cmd(l.id, 'reload') }, '⟳ Reload page')));
+    }
+  }
+  if (l.type === 'text') renderTextProps(box, l);
+  if (l.type === 'colour') renderColourProps(box, l);
+  if (l.type === 'camera' || l.type === 'screen') renderLiveProps(box, l);
+  if (kind === 'model') renderModelProps(box, l, st);
+  if (['flat', 'pano', 'web'].includes(kind) && l.type !== 'colour') renderAdjust(box, l, kind);
+  if (kind === 'cube') box.append(h('p', { class: 'hint' }, 'A cube build takes over the whole room while it is visible. Click on the cube displays to play it.'));
+}
+// ------------------------------------------------------------ text, colour, camera, screen and adjustments
+const SWATCH = ['#e6e6e6', '#9a9a9a', '#4d7fa8', '#e0b84a', '#c0618f', '#45a85f', '#000000'];
+function colourRow(label, value, onpick) {
+  const inp = h('input', { type: 'color', value: value || '#ffffff', class: 'cpick' });
+  inp.addEventListener('input', () => onpick(inp.value));
+  return h('div', { class: 'row' }, h('label', {}, label),
+    h('div', { class: 'swatches' }, SWATCH.map((c) => h('button', { class: 'sw' + (c === value ? ' on' : ''), style: `background:${c}`, title: c, onclick: () => onpick(c, true) })), inp));
+}
+function head(text) { return h('div', { class: 'psub' }, text); }
+function renderTextProps(box, l) {
+  const t = l.text || {};
+  const set = (patch, re) => updateLayer(l.id, { text: { ...l.text, ...patch } }, re);
+  const ta = h('textarea', { class: 'txt', rows: 3 }, t.value ?? '');
+  ta.addEventListener('input', () => set({ value: ta.value }));
+  ta.addEventListener('keydown', (e) => e.stopPropagation());
+  box.append(head('Text'), h('div', { class: 'row top' }, h('label', {}, 'Words'), ta),
+    seg('Align', [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']], t.align || 'center', (v) => set({ align: v }, true)),
+    slider('Size', 0, 100, 1, t.size || 0, (v) => set({ size: v }), '%'),
+    h('p', { class: 'hint' }, 'Size 0% makes the words as big as the box allows.'),
+    check('Bold', t.bold !== false, (v) => set({ bold: v })),
+    colourRow('Colour', t.color || '#e6e6e6', (c, re) => set({ color: c }, re)),
+    check('Panel', !!t.panel, (v) => set({ panel: v })),
+    slider('Opacity', 0, 100, 1, Math.round((l.opacity ?? 1) * 100), (v) => updateLayer(l.id, { opacity: v / 100 }), '%'),
+    h('p', { class: 'hint' }, 'Drag the box in the preview to place the text. It can go on any surface.'));
+}
+function renderColourProps(box, l) {
+  const o = l.colour || {};
+  const set = (patch, re) => updateLayer(l.id, { colour: { ...l.colour, ...patch } }, re);
+  box.append(head('Colour'), seg('Fill', [['solid', 'Solid'], ['gradient', 'Gradient']], o.mode || 'solid', (v) => set({ mode: v }, true)),
+    colourRow(o.mode === 'gradient' ? 'From' : 'Colour', o.c1 || '#1a2a44', (c, re) => set({ c1: c }, re)));
+  if (o.mode === 'gradient') box.append(colourRow('To', o.c2 || '#000000', (c, re) => set({ c2: c }, re)), slider('Direction', 0, 360, 5, o.angle ?? 180, (v) => set({ angle: v }), '°'));
+  const P = presets(cfg);
+  box.append(h('div', { class: 'row' }, h('label', {}, 'Place on'),
+    h('div', { class: 'chips' }, presetKeys(cfg).map((k) => h('button', { onclick: () => updateLayer(l.id, { rect: P[k].rect.slice() }, true) }, P[k].label)))),
+  slider('Opacity', 0, 100, 1, Math.round((l.opacity ?? 1) * 100), (v) => updateLayer(l.id, { opacity: v / 100 }), '%'),
+  h('p', { class: 'hint' }, 'A colour wash behind or over other layers. Lower the opacity to tint what is underneath.'));
+}
+function renderLiveProps(box, l) {
+  box.append(head(l.type === 'camera' ? 'Camera' : 'Screen capture'));
+  if (l.type === 'camera') {
+    const selEl = h('select', {}, h('option', { value: '' }, 'Default camera'));
+    listCameras().then((cams) => { cams.forEach((c) => selEl.append(h('option', { value: c.deviceId, selected: c.deviceId === l.device }, c.label || 'Camera'))); });
+    selEl.addEventListener('change', () => updateLayer(l.id, { device: selEl.value || null, deviceLabel: selEl.value ? selEl.selectedOptions[0].textContent : null, name: selEl.selectedOptions[0].textContent }, true));
+    box.append(h('div', { class: 'row' }, h('label', {}, 'Device'), selEl));
+  } else box.append(h('div', { class: 'transport' }, h('button', { onclick: () => pickScreen(l.id) }, 'Pick another window or screen')));
+  box.append(seg('Show as', [['flat', 'Flat'], ['pano', '360°']], l.as === 'pano' ? 'pano' : 'flat', (v) => updateLayer(l.id, { as: v, rect: l.rect || presets(cfg).main.rect.slice() }, true)),
+    h('p', { class: 'hint' }, l.type === 'camera'
+      ? 'Webcams and HDMI capture cards both show up here. Pick 360° for a 360 camera in webcam mode.'
+      : 'Shows a window or screen live, for example PowerPoint in slide show, a browser or an app. Keep the window open, and not minimised.'));
+}
+function renderAdjust(box, l, kind) {
+  const a = l.adj || {};
+  const setA = (patch) => updateLayer(l.id, { adj: { ...l.adj, ...patch } });
+  box.append(head('Adjust'),
+    slider('Brightness', -50, 50, 1, a.b || 0, (v) => setA({ b: v })),
+    slider('Contrast', -50, 100, 1, a.c || 0, (v) => setA({ c: v })),
+    slider('Saturation', -100, 100, 1, a.s || 0, (v) => setA({ s: v })),
+    slider('Hue', -180, 180, 1, a.h || 0, (v) => setA({ h: v }), '°'));
+  if (kind === 'flat') {
+    const c = l.crop || [0, 0, 0, 0];
+    const setC = (i, v) => { const n = (l.crop || [0, 0, 0, 0]).slice(); n[i] = v; updateLayer(l.id, { crop: n }); };
+    box.append(slider('Crop left', 0, 45, 1, c[0], (v) => setC(0, v), '%'), slider('Crop top', 0, 45, 1, c[1], (v) => setC(1, v), '%'),
+      slider('Crop right', 0, 45, 1, c[2], (v) => setC(2, v), '%'), slider('Crop bottom', 0, 45, 1, c[3], (v) => setC(3, v), '%'));
+    const k = l.key || {};
+    const setK = (patch, re) => updateLayer(l.id, { key: { ...l.key, ...patch } }, re);
+    box.append(check('Chroma key', !!k.on, (v) => setK({ on: v }, true)));
+    if (k.on) box.append(colourRow('Key colour', k.color || '#00ff00', (cc, re) => setK({ color: cc }, re)),
+      slider('Similarity', 1, 50, 1, k.sim ?? 12, (v) => setK({ sim: v }), '%'), slider('Smoothness', 0, 40, 1, k.smooth ?? 8, (v) => setK({ smooth: v }), '%'),
+      h('p', { class: 'hint' }, 'Makes one colour see-through, for a green or blue screen. Put the layer above a 360 or another picture.'));
+  }
+  box.append(h('div', { class: 'transport' }, h('button', { onclick: () => updateLayer(l.id, { adj: null, crop: null, key: null }, true) }, 'Reset adjustments')));
+}
+async function listCameras() {
+  try {
+    let devs = await navigator.mediaDevices.enumerateDevices();
+    if (!devs.some((d) => d.kind === 'videoinput' && d.label)) {   // labels only appear after permission
+      try { const st = await navigator.mediaDevices.getUserMedia({ video: true }); st.getTracks().forEach((t) => t.stop()); devs = await navigator.mediaDevices.enumerateDevices(); } catch (e) { /* no permission */ }
+    }
+    return devs.filter((d) => d.kind === 'videoinput');
+  } catch (e) { return []; }
+}
+function pickDialog(title, items) {   // items: [{label, sub, thumb, value}]
+  return new Promise((resolve) => {
+    const close = (v) => { back.remove(); resolve(v); };
+    const grid = h('div', { class: 'pickgrid' }, items.map((it) => h('button', { class: 'pick', onclick: () => close(it.value) },
+      it.thumb ? h('img', { src: it.thumb, alt: '' }) : h('div', { class: 'noimg' }, it.icon || ''), h('span', {}, it.label), it.sub ? h('small', {}, it.sub) : null)));
+    const back = h('div', { class: 'dlgback', onclick: (e) => { if (e.target === back) close(null); } },
+      h('div', { class: 'dlg wide' }, h('p', {}, title), items.length ? grid : h('p', { class: 'hint' }, 'Nothing found.'), h('div', { class: 'dlgbtns' }, h('button', { onclick: () => close(null) }, 'Cancel'))));
+    back.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(null); });
+    document.body.append(back); back.querySelector('button').focus();
+  });
+}
+async function pickScreen(existingId) {
+  $('addmenu').hidden = true;
+  const list = await window.cubeShell.sources();
+  const v = await pickDialog('Pick a window or screen to show on the cube:', list.map((x) => ({ label: x.name, sub: x.screen ? 'Whole screen' : 'Window', thumb: x.thumb, value: x })));
+  if (!v) return;
+  if (existingId) updateLayer(existingId, { source: v.id, name: v.name }, true);
+  else addLayerDirect(layerFromItem({ kind: 'screen', name: v.name, source: v.id }, cfg));
+}
+async function pickCamera() {
+  $('addmenu').hidden = true;
+  const cams = await listCameras();
+  if (!cams.length) { await ask('No camera or capture card was found. Plug it in, then try again.', { ok: 'OK', noCancel: true }); return; }
+  const v = cams.length === 1 ? cams[0] : await pickDialog('Pick a camera or capture card:', cams.map((c, i) => ({ label: c.label || 'Camera ' + (i + 1), icon: 'CAM', value: c })));
+  if (!v) return;
+  addLayerDirect(layerFromItem({ kind: 'camera', name: v.label || 'Camera', device: v.deviceId, deviceLabel: v.label || null }, cfg));
+}
+function addLayerDirect(l) { layers.push(l); sel = l.id; pushLayers(); hintIfClosed(); }
+
+// ------------------------------------------------------------ cues (a running order, like an Igloo playlist)
+let cues = [], cueSel = -1, cueLive = -1, cueTimer = null, cueEnds = 0;
+const cloneLayers = (ls) => JSON.parse(JSON.stringify(ls));
+function goCue(i) {
+  if (i < 0 || i >= cues.length) return;
+  const c = cues[i];
+  cueLive = i; cueSel = i;
+  layers = cloneLayers(c.layers);
+  sel = layers.length ? layers[layers.length - 1].id : null;
+  chan.postMessage({ t: 'cue', layers, trans: c.trans || 'fade', dur: c.dur ?? 0.8 });
+  saveConfig(); renderLayers(); renderProps();
+  clearTimeout(cueTimer); cueEnds = 0;
+  if (c.auto > 0) { cueEnds = Date.now() + c.auto * 1000; cueTimer = setTimeout(() => { if (cueLive === i) goCue(i + 1 < cues.length ? i + 1 : (c.loop ? 0 : i)); }, c.auto * 1000); }
+  renderCues();
+}
+// the clicker's next and back: step through slides first, then move to the next cue
+function stepShow(dir) {
+  const sl = [...layers].reverse().find((l) => l.media === 'slides' && l.visible !== false);
+  const st = sl && lstat(sl.id);
+  if (sl && st && st.slides) {
+    const at = st.slide || 0;
+    if ((dir > 0 && at < st.slides - 1) || (dir < 0 && at > 0) || !cues.length) { cmd(sl.id, 'slide', { delta: dir }); return; }
+  }
+  if (cues.length) goCue(clamp((cueLive < 0 ? (dir > 0 ? -1 : 1) : cueLive) + dir, 0, cues.length - 1));
+}
+function renderCues() {
+  const box = $('cues');
+  if (!box) return;
+  box.innerHTML = '';
+  if (!cues.length) box.append(h('div', { class: 'empty' }, 'Build a running order: set up the canvas, then "+ Cue" to remember it. Go, or the clicker, moves through the cues.'));
+  cues.forEach((c, i) => {
+    const left = i === cueLive && cueEnds ? Math.max(0, Math.ceil((cueEnds - Date.now()) / 1000)) : 0;
+    box.append(h('div', { class: 'cue' + (i === cueSel ? ' on' : '') + (i === cueLive ? ' live' : ''),
+      onclick: (e) => { if (e.target.closest('button') || cueSel === i) return; cueSel = i; box.querySelectorAll('.cue').forEach((el, k) => el.classList.toggle('on', k === i)); renderCueTail(); },
+      ondblclick: () => goCue(i) },
+      h('span', { class: 'cn' }, String(i + 1)), h('span', { class: 'cname' }, c.name),
+      h('span', { class: 'cmeta' }, (c.trans === 'cut' ? 'Cut' : `Fade ${c.dur ?? 0.8}s`) + (c.auto > 0 ? `, next in ${i === cueLive && left ? left : c.auto}s` : '')),
+      h('button', { class: 'icon', title: 'Go to this cue', onclick: () => goCue(i) }, '▶')));
+  });
+  box.append(h('div', { id: 'cuetail' }));
+  renderCueTail();
+}
+function renderCueTail() {
+  const box = $('cuetail');
+  if (!box) return;
+  box.innerHTML = '';
+  const c = cues[cueSel];
+  const bar = h('div', { class: 'cuebar' },
+    h('button', { onclick: () => { cues.splice(cueSel + 1, 0, { id: newId(), name: 'Cue ' + (cues.length + 1), layers: cloneLayers(layers), trans: 'fade', dur: 0.8, auto: 0 }); cueSel = cueSel + 1; saveConfig(); renderCues(); }, title: 'Remember the canvas as it is now' }, '+ Cue'),
+    c ? h('button', { onclick: () => { c.layers = cloneLayers(layers); saveConfig(); renderCues(); impStatus(`"${c.name}" now matches the canvas.`); }, title: 'Replace this cue with the canvas as it is now' }, 'Update') : null,
+    c ? h('button', { onclick: async () => { const n = ((await ask('Cue name:', { input: c.name, ok: 'Rename' })) || '').trim(); if (n) { c.name = n; saveConfig(); renderCues(); } } }, 'Rename') : null,
+    c ? h('button', { class: 'icon', title: 'Move up', onclick: () => { if (cueSel > 0) { [cues[cueSel - 1], cues[cueSel]] = [cues[cueSel], cues[cueSel - 1]]; if (cueLive === cueSel) cueLive--; else if (cueLive === cueSel - 1) cueLive++; cueSel--; saveConfig(); renderCues(); } } }, '▲') : null,
+    c ? h('button', { class: 'icon', title: 'Move down', onclick: () => { if (cueSel < cues.length - 1) { [cues[cueSel + 1], cues[cueSel]] = [cues[cueSel], cues[cueSel + 1]]; if (cueLive === cueSel) cueLive++; else if (cueLive === cueSel + 1) cueLive--; cueSel++; saveConfig(); renderCues(); } } }, '▼') : null,
+    c ? h('button', { class: 'icon', title: 'Delete cue', onclick: () => { cues.splice(cueSel, 1); if (cueLive === cueSel) cueLive = -1; else if (cueLive > cueSel) cueLive--; cueSel = Math.min(cueSel, cues.length - 1); saveConfig(); renderCues(); } }, '✕') : null);
+  box.append(bar);
+  if (c) {
+    box.append(seg('Transition', [['fade', 'Fade'], ['cut', 'Cut']], c.trans || 'fade', (v) => { c.trans = v; saveConfig(); renderCues(); }));
+    if (c.trans !== 'cut') box.append(slider('Fade time', 0.2, 5, 0.1, c.dur ?? 0.8, (v) => { c.dur = v; saveConfig(); }, 's', 1));
+    box.append(slider('Next after', 0, 600, 1, c.auto || 0, (v) => { c.auto = v; saveConfig(); }, 's'),
+      h('p', { class: 'hint' }, '0 s waits for Next. Use a time to run cues on their own, for a looping display.'),
+      check('Loop to the start', !!c.loop, (v) => { c.loop = v; saveConfig(); }));
+  }
+}
+setInterval(() => { if (cueEnds) { const el = document.querySelector('.cue.live .cmeta'); const c = cues[cueLive]; if (el && c) el.textContent = (c.trans === 'cut' ? 'Cut' : `Fade ${c.dur ?? 0.8}s`) + `, next in ${Math.max(0, Math.ceil((cueEnds - Date.now()) / 1000))}s`; } }, 500);
+$('cuego').addEventListener('click', () => goCue(cueSel >= 0 ? (cueLive === cueSel && cueSel + 1 < cues.length ? cueSel + 1 : cueSel) : 0));
+$('cueprev').addEventListener('click', () => stepShow(-1));
+$('cuenext').addEventListener('click', () => stepShow(1));
+
+const UNITS = [[1, 'Metres'], [0.01, 'Centimetres'], [0.001, 'Millimetres'], [0.0254, 'Inches'], [0.3048, 'Feet']];
+function renderModelProps(box, l, st) {
+  const m = { ...MODEL_DEFAULTS, ...(l.model || {}) };
+  const setM = (patch, rerender = false) => updateLayer(l.id, { model: patch }, rerender);
+  box.append(seg('Mode', [['showcase', 'Showcase'], ['walk', 'Walk through']], m.mode, (v) => {
+    setM({ mode: v }, true);
+    if (v === 'walk') setTimeout(() => chan.postMessage({ t: 'walkStart', id: l.id }), 50);
+  }));
+  if (m.mode === 'showcase') {
+    box.append(slider('Size', 0.2, 12, 0.1, m.size, (v) => setM({ size: v }), ' m', 1),
+      slider('Height', 0, 4, 0.05, m.height, (v) => setM({ height: v }), ' m', 2),
+      slider('Distance', 0.8, 20, 0.1, m.distance, (v) => setM({ distance: v }), ' m', 1),
+      check('Auto-rotate', m.autoRotate, (v) => setM({ autoRotate: v })),
+      h('div', { class: 'transport' }, h('button', { onclick: () => chan.postMessage({ t: 'resetView', id: l.id }) }, 'Reset view')),
+      h('p', { class: 'hint' }, 'Drag in the preview to turn the model. Scroll to move it closer or further. Distance is measured from the sweet spot, so under about 2.7 m the model comes out in front of the wall.'));
+  } else {
+    box.append(h('div', { class: 'row' }, h('label', {}, 'Model units'),
+      h('select', { onchange: (e) => { setM({ scale: +e.target.value }); setTimeout(() => chan.postMessage({ t: 'walkStart', id: l.id }), 50); } },
+        UNITS.map(([v, t]) => h('option', { value: v, selected: Math.abs(m.scale - v) < 1e-9 }, t)))),
+      slider('Walk speed', 0.3, 8, 0.1, m.speed, (v) => setM({ speed: v }), ' m/s', 1),
+      h('div', { class: 'transport' }, h('button', { onclick: () => chan.postMessage({ t: 'walkStart', id: l.id }) }, 'Back to the start')),
+      h('p', { class: 'hint' }, 'Click the preview, then use W A S D to move, Q and E or the arrow keys to turn, R and C to go up and down. Dragging in the preview also turns. An Xbox controller plugged into the cube PC works too.'));
+  }
+  box.append(seg('Lighting', [['studio', 'Studio'], ['outdoor', 'Outdoor'], ['pano', 'From 360°']], m.light, (v) => setM({ light: v }, true)),
+    slider('Brightness', 0.3, 2.5, 0.05, m.exposure, (v) => setM({ exposure: v }), '', 2),
+    check(m.mode === 'walk' ? 'Ground grid' : 'Floor shadow', m.ground, (v) => setM({ ground: v })));
+  if (st.size) box.append(h('p', { class: 'hint' }, `Model size in its own units: ${st.size.map((x) => +x.toPrecision(3)).join(' × ')}${st.anim ? '. Its animations are playing.' : ''}`));
+  if (status && status.gamepad) box.append(h('p', { class: 'hint ok' }, 'Controller connected.'));
+}
+function updateLive() {
+  const l = selLayer();
+  if (!l || l.media !== 'video') return;
+  const st = lstat(l.id), seek = $('seek');
+  if (seek && !seek.dataset.drag) { seek.max = Math.max(1, st.duration || 1); seek.value = st.time || 0; }
+  const t = $('tcur'); if (t) t.textContent = fmt(st.time);
+}
+
+// ------------------------------------------------------------ live preview of the merged canvas
+const pv = $('preview');
+const pctx = pv.getContext('2d');
+const pvframe = $('pvframe');
+// the preview is a tiny copy of the renderer (role=preview) drawing ceiling, wall and floor unfolded
+function sizePreview() {
+  const { W, T } = canvasDims(cfg);
+  const box = $('pvwrap');
+  const maxW = box.clientWidth - 24, maxH = Math.max(200, box.clientHeight - 24);
+  let w = maxW, hh = w * T / W;
+  if (hh > maxH) { hh = maxH; w = hh * W / T; }
+  w = Math.round(w); hh = Math.round(hh);
+  const dpr = devicePixelRatio;
+  for (const el of [pv, pvframe]) { el.style.width = w + 'px'; el.style.height = hh + 'px'; }
+  $('pvbox').style.width = w + 'px'; $('pvbox').style.height = hh + 'px';
+  if (pv.width !== Math.round(w * dpr) || pv.height !== Math.round(hh * dpr)) { pv.width = Math.round(w * dpr); pv.height = Math.round(hh * dpr); }
+}
+function drawPreview() {
+  sizePreview();
+  $('canvashint').textContent = rigOf(cfg).kind === 'row' ? 'Side by side' : 'Unfolded';
+  const Wp = pv.width, Hp = pv.height, dpr = devicePixelRatio;
+  pctx.setTransform(1, 0, 0, 1, 0, 0);
+  pctx.clearRect(0, 0, Wp, Hp);
+  const rg = rigOf(cfg);
+  pctx.strokeStyle = 'rgba(255,255,255,0.35)'; pctx.lineWidth = dpr; pctx.setLineDash([6 * dpr, 4 * dpr]);
+  for (const n of rg.names) { const c = rg.geo[n].canvas; pctx.strokeRect(c[0] * Wp + 0.5, c[1] * Hp + 0.5, c[2] * Wp - 1, c[3] * Hp - 1); }
+  pctx.setLineDash([]);
+  pctx.font = `600 ${11 * dpr}px system-ui`; pctx.textAlign = 'left'; pctx.textBaseline = 'top';
+  for (const n of rg.names) {
+    const c = rg.geo[n].canvas;
+    const t = surfLabel(cfg, n).toUpperCase(), x = c[0] * Wp + 4 * dpr, y = c[1] * Hp + 5 * dpr;
+    pctx.fillStyle = 'rgba(0,0,0,0.45)'; pctx.fillRect(x, y - 2 * dpr, pctx.measureText(t).width + 6 * dpr, 15 * dpr);
+    pctx.fillStyle = 'rgba(255,255,255,0.8)'; pctx.fillText(t, x + 3 * dpr, y);
+  }
+  for (const l of layers) {
+    const k = kindOf(l);
+    if (!(k === 'flat' || k === 'web') || !l.rect) continue;
+    const [u, v, w, hh] = l.rect;
+    const on = l.id === sel;
+    if (k === 'web' && l.visible !== false) {     // web pages only show on the real wall, so mark where
+      pctx.fillStyle = 'rgba(240,168,200,0.18)'; pctx.fillRect(u * Wp, v * Hp, w * Wp, hh * Hp);
+      pctx.fillStyle = 'rgba(255,220,235,0.9)'; pctx.font = `600 ${11 * dpr}px system-ui`; pctx.textAlign = 'center'; pctx.textBaseline = 'middle';
+      pctx.fillText('Web page: ' + l.name, (u + w / 2) * Wp, (v + hh / 2) * Hp);
+    }
+    pctx.strokeStyle = on ? '#ffd27a' : 'rgba(160,190,255,0.6)'; pctx.lineWidth = (on ? 2 : 1) * dpr;
+    pctx.setLineDash(l.visible === false ? [4 * dpr, 4 * dpr] : []);
+    pctx.strokeRect(u * Wp, v * Hp, w * Wp, hh * Hp);
+    pctx.setLineDash([]);
+    if (on) {
+      pctx.fillStyle = '#ffd27a';
+      for (const [cx, cy] of corners(l.rect)) pctx.fillRect(cx * Wp - 4 * dpr, cy * Hp - 4 * dpr, 8 * dpr, 8 * dpr);
+      pctx.font = `600 ${11 * dpr}px system-ui`; pctx.textAlign = 'left'; pctx.textBaseline = 'bottom';
+      pctx.fillText(l.name, u * Wp + 4 * dpr, Math.max(13 * dpr, v * Hp - 3 * dpr));
+    }
+  }
+  const s = selLayer();
+  if (s && (kindOf(s) === 'model' || kindOf(s) === 'pano')) {
+    pctx.font = `600 ${11 * dpr}px system-ui`; pctx.fillStyle = '#ffd27a'; pctx.textAlign = 'center'; pctx.textBaseline = 'bottom';
+    const walk = kindOf(s) === 'model' && (s.model || {}).mode === 'walk';
+    pctx.fillText(kindOf(s) === 'pano' ? 'Drag to turn the 360° picture' : walk ? 'Click here, then W A S D to walk, Q E to turn' : 'Drag to turn the model, scroll to zoom', Wp / 2, Hp - 6 * dpr);
+  }
+}
+function corners(r) { const [u, v, w, hh] = r; return [[u, v], [u + w, v], [u, v + hh], [u + w, v + hh]]; }
+let lastDraw = 0;
+function previewLoop(t) { if (t - lastDraw > 60) { lastDraw = t; drawPreview(); } requestAnimationFrame(previewLoop); }
+
+// dragging on the preview
+let drag = null;
+// e.cuv: a canvas point given directly (from the 3D view)
+function pvUV(e) { if (e.cuv) return e.cuv; const r = pv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; }
+function snapLines() {
+  const rg = rigOf(cfg), u = new Set([0, 0.5, 1]), v = new Set([0, 1]);
+  for (const n of rg.names) { const c = rg.geo[n].canvas; u.add(c[0]); u.add(c[0] + c[2]); v.add(c[1]); v.add(c[1] + c[3]); }
+  return { u: [...u], v: [...v] };
+}
+function snap(val, lines, tolPx, sizePx) { for (const L of lines) if (Math.abs(val - L) * sizePx < tolPx) return L; return val; }
+function pvCapture(e) { if (!e.cuv) pv.setPointerCapture(e.pointerId); }
+function pvRect(e) { if (!e.cuv) return pv.getBoundingClientRect(); const { W, T } = canvasDims(cfg); return { width: 1400, height: 1400 * T / W }; }
+function pvDown(e) {
+  if (!e.cuv) pv.focus();
+  const [u, v] = pvUV(e);
+  const rect = pvRect(e);
+  const tolU = 9 / rect.width, tolV = 9 / rect.height;
+  const s = selLayer();
+  const boxy = (l) => l && (kindOf(l) === 'flat' || kindOf(l) === 'web') && l.rect;
+  if (boxy(s)) {
+    const ci = corners(s.rect).findIndex(([cu, cv]) => Math.abs(cu - u) < tolU && Math.abs(cv - v) < tolV);
+    if (ci >= 0) { drag = { mode: 'resize', id: s.id, corner: ci, start: s.rect.slice() }; pvCapture(e); return; }
+  }
+  const inside = (l) => boxy(l) && u >= l.rect[0] && u <= l.rect[0] + l.rect[2] && v >= l.rect[1] && v <= l.rect[1] + l.rect[3];
+  const hit = boxy(s) && inside(s) ? s : [...layers].reverse().find((l) => l.visible !== false && inside(l));
+  if (hit) {
+    if (hit.id !== sel) { sel = hit.id; renderLayers(); renderProps(); }
+    drag = { mode: 'move', id: hit.id, u0: u, v0: v, start: hit.rect.slice() };
+    pvCapture(e); return;
+  }
+  const target = s && (kindOf(s) === 'model' || kindOf(s) === 'pano') ? s : [...layers].reverse().find((l) => l.visible !== false && (kindOf(l) === 'model' || kindOf(l) === 'pano'));
+  if (target) {
+    if (target.id !== sel) { sel = target.id; renderLayers(); renderProps(); }
+    drag = { mode: 'spin', id: target.id, x: e.clientX, y: e.clientY };
+    pvCapture(e);
+  }
+}
+pv.addEventListener('pointerdown', pvDown);
+function pvMove(e) {
+  if (!drag) return;
+  const l = layers.find((x) => x.id === drag.id);
+  if (!l) return;
+  const rect = pvRect(e);
+  const SL = snapLines();
+  if (drag.mode === 'move') {
+    const [u, v] = pvUV(e);
+    let nu = drag.start[0] + (u - drag.u0), nv = drag.start[1] + (v - drag.v0);
+    const w = drag.start[2], hh = drag.start[3];
+    const su = snap(nu, SL.u, 8, rect.width), su2 = snap(nu + w, SL.u, 8, rect.width);
+    nu = su !== nu ? su : su2 !== nu + w ? su2 - w : nu;
+    const sv = snap(nv, SL.v, 8, rect.height), sv2 = snap(nv + hh, SL.v, 8, rect.height);
+    nv = sv !== nv ? sv : sv2 !== nv + hh ? sv2 - hh : nv;
+    l.rect = [nu, nv, w, hh];
+    pushLayers(false);
+  } else if (drag.mode === 'resize') {
+    let [u, v] = pvUV(e);
+    u = snap(u, SL.u, 8, rect.width); v = snap(v, SL.v, 8, rect.height);
+    let [x0, y0, w, hh] = drag.start;
+    let x1 = x0 + w, y1 = y0 + hh;
+    if (drag.corner === 0 || drag.corner === 2) x0 = u; else x1 = u;
+    if (drag.corner === 0 || drag.corner === 1) y0 = v; else y1 = v;
+    const nx0 = Math.min(x0, x1), nx1 = Math.max(x0, x1), ny0 = Math.min(y0, y1), ny1 = Math.max(y0, y1);
+    l.rect = [nx0, ny0, Math.max(0.01, nx1 - nx0), Math.max(0.005, ny1 - ny0)];
+    pushLayers(false);
+  } else if (drag.mode === 'spin') {
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    drag.x = e.clientX; drag.y = e.clientY;
+    if (kindOf(l) === 'pano') {
+      l.yaw = (((l.yaw || 0) - dx * 0.4 + 540) % 360) - 180;
+      l.pitch = clamp((l.pitch || 0) + dy * 0.2, -45, 45);
+      pushLayers(false);
+    } else chan.postMessage({ t: 'spin', id: l.id, dyaw: dx * 0.01, dpitch: dy * 0.006 });
+  }
+}
+pv.addEventListener('pointermove', pvMove);
+function pvUp() { if (drag) renderProps(); drag = null; }
+pv.addEventListener('pointerup', pvUp);
+pv.addEventListener('wheel', (e) => {
+  const s = selLayer() || [...layers].reverse().find((l) => kindOf(l) === 'model');
+  if (!s || kindOf(s) !== 'model') return;
+  e.preventDefault();
+  if ((s.model || {}).mode === 'walk') chan.postMessage({ t: 'nav', id: s.id, v: { fwd: e.deltaY < 0 ? 1 : -1 } });
+  else chan.postMessage({ t: 'spin', id: s.id, dzoom: e.deltaY * 0.004 });
+}, { passive: false });
+
+// walking with the keyboard while the preview has focus
+const held = new Set();
+function walkTarget() {
+  const s = selLayer();
+  if (s && kindOf(s) === 'model') return s;
+  return [...layers].reverse().find((l) => kindOf(l) === 'model' && l.visible !== false);
+}
+function navVector() {
+  const k = (...a) => a.some((x) => held.has(x));
+  return { fwd: (k('w', 'arrowup') ? 1 : 0) - (k('s', 'arrowdown') ? 1 : 0), strafe: (k('d') ? 1 : 0) - (k('a') ? 1 : 0),
+    turn: (k('q', 'arrowleft') ? 1 : 0) - (k('e', 'arrowright') ? 1 : 0), rise: (k('r') ? 1 : 0) - (k('c') ? 1 : 0) };
+}
+function sendNav() {
+  const t = walkTarget();
+  if (!t) return;
+  const v = navVector();
+  if ((t.model || {}).mode === 'walk') chan.postMessage({ t: 'nav', id: t.id, v });
+  else if (v.turn || v.fwd) chan.postMessage({ t: 'spin', id: t.id, dyaw: -v.turn * 0.05, dzoom: -v.fwd * 0.08 });
+}
+const NAVKEYS = ['w', 'a', 's', 'd', 'q', 'e', 'r', 'c', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'];
+pv.addEventListener('keydown', (e) => {
+  const k = e.key.toLowerCase();
+  if (NAVKEYS.includes(k)) { e.preventDefault(); e.stopPropagation(); if (!held.has(k)) { held.add(k); sendNav(); } return; }
+  if (k === 'delete' && sel) { removeLayer(sel); e.preventDefault(); }
+});
+pv.addEventListener('keyup', (e) => { const k = e.key.toLowerCase(); if (held.delete(k)) sendNav(); });
+pv.addEventListener('blur', () => { held.clear(); sendNav(); });
+setInterval(() => { if (held.size) sendNav(); }, 200);
+
+// ------------------------------------------------------------ in-page dialog
+// (browser confirm/prompt boxes make Chrome leave fullscreen on the cube windows, so they are never used)
+function ask(text, { input = null, ok = 'OK', noCancel = false } = {}) {
+  return new Promise((resolve) => {
+    const inp = input !== null ? h('input', { type: 'text', value: input, class: 'dlginput' }) : null;
+    const close = (v) => { back.remove(); resolve(v); };
+    const okBtn = h('button', { class: 'primary', onclick: () => close(inp ? inp.value : true) }, ok);
+    const back = h('div', { class: 'dlgback', onclick: (e) => { if (e.target === back && !noCancel) close(inp ? null : false); } },
+      h('div', { class: 'dlg' }, h('p', {}, text), inp,
+        h('div', { class: 'dlgbtns' }, noCancel ? null : h('button', { onclick: () => close(inp ? null : false) }, 'Cancel'), okBtn)));
+    back.addEventListener('keydown', (e) => { if (e.key === 'Enter') okBtn.click(); if (e.key === 'Escape' && !noCancel) close(inp ? null : false); });
+    document.body.append(back);
+    (inp || okBtn).focus(); if (inp) inp.select();
+  });
+}
+
+// ------------------------------------------------------------ sessions
+async function loadSessions() {
+  let list = [];
+  try { const r = await fetch('/api/sessions', { cache: 'no-store' }); list = (await r.json()).sessions || []; } catch (e) { /* none */ }
+  const sel2 = $('sessions');
+  sel2.innerHTML = '';
+  sel2.append(h('option', { value: '' }, list.length ? 'Choose a session…' : 'No saved sessions yet'));
+  for (const s of list) sel2.append(h('option', { value: s.name, selected: s.name === sessionName }, s.name));
+}
+async function saveSession(asNew) {
+  let name = sessionName;
+  if (asNew || !name) {
+    name = ((await ask('Name for this session:', { input: sessionName || 'My session', ok: 'Save' })) || '').trim();
+    if (!name) return;
+  }
+  if (!/^[\w\- .()']+$/.test(name)) { await ask('Use letters, numbers, spaces, dots, dashes or brackets in the name.', { ok: 'OK', noCancel: true }); return; }
+  const r = await fetch('/api/sessions/' + encodeURIComponent(name), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, layers, cues }) });
+  if (r.ok) { sessionName = name; $('sessnote').textContent = `Saved "${name}"`; loadSessions(); }
+}
+async function openSession(name) {
+  if (!name) return;
+  const r = await fetch('/api/sessions/' + encodeURIComponent(name), { cache: 'no-store' });
+  if (!r.ok) return;
+  const s = await r.json();
+  layers = Array.isArray(s.layers) ? s.layers : [];
+  cues = Array.isArray(s.cues) ? s.cues : []; cueLive = -1; cueSel = cues.length ? 0 : -1; renderCues();
+  sel = layers.length ? layers[layers.length - 1].id : null;
+  sessionName = name; $('sessnote').textContent = `Loaded "${name}"`;
+  pushLayers();
+}
+async function deleteSession() {
+  const name = $('sessions').value;
+  if (!name || !(await ask(`Delete the session "${name}"?`, { ok: 'Delete' }))) return;
+  await fetch('/api/sessions/' + encodeURIComponent(name), { method: 'DELETE' });
+  if (sessionName === name) sessionName = '';
+  loadSessions();
+}
+
+// ------------------------------------------------------------ setup tab
+function numInput(value, onchange, step = 0.05) {
+  const i = h('input', { type: 'number', step, value });
+  i.addEventListener('change', () => { if (isFinite(+i.value) && i.value !== '') onchange(+i.value); });
+  return i;
+}
+function renderSetup() {
+  const box = $('setup');
+  box.innerHTML = '';
+  const layoutSel = h('select', { onchange: (e) => { cfg.layout = e.target.value; pushCfg(); renderSetup(); } },
+    Object.entries(LAYOUTS).filter(([k, l]) => (SHELL ? k !== 'three' : !l.shell)).map(([k, l]) => h('option', { value: k, selected: cfg.layout === k }, l.label)));
+  const diag = h('canvas', { width: 480, height: 300, class: 'diag' });
+  box.append(renderRigSetup());
+  const sec = h('section', {}, h('h3', {}, 'Output'), h('div', { class: 'row' }, h('label', {}, 'Layout'), layoutSel));
+  if (cfg.layout === 'three' || cfg.layout === 'span') {
+    sec.append(h('p', { class: 'hint' }, cfg.layout === 'span' ? 'One borderless canvas window covers all the displays, like Igloo Core Engine. Tell the engine which display is which.' : 'Each screen is its own display in Windows. The engine opens one fullscreen window on each. The main window draws everything and the others show a live copy of their part.'));
+    const list = detected || [];
+    sec.append(h('div', { class: 'row' }, h('label', {}, 'Displays'),
+      h('button', { onclick: async () => { await screenDetails(); renderSetup(); } }, list.length ? 'Detect again' : 'Detect displays'),
+      list.length ? h('button', { onclick: () => { const a = autoAssign(list, cfg); if (a) { cfg.screens = a; pushCfg(); renderSetup(); } } }, 'Assign automatically') : null));
+    if (list.length) {
+      sec.append(h('table', { class: 'crop' }, h('tr', {}, ['Display', 'Size', 'Position', ''].map((t) => h('th', {}, t))),
+        list.map((d, i) => h('tr', {}, h('td', {}, d.label || `Display ${i + 1}`), h('td', {}, `${Math.round(d.width * d.devicePixelRatio)}×${Math.round(d.height * d.devicePixelRatio)}`),
+          h('td', {}, `${d.left}, ${d.top}`), h('td', {}, d.isPrimary ? 'main display' : '')))));
+    } else sec.append(h('p', { class: 'hint' }, 'Press Detect displays. Chrome will ask to manage windows on all your displays. Allow it.'));
+    const shareGroups = new Set();
+    for (const role of rigNames(cfg)) {
+      const sx = cfg.rig.kind === 'custom' && cfg.rig.surfs.find((q) => q.n === role);
+      const mates = sx && sx.group ? cfg.rig.surfs.filter((q) => q.group === sx.group) : null;
+      if (mates && mates.length > 1) {
+        if (shareGroups.has(sx.group)) continue;
+        shareGroups.add(sx.group);
+        const saved = cfg.screens[role];
+        const opts = [h('option', { value: '' }, saved ? `${saved.label || 'Saved display'} (${surfacePx(cfg, role).join('×')})` : 'Not assigned')];
+        list.forEach((d, i) => opts.push(h('option', { value: String(i) }, `${d.label || 'Display ' + (i + 1)}, ${Math.round(d.width * d.devicePixelRatio)}×${Math.round(d.height * d.devicePixelRatio)}`)));
+        const names = 'Covers ' + mates.map((q) => (q.label.match(/\((\w+)/) || [])[1] || q.label).join(', ');
+        const outN = (sx.group.match(/^wo(\d+)$/) || [])[1];
+        sec.append(h('div', { class: 'row' }, h('label', {}, (outN ? `Wall output ${outN}` : 'Wall') + ' display'),
+          h('select', { title: 'Shared by ' + names, onchange: (e) => { if (e.target.value !== '') { const si = screenInfo(list[+e.target.value]); for (const q of mates) cfg.screens[q.n] = si; pushCfg(); renderSetup(); } } }, opts),
+          h('span', { class: 'dim sharenote' }, names)));
+        continue;
+      }
+      const saved = cfg.screens[role];
+      const opts = [h('option', { value: '' }, saved ? `${saved.label || 'Saved display'} (${surfacePx(cfg, role).join('×')})` : 'Not assigned')];
+      list.forEach((d, i) => opts.push(h('option', { value: String(i) }, `${d.label || 'Display ' + (i + 1)}, ${Math.round(d.width * d.devicePixelRatio)}×${Math.round(d.height * d.devicePixelRatio)}`)));
+      sec.append(h('div', { class: 'row' }, h('label', {}, surfLabel(cfg, role) + ' display'),
+        h('select', { onchange: (e) => { if (e.target.value !== '') { cfg.screens[role] = screenInfo(list[+e.target.value]); pushCfg(); renderSetup(); } } }, opts), partSelect(role)));
+    }
+    sec.append(h('div', { class: 'row' }, h('label', {}, 'Start'),
+      h('input', { type: 'checkbox', checked: cfg.autoOpen, onchange: (e) => { cfg.autoOpen = e.target.checked; pushCfg(); } }),
+      h('label', { class: 'inline' }, SHELL ? 'Open the canvas window when Cube Engine starts' : 'Open the cube windows automatically when the engine starts')));
+    if (!SHELL) sec.append(h('p', { class: 'hint' }, 'On a permanent cube PC, merge chrome-policies.reg once (as administrator). Chrome then lets the engine open all three windows fullscreen without any clicks.'));
+    sec.append(diag);
+  } else sec.append(diag, cropTable());
+  sec.append(h('div', { class: 'row' }, h('label', {}, 'Performance'),
+    h('select', { onchange: (e) => { cfg.perf = e.target.value; pushCfg(); renderSetup(); } },
+      Object.entries(PERF).map(([k, p]) => h('option', { value: k, selected: cfg.perf === k }, p.label)))));
+  const P = PERF[cfg.perf] || PERF.balanced;
+  sec.append(h('p', { class: 'hint' }, (cfg.layout === 'span' ? `Drawn at ${Math.round(P.wall * 100)}% of full resolution. ` : `${surfLabel(cfg, rigMaster(cfg))} drawn at ${Math.round(P.wall * 100)}% of its resolution, the other screens at ${Math.round(P.side * 100)}%. `)
+    + `${P.shadow ? 'Shadows on' : 'Shadows off'}, smoothing ${P.aa ? 'on' : 'off'}.` + (SHELL ? ' The canvas window reopens to apply changes.' : ' Smoothing changes take effect when the cube windows are opened again.')
+    + (status && status.render ? ` The main window is drawing ${status.render[0]}×${status.render[1]} at ${status.fps} fps.` : '')));
+  box.append(sec);
+  drawDiagram(diag);
+  box.append(renderMapping());
+  if (SHELL) renderShellSetup(box);
+  const orient = h('div', {});
+  for (const u of displayUnits()) {
+    const s = u.names[0], all = (f) => { for (const n of u.names) f(n); fixGroups(); pushCfg(); };
+    orient.append(h('div', { class: 'row' }, h('label', {}, u.label),
+      h('select', { onchange: (ev) => all((n) => { cfg.rot[n] = +ev.target.value; }) },
+        (u.group ? [0, 180] : [0, 90, 180, 270]).map((d) => h('option', { value: d, selected: (cfg.rot[s] || 0) === d }, d ? `Rotate ${d}°` : 'Normal'))),
+      h('input', { type: 'checkbox', checked: !!cfg.flip[s], onchange: (ev) => all((n) => { cfg.flip[n] = ev.target.checked; }) }),
+      h('label', { class: 'inline' }, 'Mirror')));
+  }
+  box.append(h('section', {}, h('h3', {}, 'Screen orientation'),
+    h('p', { class: 'hint' }, 'Turn on the test pattern. If a screen is upside down or mirrored, fix it here.'),
+    h('button', { class: 'testbtn', onclick: toggleTest }, status && status.test ? 'Hide test pattern' : 'Show test pattern'), orient));
+}
+// ------------------------------------------------------------ display setup: the room model
+// Every screen is a surface in 3D: flat or curved, placed, turned and sized freely. Templates only give a starting point.
+const TEMPLATES = [
+  ['halfcube', 'Half-cube', 'halfcube'],
+  ['onewall', 'Half-cube, one wall', 'onewall'],
+  ['row3', 'Three monitors', { kind: 'row', count: 3, angle: 20 }],
+  ['row1', 'One screen', { kind: 'row', count: 1 }],
+  ['curved', 'Curved wall', { kind: 'curved', walls: 2, arc: 120, floor: true, ceiling: true }],
+];
+let room = { el: null, ed: null, sel: null, mode: 'translate', snap: true, loading: false, fine: false, content: false };
+let roomPushT = 0, roomPushTimer = null;
+function roomSurfs() { return rigToSurfs(cfg); }
+// the first change to a template rig turns it into a custom one, keeping the screen names (and their displays and mapping)
+function ensureCustom() {
+  if (cfg.rig.basic) cfg.rig = { ...cfg.rig, basic: '' };
+  if (cfg.rig.kind === 'custom') return;
+  const surfs = rigToSurfs(cfg);
+  if (!cfg.eye) { const e = rigOf(cfg).eye; cfg.eye = { x: +e[0].toFixed(3), y: +e[1].toFixed(3), z: +e[2].toFixed(3) }; }
+  cfg.rig = { ...cfg.rig, kind: 'custom', surfs, master: rigMaster(cfg) };
+}
+// Displays as the user sees them: screens that share a display (the half-cube's wrapped wall) are one entry,
+// mapped and turned as one picture. key: the map key ('g' + group for a shared display, else the screen's name).
+function displayUnits() {
+  const out = [];
+  for (const n of rigNames(cfg)) {
+    const x = cfg.rig.kind === 'custom' && cfg.rig.surfs.find((q) => q.n === n);
+    const mates = x && x.group ? cfg.rig.surfs.filter((q) => q.group === x.group) : [];
+    if (mates.length > 1) {
+      if (out.some((u) => u.key === 'g' + x.group)) continue;
+      const k = (x.group.match(/^wo(\d+)$/) || [])[1];
+      const sides = mates.map((q) => (q.label.match(/\((\w+)/) || [])[1] || q.label).join(', ');
+      out.push({ key: 'g' + x.group, names: mates.map((q) => q.n), label: k ? `Wall output ${k}` : 'Wall', sides, group: x.group });
+    } else out.push({ key: n, names: [n], label: surfLabel(cfg, n) });
+  }
+  return out;
+}
+// the four corners and the outline set for a whole shared display, passed on to each screen on it
+function deriveGroupMaps() {
+  for (const u of displayUnits()) {
+    if (!u.group) continue;
+    const um = cfg.map[u.key];
+    for (const n of u.names) {
+      const sb = cfg.sub[n]; if (!sb) continue;
+      if (!um) { delete cfg.map[n]; continue; }
+      const Q = um.pins || DEF_PINS();      // lower-left, lower-right, upper-right, upper-left, in display units, y down
+      const B = (x, y) => [0, 1].map((k) => (1 - x) * (1 - y) * Q[3][k] + x * (1 - y) * Q[2][k] + x * y * Q[1][k] + (1 - x) * y * Q[0][k]);
+      const loc = (p) => [(p[0] - sb[0]) / sb[2], (p[1] - sb[1]) / sb[3]];
+      const m = {};
+      if (um.pins) m.pins = [B(sb[0], sb[1] + sb[3]), B(sb[0] + sb[2], sb[1] + sb[3]), B(sb[0] + sb[2], sb[1]), B(sb[0], sb[1])].map(loc);
+      if (um.mask && um.mask.length) m.mask = um.mask.map(loc);
+      if (m.pins || m.mask) cfg.map[n] = m; else delete cfg.map[n];
+    }
+  }
+}
+function fixGroups() {
+  if (cfg.rig.kind !== 'custom') return;
+  const count = {};
+  for (const x of cfg.rig.surfs) if (x.group) count[x.group] = (count[x.group] || 0) + 1;
+  cfg.sub = cfg.sub || {};
+  for (const x of cfg.rig.surfs) if (x.group && count[x.group] === 1) delete cfg.sub[x.n];
+  const gs = groupSubs(cfg);
+  // a shared display turned 180° or mirrored: its screens swap sides on it
+  for (const [n, sb] of Object.entries(gs)) {
+    const x = cfg.rig.surfs.find((q) => q.n === n);
+    const first = cfg.rig.surfs.find((q) => q.group === x.group);
+    if (((cfg.rot[first.n] || 0) === 180) !== !!cfg.flip[first.n]) sb[0] = +(1 - sb[0] - sb[2]).toFixed(6);
+  }
+  Object.assign(cfg.sub, gs);
+  cfg.map = cfg.map || {};
+  deriveGroupMaps();
+}
+function roomPush(full) {
+  fixGroups();
+  // live while dragging: the canvas follows, saved a moment after
+  const now = performance.now();
+  clearTimeout(roomPushTimer);
+  if (full || now - roomPushT > 80) { roomPushT = now; chan.postMessage({ t: 'cfg', cfg: { ...cfg, canvas: { layers } } }); }
+  roomPushTimer = setTimeout(() => { pushCfg(); sizePreview(); drawPreview(); }, full ? 0 : 400);
+}
+function roomInfo() {
+  const o = {};
+  for (const n of rigNames(cfg)) {
+    const sc = cfg.screens[n];
+    o[n] = sc ? `${sc.label || 'Display'}, ${surfacePx(cfg, n).join('×')}` : 'No display yet';
+  }
+  return o;
+}
+function roomSync() {
+  const st = { surfs: roomSurfs(), geo: rigOf(cfg).geo, eye: eyeOf(cfg), eyeAuto: !cfg.eye, info: roomInfo() };
+  for (const ed of [room.ed, view3d.ed]) if (ed) ed.sync(st);
+}
+// ------------------------------------------------------------ the live canvas, for the 3D views
+// The preview draws the whole canvas, so its picture is streamed onto each screen at that screen's place on the canvas.
+function liveCanvas() {
+  try { return $('pvframe').contentDocument.querySelector('#stage canvas'); } catch (e) { return null; }
+}
+$('pvframe').addEventListener('load', () => { setTimeout(() => { if (view3d.ed) view3d.ed.setContent(liveCanvas()); if (room.ed && room.content) room.ed.setContent(liveCanvas()); }, 800); });
+// the 3D view on the Canvas tab: the canvas on the screens. Content works on the picture, Screens moves the screens.
+const view3d = { on: false, el: null, ed: null, tool: 'content' };
+const v3 = { live: false };
+function vpointer(type, e) { chan.postMessage({ t: 'vpointer', type, cu: e.cuv[0], cv: e.cuv[1], button: e.button || 0 }); }
+// the preview may not be ready when a 3D view opens: keep trying until its picture is there
+setInterval(() => {
+  const c = liveCanvas(); if (!c) return;
+  if (view3d.ed && view3d.on) view3d.ed.setContent(c);
+  if (room.ed && room.content) room.ed.setContent(c);
+}, 1500);
+function contentApi() {
+  return {
+    // Interact (with the canvas open): the press goes to the canvas window, like clicking the real screens.
+    // Arrange, or no canvas window: move and resize things, as in the flat preview.
+    contentDown: (e) => { v3.live = cfg.canvasMouse !== 'arrange' && outputOpen(); if (v3.live) vpointer('down', e); else pvDown(e); },
+    contentMove: (e) => { if (v3.live) vpointer('move', e); else pvMove(e); },
+    contentUp: (e) => { if (v3.live) vpointer('up', e); else pvUp(); v3.live = false; },
+    change: (n, patch) => editSurf(n, patch, 'gizmo'),
+    commit: () => { roomPush(true); renderRoomProps(); },
+    select: (n) => { room.sel = n; for (const ed of [room.ed, view3d.ed]) if (ed) ed.select(n); renderRoomProps(); },
+  };
+}
+async function setView(v) {
+  view3d.on = v === '3d';
+  document.querySelectorAll('#viewmode button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
+  $('pvwrap').classList.toggle('is3d', view3d.on);
+  const box = $('pv3d'); box.hidden = !view3d.on;
+  if (!view3d.on) return;
+  if (!view3d.el) {
+    view3d.el = h('div', { class: 'roomview' });
+    const tools = h('div', { class: 'roomtools' },
+      h('div', { class: 'seg' }, [['content', 'Content'], ['screens', 'Screens']].map(([t, label]) => h('button', { class: view3d.tool === t ? 'on' : '', title: t === 'content' ? 'Drag pictures and turn 360s on the screens' : 'Pick and move the screens themselves', onclick: (e) => {
+        view3d.tool = t; view3d.ed && view3d.ed.setTool(t);
+        e.target.parentNode.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === e.target)); } }, label))),
+      h('span', { class: 'sp' }),
+      h('div', { class: 'seg views' }, [['fit', 'Fit'], ['front', 'Front'], ['top', 'Top'], ['viewer', 'Viewer']].map(([k, t]) => h('button', { onclick: () => view3d.ed && (k === 'fit' ? view3d.ed.frame() : view3d.ed.view(k)) }, t))));
+    box.append(tools, view3d.el, h('div', { class: 'roomkeys' }, 'Click and drag on a screen to use what is on it, the same as on the real screens. Drag empty space to look around.'));
+    const { mountRoomEditor } = await loadMod('/engine/roomedit.js');
+    view3d.ed = mountRoomEditor(view3d.el, contentApi());
+    view3d.ed.setTool(view3d.tool);
+    roomSync(); view3d.ed.setContent(liveCanvas());
+    setTimeout(() => view3d.ed.frame(), 50);
+  }
+}
+document.querySelectorAll('#viewmode button').forEach((b) => b.addEventListener('click', () => setView(b.dataset.v)));
+// from: 'gizmo' (dragged in the model: the panel follows), 'slider' (the panel is being used: leave it), 'panel' (redraw it)
+function editSurf(n, patch, from) {
+  const live = from !== 'panel';
+  ensureCustom();
+  if (n === '@eye') { const e = patch.eye; cfg.eye = { x: +e[0].toFixed(3), y: +e[1].toFixed(3), z: +e[2].toFixed(3) }; }
+  else cfg.rig = { ...cfg.rig, surfs: cfg.rig.surfs.map((x) => (x.n === n ? { ...x, ...patch } : x)) };
+  roomSync();
+  roomPush(!live);
+  if (from === 'gizmo') renderRoomPropsSoon(); else if (from === 'panel') renderRoomProps();
+}
+let propsT = 0;
+function renderRoomPropsSoon() { if (!propsT) propsT = requestAnimationFrame(() => { propsT = 0; renderRoomProps(); }); }
+function newName() { const used = new Set(rigNames(cfg)); let i = 1; while (used.has('s' + i)) i++; return 's' + i; }
+function addSurf(kind) {
+  ensureCustom();
+  const e = eyeOf(cfg), n = newName();
+  const x = kind === 'curved'
+    ? { n, label: 'Curved ' + n.slice(1), shape: 'curved', x: e[0], y: e[1], z: e[2] - 3, yaw: 0, pitch: 0, roll: 0, w: 6, h: 2.25, bend: 90, trim: '' }
+    : kind === 'floor'
+      ? { n, label: 'Floor ' + n.slice(1), shape: 'flat', x: e[0], y: 0, z: e[2] - 1.5, yaw: 0, pitch: -90, roll: 0, w: 4, h: 2.25, bend: 90, trim: '' }
+      : kind === 'ceiling'
+        ? { n, label: 'Ceiling ' + n.slice(1), shape: 'flat', x: e[0], y: e[1] + 1, z: e[2] - 1.5, yaw: 0, pitch: 90, roll: 0, w: 4, h: 2.25, bend: 90, trim: '' }
+        : { n, label: 'Screen ' + n.slice(1), shape: 'flat', x: e[0], y: e[1], z: e[2] - 3, yaw: 0, pitch: 0, roll: 0, w: 4, h: 2.25, bend: 90, trim: '' };
+  cfg.rig = { ...cfg.rig, surfs: [...cfg.rig.surfs, x] };
+  room.sel = n; roomSync(); room.ed && room.ed.select(n); roomPush(true); renderSetup();
+}
+function delSurf(n) {
+  ensureCustom();
+  if (cfg.rig.surfs.length <= 1) return;
+  cfg.rig = { ...cfg.rig, surfs: cfg.rig.surfs.filter((x) => x.n !== n).map((x) => (x.trim === n ? { ...x, trim: '' } : x)) };
+  delete cfg.screens[n]; if (cfg.map) delete cfg.map[n];
+  room.sel = null; roomSync(); room.ed && room.ed.select(null); roomPush(true); renderSetup();
+}
+function dupSurf(n) {
+  ensureCustom();
+  const x = cfg.rig.surfs.find((q) => q.n === n); if (!x) return;
+  const m = newName();
+  const { u } = surfAxes(x);
+  cfg.rig = { ...cfg.rig, surfs: [...cfg.rig.surfs, { ...x, n: m, label: x.label + ' copy', x: x.x + u[0] * x.w, y: x.y + u[1] * x.w, z: x.z + u[2] * x.w, canvas: undefined, group: undefined }] };
+  room.sel = m; roomSync(); room.ed && room.ed.select(m); roomPush(true); renderSetup();
+}
+async function useTemplate(rig) {
+  if (typeof rig === 'string' || rig.kind === 'row' || rig.kind === 'curved') {
+    if (cfg.rig.kind === 'custom' && !cfg.rig.basic && !(await ask('Replace your screens with this template?', { ok: 'Replace' }))) return;
+    if (typeof rig === 'string') { setBasic(rig); }
+    else { cfg.rig = { ...cfg.rig, ...rig, basic: rig.kind }; cfg.eye = null; setBasic(rig.kind); }
+    setTimeout(() => room.ed && room.ed.frame(), 50);
+    return;
+  }
+  if (cfg.rig.kind === 'custom' && !(await ask('Replace your screens with this template? Display choices and mapping for screens with new names are cleared.', { ok: 'Replace' }))) return;
+  if (rig === 'halfcube' || rig === 'onewall') {
+    // shaped from the wall and ceiling displays if they are known, else from the H9's usual 3840x1080 and 2560x1440
+    const wallPx = cfg.screens.wall ? surfacePx(cfg, 'wall') : [3840, 1080];
+    const ceilPx = cfg.screens.ceiling ? surfacePx(cfg, 'ceiling') : [2560, 1440];
+    const t = halfCubeTemplate(wallPx, ceilPx, rig === 'onewall');
+    cfg.rig = { ...cfg.rig, kind: 'custom', surfs: t.surfs, master: t.master }; cfg.eye = t.eye;
+  } else {
+    const t = mergeConfig({ ...cfg, rig: { ...rig }, eye: null });
+    cfg.rig = t.rig; cfg.eye = null;
+  }
+  cfg.sub = {};
+  const keep = new Set(rigNames(cfg));
+  for (const k of Object.keys(cfg.screens)) if (!keep.has(k)) delete cfg.screens[k];
+  if (detected) { const a = autoAssign(detected, cfg); if (a) cfg.screens = a; }
+  if ((rig === 'halfcube' || rig === 'onewall') && cfg.screens.wall && cfg.screens.ceiling) {
+    // reshape from the real displays
+    const t = halfCubeTemplate(surfacePx(cfg, 'wall'), surfacePx(cfg, 'ceiling'), rig === 'onewall');
+    cfg.rig = { ...cfg.rig, surfs: t.surfs }; cfg.eye = t.eye;
+  }
+  const gs = groupSubs(cfg); if (Object.keys(gs).length) cfg.sub = { ...cfg.sub, ...gs };
+  room.sel = null;
+  pushCfg(); sizePreview(); drawPreview(); renderSetup();
+  setTimeout(() => room.ed && room.ed.frame(), 50);
+}
+const ROOM_COL = ['#4a7fc1', '#45a85f', '#b9a53c', '#8a62c4', '#c0618f', '#a07ad6', '#4aa8b8', '#c47a3d'];
+// ------------------------------------------------------------ display setup: Basic (a layout and a few settings) or Advanced (the 3D model)
+const BASIC = [['halfcube', 'Half-cube: the wall wraps round three sides'], ['onewall', 'Half-cube: one back wall'], ['row', 'Screens side by side'], ['curved', 'Curved or split wall, with floor and ceiling']];
+function basicOf() { return cfg.rig.basic || (cfg.rig.kind === 'row' || cfg.rig.kind === 'curved' ? cfg.rig.kind : cfg.rig.kind === 'custom' ? '' : 'halfcube'); }
+// the pixel size of the half-cube's wall display(s) and ceiling, from whatever is assigned
+function wallPxOf(N) {
+  const x = cfg.rig.kind === 'custom' && cfg.rig.surfs.find((q) => (q.group === 'wall' || q.group === 'wo1' || q.n === 'wall') && cfg.screens[q.n]);
+  return x ? surfacePx(cfg, x.n) : N > 1 ? [1920, 1080] : [3840, 1080];
+}
+function setBasic(kind, outs) {
+  const N = outs || cfg.rig.wallOuts || 1;
+  const half = kind === 'halfcube' || kind === 'onewall';
+  const make = () => halfCubeTemplate(wallPxOf(kind === 'onewall' ? 1 : N), cfg.screens.ceiling ? surfacePx(cfg, 'ceiling') : [2560, 1440], kind === 'onewall', N);
+  if (half) {
+    const t = make();
+    cfg.rig = { ...cfg.rig, kind: 'custom', surfs: t.surfs, master: t.master, basic: kind, wallOuts: N }; cfg.eye = t.eye;
+  } else { cfg.rig = { ...cfg.rig, kind, basic: kind }; cfg.eye = null; }
+  cfg.sub = {};
+  const keep = new Set(rigNames(cfg));
+  for (const k of Object.keys(cfg.screens)) if (!keep.has(k)) delete cfg.screens[k];
+  // parts that share a display: if one of them has it, they all do
+  for (const x of (cfg.rig.kind === 'custom' ? cfg.rig.surfs : [])) {
+    if (!x.group || cfg.screens[x.n]) continue;
+    const mate = cfg.rig.surfs.find((q) => q.group === x.group && cfg.screens[q.n]);
+    if (mate) cfg.screens[x.n] = cfg.screens[mate.n];
+  }
+  if (detected && !rigNames(cfg).every((n) => cfg.screens[n])) { const a = autoAssign(detected, cfg); if (a) cfg.screens = a; }
+  if (half) { const t = make(); cfg.rig = { ...cfg.rig, surfs: t.surfs }; cfg.eye = t.eye; }   // reshape from the real displays
+  fixGroups();
+  room.sel = null;
+  pushCfg(); sizePreview(); drawPreview(); renderSetup();
+}
+let setupAdv = (() => { try { return localStorage.getItem('cube.setupAdv') === '1'; } catch (e) { return false; } })();
+function renderRigSetup() {
+  const wrap = h('div', {});
+  const tabs = h('div', { class: 'seg setmode' }, [['basic', 'Basic'], ['adv', 'Advanced']].map(([k, t]) => h('button', { class: (k === 'adv') === setupAdv ? 'on' : '', onclick: () => { setupAdv = k === 'adv'; try { localStorage.setItem('cube.setupAdv', setupAdv ? '1' : '0'); } catch (e) { /* ignore */ } renderSetup(); } }, t)));
+  wrap.append(h('section', { class: 'sethead' }, h('h3', {}, 'Display setup', tabs)));
+  wrap.append(setupAdv ? renderModel() : renderBasic());
+  return wrap;
+}
+function renderBasic() {
+  const r = cfg.rig, b = basicOf();
+  const setRig = (patch, rerender = true) => { cfg.rig = { ...cfg.rig, ...patch }; pushCfg(); sizePreview(); drawPreview(); if (rerender) renderSetup(); };
+  const sec = h('section', {});
+  sec.append(h('div', { class: 'row' }, h('label', {}, 'Layout'),
+    h('select', { onchange: (e) => setBasic(e.target.value) },
+      !b ? h('option', { value: '', selected: true }, 'Custom (made in Advanced)') : null,
+      BASIC.map(([k, t]) => h('option', { value: k, selected: b === k }, t)))));
+  if (!b) sec.append(h('p', { class: 'hint' }, 'These screens were shaped in Advanced. Picking a layout here replaces them.'));
+  else if (b === 'halfcube') {
+    const N = r.wallOuts || 1;
+    sec.append(h('div', { class: 'row' }, h('label', {}, 'Wall outputs'),
+      h('div', { class: 'seg' }, [1, 2, 3, 4].map((n) => h('button', { class: n === N ? 'on' : '', onclick: () => setBasic('halfcube', n) }, String(n))))),
+    h('p', { class: 'hint' }, `An open-fronted box. The wall wraps round the left, back and right as one strip${N > 1 ? `, split evenly across ${N} displays` : ' on one display'}. The ceiling and floor have their own. The shape comes from the resolutions.`));
+  }
+  else if (b === 'onewall') sec.append(h('p', { class: 'hint' }, 'One back wall on the wall output, with the ceiling and floor reaching out from it.'));
+  else if (b === 'row') {
+    sec.append(h('div', { class: 'row' }, h('label', {}, 'Screens'),
+      h('div', { class: 'seg' }, [1, 2, 3, 4, 5, 6].map((n) => h('button', { class: n === r.count ? 'on' : '', onclick: () => { cfg.screens = {}; setRig({ count: n }); } }, String(n))))),
+    slider('Turned in', 0, 60, 1, r.angle, (v) => setRig({ angle: v }, false), '°'),
+    seg('Line up', [['centre', 'Centres'], ['bottom', 'Bottoms'], ['top', 'Tops']], r.align, (v) => setRig({ align: v })),
+    slider('Viewing distance', 30, 300, 5, Math.round(r.dist * 100), (v) => setRig({ dist: v / 100 }, false), '%'));
+    for (const n of rigNames(cfg)) sec.append(slider(`${surfLabel(cfg, n)} size`, 50, 200, 1, Math.round(((r.scale || {})[n] || 1) * 100), (v) => setRig({ scale: { ...(cfg.rig.scale || {}), [n]: v / 100 } }, false), '%'));
+    sec.append(h('p', { class: 'hint' }, 'Screens are taken to be the same height, each as wide as its shape. Change a size only if one screen really is bigger.'));
+  } else if (b === 'curved') {
+    sec.append(h('div', { class: 'row' }, h('label', {}, 'Wall parts'),
+      h('div', { class: 'seg' }, [1, 2, 3, 4].map((n) => h('button', { class: n === r.walls ? 'on' : '', onclick: () => setRig({ walls: n }) }, String(n))))),
+    slider('Curve', 0, 300, 5, r.arc, (v) => setRig({ arc: v }, false), '°'),
+    check('Floor', r.floor !== false, (v) => setRig({ floor: v })),
+    check('Ceiling', r.ceiling !== false, (v) => setRig({ ceiling: v })),
+    slider('Viewing distance', 30, 300, 5, Math.round(r.dist * 100), (v) => setRig({ dist: v / 100 }, false), '%'));
+    for (const n of rigNames(cfg)) sec.append(slider(`${surfLabel(cfg, n)} size`, 50, 200, 1, Math.round(((r.scale || {})[n] || 1) * 100), (v) => setRig({ scale: { ...(cfg.rig.scale || {}), [n]: v / 100 } }, false), '%'));
+  }
+  sec.append(h('p', { class: 'hint' }, 'Advanced shows the screens as a 3D model you can reshape freely.'));
+  return sec;
+}
+function renderModel() {
+  const sec = h('section', { class: 'roomsec' });
+  sec.append(h('div', { class: 'ph roomhead' }, h('span', {}, 'Room model'), h('span', { class: 'sp' }), h('span', { class: 'dim' }, 'Start from'),
+    TEMPLATES.map(([k, t, rig]) => h('button', { class: 'mini', onclick: () => useTemplate(rig) }, t))));
+  if (!room.el) {
+    room.el = h('div', { class: 'roomview' });
+    room.loading = true;
+    loadMod('/engine/roomedit.js').then(({ mountRoomEditor }) => {
+      room.loading = false;
+      room.ed = mountRoomEditor(room.el, contentApi());
+      if (room.content) room.ed.setContent(liveCanvas());
+      roomSync(); room.ed.select(room.sel); room.ed.setSnap(room.snap); room.ed.setMode(room.mode);
+      setTimeout(() => room.ed.frame(), 30);
+      if (room.el.isConnected) renderRoomProps();
+    }).catch((e) => { room.el.textContent = 'The 3D view could not start: ' + e.message; });
+  } else if (room.ed) setTimeout(roomSync, 0);
+  const segBtns = (opts, cur, pick) => h('div', { class: 'seg' }, opts.map(([m, t]) => h('button', { class: cur() === m ? 'on' : '', onclick: (e) => { pick(m); e.target.parentNode.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === e.target)); } }, t)));
+  const tools = h('div', { class: 'roomtools' },
+    segBtns([['translate', 'Move'], ['rotate', 'Turn']], () => room.mode, (m) => { room.mode = m; room.ed && room.ed.setMode(m); }),
+    h('button', { class: 'toggle' + (room.content ? ' on' : ''), title: 'Show the live canvas on the screens', onclick: (e) => { room.content = !room.content; e.target.classList.toggle('on', room.content); room.ed && room.ed.setContent(room.content ? liveCanvas() : null); } }, 'Content'),
+    h('button', { class: 'toggle' + (room.snap ? ' on' : ''), title: 'Snap moves to 5 cm and turns to 5°', onclick: (e) => { room.snap = !room.snap; e.target.classList.toggle('on', room.snap); room.ed && room.ed.setSnap(room.snap); } }, 'Snap'),
+    h('span', { class: 'sp' }),
+    h('div', { class: 'seg views' }, [['fit', 'Fit'], ['front', 'Front'], ['top', 'Top'], ['side', 'Side'], ['viewer', 'Viewer']].map(([k, t]) => h('button', { onclick: () => room.ed && (k === 'fit' ? room.ed.frame() : room.ed.view(k)) }, t))));
+  const keys = h('div', { class: 'roomkeys' }, 'Click a screen to pick it. Drag empty space to look around.');
+  const side = h('div', { class: 'roomside' }, h('div', { id: 'roomprops' }));
+  const grip = h('div', { class: 'roomgrip', title: 'Drag to resize the model' });
+  grip.addEventListener('pointerdown', (e) => {
+    grip.setPointerCapture(e.pointerId);
+    const y0 = e.clientY, h0 = room.el.getBoundingClientRect().height;
+    grip.onpointermove = (ev) => { room.h = clamp(Math.round(h0 + ev.clientY - y0), 220, 2000); applyRoomH(); };
+    grip.onpointerup = () => { grip.onpointermove = null; try { localStorage.setItem('cube.roomH', String(room.h)); } catch (err) { /* ignore */ } };
+  });
+  applyRoomH();
+  sec.append(h('div', { class: 'roomwrap' }, h('div', { class: 'roomleft' }, tools, room.el, keys), side), grip);
+  setTimeout(renderRoomProps, 0);
+  return sec;
+}
+// older half-cube setups had one flat wall: move them to the box with the wall wrapping round three sides
+function migrateHalfCube() {
+  if (cfg.rig.kind === 'custom') {
+    // earlier names for the wrapped wall's sides
+    cfg.rig.surfs = cfg.rig.surfs.map((x) => { const m = x.group && x.label.match(/^Wall (left|back|right)(?: · out (\d+))?$/); return m ? { ...x, label: `Wall (${m[1]}${m[2] ? `, output ${m[2]}` : ''})` } : x; });
+    return;
+  }
+  if (cfg.rig.kind !== 'halfcube') return;
+  const wallPx = cfg.screens.wall ? surfacePx(cfg, 'wall') : [3840, 1080], ceilPx = cfg.screens.ceiling ? surfacePx(cfg, 'ceiling') : [2560, 1440];
+  const t = halfCubeTemplate(wallPx, ceilPx);
+  cfg.rig = { ...cfg.rig, kind: 'custom', surfs: t.surfs, master: t.master, basic: 'halfcube' };
+  if (!cfg.eye) cfg.eye = t.eye;
+  if (cfg.screens.wall) { cfg.screens.wl = cfg.screens.wall; cfg.screens.wr = cfg.screens.wall; }
+  for (const k of ['wl', 'wr']) { if (cfg.rot && cfg.rot.wall) cfg.rot[k] = cfg.rot.wall; if (cfg.flip && cfg.flip.wall) cfg.flip[k] = cfg.flip.wall; }
+  cfg.sub = { ...(cfg.sub || {}), ...groupSubs(cfg) };
+  setTimeout(() => { chan.postMessage({ t: 'cfg', cfg: { ...cfg, canvas: { layers } } }); saveConfig(); }, 0);
+}
+function turnSel(d) {
+  const x = roomSurfs().find((q) => q.n === room.sel); if (!x) return;
+  editSurf(x.n, { yaw: ((((x.yaw + d) + 180) % 360) + 360) % 360 - 180 }, 'panel');
+}
+function turnPic(n, d) { cfg.rot[n] = (((cfg.rot[n] || 0) + d) % 360 + 360) % 360; pushCfg(); renderRoomProps(); }
+addEventListener('keydown', (e) => {
+  // Q / E turn the picked screen by 15° (90° with Shift) while the pointer is over a 3D view
+  if (e.ctrlKey || e.metaKey || e.altKey || !room.sel || room.sel === '@eye') return;
+  const t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
+  if (!document.querySelector('.roomview:hover')) return;
+  const k = e.key.toLowerCase();
+  if (k === 'q' || k === 'e') { e.preventDefault(); turnSel((k === 'q' ? -1 : 1) * (e.shiftKey ? 90 : 15)); }
+});
+function applyRoomH() {
+  if (!room.h) { try { room.h = +localStorage.getItem('cube.roomH') || 460; } catch (e) { room.h = 460; } }
+  if (room.el) room.el.style.height = room.h + 'px';
+  const side = document.querySelector('.roomside'); if (side) side.style.maxHeight = (room.h + 50) + 'px';
+}
+function renderRoomProps() {
+  const box = $('roomprops');
+  if (!box) return;
+  // keep a field the user is typing in
+  if (box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
+  box.innerHTML = '';
+  const surfs = roomSurfs(), master = rigMaster(cfg);
+  const pick = (n) => { room.sel = n; room.ed && room.ed.select(n); renderRoomProps(); };
+  box.append(h('div', { class: 'ph' }, h('span', {}, 'Screens'), h('span', { class: 'sp' }), h('span', { class: 'dim' }, `${surfs.length}`)));
+  const list = h('div', { class: 'roomlist' });
+  surfs.forEach((x, i) => list.append(h('div', { class: 'layer' + (room.sel === x.n ? ' on' : ''), style: `--c:${ROOM_COL[i % ROOM_COL.length]}`, onclick: () => pick(x.n) },
+    h('span', { class: 'lname' }, x.label), x.n === master ? h('span', { class: 'tag main', title: 'Main screen' }, 'MAIN') : null,
+    h('span', { class: 'tag' }, x.shape === 'curved' ? 'CURVED' : surfBand(x) === 'top' ? 'CEILING' : surfBand(x) === 'bottom' ? 'FLOOR' : 'FLAT'))));
+  list.append(h('div', { class: 'layer' + (room.sel === '@eye' ? ' on' : ''), style: '--c:var(--sel)', onclick: () => pick('@eye') },
+    h('span', { class: 'lname' }, 'Viewer'), h('span', { class: 'tag' }, cfg.eye ? 'SET' : 'AUTO')));
+  box.append(list, h('div', { class: 'roomadd' }, h('span', {}, 'Add'),
+    ...[['flat', 'Flat'], ['curved', 'Curved'], ['floor', 'Floor'], ['ceiling', 'Ceiling']].map(([k, t]) => h('button', { title: 'Add a ' + t.toLowerCase() + ' screen in front of the viewer', onclick: () => addSurf(k) }, t))));
+  if (room.sel === '@eye') {
+    const e = eyeOf(cfg), set = (k, v) => { const c = cfg.eye || { x: e[0], y: e[1], z: e[2] }; editSurf('@eye', { eye: k === 0 ? [v, c.y, c.z] : k === 1 ? [c.x, v, c.z] : [c.x, c.y, v] }, 'slider'); };
+    box.append(h('div', { class: 'ophead', style: '--c:var(--sel)' }, h('span', { class: 'tag' }, 'VIEW'), h('span', { class: 'ptitle' }, 'Viewer')),
+      h('div', { class: 'roomrows' },
+        check('Automatic', !cfg.eye, (v) => { if (v) cfg.eye = null; else cfg.eye = { x: e[0], y: e[1], z: e[2] }; roomSync(); roomPush(true); renderRoomProps(); }),
+        slider('Across', -15, 15, 0.01, e[0], (v) => set(0, v), '', 2),
+        slider('Height', 0, 6, 0.01, e[1], (v) => set(1, v), '', 2),
+        slider('Forward/back', -15, 15, 0.01, e[2], (v) => set(2, v), '', 2),
+        h('p', { class: 'hint' }, 'Where the audience stands. 360° and 3D look right from here.')));
+    return;
+  }
+  const i = surfs.findIndex((q) => q.n === room.sel), x = surfs[i];
+  if (!x) { box.append(h('p', { class: 'hint pad' }, 'Pick a screen in the model or the list.')); return; }
+  const set = (patch) => editSurf(x.n, patch, 'slider');
+  const setP = (patch) => editSurf(x.n, patch, 'panel');
+  const name = h('input', { type: 'text', value: x.label, maxlength: 32 });
+  name.addEventListener('change', () => { if (name.value.trim()) { name.blur(); set({ label: name.value.trim() }); renderSetup(); } });
+  const curvedOnes = surfs.filter((q) => q.shape === 'curved' && q.n !== x.n);
+  const area = areaAspect(x.n);
+  box.append(h('div', { class: 'ophead', style: `--c:${ROOM_COL[i % ROOM_COL.length]}` }, h('span', { class: 'tag' }, x.shape === 'curved' ? 'CURVED' : 'FLAT'), h('span', { class: 'ptitle' }, x.label)));
+  box.append(h('div', { class: 'roomrows' }, ...[
+    h('div', { class: 'row' }, h('label', {}, 'Name'), name),
+    seg('Shape', [['flat', 'Flat'], ['curved', 'Curved']], x.shape, (v) => setP(v === 'curved' ? { shape: v, pitch: 0, roll: 0 } : { shape: v })),
+    slider('Width', 0.1, 30, 0.01, x.w, (v) => set({ w: v }), '', 2),
+    slider('Height', 0.1, 30, 0.01, x.h, (v) => set({ h: v }), '', 2),
+    h('div', { class: 'row' }, h('label', {}, ''), h('button', { title: 'Make the width match the shape of the display picture on this screen', disabled: !area, onclick: () => setP({ w: +(x.h * area).toFixed(3) }) }, 'Match display shape')),
+    x.shape === 'curved' ? slider('Bend', 1, 350, 1, x.bend, (v) => set({ bend: v }), '°') : null,
+    h('div', { class: 'row quick' }, h('label', {}, 'Turn'),
+      ...[[-90, '⟲ 90°'], [-15, '−15°'], [15, '+15°'], [90, '90° ⟳']].map(([d, t]) => h('button', { title: 'Turn the screen round (Q and E over the model)', onclick: () => turnSel(d) }, t))),
+    x.shape === 'flat' ? h('div', { class: 'row quick' }, h('label', {}, 'Face'),
+      ...[[0, 'Upright'], [90, 'Down'], [-90, 'Up']].map(([p, t]) => h('button', { class: Math.round(x.pitch) === p ? 'on' : '', title: p === 0 ? 'Stand it up like a wall' : p === 90 ? 'Face down, like a ceiling' : 'Face up, like a floor', onclick: () => setP({ pitch: p, roll: 0 }) }, t))) : null,
+    h('div', { class: 'row quick' }, h('label', {}, 'Picture'),
+      h('button', { title: 'Rotate the picture on this display', onclick: () => turnPic(x.n, -90) }, '⟲'),
+      h('button', { title: 'Rotate the picture on this display', onclick: () => turnPic(x.n, 90) }, '⟳'),
+      h('button', { class: cfg.flip[x.n] ? 'on' : '', title: 'Mirror the picture on this display', onclick: () => { cfg.flip[x.n] = !cfg.flip[x.n]; pushCfg(); renderRoomProps(); } }, 'Mirror'),
+      h('span', { class: 'dim' }, `${cfg.rot[x.n] || 0}°`)),
+    h('div', { class: 'sub fold' + (room.fine ? ' open' : ''), onclick: () => { room.fine = !room.fine; renderRoomProps(); } }, (room.fine ? '▾ ' : '▸ ') + 'Fine-tune'),
+    ...(room.fine ? [
+      slider('Across', -15, 15, 0.01, x.x, (v) => set({ x: v }), '', 2),
+      slider('Up', -5, 10, 0.01, x.y, (v) => set({ y: v }), '', 2),
+      slider('Forward/back', -15, 15, 0.01, x.z, (v) => set({ z: v }), '', 2),
+      slider('Turn', -180, 180, 1, x.yaw, (v) => set({ yaw: v }), '°'),
+      x.shape === 'flat' ? slider('Tilt', -90, 90, 1, x.pitch, (v) => set({ pitch: v }), '°') : null,
+      x.shape === 'flat' ? slider('Roll', -180, 180, 1, x.roll, (v) => set({ roll: v }), '°') : null,
+      x.shape === 'flat' && curvedOnes.length ? h('div', { class: 'row' }, h('label', {}, 'Cut to'),
+        h('select', { title: 'Cuts off the parts outside a curved screen, like floor corners behind a curved wall', onchange: (e) => setP({ trim: e.target.value }) }, h('option', { value: '' }, 'Nothing'),
+          curvedOnes.map((q) => h('option', { value: q.n, selected: x.trim === q.n }, `Inside ${q.label}`)))) : null] : []),
+    h('div', { class: 'acts' },
+      h('button', { disabled: x.n === master, title: 'The main screen leads: flat content and slides go here first', onclick: () => { ensureCustom(); cfg.rig = { ...cfg.rig, master: x.n }; roomPush(true); renderSetup(); } }, x.n === master ? 'Main' : 'Make main'),
+      h('button', { onclick: () => dupSurf(x.n) }, 'Duplicate'),
+      h('button', { disabled: surfs.length <= 1, onclick: () => delSurf(x.n) }, 'Delete')),
+  ].filter(Boolean)));
+}
+// width / height of the picture this screen shows (its part of its display, turned if the screen is rotated)
+function areaAspect(n) {
+  if (!cfg.screens[n]) return 0;
+  const p = surfacePx(cfg, n), s = (cfg.sub && cfg.sub[n]) || [0, 0, 1, 1];
+  const w = p[0] * s[2], hh = p[1] * s[3];
+  return ((cfg.rot && cfg.rot[n]) || 0) % 180 === 90 ? hh / w : w / hh;
+}
+// ------------------------------------------------------------ part of a display, and mapping
+const PARTS = [['whole', 'Whole display', [0, 0, 1, 1]], ['l2', 'Left half', [0, 0, 0.5, 1]], ['r2', 'Right half', [0.5, 0, 0.5, 1]],
+  ['t2', 'Top half', [0, 0, 1, 0.5]], ['b2', 'Bottom half', [0, 0.5, 1, 0.5]],
+  ['l3', 'Left third', [0, 0, 1 / 3, 1]], ['m3', 'Middle third', [1 / 3, 0, 1 / 3, 1]], ['r3', 'Right third', [2 / 3, 0, 1 / 3, 1]]];
+function partSelect(n) {
+  const cur = (cfg.sub && cfg.sub[n]) || [0, 0, 1, 1];
+  const match = PARTS.find((p) => p[2].every((x, i) => Math.abs(x - cur[i]) < 1e-3));
+  const sel = h('select', { title: 'Which part of the display this screen uses, when one output is split between screens' },
+    PARTS.map(([k, t]) => h('option', { value: k, selected: match && match[0] === k }, t)),
+    h('option', { value: 'custom', selected: !match }, match ? 'Custom area…' : `Custom (${cur.map((x) => Math.round(x * 100)).join(', ')}%)`));
+  sel.addEventListener('change', async () => {
+    let v;
+    if (sel.value === 'custom') {
+      const t = ((await ask('The area of the display, in percent: left, top, width, height', { input: cur.map((x) => Math.round(x * 100)).join(', '), ok: 'Use' })) || '').split(/[ ,]+/).map(Number).filter((x) => isFinite(x));
+      if (t.length !== 4) { renderSetup(); return; }
+      v = t.map((x) => clamp(x / 100, 0, 1));
+    } else v = PARTS.find((p) => p[0] === sel.value)[2].slice();
+    cfg.sub = cfg.sub || {};
+    if (v.join() === '0,0,1,1') delete cfg.sub[n]; else cfg.sub[n] = v;
+    pushCfg(); renderSetup();
+  });
+  return sel;
+}
+// ------------------------------------------------------------ mapping wizard
+// One screen at a time. Step 1 (edges): the screen shows the test pattern and a yellow border where its picture
+// ends. Drag that screen's corners here until the border sits on the real edges. Step 2 (hidden parts): if part of
+// the screen is missing or cut off, click round the part that is really there. The real screen updates as you go.
+const DEF_PINS = () => [[0, 1], [1, 1], [1, 0], [0, 0]];   // lower-left, lower-right, upper-right, upper-left, y down
+let wiz = null;          // { i: step index, steps: [...], drag }
+function wizSteps() {
+  const out = [{ kind: 'intro' }];
+  for (const u of displayUnits()) out.push({ kind: 'edges', n: u.key, u }, { kind: 'hidden', n: u.key, u });
+  out.push({ kind: 'done' });
+  return out;
+}
+function startWizard() {
+  if (!outputOpen()) { ask('Open the canvas first, so the screens can show the test pattern while you map them.', { ok: 'OK', noCancel: true }); return; }
+  wiz = { i: 0, steps: wizSteps(), drag: null, maskOn: {} };
+  renderWizard();
+}
+function endWizard() {
+  wiz = null;
+  chan.postMessage({ t: 'mapMode', on: false });
+  const el = $('mapwiz'); if (el) el.remove();
+  if ($('page-setup').style.display !== 'none') renderSetup();
+}
+let wizSendT = 0;
+function wizPush(n, done) {
+  // keep the map tidy: no entry for a screen with nothing changed
+  const m = cfg.map[n];
+  if (m && m.pins && m.pins.every((p, i) => Math.abs(p[0] - DEF_PINS()[i][0]) < 1e-4 && Math.abs(p[1] - DEF_PINS()[i][1]) < 1e-4)) delete m.pins;
+  if (m && !m.pins && !(m.mask && m.mask.length)) delete cfg.map[n];
+  const now = performance.now();
+  fixGroups();
+  if (done || now - wizSendT > 60) { wizSendT = now; chan.postMessage({ t: 'cfg', cfg: { ...cfg, canvas: { layers } } }); }
+  if (done) saveConfig();
+}
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && wiz && !document.querySelector('.modal, .dlg')) endWizard(); });
+function renderWizard() {
+  let el = $('mapwiz');
+  if (!el) { el = h('div', { id: 'mapwiz' }); document.body.append(el); }
+  el.innerHTML = '';
+  const st = wiz.steps[wiz.i];
+  const units = displayUnits(), nScreens = units.length;
+  const screenNo = st.u ? units.findIndex((u) => u.key === st.u.key) + 1 : 0;
+  chan.postMessage({ t: 'mapMode', on: true, focus: st.u ? st.u.names : null, key: st.n || null, label: st.u ? st.u.label : '', wizard: true, tool: st.kind === 'hidden' ? 'mask' : 'pins' });
+  const head = h('div', { class: 'wizhead' },
+    h('span', { class: 'wiztitle' }, 'Mapping'),
+    st.u ? h('span', { class: 'wizstep' }, `Display ${screenNo} of ${nScreens}: ${st.u.label}, ${st.kind === 'edges' ? 'edges' : 'hidden parts'}`) : null,
+    h('span', { class: 'sp' }), h('button', { onclick: endWizard }, 'Close'));
+  const body = h('div', { class: 'wizbody' });
+  const nav = h('div', { class: 'wiznav' });
+  const back = h('button', { onclick: () => { wiz.i = Math.max(0, wiz.i - 1); renderWizard(); } }, '◀ Back');
+  const next = (label = 'Next ▶') => h('button', { class: 'primary', onclick: () => { if (st.n) wizPush(st.n, true); wiz.i = Math.min(wiz.steps.length - 1, wiz.i + 1); renderWizard(); } }, label);
+  if (st.kind === 'intro') {
+    body.append(h('h2', {}, 'Line the picture up with the real screens'),
+      h('p', {}, 'Use this when the picture does not sit exactly on a screen, or a curve or frame hides part of it.'),
+      h('p', {}, `There are ${nScreens} displays to go through. On each, line up the yellow border, then black out anything hidden. Press Next to skip a step.`));
+    nav.append(h('span', { class: 'sp' }), next('Start ▶'));
+  } else if (st.kind === 'done') {
+    const list = units.map((u) => { const m = (cfg.map || {})[u.key] || {}; return `${u.label}: ${[m.pins ? 'edges adjusted' : '', m.mask && m.mask.length >= 3 ? 'hidden parts blacked out' : ''].filter(Boolean).join(', ') || 'no changes'}`; });
+    body.append(h('h2', {}, 'Mapping done'), h('p', {}, 'Saved. The engine uses it from now on.'), h('ul', {}, list.map((t) => h('li', {}, t))),
+      h('p', { class: 'hint' }, 'Run mapping again from Setup at any time to change it, or reset a screen there.'));
+    nav.append(back, h('span', { class: 'sp' }), h('button', { class: 'primary', onclick: endWizard }, 'Finish'));
+  } else {
+    const n = st.n;
+    cfg.map = cfg.map || {};
+    const m = () => cfg.map[n] || (cfg.map[n] = {});
+    const label = st.u.label + (st.u.sides ? ` (${st.u.sides})` : '');
+    if (st.kind === 'edges') {
+      body.append(h('p', { class: 'wizsay' }, `Look at ${label} in the room. The yellow border on it shows where the picture ends.`),
+        h('p', { class: 'wizsay' }, 'Drag the yellow corners below until the border on the screen sits exactly on the screen\'s edges. If it already does, press Next.'));
+    } else {
+      const has = !!(m().mask && m().mask.length) || wiz.maskOn[n];
+      body.append(h('p', { class: 'wizsay' }, `Is any part of ${label} missing or hidden? For example, a corner cut off by a curved wall, or covered by a frame.`),
+        h('div', { class: 'seg wizyn' },
+          h('button', { class: has ? '' : 'on', onclick: () => { wiz.maskOn[n] = false; if (cfg.map[n]) delete cfg.map[n].mask; wizPush(n, true); renderWizard(); } }, 'No, the whole screen shows'),
+          h('button', { class: has ? 'on' : '', onclick: () => { wiz.maskOn[n] = true; renderWizard(); } }, 'Yes, part is hidden')));
+      if (has) body.append(h('p', { class: 'wizsay' }, 'Click round the part of the screen that is really there, going round the edge. Drag a point to move it. Right-click a point to remove it. Everything outside the shape goes black.'));
+    }
+    const showDiagram = st.kind === 'edges' || (m().mask && m().mask.length) || wiz.maskOn[n];
+    if (showDiagram) {
+      const cv = h('canvas', { class: 'wizcv' });
+      body.append(cv);
+      setTimeout(() => wizDiagram(cv, st.u, st.kind), 0);
+    }
+    const tools = h('div', { class: 'wiztools' });
+    if (st.kind === 'edges') tools.append(h('button', { onclick: () => { if (cfg.map[n]) delete cfg.map[n].pins; wizPush(n, true); renderWizard(); } }, 'Reset edges'));
+    else if (showDiagram) tools.append(h('button', { onclick: () => { if (cfg.map[n]) delete cfg.map[n].mask; wizPush(n, true); renderWizard(); } }, 'Clear the shape'));
+    body.append(tools);
+    nav.append(back, h('span', { class: 'sp' }), next(st.kind === 'hidden' && wiz.i + 1 < wiz.steps.length - 1 ? 'Next screen ▶' : 'Next ▶'));
+  }
+  el.append(h('div', { class: 'wizbox' }, head, body, nav));
+}
+// the diagram of one screen: its outline, a grid, the picture's border (corners) and the visible shape
+function wizDiagram(cv, u, kind) {
+  const n = u.key;
+  const box = cv.parentElement.getBoundingClientRect();
+  const px = surfacePx(cfg, u.names[0]), sub = (!u.group && cfg.sub && cfg.sub[n]) || [0, 0, 1, 1];
+  const aspect = (px[0] * sub[2]) / (px[1] * sub[3]);
+  const pad = 40, dpr = devicePixelRatio;
+  const maxW = Math.min(box.width - 4 - pad * 2, 700), maxH = 340;
+  let w = maxW, hh = w / aspect; if (hh > maxH) { hh = maxH; w = hh * aspect; }
+  cv.style.width = (w + pad * 2) + 'px'; cv.style.height = (hh + pad * 2) + 'px';
+  cv.width = Math.round((w + pad * 2) * dpr); cv.height = Math.round((hh + pad * 2) * dpr);
+  const g = cv.getContext('2d');
+  const X = (p) => [(pad + p[0] * w) * dpr, (pad + p[1] * hh) * dpr];
+  const inv = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left - pad) / w, (e.clientY - r.top - pad) / hh]; };
+  const m = () => (cfg.map[n] = cfg.map[n] || {});
+  const draw = () => {
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
+    // the screen itself
+    g.fillStyle = '#0c0c0c'; g.fillRect(...X([0, 0]), w * dpr, hh * dpr);
+    g.strokeStyle = '#3a3a3a'; g.lineWidth = dpr;
+    for (let i = 1; i < 8; i++) { g.beginPath(); g.moveTo(...X([i / 8, 0])); g.lineTo(...X([i / 8, 1])); g.stroke(); g.beginPath(); g.moveTo(...X([0, i / 8])); g.lineTo(...X([1, i / 8])); g.stroke(); }
+    g.strokeStyle = '#7d7d7d'; g.lineWidth = 2 * dpr; g.strokeRect(...X([0, 0]), w * dpr, hh * dpr);
+    g.fillStyle = '#7d7d7d'; g.font = `600 ${11 * dpr}px Segoe UI, sans-serif`; g.textAlign = 'left'; g.textBaseline = 'bottom';
+    g.fillText(u.label, ...X([0, -0.02]));
+    if (u.group) { g.strokeStyle = '#555'; g.setLineDash([4 * dpr, 4 * dpr]); for (const nm of u.names.slice(1)) { const sb = cfg.sub[nm]; if (sb) { g.beginPath(); g.moveTo(...X([sb[0], 0])); g.lineTo(...X([sb[0], 1])); g.stroke(); } } g.setLineDash([]); }
+    const pins = m().pins || DEF_PINS();
+    // visible shape
+    const mask = m().mask || [];
+    if (mask.length) {
+      if (mask.length >= 3) { g.beginPath(); g.rect(...X([0, 0]), w * dpr, hh * dpr); mask.forEach((p, i) => (i ? g.lineTo : g.moveTo).apply(g, X(p))); g.closePath(); g.fillStyle = 'rgba(0,0,0,0.7)'; g.fill('evenodd'); }
+      g.strokeStyle = '#4fd1ff'; g.lineWidth = 2 * dpr; g.setLineDash([6 * dpr, 4 * dpr]);
+      g.beginPath(); mask.forEach((p, i) => (i ? g.lineTo : g.moveTo).apply(g, X(p))); if (mask.length > 2) g.closePath(); g.stroke(); g.setLineDash([]);
+      if (kind === 'hidden') for (const p of mask) { const [x, y] = X(p); g.beginPath(); g.arc(x, y, 6 * dpr, 0, 7); g.fillStyle = '#4fd1ff'; g.fill(); }
+    }
+    // the picture's border
+    g.strokeStyle = '#e0b84a'; g.lineWidth = (kind === 'edges' ? 3 : 1.5) * dpr;
+    g.beginPath(); pins.forEach((p, i) => (i ? g.lineTo : g.moveTo).apply(g, X(p))); g.closePath(); g.stroke();
+    if (kind === 'edges') for (const p of pins) { const [x, y] = X(p); g.fillStyle = '#e0b84a'; g.fillRect(x - 8 * dpr, y - 8 * dpr, 16 * dpr, 16 * dpr); g.strokeStyle = '#000'; g.lineWidth = dpr; g.strokeRect(x - 8 * dpr, y - 8 * dpr, 16 * dpr, 16 * dpr); }
+  };
+  const near = (q, list) => { let best = -1, bd = 14 / Math.min(w, hh); list.forEach((p, i) => { const d = Math.hypot((p[0] - q[0]) * w, (p[1] - q[1]) * hh) / Math.min(w, hh); if (d < bd) { bd = d; best = i; } }); return best; };
+  cv.oncontextmenu = (e) => e.preventDefault();
+  cv.onpointerdown = (e) => {
+    const q = inv(e);
+    if (kind === 'edges') {
+      const pins = m().pins || DEF_PINS();
+      const i = near(q, pins); if (i < 0) return;
+      m().pins = pins.map((p) => p.slice());
+      wiz.drag = { i };
+    } else {
+      const L = m().mask || (m().mask = []);
+      const i = near(q, L);
+      if (e.button === 2) { if (i >= 0) { L.splice(i, 1); wizPush(n, true); draw(); } return; }
+      if (i >= 0) wiz.drag = { i, mask: true };
+      else {
+        const pt = [clamp(q[0], 0, 1), clamp(q[1], 0, 1)];
+        let at = L.length;
+        if (L.length >= 3) {
+          let bd = Infinity;
+          for (let k = 0; k < L.length; k++) { const a = L[k], b = L[(k + 1) % L.length]; const d = Math.hypot(pt[0] - a[0], pt[1] - a[1]) + Math.hypot(pt[0] - b[0], pt[1] - b[1]) - Math.hypot(a[0] - b[0], a[1] - b[1]); if (d < bd) { bd = d; at = k + 1; } }
+        }
+        L.splice(at, 0, pt);
+        wiz.drag = { i: at, mask: true };
+        wizPush(n, false);
+      }
+    }
+    cv.setPointerCapture(e.pointerId); draw();
+  };
+  cv.onpointermove = (e) => {
+    if (!wiz || !wiz.drag) return;
+    const q = inv(e);
+    if (wiz.drag.mask) m().mask[wiz.drag.i] = [clamp(q[0], 0, 1), clamp(q[1], 0, 1)];
+    else m().pins[wiz.drag.i] = [clamp(q[0], -0.25, 1.25), clamp(q[1], -0.25, 1.25)];
+    wizPush(n, false); draw();
+  };
+  cv.onpointerup = () => { if (wiz && wiz.drag) { wiz.drag = null; wizPush(n, true); draw(); } };
+  draw();
+}
+function renderMapping() {
+  const sec = h('section', {}, h('h3', {}, 'Mapping'));
+  sec.append(h('p', { class: 'hint' }, 'Lines the picture up with the real screens, if it spills past an edge, stops short of one, or part of a screen is cut off. A guide takes you through each screen.'),
+    h('div', { class: 'row' }, h('label', {}, 'Mapping'), h('button', { class: 'primary', onclick: startWizard }, 'Start mapping')));
+  for (const u of displayUnits()) {
+    const n = u.key, m = (cfg.map || {})[n] || {};
+    const what = [m.pins ? 'edges adjusted' : '', m.mask && m.mask.length >= 3 ? 'hidden parts blacked out' : ''].filter(Boolean).join(', ') || 'not mapped';
+    sec.append(h('div', { class: 'row' }, h('label', {}, u.label), h('span', { class: 'muted' }, what),
+      cfg.map && cfg.map[n] ? h('button', { onclick: () => { delete cfg.map[n]; fixGroups(); pushCfg(); renderSetup(); } }, 'Reset') : null));
+  }
+  return sec;
+}
+// ------------------------------------------------------------ updates (desktop app)
+let upd = null;
+function updAction() {
+  if (!upd) return null;
+  if (upd.shellReady) return { label: 'Restart to update', run: () => window.cubeShell.applyShellUpdate() };
+  if (upd.engineReady) return { label: 'Reload to update', run: () => window.cubeShell.applyEngineUpdate() };
+  return null;
+}
+if (SHELL && window.cubeShell.onUpdate) {
+  window.cubeShell.onUpdate((st) => { upd = st; renderUpdateBtn(); const box = $('updbox'); if (box) fillUpdates(box); });
+  window.cubeShell.updateState().then((st) => { upd = st; renderUpdateBtn(); });
+}
+function renderUpdateBtn() {
+  const b = $('updbtn'); if (!b) return;
+  const a = updAction();
+  b.hidden = !a;
+  if (a) { b.textContent = a.label; b.onclick = a.run; }
+}
+function fillUpdates(box) {
+  box.innerHTML = '';
+  const st = upd || {};
+  const a = updAction();
+  box.append(
+    h('div', { class: 'row' }, h('label', {}, 'Version'), h('span', {}, `App ${st.shell || '?'}, engine ${st.engine || '?'}`)),
+    h('div', { class: 'row' }, h('label', {}, ''),
+      h('button', { disabled: st.status === 'checking' || st.status === 'downloading', onclick: () => window.cubeShell.checkUpdate() }, 'Check for updates'),
+      a ? h('button', { class: 'primary', onclick: a.run }, a.label) : null),
+    st.message ? h('p', { class: 'hint' }, st.message + (st.checkedAt ? ` (checked ${new Date(st.checkedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})` : '')) : null,
+    check('Check by itself', cfg.updateAuto !== false, (v) => { cfg.updateAuto = v; window.cubeShell.setUpdateAuto(v); pushCfg(); }),
+    h('p', { class: 'hint' }, 'Updates download in the background and wait for you to press Reload or Restart, so nothing changes in the middle of a show.'));
+}
+function renderShellSetup(box) {
+  if (window.cubeShell.onUpdate) { const ub = h('div', { id: 'updbox' }); fillUpdates(ub); box.append(h('section', {}, h('h3', {}, 'Updates'), ub)); }
+  const sec = h('section', {}, h('h3', {}, 'Desktop app'));
+  const info = shellInfo || {};
+  const auto = h('input', { type: 'checkbox', checked: !!info.autoStart, onchange: async (e) => { shellInfo.autoStart = await window.cubeShell.setAutoStart(e.target.checked); } });
+  sec.append(h('div', { class: 'row' }, h('label', {}, 'Windows'), auto, h('label', { class: 'inline' }, 'Start Cube Engine when Windows starts')));
+  const lan = h('input', { type: 'checkbox', checked: !!cfg.lan, onchange: (e) => { cfg.lan = e.target.checked; pushCfg(); renderSetup(); } });
+  sec.append(h('div', { class: 'row' }, h('label', {}, 'Other devices'), lan, h('label', { class: 'inline' }, 'Allow a tablet or laptop on the network to use this control panel')));
+  if (!!cfg.lan !== !!info.lan) sec.append(h('div', { class: 'row' }, h('label', {}, ''), h('button', { onclick: async () => { await saveNow(); window.cubeShell.restart(); } }, 'Restart Cube Engine to apply')));
+  else if (info.lan && info.lanUrls && info.lanUrls.length) sec.append(h('p', { class: 'hint' }, 'Open this address on the other device: ' + info.lanUrls.join('  or  ')));
+  sec.append(h('div', { class: 'row' }, h('label', {}, 'Content'), h('button', { onclick: () => window.cubeShell.openContentFolder() }, 'Open the content folder')));
+  if (info.dataDir) sec.append(h('p', { class: 'hint' }, `Content, sessions and settings are kept in ${info.dataDir}`));
+  box.append(sec);
+}
+function drawDiagram(cv) {
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#0b0f1a'; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.fillStyle = '#141414'; ctx.fillRect(0, 0, cv.width, cv.height);
+  const PAL = ['#3e5a72', '#2f6b4a', '#7a5a2a', '#5a3e72', '#2a6b6b', '#6b2a3e'];
+  const names = rigNames(cfg);
+  const col = Object.fromEntries(names.map((n, i) => [n, PAL[i % PAL.length]]));
+  let rects;
+  if (cfg.layout === 'span' && names.every((n) => cfg.screens[n])) {
+    // where the displays sit on the Windows desktop
+    const sc = names.map((n) => cfg.screens[n]);
+    const x0 = Math.min(...sc.map((d) => d.left)), y0 = Math.min(...sc.map((d) => d.top));
+    const x1 = Math.max(...sc.map((d) => d.left + d.width)), y1 = Math.max(...sc.map((d) => d.top + d.height));
+    const k = Math.min((cv.width - 8) / (x1 - x0), (cv.height - 8) / (y1 - y0));
+    rects = Object.fromEntries(names.map((n) => { const d = cfg.screens[n]; return [n, [4 + (d.left - x0) * k, 4 + (d.top - y0) * k, d.width * k, d.height * k, `${surfacePx(cfg, n).join('×')}`]]; }));
+  } else if (cfg.layout === 'three' || cfg.layout === 'span') {
+    const L = stackLayout(cfg);
+    const k = Math.min(cv.width / L.Wc, cv.height / L.Hc);
+    rects = Object.fromEntries(names.map((s) => { const r = L.regions[s]; return [s, [r.x * k, r.y * k, r.w * k, r.h * k, `${surfacePx(cfg, s).join('×')}`]]; }));
+  } else { const F = tiledFractions(cfg); rects = Object.fromEntries(names.map((s) => { const f = F[s]; return [s, [f[0] * cv.width, f[1] * cv.width * 9 / 16, f[2] * cv.width, f[3] * cv.width * 9 / 16, '']]; })); }
+  for (const s of names) {
+    const [x, y, w, hh, label] = rects[s];
+    ctx.fillStyle = col[s]; ctx.fillRect(x + 2, y + 2, w - 4, hh - 4);
+    ctx.fillStyle = '#eaeaea'; ctx.font = '600 14px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(surfLabel(cfg, s).toUpperCase(), x + w / 2, y + hh / 2 - (label ? 9 : 0));
+    if (label) { ctx.font = '500 12px system-ui'; ctx.fillText(label, x + w / 2, y + hh / 2 + 10); }
+  }
+}
+function cropTable() {
+  const res = status && status.outRes ? status.outRes : [3840, 3960];
+  return h('div', {}, h('p', { class: 'hint' }, `Crop values for the H9 (input source cropping), from a ${res[0]}×${res[1]} output:`),
+    h('table', { class: 'crop' }, h('tr', {}, ['Surface', 'X', 'Y', 'Width', 'Height'].map((t) => h('th', {}, t))),
+      rigNames(cfg).map((s) => { const [x, y, w, hh] = tiledFractions(cfg)[s]; return h('tr', {}, h('td', {}, surfLabel(cfg, s)), h('td', {}, Math.round(x * res[0])), h('td', {}, Math.round(y * res[1])), h('td', {}, Math.round(w * res[0])), h('td', {}, Math.round(hh * res[1]))); })));
+}
+function toggleTest() { chan.postMessage({ t: 'test', on: !(status && status.test) }); setTimeout(() => { if ($('page-setup').style.display !== 'none') renderSetup(); renderHeader(); }, 200); }
+
+// ------------------------------------------------------------ header, tabs, messages
+let shellHidden = false;
+if (SHELL) setInterval(async () => { try { const st = await window.cubeShell.canvasState(); const hid = !!(st.open && st.visible === false); if (hid !== shellHidden) { shellHidden = hid; renderHeader(); } } catch (e) { /* ignore */ } }, 1000);
+function setMouseMode(m) {
+  cfg.canvasMouse = m === 'arrange' ? 'arrange' : 'interact';
+  pushCfg(); renderHeader();
+}
+function renderHeader() {
+  document.querySelectorAll('#mousemode button').forEach((b) => b.classList.toggle('on', b.dataset.m === (cfg.canvasMouse === 'arrange' ? 'arrange' : 'interact')));
+  const ok = outputOpen();
+  const pill = $('outstatus');
+  if (!ok) { pill.className = 'pill off'; pill.textContent = 'Cube windows not open'; }
+  else if (SHELL) { pill.className = 'pill ok'; pill.textContent = status.hidden || shellHidden ? 'Canvas hidden. Open canvas shows it' : `Canvas window open, ${status.outRes[0]}×${status.outRes[1]}, ${status.fps} fps`; }
+  else if (cfg.layout === 'tiled') { pill.className = 'pill ok'; pill.textContent = `Output, ${status.outRes[0]}×${status.outRes[1]}, ${status.fps} fps${status.fullscreen ? '' : ', not fullscreen'}`; }
+  else {
+    const M = rigMaster(cfg), others = rigNames(cfg).filter((n) => n !== M);
+    const part = (role) => {
+      if (role === M) return `${surfLabel(cfg, role)} ${status.fullscreen ? '✓' : '(not fullscreen)'}`;
+      const m = mirrors[role];
+      if (!m || Date.now() - m.t > 2000) return `${surfLabel(cfg, role)} ✗`;
+      return `${surfLabel(cfg, role)} ${m.connected ? (m.fullscreen ? '✓' : '(not fullscreen)') : '(no picture)'}`;
+    };
+    const all = others.every((r) => mirrors[r] && Date.now() - mirrors[r].t < 2000 && mirrors[r].connected);
+    pill.className = 'pill ' + (all ? 'ok' : 'warn');
+    pill.textContent = `${[M, ...others].map(part).join(', ')}, ${status.fps} fps`;
+  }
+  $('testtop').textContent = ok && status.test ? 'Hide test pattern' : 'Test pattern';
+}
+function showTab(name) {
+  for (const t of ['canvas', 'content', 'setup']) { $('tab-' + t).classList.toggle('on', t === name); $('page-' + t).style.display = t === name ? (t === 'setup' ? '' : 'flex') : 'none'; }
+  if (name === 'setup') renderSetup();
+  if (name === 'content') renderBrowser();
+  if (name === 'canvas') drawPreview();
+}
+let lastKey = '';
+chan.onmessage = (e) => {
+  const m = e.data;
+  if (!m) return;
+  if (m.t === 'hello' && m.from !== 'control') { chan.postMessage({ t: 'cfg', cfg: { ...cfg, canvas: { layers } } }); chan.postMessage({ t: 'state', layers }); }
+  if (m.t === 'mirror') mirrors[m.role] = { t: Date.now(), fullscreen: m.fullscreen, connected: m.connected };
+  if (m.t === 'pstatus') {
+    const key = JSON.stringify(m.layers);
+    if (key !== pstatus._k) { pstatus = m.layers; pstatus._k = key; if (!outputOpen()) { renderLayers(); if (!drag) renderProps(); } }
+  }
+  if (m.t === 'canvasEdit') {
+    noteChange();
+    const l = layers.find((x) => x.id === m.id);
+    if (!l) return;
+    Object.assign(l, m.patch);
+    if (m.done) { sel = l.id; pushLayers(true); } else { drawPreview(); saveConfig(); }
+    return;
+  }
+  if (m.t === 'canvasKey') { stepShow(m.dir); return; }
+  if (m.t === 'undo') { undoStep(m.dir, 'content'); return; }   // from the canvas window: its content
+  if (m.t === 'mouseMode') { setMouseMode(m.mode); return; }
+  if (m.t === 'mapEsc') { if (wiz) endWizard(); else chan.postMessage({ t: 'mapMode', on: false }); return; }
+  if (m.t === 'mapEdit') {
+    cfg.map = cfg.map || {};
+    if (m.map && (m.map.pins || (m.map.mask && m.map.mask.length))) cfg.map[m.name] = { ...(m.map.pins ? { pins: m.map.pins } : {}), ...(m.map.mask && m.map.mask.length ? { mask: m.map.mask } : {}) };
+    else delete cfg.map[m.name];
+    saveConfig(); chan.postMessage({ t: 'cfg', cfg: { ...cfg, canvas: { layers } } });
+    if ($('page-setup').style.display !== 'none') renderSetup();
+    return;
+  }
+  if (m.t === 'status') {
+    status = m; lastSeen = Date.now();
+    for (const l of layers) {
+      const s2 = m.layers && m.layers[l.id];
+      if (l.type === 'youtube' && l.autoName && s2 && s2.title && !s2.ad && l.name !== s2.title) { l.name = s2.title; l.autoName = false; pushLayers(); saveLink('https://www.youtube.com/watch?v=' + l.yt, s2.title, true); }
+    }
+    const key = JSON.stringify([m.test, m.gamepad, Object.entries(m.layers || {}).map(([id, s]) => [id, s.loaded, s.error, s.kind, s.playing, s.slide, s.muted, !!s.size])]);
+    if (key !== lastKey) { lastKey = key; renderLayers(); if (!drag) renderProps(); }
+    updateLive();
+  }
+};
+setInterval(renderHeader, 500);
+addEventListener('keydown', (e) => {
+  const tag = document.activeElement && document.activeElement.tagName;
+  if (document.activeElement === pv || ['INPUT', 'SELECT', 'TEXTAREA'].includes(tag) && !['range', 'checkbox'].includes(document.activeElement.type)) return;
+  const top = (pred) => [...layers].reverse().find(pred);
+  if (e.key === ' ') { e.preventDefault(); const v = (selLayer() && selLayer().media === 'video') ? selLayer() : top((l) => l.media === 'video'); if (v) cmd(v.id, 'toggle'); }
+  else if (['ArrowRight', 'PageDown', 'ArrowLeft', 'PageUp'].includes(e.key)) {
+    if (top((l) => l.media === 'slides') || cues.length) { e.preventDefault(); stepShow(e.key === 'ArrowRight' || e.key === 'PageDown' ? 1 : -1); }
+  } else if (e.key === 't' || e.key === 'T') toggleTest();
+});
+
+$('openout').addEventListener('click', openOutput);
+$('closeout').addEventListener('click', closeOutputs);
+$('fsall').addEventListener('click', fullscreenAll);
+if (SHELL) { $('fsall').style.display = 'none'; $('openout').textContent = 'Open canvas'; $('closeout').textContent = 'Close canvas'; }
+$('testtop').addEventListener('click', toggleTest);
+document.querySelectorAll('#mousemode button').forEach((b) => b.addEventListener('click', () => setMouseMode(b.dataset.m)));
+$('refresh').addEventListener('click', loadLibrary);
+// ------------------------------------------------------------ adding content
+const loadMod = (u) => import(u);   // pdf and template code loads only when needed
+const IMG_EXT = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp', '.avif'];
+const VID_EXT = ['.mp4', '.m4v', '.webm', '.mov', '.ogv'];
+const MODEL_EXTS = ['.glb', '.gltf', '.obj', '.fbx', '.stl', '.ply'];
+const PPT_EXT = ['.pptx', '.ppt', '.pptm', '.ppsx', '.pps', '.potx', '.odp', '.key'];
+const extOf = (n) => { const i = n.lastIndexOf('.'); return i < 0 ? '' : n.slice(i).toLowerCase(); };
+const baseOf = (n) => { const i = n.lastIndexOf('.'); return i < 0 ? n : n.slice(0, i); };
+function impStatus(text, err = false) {
+  const el = $('impstat');
+  el.hidden = !text; el.textContent = text || ''; el.classList.toggle('err', !!err);
+  clearTimeout(impStatus._t);
+  if (text && !text.endsWith('…')) impStatus._t = setTimeout(() => { el.hidden = true; }, err ? 15000 : 6000);
+}
+async function upload(folder, name, body, extra = '') {
+  const r = await fetch(`/api/upload?folder=${encodeURIComponent(folder)}&name=${encodeURIComponent(name)}${extra}`, { method: 'POST', body });
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.error || 'Upload failed');
+  return j;
+}
+// the shape of a picture or video, to tell 360 (2:1) from flat
+function mediaAspect(file) {
+  return new Promise((res) => {
+    const u = URL.createObjectURL(file);
+    const done = (a) => { URL.revokeObjectURL(u); res(a); };
+    if (IMG_EXT.includes(extOf(file.name))) {
+      const im = new Image(); im.onload = () => done(im.naturalWidth / im.naturalHeight); im.onerror = () => done(0); im.src = u;
+    } else {
+      const v = document.createElement('video'); v.preload = 'metadata'; v.muted = true;
+      v.onloadedmetadata = () => done(v.videoWidth / Math.max(1, v.videoHeight)); v.onerror = () => done(0); v.src = u;
+    }
+  });
+}
+// which part of the cube a slide deck fits, from its page shape
+function deckPlace(aspect) {
+  // a deck made from the template fills the whole setup. Anything else goes on the main screen (the wall, or the
+  // middle screen), stretched to fit only if it was made for exactly that screen's shape.
+  const { W, T } = canvasDims(cfg);
+  const P = presets(cfg);
+  const fits = (k) => { if (!P[k]) return false; const a = (P[k].rect[2] * W) / (P[k].rect[3] * T); return Math.abs(aspect - a) / a < 0.04; };
+  for (const k of ['whole', 'wallfloor', 'main']) if (fits(k)) return k;
+  return 'main';
+}
+// how many pixels across to render slides at: the whole setup's width in real display pixels, so a slide that
+// covers every screen is still sharp on each of them
+function slideRenderWidth() {
+  const rg = rigOf(cfg);
+  let w = 0;
+  for (const n of rg.names) { const px = surfacePx(cfg, n), c = rg.geo[n].canvas; w = Math.max(w, px[0] / Math.max(0.01, c[2])); }
+  return Math.round(Math.min(12000, Math.max(1920, w)));
+}
+async function pdfToSlides(pdfData, name) {
+  const { renderPdf } = await loadMod('/engine/pdfrender.js');
+  const { folder } = await upload('slides', name, '', '&dir=1');
+  const res = await renderPdf(pdfData, slideRenderWidth(), async (blob, i, n) => {
+    impStatus(`${name}: slide ${i + 1} of ${n}…`);
+    await upload(folder, String(i + 1).padStart(3, '0') + '.jpg', blob);
+  });
+  const place = deckPlace(res.aspect);
+  await upload(folder, 'place.json', JSON.stringify({ place }), '&replace=1');
+  return { id: folder, pages: res.pages, place };
+}
+async function importFiles(list) {
+  const files = [...list];
+  if (!files.length) return;
+  $('addmenu').hidden = true;
+  const added = [], problems = [];
+  // a glTF or OBJ arrives with its textures and .bin/.mtl files: keep them together in one folder
+  const modelMain = files.find((f) => ['.gltf', '.obj'].includes(extOf(f.name)));
+  let modelDir = null;
+  const isModelPart = (f) => modelMain && f !== modelMain && (['.bin', '.mtl'].includes(extOf(f.name)) || IMG_EXT.includes(extOf(f.name)));
+  for (const f of files) {
+    const ext = extOf(f.name), name = f.name;
+    try {
+      impStatus(`Adding ${name}…`);
+      if (modelMain && (f === modelMain || isModelPart(f))) {
+        if (!modelDir) modelDir = (await upload('3d', baseOf(modelMain.name), '', '&dir=1')).folder;
+        const j = await upload(modelDir, name, f, '&replace=1');
+        if (f === modelMain) added.push(j.path);
+      } else if (MODEL_EXTS.includes(ext)) added.push((await upload('3d', name, f)).path);
+      else if (IMG_EXT.includes(ext) || VID_EXT.includes(ext)) {
+        const a = await mediaAspect(f);
+        if (!a && VID_EXT.includes(ext) && ext !== '.mp4') problems.push(`${name}: this video format may not play. H.264 MP4 is safest.`);
+        added.push((await upload(Math.abs(a - 2) < 0.05 ? '360' : 'flat', name, f)).path);
+      } else if (ext === '.pdf') {
+        added.push((await pdfToSlides(await f.arrayBuffer(), baseOf(name))).id);
+      } else if (PPT_EXT.includes(ext)) {
+        impStatus(`${name}: opening in PowerPoint…`);
+        const r = await fetch('/api/convert?name=' + encodeURIComponent(name), { method: 'POST', body: f });
+        if (!r.ok) { let m = 'Could not convert this presentation.'; try { m = (await r.json()).error || m; } catch (e) { /* ignore */ } throw new Error(m); }
+        added.push((await pdfToSlides(await r.arrayBuffer(), baseOf(name))).id);
+      } else if (ext === '.html' || ext === '.htm') {
+        const text = await f.text();
+        // pages that draw a 360 picture (the Igloo games) go in the 360 folder, cube builds in theirs
+        const folder = /data-cube-output|mode=cube/.test(text) ? 'cube' : /mode=igloo|igloo/i.test(text) ? '360' : 'web';
+        added.push((await upload(folder, name, f)).path);
+      } else if (ext === '.url') {
+        added.push((await upload(/youtu\.?be/i.test(await f.text()) ? 'youtube' : 'web', name, f)).path);
+      } else if (!isModelPart(f)) problems.push(`${name}: this kind of file can't go on the cube.`);
+    } catch (e) { problems.push(`${name}: ${e.message || e}`); }
+  }
+  await loadLibrary();
+  if (problems.length) impStatus(problems.join('  '), true);
+  else impStatus(added.length === 1 ? 'Added to the library and shown on the canvas.' : `Added ${added.length} items to the library.`);
+  if (added.length === 1) { const it = library.find((x) => x.id === added[0]); if (it) addItem(it); }
+}
+async function saveLink(url, name, rename = false) {
+  try { await fetch('/api/link', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url, name, rename }) }); await loadLibrary(); } catch (e) { /* not saved, still shown */ }
+}
+$('addbtn').addEventListener('click', (e) => { e.stopPropagation(); $('addmenu').hidden = !$('addmenu').hidden; });
+addEventListener('click', (e) => { if (!e.target.closest('#addmenu')) $('addmenu').hidden = true; });
+$('addfiles').addEventListener('click', () => { const fp = $('filepick'); fp.accept = ''; fp.value = ''; fp.click(); });
+$('addppt').addEventListener('click', () => { const fp = $('filepick'); fp.accept = [...PPT_EXT, '.pdf'].join(','); fp.value = ''; fp.click(); });
+$('filepick').addEventListener('change', (e) => importFiles(e.target.files));
+$('addweb').addEventListener('click', async () => {
+  $('addmenu').hidden = true;
+  let url = ((await ask('Web page address:', { input: 'https://', ok: 'Add' })) || '').trim();
+  if (!url || url === 'https://') return;
+  if (!/^[a-z]+:\/\//i.test(url)) url = 'https://' + url;
+  let name = url; try { const u = new URL(url); name = u.hostname.replace(/^www\./, '') + (u.pathname.length > 1 ? u.pathname.replace(/\/$/, '') : ''); } catch (e) { /* keep url */ }
+  // the Igloo games (their launcher or GitHub Pages site) draw a 360 picture: add them as a 360 page
+  const igloo = /igloo/i.test(url);
+  addItem({ id: url, name: igloo ? 'Igloo games' : name, kind: igloo && SHELL ? 'web360' : 'web', media: 'page', url });
+  saveLink(url, igloo ? 'Igloo games' : name);
+});
+if (!SHELL) { $('addyt').style.display = 'none'; $('addscreen').style.display = 'none'; }
+$('addtext').addEventListener('click', () => { $('addmenu').hidden = true; addLayerDirect(layerFromItem({ kind: 'text', name: 'Text', value: 'Title' }, cfg)); });
+$('addcolour').addEventListener('click', () => { $('addmenu').hidden = true; const l = layerFromItem({ kind: 'colour', name: 'Colour' }, cfg); layers.unshift(l); sel = l.id; pushLayers(); });
+$('addcam').addEventListener('click', pickCamera);
+$('addscreen').addEventListener('click', () => pickScreen(null));
+$('addyt').addEventListener('click', async () => {
+  $('addmenu').hidden = true;
+  const url = ((await ask('YouTube link (a 360 video, or any video):', { input: 'https://www.youtube.com/watch?v=', ok: 'Add' })) || '').trim();
+  if (!url) return;
+  const yt = youtubeId(url);
+  if (!yt) { await ask('That does not look like a YouTube link. Copy the address of the video from YouTube and paste it here.', { ok: 'OK', noCancel: true }); return; }
+  const link = 'https://www.youtube.com/watch?v=' + yt;
+  addItem({ id: 'yt:' + yt, name: 'YouTube ' + yt, kind: 'youtube', yt, url: link });
+  saveLink(link, 'YouTube ' + yt);
+});
+$('gettpl').addEventListener('click', async () => {
+  $('addmenu').hidden = true;
+  impStatus('Making the template…');
+  try {
+    const { makeTemplate } = await loadMod('/engine/pptxtemplate.js');
+    const rg = rigOf(cfg);
+    const blob = await makeTemplate(cfg.room, rg.kind === 'row' ? { W: rg.W, T: rg.T, master: rg.master, screens: rg.names.map((n) => ({ name: n, label: surfLabel(cfg, n), canvas: rg.geo[n].canvas })) } : null);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'Cube slides template.pptx';
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    impStatus('Template saved. It matches the room size in Setup. Add the finished file with "+ Add" > "PowerPoint or PDF".');
+  } catch (e) { impStatus('Could not make the template: ' + (e.message || e), true); }
+});
+// drag files from Explorer onto the control panel
+let dragDepth = 0;
+const hasFiles = (e) => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth++; $('dropzone').hidden = false; });
+addEventListener('dragover', (e) => { if (hasFiles(e)) e.preventDefault(); });
+addEventListener('dragleave', (e) => { if (!hasFiles(e)) return; if (--dragDepth <= 0) { dragDepth = 0; $('dropzone').hidden = true; } });
+addEventListener('drop', (e) => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth = 0; $('dropzone').hidden = true; importFiles(e.dataTransfer.files); });
+if (SHELL) document.body.classList.add('shell');
+// fold the library pane away for more room, and remember it
+function setLibFold(shut) {
+  $('app').classList.toggle('libshut', shut);
+  $('libfold').textContent = shut ? '»' : '«';
+  $('libfold').title = shut ? 'Show the library' : 'Fold the library away';
+  try { localStorage.setItem('cubeLibFold', shut ? '1' : ''); } catch (e) { /* ignore */ }
+  setTimeout(() => { sizePreview(); drawPreview(); }, 30);
+}
+$('libfold').addEventListener('click', () => setLibFold(!$('app').classList.contains('libshut')));
+try { if (localStorage.getItem('cubeLibFold')) setLibFold(true); } catch (e) { /* ignore */ }
+// the same for the right side: layers, cues and parameters
+function setSideFold(shut) {
+  $('app').classList.toggle('sideshut', shut);
+  $('sidefold').textContent = shut ? '«' : '»';
+  $('sidefold').title = shut ? 'Show layers, cues and parameters' : 'Fold this side away';
+  try { localStorage.setItem('cubeSideFold', shut ? '1' : ''); } catch (e) { /* ignore */ }
+  setTimeout(() => { sizePreview(); drawPreview(); }, 30);
+}
+$('sidefold').addEventListener('click', () => setSideFold(!$('app').classList.contains('sideshut')));
+try { if (localStorage.getItem('cubeSideFold')) setSideFold(true); } catch (e) { /* ignore */ }
+$('search').addEventListener('input', (e) => { filter = e.target.value; renderLibrary(); });
+$('tab-canvas').addEventListener('click', () => showTab('canvas'));
+$('tab-setup').addEventListener('click', () => showTab('setup'));
+$('tab-content').addEventListener('click', () => showTab('content'));
+$('clear').addEventListener('click', async () => { if (!layers.length || await ask('Remove every layer from the canvas?', { ok: 'Clear canvas' })) { layers = []; sel = null; sessionName = ''; pushLayers(); } });
+$('sessions').addEventListener('change', (e) => openSession(e.target.value));
+$('savesess').addEventListener('click', () => saveSession(false));
+$('saveas').addEventListener('click', () => saveSession(true));
+$('delsess').addEventListener('click', deleteSession);
+addEventListener('resize', drawPreview);
+
+(async () => {
+  try { const r = await fetch('/api/config', { cache: 'no-store' }); const raw = await r.json(); cfg = mergeConfig(raw); migrateHalfCube(); layers = (cfg.canvas && cfg.canvas.layers) || []; cues = (cfg.canvas && cfg.canvas.cues) || []; } catch (e) { /* defaults */ }
+  undoBaseline();
+  if (SHELL && window.cubeShell.updateOk) { window.cubeShell.updateOk(); window.cubeShell.setUpdateAuto(cfg.updateAuto !== false); }
+  sel = layers.length ? layers[layers.length - 1].id : null;
+  if (SHELL) {
+    shellInfo = await window.cubeShell.info();
+    if (cfg.layout === 'three') cfg.layout = 'span';
+    window.cubeShell.onDisplaysChanged(async () => { await screenDetails(); if ($('page-setup').style.display !== 'none') renderSetup(); });
+    screenDetails();
+  } else if (cfg.layout === 'span') cfg.layout = 'three';
+  await loadLibrary();
+  loadSessions();
+  renderLayers(); renderProps(); renderHeader(); renderCues();
+  requestAnimationFrame(previewLoop);
+  chan.postMessage({ t: 'hello', from: 'control' });
+  chan.postMessage({ t: 'state', layers });
+  if (cfg.autoOpen) setTimeout(() => { if (!outputOpen()) openOutput(); }, 600);
+})();
+window.__ctl = {
+  get status() { return status; }, get cfg() { return cfg; }, get library() { return library; }, get layers() { return layers; },
+  get sel() { return sel; }, get mirrors() { return mirrors; },
+  openOutput, closeOutputs, showItem, addItem, openSession, updateLayer, get cues() { return cues; },
+};

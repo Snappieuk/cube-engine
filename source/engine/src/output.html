@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cube Engine – Wall</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:"Segoe UI",system-ui,sans-serif}
+  #stage canvas{position:fixed;left:0;top:0;width:100vw;height:100vh;display:block}
+  #world{position:fixed;left:0;top:0;transform-origin:0 0;overflow:hidden;visibility:hidden}
+  #world .frame.cube{position:absolute;border:0;background:#000;z-index:2;transition:opacity .2s}
+  #feeds .feed{position:fixed;object-fit:fill;pointer-events:none;display:none}
+  #overlay{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:3}
+  #frames .frame{position:fixed;border:0;background:#000;z-index:2;transition:opacity .2s}
+  #frames .frame.web{background:#fff}
+  #mtoast{position:fixed;transform:translate(-50%,-50%) scale(.96);z-index:9;pointer-events:none;opacity:0;transition:opacity .25s,transform .25s;font:700 18px "Segoe UI",system-ui,sans-serif;letter-spacing:2px;color:#f2f2f2;background:rgba(20,22,26,.88);border:1px solid #3d4a5c;border-left:4px solid #4a8fe0;padding:12px 22px;box-shadow:0 8px 30px rgba(0,0,0,.6)}
+  #mtoast.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+  #fs{position:fixed;transform:translate(-50%,-50%);z-index:5;font:600 22px "Segoe UI",system-ui,sans-serif;color:#eaeaea;background:#2b4a8a;border:2px solid #9db8ee;border-radius:14px;padding:16px 28px;cursor:pointer;box-shadow:0 6px 30px rgba(0,0,0,.6)}
+  #fs:hover{background:#3a62b0}
+  #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:6;display:none;background:rgba(10,14,26,.9);color:#eaeaea;border:1px solid #5d6d94;border-radius:10px;padding:10px 18px;font:500 16px system-ui}
+  body.preview #fs,body.preview #toast{display:none !important}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="world"></div>
+<div id="feeds"></div>
+<div id="frames"></div>
+<canvas id="overlay"></canvas>
+<button id="fs">Click here to go fullscreen</button>
+<div id="toast"></div>
+<script src="/engine/output.js"></script>
+</body>
+</html>

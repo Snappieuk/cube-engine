@@ -1,0 +1,7 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Clock</title>
+<style>html,body{margin:0;height:100%;background:#0b1020;color:#eaeaea;font-family:"Segoe UI",system-ui,sans-serif;display:flex;align-items:center;justify-content:center;overflow:hidden}
+#w{text-align:center}#t{font-size:38vh;font-weight:700;letter-spacing:.02em;font-variant-numeric:tabular-nums;line-height:1}#d{font-size:9vh;color:#8fa3cc;margin-top:3vh}</style></head>
+<body><div id="w"><div id="t"></div><div id="d"></div></div>
+<script>function tick(){const n=new Date();document.getElementById('t').textContent=n.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'});
+document.getElementById('d').textContent=n.toLocaleDateString([], {weekday:'long',day:'numeric',month:'long',year:'numeric'});}tick();setInterval(tick,250);</script></body></html>
