@@ -3071,7 +3071,7 @@ addEventListener('resize', resize);
   if (!PREVIEW && await goFullscreen()) $('fs').style.display = 'none';
 })();
 
-window.__visThumbs = (id, tw = 128, th = 64) => { const r = rt.get(id); if (!(r && r.vis && r.vis.graph)) return null; const x = r.vis.graph.thumbs(renderer, tw, th); return { thumbs: x.thumbs, chops: x.chops, errors: r.vis.graph.errors }; };
+window.__visThumbs = (id, tw = 128, th = 64, bw = 0, bh = 0) => { const r = rt.get(id); if (!(r && r.vis && r.vis.graph)) return null; const x = r.vis.graph.thumbs(renderer, tw, th, bw, bh); return { thumbs: x.thumbs, chops: x.chops, big: x.big, errors: r.vis.graph.errors }; };
 // the mouse over the canvas, for Mouse In CHOPs
 addEventListener('pointermove', (e) => setVisualMouse(e.clientX / innerWidth, 1 - e.clientY / innerHeight), { passive: true });
 window.__out = {

@@ -91,6 +91,13 @@ export function createNodeEditor(host, api) {
   try { help.hidden = localStorage.getItem('cubeNodesHelp') === '1'; } catch (e) { /* show it */ }
   bar.insertBefore(h('button', { onclick: () => { help.hidden = !help.hidden; }, title: 'How the node editor works' }, 'Help'), bar.children[3]);
   area.append(marquee);
+  // what the canvas shows, kept in view while editing
+  const viewCv = h('canvas', { width: 480, height: 240 });
+  const viewNote = h('div', { class: 'ne-vnote', hidden: true }, 'Nothing is connected to Out yet');
+  const view = h('div', { class: 'ne-view' }, viewNote, h('div', { class: 'ne-vhead' }, h('span', {}, 'On the canvas'), h('button', { class: 'mini', title: 'Hide or show the picture', onclick: () => { view.classList.toggle('small'); try { localStorage.setItem('cubeNodesView', view.classList.contains('small') ? 's' : ''); } catch (e) { /* fine */ } } }, '–')), viewCv);
+  try { if (localStorage.getItem('cubeNodesView') === 's') view.classList.add('small'); } catch (e) { /* fine */ }
+  view.addEventListener('pointerdown', (e) => e.stopPropagation());
+  area.append(view);
   host.append(bar, area, tip, help, picker);
 
   const G = () => api.graph() || { nodes: [], links: [], next: 1 };
@@ -458,7 +465,14 @@ export function createNodeEditor(host, api) {
     if (busy || !host.isConnected || host.offsetParent === null) return;
     busy = true;
     try {
-      const res = await api.thumbs();
+      const big = !view.classList.contains('small');
+      const res = await api.thumbs(big ? 480 : 0, big ? 240 : 0);
+      { const g = G(), o = g.nodes.find((n) => n.type === 'out'); viewNote.hidden = !!(o && g.links.some((l) => l.to === o.id && !l.param)); }
+      if (res && res.big) {
+        const t = res.big, ctx = viewCv.getContext('2d'), img = ctx.createImageData(t.w, t.h);
+        for (let y = 0; y < t.h; y++) img.data.set(t.data.subarray((t.h - 1 - y) * t.w * 4, (t.h - y) * t.w * 4), y * t.w * 4);
+        ctx.putImageData(img, 0, 0);
+      }
       if (res) for (const [id, b] of E.boxes) {
         const err = res.errors && res.errors[id];
         b.box.classList.toggle('err', !!err); b.box.title = err || '';

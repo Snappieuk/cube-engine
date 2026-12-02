@@ -1,10 +1,10 @@
 {
   "engine": {
-    "version": "1.1.33",
-    "file": "engine/1.1.33.tar.gz",
-    "sha256": "703d7b61fa7b8841c35d5b2ef80b7629680ea4409f381a768b953562286366a3",
+    "version": "1.1.34",
+    "file": "engine/1.1.34.tar.gz",
+    "sha256": "4699409def98d58e9aa344428ff75c1a1a03cb5201a4a8e9cb6d9b97f7a7e6ed",
     "minShell": "1.1.0",
-    "size": 1632929
+    "size": 1633560
   },
   "shell": {
     "version": "1.1.4",
@@ -12,6 +12,6 @@
     "sha256": "ed582ab3d3b848909ec95692e49fb1f3a456becab50dc35991bafb5bae6d89c8",
     "size": 33004
   },
-  "published": "2026-12-02T12:46:14.288Z",
-  "notes": "Node editor: select several boxes by dragging, copy and paste, save and open networks as files. It now opens from the visual layer. Visual boxes can be dragged and resized in either mode."
+  "published": "2026-12-02T12:48:18.282Z",
+  "notes": "Node editor shows what the canvas shows, in a small viewer you can fold away."
 }

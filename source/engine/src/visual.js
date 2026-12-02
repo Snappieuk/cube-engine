@@ -573,7 +573,8 @@ export function createGraphRunner() {
   const pv = { scene: new THREE.Scene(), cam: new THREE.PerspectiveCamera(35, 2, 0.01, 1000), mesh: new THREE.Mesh(), ball: new THREE.SphereGeometry(1, 32, 20),
     wire: new THREE.MeshBasicMaterial({ color: 0xd0d0d0, wireframe: true }), key: new THREE.DirectionalLight(0xffffff, 2.6), amb: new THREE.AmbientLight(0xffffff, 0.6) };
   pv.scene.background = new THREE.Color(0x101010); pv.scene.add(pv.mesh, pv.key, pv.amb);
-  G.thumbs = (renderer, tw, th) => {
+  let bigRT = null;
+  G.thumbs = (renderer, tw, th, bw, bh) => {
     G.cookAllUntil = performance.now() + 1500;
     if (!thumbRT || thumbRT.width !== tw || thumbRT.height !== th) { if (thumbRT) thumbRT.dispose(); thumbRT = new THREE.WebGLRenderTarget(tw, th, { depthBuffer: true }); }
     const out = {}, chops = {}, keep = renderer.getRenderTarget();
@@ -601,8 +602,15 @@ export function createGraphRunner() {
       renderer.setRenderTarget(thumbRT); renderer.render(pv.scene, pv.cam); read(n.id);
     }
     pv.mesh.geometry = pv.ball; pv.mesh.material = pv.wire;
+    // a bigger picture of what Out shows, for the viewer in the editor
+    let big = null;
+    if (bw && bh && G.out) {
+      if (!bigRT || bigRT.width !== bw || bigRT.height !== bh) { if (bigRT) bigRT.dispose(); bigRT = new THREE.WebGLRenderTarget(bw, bh, { depthBuffer: false }); }
+      copyMat.uniforms.uT.value = G.out; G.quad.material = copyMat; renderer.setRenderTarget(bigRT); G.quad.render(renderer);
+      const data = new Uint8Array(bw * bh * 4); renderer.readRenderTargetPixels(bigRT, 0, 0, bw, bh, data); big = { w: bw, h: bh, data };
+    }
     renderer.setRenderTarget(keep);
-    return { thumbs: out, chops };
+    return { thumbs: out, chops, big };
   };
   G.dispose = () => {
     for (const e of G.rts.values()) { e.a.dispose(); if (e.b) e.b.dispose(); }
@@ -610,7 +618,7 @@ export function createGraphRunner() {
     for (const e of G.sops.values()) if (e.geo) e.geo.dispose();
     for (const m of G.mat3.values()) m.dispose();
     for (const S of G.scenes.values()) if (S.cube) S.cube.dispose();
-    G.quad.dispose(); copyMat.dispose(); equiMat.dispose(); pv.ball.dispose(); pv.wire.dispose(); if (G.defMat) G.defMat.dispose(); if (thumbRT) thumbRT.dispose();
+    G.quad.dispose(); copyMat.dispose(); equiMat.dispose(); pv.ball.dispose(); pv.wire.dispose(); if (G.defMat) G.defMat.dispose(); if (thumbRT) thumbRT.dispose(); if (bigRT) bigRT.dispose();
   };
   return G;
 }

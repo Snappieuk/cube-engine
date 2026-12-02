@@ -885,7 +885,7 @@ function openNodes() {
     select: (id) => { nodeSel = id; renderProps(); },
     selected: () => nodeSel,
     ask: (text, ok) => ask(text, ok ? { ok } : { ok: 'OK', noCancel: true }),
-    thumbs: async () => { try { const w = $('pvframe').contentWindow; return w.__visThumbs ? w.__visThumbs(nodeEdFor) : null; } catch (e) { return null; } },
+    thumbs: async (bw, bh) => { try { const w = $('pvframe').contentWindow; return w.__visThumbs ? w.__visThumbs(nodeEdFor, 128, 64, bw, bh) : null; } catch (e) { return null; } },
   });
 }
 function closeNodes() { if (nodeEd) { nodeEd.destroy(); nodeEd = null; nodeEdFor = null; } }

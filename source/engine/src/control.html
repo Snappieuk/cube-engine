@@ -467,6 +467,13 @@
   .ne-title{font-size:12px;font-weight:600;color:#d8d8d8}
   .ne-area{flex:1;position:relative;overflow:hidden;outline:none;cursor:default;background:#0b0c0e radial-gradient(#1c1f24 1px,transparent 1px) 0 0/20px 20px}
   .ne-area.panning{cursor:grab}.ne-area.panning:active{cursor:grabbing}
+  .ne-view{position:absolute;right:12px;bottom:34px;width:300px;background:#111317;border:1px solid #2a2e34;border-radius:3px;box-shadow:0 10px 30px rgba(0,0,0,.55);z-index:4;overflow:hidden}
+  .ne-view canvas{display:block;width:100%;aspect-ratio:2/1;background:#000}
+  .ne-vhead{display:flex;align-items:center;justify-content:space-between;height:26px;padding:0 4px 0 9px;font-size:11.5px;font-weight:600;color:#cfd3d9;border-bottom:1px solid #22262c}
+  .ne-vhead button{height:20px;min-width:22px;padding:0 6px}
+  .ne-vnote{position:absolute;left:0;right:0;top:26px;bottom:0;display:flex;align-items:center;justify-content:center;color:var(--faint);font-size:12px;pointer-events:none}
+  .ne-view.small .ne-vnote,.ne-vnote[hidden]{display:none}
+  .ne-view.small{width:150px}.ne-view.small canvas{display:none}
   .ne-marquee{position:absolute;border:1px solid rgba(255,255,255,.7);background:rgba(255,255,255,.06);pointer-events:none;z-index:3}
   .ne-world{position:absolute;left:0;top:0;transform-origin:0 0}
   .ne-links{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none}
