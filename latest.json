@@ -1,10 +1,10 @@
 {
   "engine": {
-    "version": "1.1.32",
-    "file": "engine/1.1.32.tar.gz",
-    "sha256": "6bf50f89a20abe3b54239faeb7df23cc2698812c28b9f272ea70f6964150224f",
+    "version": "1.1.33",
+    "file": "engine/1.1.33.tar.gz",
+    "sha256": "703d7b61fa7b8841c35d5b2ef80b7629680ea4409f381a768b953562286366a3",
     "minShell": "1.1.0",
-    "size": 1630985
+    "size": 1632929
   },
   "shell": {
     "version": "1.1.4",
@@ -12,6 +12,6 @@
     "sha256": "ed582ab3d3b848909ec95692e49fb1f3a456becab50dc35991bafb5bae6d89c8",
     "size": 33004
   },
-  "published": "2026-12-02T12:41:42.580Z",
-  "notes": "Simpler node editor with plain names and a help card. Settings tab, toolbar only shows what the tab uses, performance stats setting, network remote for phones and tablets."
+  "published": "2026-12-02T12:46:14.288Z",
+  "notes": "Node editor: select several boxes by dragging, copy and paste, save and open networks as files. It now opens from the visual layer. Visual boxes can be dragged and resized in either mode."
 }

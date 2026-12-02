@@ -1904,6 +1904,7 @@ function canvasCursor(e) {
 // go. The turning is done here, on the picture, so games and pages carry on exactly as they were made.
 const look = { el: null, last: 0 };
 // a layer can turn capture off (visuals start with it off): then a click there drags the view instead
+const isVisBox = (id) => { const d = defs.find((x) => x.id === id); return !!(d && d.type === 'visual'); };
 const captures = (d) => (d.type === 'visual' ? d.capture === true : d.capture !== false);
 function lookTarget() { if (arranging() || cfg.lookMode === 'drag') return null; const t = turnTarget(); return t && captures(t) ? t : null; }
 function crosshair() { const R = wallRect(); return [R.x + R.w / 2, R.y + R.h / 2]; }
@@ -2007,8 +2008,7 @@ if ((MASTER && !PREVIEW) || PREVIEW_SHELL) {
     const pg = !f && !arranging() && frontPage();
     // a 360 page: a click goes to the page, a drag turns the view. The press is held back until it is clear which.
     if (pg) { const q = pagePointAt(e.clientX, e.clientY, pg.d, pg.r); if (q) cvDrag = { mode: 'page', id: pg.d.id, q, x: e.clientX, y: e.clientY, button: e.button, moved: false }; return; }
-    if (f && f.type === 'visual' && !arranging()) cvDrag = { mode: 'pan', id: f.id, cp, x: e.clientX, y: e.clientY, moved: false };   // drag moves the pattern
-    else if (f) cvDrag = { mode: 'move', id: f.id, cp, rect: f.rect.slice(), x: e.clientX, y: e.clientY, moved: false, button: e.button };
+    if (f) cvDrag = { mode: 'move', id: f.id, cp, rect: f.rect.slice(), x: e.clientX, y: e.clientY, moved: false, button: e.button };
     else { const t = turnTarget(); if (t) cvDrag = { mode: 'turn', id: t.id, x: e.clientX, y: e.clientY, moved: false }; }
     if (cvDrag) { try { document.body.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } }
   });
@@ -2025,7 +2025,7 @@ if ((MASTER && !PREVIEW) || PREVIEW_SHELL) {
     if (!cvDrag) { if (ROLE === 'span' || document.body.style.cursor !== 'none') document.body.style.cursor = canvasCursor(e); return; }
     const dist = Math.hypot(e.clientX - cvDrag.x, e.clientY - cvDrag.y);
     if (dist > 4) cvDrag.moved = true;
-    if (!cvDrag.moved || (canvasLocked() && cvDrag.mode === 'move')) return;
+    if (!cvDrag.moved || (canvasLocked() && cvDrag.mode === 'move' && !isVisBox(cvDrag.id))) return;
     if (cvDrag.mode === 'pan') {
       const cp = canvasPoint(e.clientX, e.clientY); if (!cp) return;
       const d = defs.find((z) => z.id === cvDrag.id); if (!d) return;
@@ -2072,12 +2072,7 @@ if ((MASTER && !PREVIEW) || PREVIEW_SHELL) {
     const f = flatUnder(cp);
     const pg = !f && !arranging() && frontPage();
     if (pg) { const q = pagePointAt(e.clientX, e.clientY, pg.d, pg.r); if (q) forwardToFrame(pg.r.page.frame, { type: 'wheel', ...q, deltaY: e.deltaY }); return; }
-    if (f && f.type === 'visual' && !arranging()) {   // scroll zooms the pattern
-      const o = f.visual || {};
-      sendEdit(f.id, { visual: { ...o, scale: clamp((o.scale ?? 50) + (e.deltaY > 0 ? 3 : -3), 1, 100) } }, true);
-      return;
-    }
-    if (f && canvasLocked()) return;
+    if (f && canvasLocked() && f.type !== 'visual') return;   // a visual box has nothing to click, so it moves and resizes in either mode
     if (f) {
       // resize around the pointer
       const k = Math.exp(-e.deltaY * 0.0012);

@@ -60,7 +60,7 @@ const EXAMPLES = [
 
 // host: the element to fill. api: { graph(), save(graph, final), select(id), selected(), thumbs() -> Promise<{thumbs, chops, errors}>, name() }
 export function createNodeEditor(host, api) {
-  const E = { pan: [40, 40], zoom: 1, drag: null, menu: null, boxes: new Map(), mouse: [200, 200] };
+  const E = { pan: [40, 40], zoom: 1, drag: null, menu: null, boxes: new Map(), mouse: [200, 200], multi: new Set(), space: false };
   host.innerHTML = '';
   const area = h('div', { class: 'ne-area', tabindex: 0 });
   const world = h('div', { class: 'ne-world' });
@@ -68,11 +68,16 @@ export function createNodeEditor(host, api) {
   world.append(svg);
   area.append(world);
   const title = h('span', { class: 'ne-title' });
-  const bar = h('div', { class: 'ne-bar' }, title, h('span', { class: 'sp' }),
+  const bar = h('div', { class: 'ne-bar' }, h('button', { onclick: () => api.back && api.back(), title: 'Back to the canvas' }, '← Canvas'), title, h('span', { class: 'sp' }),
+    h('button', { onclick: () => exportFile(), title: 'Save this network as a file, to keep or use in another visual' }, 'Save to file'),
+    h('button', { onclick: () => picker.click(), title: 'Open a network saved with Save to file' }, 'Open file'),
     h('button', { onclick: (e) => { const r = e.target.getBoundingClientRect(); openExamples(r.left, r.bottom + 4); } }, 'Examples'),
     h('button', { onclick: (e) => { const r = e.target.getBoundingClientRect(); const a = area.getBoundingClientRect(); openAdd(r.left, r.bottom + 4, null, toWorld(a.left + a.width / 2, a.top + a.height / 2)); } }, '+ Add a box'),
     h('button', { onclick: () => fit(), title: 'Show every operator' }, 'Fit'));
-  const tip = h('div', { class: 'ne-tip' }, 'Right-click or press Tab to add a box. Drag from the dot on the right of a box to the dot on the left of another to connect them.');
+  const tip = h('div', { class: 'ne-tip' }, 'Right-click or Tab adds a box. Drag across empty space to select several. Hold Space or the middle button and drag to move around. Scroll to zoom.');
+  const marquee = h('div', { class: 'ne-marquee', hidden: true });
+  const picker = h('input', { type: 'file', accept: '.json,.cubenodes', hidden: true });
+  picker.addEventListener('change', () => { const f = picker.files[0]; picker.value = ''; if (f) importFile(f); });
   const help = h('div', { class: 'ne-help' },
     h('b', {}, 'How the node editor works'),
     h('ol', {},
@@ -84,8 +89,9 @@ export function createNodeEditor(host, api) {
     h('p', {}, 'Examples adds finished networks you can pull apart.'),
     h('button', { onclick: () => { help.hidden = true; try { localStorage.setItem('cubeNodesHelp', '1'); } catch (e) { /* fine */ } } }, 'Got it'));
   try { help.hidden = localStorage.getItem('cubeNodesHelp') === '1'; } catch (e) { /* show it */ }
-  bar.insertBefore(h('button', { onclick: () => { help.hidden = !help.hidden; }, title: 'How the node editor works' }, 'Help'), bar.children[2]);
-  host.append(bar, area, tip, help);
+  bar.insertBefore(h('button', { onclick: () => { help.hidden = !help.hidden; }, title: 'How the node editor works' }, 'Help'), bar.children[3]);
+  area.append(marquee);
+  host.append(bar, area, tip, help, picker);
 
   const G = () => api.graph() || { nodes: [], links: [], next: 1 };
   const save = (final) => api.save(G(), final);
@@ -105,17 +111,19 @@ export function createNodeEditor(host, api) {
 
   function render() {
     const g = G();
-    title.textContent = api.name();
+    title.textContent = (api.name() || 'Visual') + ' · node editor';
+    // keep each box's picture canvas, so redrawing the network doesn't blank the pictures
+    const keepCv = new Map([...E.boxes].map(([id, b]) => [id, b.cv]));
     for (const el of [...world.querySelectorAll('.ne-node')]) el.remove();
     E.boxes.clear();
     const sel = api.selected();
     for (const n of g.nodes) {
       const op = OPS[n.type]; if (!op) continue;
       const bh = bodyH(op);
-      const cv = h('canvas', { width: 128, height: Math.round(128 * bh / NW), class: 'ne-pic' });
+      const cv = keepCv.get(n.id) || h('canvas', { width: 128, height: Math.round(128 * bh / NW), class: 'ne-pic' });
       const ins = op.ins.map((t, k) => h('span', { class: 'ne-port in', 'data-k': k, 'data-t': t, style: `top:${portY(op, k) - 7}px;--pc:${PORT[t][1]}`, title: (op.inNames ? op.inNames[k] + ': ' : op.ins.length > 1 ? 'Input ' + (k + 1) + ': ' : 'Input: ') + PORT[t][0] }));
       const outp = op.out ? h('span', { class: 'ne-port out', style: `top:${HEAD + bh / 2 - 7}px;--pc:${PORT[op.out][1]}`, title: 'Output: ' + PORT[op.out][0] + '. Drag from here to connect.' }) : null;
-      const box = h('div', { class: `ne-node fam-${op.fam}` + (n.id === sel ? ' on' : ''), style: `left:${n.x}px;top:${n.y}px;width:${NW}px;--fc:${FAMC[op.fam]}`, 'data-id': n.id },
+      const box = h('div', { class: `ne-node fam-${op.fam}` + (n.id === sel || E.multi.has(n.id) ? ' on' : ''), style: `left:${n.x}px;top:${n.y}px;width:${NW}px;--fc:${FAMC[op.fam]}`, 'data-id': n.id },
         h('div', { class: 'ne-head' }, h('span', { class: 'ne-name' }, nodeName(n)), h('span', { class: 'ne-tag' }, n.type === 'out' ? 'canvas' : op.kind)),
         h('div', { class: 'ne-body', style: `height:${bh}px` }, cv), ...ins, outp);
       world.append(box);
@@ -263,11 +271,12 @@ export function createNodeEditor(host, api) {
     if (n.type !== 'out') list.push(act('Duplicate', () => { const c = JSON.parse(JSON.stringify(n)); c.id = newId(g); c.name = freshName(g, n.type); c.x += 30; c.y += 30; g.nodes.push(c); save(true); api.select(c.id); render(); }));
     list.push(act('Disconnect inputs', () => { g.links = g.links.filter((l) => l.to !== n.id || l.param); save(true); render(); }));
     if (g.links.some((l) => l.to === n.id && l.param)) list.push(act('Stop numbers changing its settings', () => { g.links = g.links.filter((l) => !(l.to === n.id && l.param)); save(true); render(); api.select(n.id); }));
-    if (n.type !== 'out') list.push(h('div', { class: 'ctxsep' }), act('Delete', () => removeNode(n.id), true));
+    list.push(act('Copy', () => { if (!E.multi.has(n.id)) setSel([n.id]); copySel(); }));
+    if (n.type !== 'out') list.push(h('div', { class: 'ctxsep' }), act(E.multi.size > 1 && E.multi.has(n.id) ? `Delete ${E.multi.size} boxes` : 'Delete', () => { if (!E.multi.has(n.id)) setSel([n.id]); removeSelected(); }, true));
     E.menu = h('div', { class: 'ctx' }, h('div', { class: 'ctxhead', style: `--c:${FAMC[OPS[n.type].fam]}` }, h('span', { class: 'ctxname' }, nodeName(n)), h('span', { class: 'tag' }, OPS[n.type].kind)), ...list);
     placeMenu(x, y);
   }
-  function removeNode(id) {
+  function removeNode(id, batch) {
     const g = G(), n = g.nodes.find((x) => x.id === id);
     if (!n || n.type === 'out') return;
     // join what fed it to what it fed, so deleting a filter keeps the chain going
@@ -277,7 +286,7 @@ export function createNodeEditor(host, api) {
     if (inL && op.ins[0] === op.out) for (const o of outs) g.links.push({ from: inL.from, to: o.to, port: o.port });
     g.nodes = g.nodes.filter((x) => x.id !== id);
     if (api.selected() === id) api.select(null);
-    save(true); render();
+    if (!batch) { save(true); render(); }
   }
   function fit() {
     const g = G(); if (!g.nodes.length) return;
@@ -287,6 +296,51 @@ export function createNodeEditor(host, api) {
     E.zoom = Math.max(0.3, Math.min(1.4, Math.min(r.width / (x1 - x0), r.height / (y1 - y0))));
     E.pan = [(r.width - (x1 - x0) * E.zoom) / 2 - x0 * E.zoom, (r.height - (y1 - y0) * E.zoom) / 2 - y0 * E.zoom];
     applyView();
+  }
+
+  // ---- selecting several boxes
+  function markSel() { const one = api.selected(); for (const [id, b] of E.boxes) b.box.classList.toggle('on', E.multi.has(id) || id === one); }
+  function setSel(ids, focus) { E.multi = new Set(ids); api.select(focus !== undefined ? focus : ids.length === 1 ? ids[0] : null); markSel(); }
+  function removeSelected() {
+    const ids = [...E.multi].filter((id) => { const n = G().nodes.find((x) => x.id === id); return n && n.type !== 'out'; });
+    if (!ids.length && api.selected()) ids.push(api.selected());
+    for (const id of ids) removeNode(id, true);
+    E.multi.clear(); save(true); render();
+  }
+  // copy and paste, inside this network or into another visual's
+  function copySel() {
+    const g = G(), ids = new Set([...E.multi, api.selected()].filter(Boolean));
+    const nodes = g.nodes.filter((n) => ids.has(n.id) && n.type !== 'out');
+    if (!nodes.length) return;
+    const clip = JSON.stringify({ nodes, links: g.links.filter((l) => ids.has(l.from) && ids.has(l.to)) });
+    try { localStorage.setItem('cubeNodesClip', clip); } catch (e) { /* too big */ }
+    E.clip = clip;
+  }
+  function paste(at) {
+    let clip = E.clip; try { clip = localStorage.getItem('cubeNodesClip') || clip; } catch (e) { /* use ours */ }
+    if (!clip) return;
+    const c = JSON.parse(clip), g = G(), map = new Map();
+    const x0 = Math.min(...c.nodes.map((n) => n.x)), y0 = Math.min(...c.nodes.map((n) => n.y));
+    const w = at || toWorld(E.mouse[0], E.mouse[1]);
+    for (const n of c.nodes) { if (!OPS[n.type]) continue; const m = { ...JSON.parse(JSON.stringify(n)), id: newId(g), name: freshName(g, n.type), x: Math.round(w[0] + n.x - x0), y: Math.round(w[1] + n.y - y0) }; map.set(n.id, m.id); g.nodes.push(m); }
+    for (const l of c.links) if (map.has(l.from) && map.has(l.to)) g.links.push({ ...l, from: map.get(l.from), to: map.get(l.to) });
+    save(true); E.multi = new Set(map.values()); api.select(null); render();
+  }
+  function exportFile() {
+    const g = G();
+    const blob = new Blob([JSON.stringify({ cubeEngine: 'node network', version: 1, graph: g }, null, 1)], { type: 'application/json' });
+    const a = h('a', { href: URL.createObjectURL(blob), download: (api.name() || 'visual').replace(/[^\w\- ]+/g, '') + '.cubenodes' });
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+  async function importFile(f) {
+    let data; try { data = JSON.parse(await f.text()); } catch (e) { data = null; }
+    const g = data && (data.graph || data);
+    if (!g || !Array.isArray(g.nodes) || !Array.isArray(g.links) || !g.nodes.some((n) => OPS[n.type])) { if (api.ask) api.ask('That file is not a saved node network.'); return; }
+    if (api.ask && !(await api.ask('Replace this network with the one in the file? Save to file first if you want to keep this one.', 'Replace'))) return;
+    const cur = G();
+    cur.nodes = g.nodes.filter((n) => OPS[n.type]); cur.links = g.links; cur.next = g.next || cur.nodes.length + 1;
+    if (!cur.nodes.some((n) => n.type === 'out')) cur.nodes.push({ id: 'out', type: 'out', x: 600, y: 80, params: {} });
+    E.multi.clear(); api.select(null); save(true); render(); fit();
   }
 
   // ---- pointer
@@ -305,23 +359,44 @@ export function createNodeEditor(host, api) {
       if (E.drag && E.drag.mode === 'wire') area.dataset.wire = OPS[E.drag.from.type].out;
     } else if (box) {
       const n = g.nodes.find((x) => x.id === box.dataset.id);
-      if (api.selected() !== n.id) { api.select(n.id); for (const [id, b] of E.boxes) b.box.classList.toggle('on', id === n.id); }
+      if (e.shiftKey || e.ctrlKey || e.metaKey) { const m = new Set(E.multi); if (api.selected()) m.add(api.selected()); if (m.has(n.id)) m.delete(n.id); else m.add(n.id); setSel([...m], n.id); return; }
+      if (!E.multi.has(n.id)) setSel([n.id]); else { api.select(n.id); markSel(); }
       const w = toWorld(e.clientX, e.clientY);
-      E.drag = { mode: 'move', n, off: [w[0] - n.x, w[1] - n.y], box };
-    } else E.drag = { mode: 'pan', x: e.clientX, y: e.clientY, pan: E.pan.slice() };
+      const group = g.nodes.filter((m) => E.multi.has(m.id)).map((m) => ({ m, off: [w[0] - m.x, w[1] - m.y] }));
+      E.drag = { mode: 'move', n, group };
+    } else if (e.button === 1 || E.space || e.altKey) { e.preventDefault(); E.drag = { mode: 'pan', x: e.clientX, y: e.clientY, pan: E.pan.slice() }; }
+    else E.drag = { mode: 'box', x: e.clientX, y: e.clientY, add: e.shiftKey || e.ctrlKey || e.metaKey };
     if (E.drag) area.setPointerCapture(e.pointerId);
   });
   area.addEventListener('pointermove', (e) => {
     E.mouse = [e.clientX, e.clientY];
     const d = E.drag; if (!d) return;
     if (d.mode === 'pan') { E.pan = [d.pan[0] + e.clientX - d.x, d.pan[1] + e.clientY - d.y]; applyView(); }
-    else if (d.mode === 'move') { const w = toWorld(e.clientX, e.clientY); d.n.x = Math.round(w[0] - d.off[0]); d.n.y = Math.round(w[1] - d.off[1]); d.box.style.left = d.n.x + 'px'; d.box.style.top = d.n.y + 'px'; d.moved = true; drawLinks(); }
+    else if (d.mode === 'move') {
+      const w = toWorld(e.clientX, e.clientY);
+      for (const { m, off } of d.group) { m.x = Math.round(w[0] - off[0]); m.y = Math.round(w[1] - off[1]); const b = E.boxes.get(m.id); if (b) { b.box.style.left = m.x + 'px'; b.box.style.top = m.y + 'px'; } }
+      d.moved = true; drawLinks();
+    } else if (d.mode === 'box') {
+      const r = area.getBoundingClientRect(), x0 = Math.min(d.x, e.clientX), y0 = Math.min(d.y, e.clientY);
+      d.moved = d.moved || Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > 4;
+      Object.assign(marquee.style, { left: x0 - r.left + 'px', top: y0 - r.top + 'px', width: Math.abs(e.clientX - d.x) + 'px', height: Math.abs(e.clientY - d.y) + 'px' });
+      marquee.hidden = !d.moved;
+    }
     else if (d.mode === 'wire') { d.moved = true; drawLinks([d.a, toWorld(e.clientX, e.clientY)]); }
   });
   area.addEventListener('pointerup', (e) => {
     const d = E.drag; E.drag = null; if (!d) return;
     delete area.dataset.wire;
     if (d.mode === 'move' && d.moved) save(true);
+    if (d.mode === 'box') {
+      marquee.hidden = true;
+      if (!d.moved) { if (!d.add) setSel([]); return; }
+      const a = toWorld(Math.min(d.x, e.clientX), Math.min(d.y, e.clientY)), b = toWorld(Math.max(d.x, e.clientX), Math.max(d.y, e.clientY));
+      const hit = G().nodes.filter((n) => OPS[n.type] && n.x < b[0] && n.x + NW > a[0] && n.y < b[1] && n.y + HEAD + bodyH(OPS[n.type]) > a[1]).map((n) => n.id);
+      const ids = d.add ? [...new Set([...E.multi, ...hit])] : hit;
+      setSel(ids);
+      return;
+    }
     if (d.mode === 'wire') {
       const el = document.elementFromPoint(e.clientX, e.clientY), port = el && el.closest('.ne-port.in'), box = el && el.closest('.ne-node');
       const g = G(), kind = OPS[d.from.type].out;
@@ -359,7 +434,13 @@ export function createNodeEditor(host, api) {
   });
   area.addEventListener('dblclick', (e) => { if (!e.target.closest('.ne-node')) openAdd(e.clientX, e.clientY, null); });
   area.addEventListener('keydown', (e) => {
-    if ((e.key === 'Delete' || e.key === 'Backspace') && api.selected()) { e.preventDefault(); removeNode(api.selected()); }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && (api.selected() || E.multi.size)) { e.preventDefault(); removeSelected(); }
+    if (e.key === ' ') { E.space = true; area.classList.add('panning'); e.preventDefault(); }
+    const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+    if (mod && k === 'a') { e.preventDefault(); setSel(G().nodes.map((n) => n.id)); }
+    if (mod && k === 'c') { e.preventDefault(); copySel(); }
+    if (mod && k === 'v') { e.preventDefault(); paste(); }
+    if (mod && k === 'd') { e.preventDefault(); copySel(); const n = G().nodes.find((x) => E.multi.has(x.id) || x.id === api.selected()); if (n) paste([n.x + 30, n.y + 30]); }
     if (e.key === 'Tab') {
       e.preventDefault();
       const r = area.getBoundingClientRect(), inside = E.mouse[0] > r.left && E.mouse[0] < r.right && E.mouse[1] > r.top && E.mouse[1] < r.bottom;
@@ -367,6 +448,7 @@ export function createNodeEditor(host, api) {
       openAdd(at[0], at[1], null, toWorld(at[0], at[1]));
     }
   });
+  area.addEventListener('keyup', (e) => { if (e.key === ' ') { E.space = false; area.classList.remove('panning'); } });
   const outside = (e) => { if (E.menu && !E.menu.contains(e.target)) closeMenu(); };
   addEventListener('pointerdown', outside, true);
 
