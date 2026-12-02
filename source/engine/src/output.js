@@ -2515,7 +2515,21 @@ const commands = {
   // keys from the network remote, played here as if typed on this PC
   rkey: (m) => {
     if (m.to === 'preview' ? !PREVIEW_SHELL : (!MASTER || PREVIEW)) return;
-    dispatchEvent(new KeyboardEvent(m.type === 'up' ? 'keyup' : 'keydown', { key: m.key, code: m.code || '', bubbles: true, cancelable: true }));
+    const type = m.type === 'up' ? 'keyup' : 'keydown';
+    const kc = { ' ': 32, Enter: 13, Backspace: 8, Escape: 27, Tab: 9, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 }[m.key] || (m.key.length === 1 ? m.key.toUpperCase().charCodeAt(0) : 0);
+    const ev = { key: m.key, code: m.code || '', keyCode: kc, location: 0, repeat: false };
+    // a game or page in front takes the key, as it would from this keyboard
+    const fp = !arranging() && frontPage();
+    if (PREVIEW || m.key === 'Escape') {   // the preview ignores the keyboard, and Esc from a remote must not close the canvas
+      if (fp) { forwardKey(fp.r.page.frame, ev, type); return; }
+      if (type === 'keyup') return;
+      if (m.key === ' ') { for (const r of rt.values()) if (r.video) { if (r.video.paused) r.video.play().catch(() => {}); else r.video.pause(); } if (MASTER) postStatus(); return; }
+      if (['ArrowRight', 'ArrowLeft', 'PageDown', 'PageUp'].includes(m.key)) chan.postMessage({ t: 'canvasKey', dir: m.key === 'ArrowRight' || m.key === 'PageDown' ? 1 : -1 });
+      return;
+    }
+    const k = new KeyboardEvent(type, { key: m.key, code: m.code || '', bubbles: true, cancelable: true });
+    try { Object.defineProperty(k, 'keyCode', { get: () => kc }); } catch (e) { /* fine */ }
+    dispatchEvent(k);
   },
   mapMode: (m) => { mapping.on = !!m.on; mapping.tool = m.tool === 'mask' ? 'mask' : 'pins'; mapping.focus = Array.isArray(m.focus) ? m.focus : m.focus ? [m.focus] : null; mapping.key = m.key || (mapping.focus && mapping.focus[0]); mapping.label = m.label || ''; mapping.wizard = !!m.wizard; if (mapping.on) { clearTimeout(cursorT); document.body.style.cursor = mapping.wizard ? 'default' : 'crosshair'; } testOn = mapping.on ? true : !!m.test; overlayKey = ''; dirty = true; if (MASTER) postStatus(); },
   rtcOffer: (m) => { if (PREVIEW) rtcAnswer(m); },

@@ -46,12 +46,25 @@
   .keys{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
   label.slide{display:flex;align-items:center;gap:10px;color:var(--dim);font-size:13px}
   label.slide input{flex:1}
+  .filebtn{display:flex;align-items:center;justify-content:center;min-height:40px;padding:0 10px;border:1px solid #24272c;border-radius:2px;background:linear-gradient(#131519,#0d0e11);cursor:pointer;text-align:center}
+  .seg.wide{display:flex}.seg.wide button{flex:1}
+  .item.sel{background:linear-gradient(90deg,rgba(255,255,255,.05),rgba(255,255,255,.015));box-shadow:inset 2px 0 0 #bfc1c4}
+  .item .n{cursor:pointer}
+  .edit{display:flex;flex-direction:column;gap:10px;padding:10px 2px 14px;border-bottom:1px solid #15181c}
+  .edit .row{align-items:center}
+  .edit label.slide{min-height:34px}
+  .nudge{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+  .nudge button{min-height:44px}
+  textarea{width:100%;min-height:70px;font:inherit;color:var(--text);background:var(--field);border:1px solid var(--line);border-radius:2px;padding:8px 10px;resize:vertical}
+  h2 .k{font-weight:400;color:var(--faint)}
+  .swatches{display:flex;gap:6px}.swatches button{min-height:30px;flex:1;padding:0}
+  input[type=range]{accent-color:#a9acb0}
   [hidden]{display:none !important}
 </style>
 </head>
 <body>
 <header><span class="brand">CUBE ENGINE</span><span id="status" class="pill">Connecting…</span><button id="canvasbtn" hidden></button></header>
-<nav><button data-p="show" class="on">Show</button><button data-p="pad">Trackpad</button><button data-p="layers">Layers</button></nav>
+<nav><button data-p="show" class="on">Show</button><button data-p="add">Add</button><button data-p="layers">Layers</button><button data-p="pad">Trackpad</button></nav>
 <main>
   <div id="gone" class="off" hidden>Lost touch with Cube Engine. Trying again…</div>
   <section class="page" id="p-show">
@@ -62,6 +75,7 @@
   <section class="page" id="p-pad" hidden>
     <div id="pad"><span id="padtxt"></span></div>
     <div class="row"><button id="lclick">Click</button><button id="hold">Hold</button><button id="rclick">Right click</button></div>
+    <div><h2>Clicks on the canvas</h2><div class="seg wide"><button id="m-interact">Use the content</button><button id="m-arrange">Move things</button></div></div>
     <div><h2>Keys</h2>
       <div class="keys"><button data-key="ArrowLeft" data-code="ArrowLeft">←</button><button data-key="ArrowUp" data-code="ArrowUp">↑</button><button data-key="ArrowDown" data-code="ArrowDown">↓</button><button data-key="ArrowRight" data-code="ArrowRight">→</button>
         <button data-key=" " data-code="Space">Space</button><button data-key="Enter" data-code="Enter">Enter</button><button data-key="Backspace" data-code="Backspace">⌫</button><button data-key="Escape" data-code="Escape">Esc</button></div>
@@ -69,7 +83,12 @@
     <input type="text" id="typer" placeholder="Type here to send letters" autocomplete="off" autocapitalize="off" spellcheck="false">
     <label class="slide">Pointer speed <input type="range" id="speed" min="0.5" max="5" step="0.1" value="2"></label>
   </section>
-  <section class="page" id="p-layers" hidden><div><h2>On the canvas</h2><div class="list" id="layers"></div></div></section>
+  <section class="page" id="p-add" hidden>
+    <div><h2>Text</h2><div class="row"><input type="text" id="newtext" placeholder="Words to show"><button id="addtext" style="flex:none">Add</button></div></div>
+    <div><h2>Quick add</h2><div class="row"><button id="addvisual">Visual</button><button id="addcolour">Colour</button><label class="filebtn"><input type="file" id="upfile" accept="image/*,video/*" hidden><span>Photo or video…</span></label></div><div class="where" id="upnote"></div></div>
+    <div><h2>Library</h2><input type="text" id="libsearch" placeholder="Search the library"><div class="list" id="lib" style="margin-top:8px"></div></div>
+  </section>
+  <section class="page" id="p-layers" hidden><div><h2>On the canvas <span class="k">· tap a layer to change it</span></h2><div class="list" id="layers"></div></div></section>
 </main>
 <script>
 // A remote for Cube Engine over the network. The desktop app's control panel does the work:
@@ -94,14 +113,97 @@ function draw() {
   $('where').textContent = [S.deck ? `${S.deck.name}: slide ${S.deck.at + 1} of ${S.deck.n}` : '', S.steps ? `Cue ${S.steps.cur} of ${S.steps.n}` : ''].filter(Boolean).join('   ·   ');
   $('stepsbox').hidden = !S.steps;
   if (S.steps) $('steps').replaceChildren(...Array.from({ length: S.steps.n }, (_, i) => el('button', { className: i + 1 === S.steps.cur ? 'on' : '', textContent: String(i + 1), onclick: () => send({ c: 'step', n: i + 1 }) })));
-  $('layers').replaceChildren(...(S.layers.length ? S.layers.map((l) => el('div', { className: 'item' }, el('span', { className: 'n', textContent: l.name }), el('span', { className: 'k', textContent: l.kind }),
-    el('div', { className: 'seg' }, el('button', { className: l.on ? 'on' : '', textContent: 'On', onclick: () => send({ c: 'vis', id: l.id, on: true }) }), el('button', { className: l.on ? '' : 'on', textContent: 'Off', onclick: () => send({ c: 'vis', id: l.id, on: false }) })))) : [el('div', { className: 'off', textContent: 'Nothing on the canvas' })]));
+  drawLayers();
+  $('m-interact').classList.toggle('on', !S.arrange); $('m-arrange').classList.toggle('on', !!S.arrange);
   const sel = $('session');
   if (document.activeElement !== sel) sel.replaceChildren(el('option', { value: '', textContent: S.session || 'Choose a session…' }), ...S.sessions.filter((n) => n !== S.session).map((n) => el('option', { value: n, textContent: n })));
 }
 const es = new EventSource('/api/remote/events?role=remote');
 es.onmessage = (e) => { try { S = JSON.parse(e.data); $('gone').hidden = true; draw(); } catch (err) { /* not for us */ } };
 es.onerror = () => { $('gone').hidden = !S; };
+
+// ---- layers: tap one to open its controls
+let open = null;
+const busy = () => { const a = document.activeElement; return a && $('layers').contains(a) && /INPUT|TEXTAREA/.test(a.tagName); };
+let sliding = false;
+function drawLayers() {
+  if (busy() || sliding) return;
+  const box = $('layers');
+  if (!S.layers.length) { box.replaceChildren(el('div', { className: 'off', textContent: 'Nothing on the canvas. Add something on the Add tab.' })); return; }
+  const kids = [];
+  for (const l of S.layers) {
+    const row = el('div', { className: 'item' + (open === l.id ? ' sel' : '') }, el('span', { className: 'n', textContent: l.name, onclick: () => { open = open === l.id ? null : l.id; if (open) send({ c: 'select', id: l.id }); drawLayers(); } }), el('span', { className: 'k', textContent: KIND[l.kind] || l.kind }),
+      el('div', { className: 'seg' }, el('button', { className: l.on ? 'on' : '', textContent: 'On', onclick: () => send({ c: 'vis', id: l.id, on: true }) }), el('button', { className: l.on ? '' : 'on', textContent: 'Off', onclick: () => send({ c: 'vis', id: l.id, on: false }) })));
+    kids.push(row);
+    if (open === l.id) kids.push(editor(l));
+  }
+  box.replaceChildren(...kids);
+}
+function slider(label, min, max, step, value, onset) {
+  const inp = el('input', { type: 'range', min, max, step, value });
+  inp.addEventListener('pointerdown', () => { sliding = true; });
+  const done = () => { sliding = false; };
+  inp.addEventListener('pointerup', done); inp.addEventListener('pointercancel', done); inp.addEventListener('change', done);
+  let t = 0; inp.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => onset(+inp.value), 60); });
+  return el('label', { className: 'slide' }, label, inp);
+}
+function editor(l) {
+  const parts = [];
+  if (l.text) {
+    const ta = el('textarea'); ta.value = l.text.value;
+    let t = 0; ta.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => send({ c: 'set', id: l.id, text: { value: ta.value } }), 250); });
+    parts.push(ta, slider('Size', 0, 100, 1, l.text.size, (v) => send({ c: 'set', id: l.id, text: { size: v } })),
+      el('div', { className: 'swatches' }, ...['#e6e6e6', '#9a9a9a', '#e0b84a', '#c0618f', '#45a85f', '#4d7fa8', '#000000'].map((c) => el('button', { style: `background:${c}`, title: c, onclick: () => send({ c: 'set', id: l.id, text: { color: c } }) }))));
+  }
+  if (l.slides) parts.push(el('div', { className: 'row' }, el('button', { textContent: '◀ Slide', onclick: () => send({ c: 'media', id: l.id, cmd: 'slide', delta: -1 }) }), el('span', { className: 'k', style: 'flex:none;align-self:center', textContent: `${l.slides.at + 1} of ${l.slides.n}` }), el('button', { textContent: 'Slide ▶', onclick: () => send({ c: 'media', id: l.id, cmd: 'slide', delta: 1 }) })));
+  if (l.video) parts.push(el('div', { className: 'row' }, el('button', { textContent: l.video.playing ? 'Pause' : 'Play', onclick: () => send({ c: 'media', id: l.id, cmd: 'toggle' }) }), el('button', { textContent: 'Restart', onclick: () => send({ c: 'media', id: l.id, cmd: 'restart' }) }), el('button', { textContent: l.video.muted ? 'Sound on' : 'Mute', onclick: () => send({ c: 'media', id: l.id, cmd: 'mute', on: !l.video.muted }) })));
+  if (l.box) {
+    const n = (dx, dy, ds) => send({ c: 'nudge', id: l.id, dx, dy, ds });
+    parts.push(el('div', { className: 'nudge' },
+      el('button', { textContent: 'Smaller', onclick: () => n(0, 0, -1) }), el('button', { textContent: '↑', onclick: () => n(0, -0.02, 0) }), el('button', { textContent: 'Bigger', onclick: () => n(0, 0, 1) }),
+      el('button', { textContent: '←', onclick: () => n(-0.02, 0, 0) }), el('button', { textContent: '↓', onclick: () => n(0, 0.02, 0) }), el('button', { textContent: '→', onclick: () => n(0.02, 0, 0) })));
+    if (S.places && S.places.length) { const sel = el('select'); sel.append(el('option', { value: '', textContent: 'Place on…' }), ...S.places.map(([k, label]) => el('option', { value: k, textContent: label }))); sel.onchange = () => { if (sel.value) send({ c: 'place', id: l.id, place: sel.value }); }; parts.push(sel); }
+  }
+  parts.push(slider('Opacity', 0, 100, 1, Math.round(l.opacity * 100), (v) => send({ c: 'set', id: l.id, opacity: v / 100 })),
+    el('div', { className: 'row' }, el('button', { textContent: 'Up', title: 'Bring forward', onclick: () => send({ c: 'order', id: l.id, dir: 1 }) }), el('button', { textContent: 'Down', title: 'Send back', onclick: () => send({ c: 'order', id: l.id, dir: -1 }) }),
+      el('button', { textContent: 'Copy', onclick: () => send({ c: 'dup', id: l.id }) }), el('button', { textContent: confirmDel === l.id ? 'Tap again' : 'Delete', onclick: () => { if (confirmDel === l.id) { send({ c: 'del', id: l.id }); open = null; confirmDel = null; } else { confirmDel = l.id; drawLayers(); } } })));
+  return el('div', { className: 'edit' }, ...parts);
+}
+let confirmDel = null;
+$('m-interact').onclick = () => send({ c: 'mode', arrange: false });
+$('m-arrange').onclick = () => send({ c: 'mode', arrange: true });
+
+// ---- adding things
+$('addtext').onclick = () => { const v = $('newtext').value.trim(); if (!v) { $('newtext').focus(); return; } send({ c: 'addText', value: v }); $('newtext').value = ''; };
+$('newtext').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('addtext').click(); });
+$('addvisual').onclick = () => send({ c: 'addVisual' });
+$('addcolour').onclick = () => send({ c: 'addColour' });
+let LIB = [];
+async function loadLib() { try { LIB = (await (await fetch('/api/library', { cache: 'no-store' })).json()).items || []; } catch (e) { LIB = []; } drawLib(); }
+const KIND = { pano: '360', web360: '360 page', model: '3D', flat: 'picture', auto: 'media', slides: 'slides', web: 'web', youtube: 'YouTube', cube: 'build', text: 'text', visual: 'visual', colour: 'colour', camera: 'camera', screen: 'screen' };
+function drawLib() {
+  const q = $('libsearch').value.trim().toLowerCase();
+  const items = LIB.filter((it) => !q || it.name.toLowerCase().includes(q)).slice(0, 200);
+  $('lib').replaceChildren(...(items.length ? items.map((it) => el('div', { className: 'item' }, el('span', { className: 'n', textContent: it.name }), el('span', { className: 'k', textContent: KIND[it.kind] || it.kind }), el('button', { textContent: 'Show', onclick: () => send({ c: 'add', id: it.id }) }))) : [el('div', { className: 'off', textContent: LIB.length ? 'Nothing matches' : 'The library is empty' })]));
+}
+$('libsearch').addEventListener('input', drawLib);
+document.querySelector('nav button[data-p="add"]').addEventListener('click', loadLib);
+// a photo or video from this device goes into the library, then onto the canvas
+const shape = (f) => new Promise((res) => {
+  const url = URL.createObjectURL(f), done = (a) => { URL.revokeObjectURL(url); res(a); };
+  if (f.type.startsWith('video')) { const v = document.createElement('video'); v.preload = 'metadata'; v.onloadedmetadata = () => done(v.videoWidth / v.videoHeight); v.onerror = () => done(0); v.src = url; }
+  else { const i = new Image(); i.onload = () => done(i.naturalWidth / i.naturalHeight); i.onerror = () => done(0); i.src = url; }
+});
+$('upfile').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  $('upnote').textContent = `Sending ${f.name}…`;
+  try {
+    const a = await shape(f);
+    const r = await fetch(`/api/upload?folder=${Math.abs(a - 2) < 0.05 ? '360' : 'flat'}&name=${encodeURIComponent(f.name)}`, { method: 'POST', body: f });
+    const j = await r.json(); if (!j.ok) throw new Error(j.error || 'failed');
+    send({ c: 'uploaded', path: j.path }); $('upnote').textContent = `${f.name} is on the canvas and in the library.`; loadLib();
+  } catch (err) { $('upnote').textContent = `Could not send ${f.name}.`; }
+});
 
 // ---- the trackpad. Movement is gathered and sent about 30 times a second.
 const pad = $('pad');
