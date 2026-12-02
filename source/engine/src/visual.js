@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { VISUAL_TEMPLATE } from './shared.js';
 import { OPS } from './ops.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 export { VISUAL_TEMPLATE };
 
 export const VISUAL_STYLES = ['flow', 'aurora', 'cells', 'contours', 'lattice', 'stars', 'custom'];
@@ -290,9 +291,37 @@ void main(){
 }
 const BLACK = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); BLACK.needsUpdate = true;
 const hexV = (hx) => { const n = parseInt(String(hx || '#000000').replace('#', ''), 16) || 0; return new THREE.Vector3(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255); };
+// where the mouse is over the canvas (0..1, y up), for the Mouse In CHOP
+let MOUSE = [0.5, 0.5];
+export function setVisualMouse(u, v) { MOUSE = [u, v]; }
+const RAD = Math.PI / 180;
+const linHex = (c, hx) => c.setHex(parseInt(String(hx || '#000000').replace('#', ''), 16) || 0, THREE.LinearSRGBColorSpace);
+// smooth 1D and 3D value noise for the CHOPs and SOPs (0..1)
+const hash1 = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+const noise1 = (x) => { const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return hash1(i) * (1 - u) + hash1(i + 1) * u; };
+const hash3 = (x, y, z) => { const v = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return v - Math.floor(v); };
+function noise3(x, y, z) {
+  const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
+  const fx = x - ix, fy = y - iy, fz = z - iz, ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy), uz = fz * fz * (3 - 2 * fz);
+  const L = (a, b, t) => a + (b - a) * t;
+  const c = (dx, dy, dz) => hash3(ix + dx, iy + dy, iz + dz);
+  return L(L(L(c(0, 0, 0), c(1, 0, 0), ux), L(c(0, 1, 0), c(1, 1, 0), ux), uy), L(L(c(0, 0, 1), c(1, 0, 1), ux), L(c(0, 1, 1), c(1, 1, 1), ux), uy), uz);
+}
+const EQUI = /* glsl */`
+precision highp float;
+uniform samplerCube uCube; uniform mat3 uRot; varying vec2 vUv;
+void main(){
+  float lon = (vUv.x - 0.5) * 6.2831853, lat = (vUv.y - 0.5) * 3.14159265;
+  vec3 d = uRot * vec3(cos(lat) * sin(lon), sin(lat), -cos(lat) * cos(lon));
+  gl_FragColor = vec4(textureCube(uCube, d).rgb, 1.0);
+}`;
+
 export function createGraphRunner() {
-  const G = { mats: new Map(), rts: new Map(), quad: new FullScreenQuad(null), errors: {}, out: null, size: '' };
+  const G = { mats: new Map(), rts: new Map(), quad: new FullScreenQuad(null), errors: {}, out: null,
+    chops: new Map(), sops: new Map(), mat3: new Map(), meshes: new Map(), cams: new Map(), lights: new Map(), scenes: new Map(),
+    lastT: null, histT: 0, cookAllUntil: 0, graph: null, nodes: new Map() };
   const vert = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+  const equiMat = new THREE.ShaderMaterial({ uniforms: { uCube: { value: null }, uRot: { value: new THREE.Matrix3() } }, vertexShader: vert, fragmentShader: EQUI, depthTest: false, depthWrite: false });
   const matFor = (renderer, type, code) => {
     const key = type === 'code' ? 'code:' + code : type;
     if (G.mats.has(key)) return G.mats.get(key);
@@ -314,71 +343,333 @@ export function createGraphRunner() {
     G.mats.set(key, m);
     return m;
   };
-  const rtFor = (id, w, h, two) => {
+  const rtFor = (id, w, h, two, depth) => {
     let e = G.rts.get(id);
-    if (!e || e.w !== w || e.h !== h) {
-      if (e) { e.a.dispose(); if (e.b) e.b.dispose(); }
-      const mk = () => { const t = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, type: THREE.HalfFloatType }); t.texture.wrapS = THREE.RepeatWrapping; t.texture.wrapT = THREE.RepeatWrapping; return t; };
-      e = { a: mk(), b: two ? mk() : null, w, h, cur: 'a' };
+    if (e && (e.w !== w || e.h !== h || !!e.depth !== !!depth)) { e.a.dispose(); if (e.b) e.b.dispose(); e = null; }
+    if (!e) {
+      const mk = () => { const t = new THREE.WebGLRenderTarget(w, h, { depthBuffer: !!depth, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, type: THREE.HalfFloatType }); t.texture.wrapS = THREE.RepeatWrapping; t.texture.wrapT = THREE.RepeatWrapping; return t; };
+      e = { a: mk(), b: two ? mk() : null, w, h, cur: 'a', depth: !!depth };
       G.rts.set(id, e);
     }
     if (two && !e.b) e.b = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, generateMipmaps: false, type: THREE.HalfFloatType });
     return e;
   };
+  const famOf = (n) => (OPS[n.type] ? OPS[n.type].fam : '');
+  const outOf = (n) => (OPS[n.type] ? OPS[n.type].out : null);
+
   // draws the graph; the picture of the Out node is returned
   G.run = (renderer, graph, o, w, h, t, clip, level) => {
-    const nodes = new Map((graph.nodes || []).map((n) => [n.id, n]));
-    const inputOf = (id, port) => { const l = (graph.links || []).find((x) => x.to === id && (x.port | 0) === port); return l && nodes.get(l.from); };
-    const out = [...nodes.values()].find((n) => n.type === 'out');
-    if (!out) return null;
-    const order = [], seen = new Set();
-    const visit = (n, depth) => { if (!n || seen.has(n.id) || depth > 64 || !OPS[n.type]) return; seen.add(n.id); for (let k = 0; k < (OPS[n.type].inputs || 0); k++) visit(inputOf(n.id, k), depth + 1); order.push(n); };
-    visit(out, 0);
-    const keep = renderer.getRenderTarget();
-    G.errors = {};
-    for (const n of order) {
-      const op = OPS[n.type];
-      let m = matFor(renderer, n.type, n.type === 'code' ? (n.params && n.params.code) || '' : '');
-      if (m.err) { G.errors[n.id] = m.err; m = matFor(renderer, 'solid', ''); m.mat.uniforms.u_c1.value.set(0.25, 0.02, 0.02); }
-      const u = m.mat.uniforms;
-      u.uTime.value = t; u.uAspect.value = w / h; u.uLevel.value = level || 0; u.uRoom.value = o.fill === 'box' ? 0 : 1; u.uRes.value.set(w, h);
-      if (!m.err) for (const p of op.params || []) {
-        if (p.type === 'code') continue;
-        const v = n.params && n.params[p.k] !== undefined ? n.params[p.k] : p.def;
-        if (p.type === 'col') u['u_' + p.k].value.copy(hexV(v)); else u['u_' + p.k].value = p.type === 'seg' ? (v | 0) : +v;
+    const nodes = new Map((graph.nodes || []).map((n) => [n.id, n])), links = graph.links || [];
+    G.graph = graph; G.nodes = nodes;
+    const dt = G.lastT === null ? 0 : Math.max(0, Math.min(0.25, t - G.lastT)); G.lastT = t;
+    const room = o.fill !== 'box';
+    // which node feeds each port, and which CHOP drives each setting
+    const feed = new Map(), drive = new Map();
+    for (const l of links) {
+      const a = nodes.get(l.from); if (!a || !nodes.has(l.to)) continue;
+      if (l.param) { if (famOf(a) === 'CHOP') drive.set(l.to + '|' + l.param, a); }
+      else feed.set(l.to + '|' + (l.port | 0), a);
+    }
+    const inputOf = (n, k) => { const a = feed.get(n.id + '|' + k); return a && outOf(a) === OPS[n.type].ins[k] ? a : null; };
+    // ---- CHOPs
+    const val = new Map();
+    const P = (n, k) => {
+      const d = drive.get(n.id + '|' + k);
+      if (d) { const v = chop(d); if (Number.isFinite(v)) return v; }
+      const p = OPS[n.type].params.find((x) => x.k === k);
+      const v = n.params && n.params[k] !== undefined ? n.params[k] : p ? p.def : 0;
+      return p && p.type === 'num' ? +v : v;
+    };
+    function chop(n) {
+      if (val.has(n.id)) return val.get(n.id);
+      val.set(n.id, 0);   // a loop reads 0
+      let st = G.chops.get(n.id); if (!st || st.type !== n.type) { st = { type: n.type, v: 0, hist: [] }; G.chops.set(n.id, st); }
+      const inV = (k) => { const a = inputOf(n, k); return a ? chop(a) : null; };
+      let v = 0;
+      switch (n.type) {
+        case 'constant': v = P(n, 'value'); break;
+        case 'lfo': {
+          const ph = t * P(n, 'rate') + P(n, 'phase'), f = ph - Math.floor(ph);
+          const wv = [Math.sin(ph * 2 * Math.PI), 1 - 4 * Math.abs(((ph + 0.25) % 1 + 1) % 1 - 0.5), f * 2 - 1, f < 0.5 ? 1 : -1, f < 0.1 ? 1 : 0][P(n, 'wave') | 0] || 0;
+          v = P(n, 'offset') + P(n, 'amp') * wv; break;
+        }
+        case 'noisechop': { const x = t * P(n, 'speed') + P(n, 'seed') * 17.31; v = P(n, 'offset') + P(n, 'amp') * ((noise1(x) * 0.7 + noise1(x * 2.1 + 5) * 0.3) * 2 - 1); break; }
+        case 'mousein': { const m = MOUSE[(P(n, 'axis') | 0) ? 1 : 0]; v = (P(n, 'range') | 0) ? m * 2 - 1 : m; break; }
+        case 'audioin': v = (level || 0) * P(n, 'gain'); break;
+        case 'timer': { const L = Math.max(0.1, P(n, 'length')); v = ((t * P(n, 'rate')) % L) / L; break; }
+        case 'math': {
+          const a = inV(0), b = inV(1), c = P(n, 'comb') | 0;
+          if (a === null && b === null) v = 0;
+          else if (a === null || b === null) v = a === null ? b : a;
+          else v = [a + b, a - b, a * b, Math.max(a, b), Math.min(a, b)][c];
+          const f0 = P(n, 'from0'), f1 = P(n, 'from1');
+          if (f1 !== f0) v = (v - f0) / (f1 - f0) * (P(n, 'to1') - P(n, 'to0')) + P(n, 'to0');
+          break;
+        }
+        case 'lag': { const x = inV(0) ?? 0, T = x > st.v ? P(n, 'up') : P(n, 'down'); st.v = T <= 0 ? x : st.v + (x - st.v) * (1 - Math.exp(-dt / T)); v = st.v; break; }
+        case 'speed': { st.v += (inV(0) ?? 0) * dt; const L = P(n, 'limit'); if (L > 0) st.v = ((st.v % L) + L) % L; v = st.v; break; }
       }
-      if (n.type === 'out' && u.u_gain) u.u_gain.value = 0.25 + ((o.intensity ?? 60) / 100) * 1.25;
-      for (let k = 0; k < 2; k++) { const src = inputOf(n.id, k); const e = src && G.rts.get(src.id); u['uIn' + k].value = e ? e[e.cur].texture : BLACK; }
-      const e = rtFor(n.id, w, h, n.type === 'feedback');
-      let target;
-      if (n.type === 'feedback') { const prevT = e[e.cur]; const nx = e.cur === 'a' ? 'b' : 'a'; u.uPrev.value = prevT.texture; target = e[nx]; e.cur = nx; }
-      else { u.uPrev.value = BLACK; target = e.a; e.cur = 'a'; }
-      if (clip) { target.scissor.set(Math.floor(clip[0] * w), Math.floor(clip[1] * h), Math.ceil((clip[2] - clip[0]) * w) + 2, Math.ceil((clip[3] - clip[1]) * h) + 2); target.scissorTest = true; } else target.scissorTest = false;
-      G.quad.material = m.mat;
-      renderer.setRenderTarget(target);
-      G.quad.render(renderer);
+      if (!Number.isFinite(v)) v = 0;
+      st.last = v;
+      val.set(n.id, v);
+      return v;
+    }
+    for (const n of nodes.values()) if (famOf(n) === 'CHOP') chop(n);
+    G.histT += dt;
+    if (G.histT >= 1 / 30) { G.histT = 0; for (const n of nodes.values()) { const st = G.chops.get(n.id); if (st) { st.hist.push(st.last); if (st.hist.length > 120) st.hist.shift(); } } }
+
+    // ---- SOPs: shapes, rebuilt only when their settings change
+    const sopMemo = new Map();
+    function sop(n) {
+      if (sopMemo.has(n.id)) return sopMemo.get(n.id);
+      sopMemo.set(n.id, null);
+      const op = OPS[n.type];
+      const ins = op.ins.map((_, k) => { const a = inputOf(n, k); return a ? sop(a) : null; });
+      const vals = op.params.map((p) => P(n, p.k));
+      const key = JSON.stringify([n.type, vals, ins.map((x) => x && x.key), n.type === 'noisesop' && P(n, 'speed') ? Math.round(t * 30) : 0]);
+      let e = G.sops.get(n.id);
+      if (!e || e.key !== key) {
+        let geo = null;
+        try { geo = buildSop(n.type, (k) => vals[op.params.findIndex((p) => p.k === k)], ins.map((x) => x && x.geo), t); } catch (err) { G.errors[n.id] = String(err.message || err); }
+        if (e && e.geo) e.geo.dispose();
+        e = geo ? { key, geo } : { key, geo: null };
+        G.sops.set(n.id, e);
+      }
+      const r = e.geo ? e : null;
+      sopMemo.set(n.id, r);
+      return r;
+    }
+    // ---- MATs
+    const matMemo = new Map();
+    function mat(n) {
+      if (matMemo.has(n.id)) return matMemo.get(n.id);
+      matMemo.set(n.id, null);
+      let m = G.mat3.get(n.id);
+      const want = n.type === 'phong' ? 'MeshPhongMaterial' : 'MeshBasicMaterial';
+      if (!m || m.type !== want) { if (m) m.dispose(); m = new THREE[want]({ side: THREE.DoubleSide }); G.mat3.set(n.id, m); }
+      linHex(m.color, P(n, 'col'));
+      m.wireframe = (P(n, 'wire') | 0) === 1;
+      if (n.type === 'phong') { linHex(m.specular, P(n, 'spec')); linHex(m.emissive, P(n, 'emit')); m.shininess = P(n, 'shine'); }
+      else { m.opacity = P(n, 'alpha'); m.transparent = m.opacity < 1; }
+      const src = inputOf(n, 0), map = src ? top(src) : null;
+      if ((m.map || null) !== map) { m.map = map; m.needsUpdate = true; }
+      matMemo.set(n.id, m);
+      return m;
+    }
+    // ---- COMPs
+    const defMat = G.defMat || (G.defMat = new THREE.MeshPhongMaterial({ color: 0xbfbfbf, side: THREE.DoubleSide }));
+    function geoComp(n) {
+      const s = inputOf(n, 0), shape = s ? sop(s) : null;
+      if (!shape) return null;
+      const mn = inputOf(n, 1), m = mn ? mat(mn) : defMat;
+      let mesh = G.meshes.get(n.id); if (!mesh) { mesh = new THREE.Mesh(); G.meshes.set(n.id, mesh); }
+      mesh.geometry = shape.geo; mesh.material = m || defMat;
+      mesh.position.set(P(n, 'tx'), P(n, 'ty'), P(n, 'tz'));
+      mesh.rotation.set((P(n, 'rx') + P(n, 'spinx') * t) * RAD, (P(n, 'ry') + P(n, 'spiny') * t) * RAD, P(n, 'rz') * RAD);
+      mesh.scale.setScalar(P(n, 's'));
+      return mesh;
+    }
+    function camComp(n) {
+      let c = G.cams.get(n.id); if (!c) { c = new THREE.PerspectiveCamera(50, 1, 0.05, 2000); G.cams.set(n.id, c); }
+      const a = P(n, 'orbit') * t * RAD, x = P(n, 'tx'), z = P(n, 'tz');
+      c.position.set(x * Math.cos(a) + z * Math.sin(a), P(n, 'ty'), -x * Math.sin(a) + z * Math.cos(a));
+      c.fov = P(n, 'fov'); c.lookAt(0, 0, 0); c.updateMatrixWorld();
+      return c;
+    }
+    function lightComp(n) {
+      const kind = (P(n, 'kind') | 0) ? 'DirectionalLight' : 'PointLight';
+      let L = G.lights.get(n.id); if (!L || L.type !== kind) { L = new THREE[kind](0xffffff, 1); if (L.isPointLight) L.decay = 0; G.lights.set(n.id, L); }
+      linHex(L.color, P(n, 'col')); L.intensity = P(n, 'dimmer') * Math.PI;
+      L.position.set(P(n, 'tx'), P(n, 'ty'), P(n, 'tz'));
+      return L;
+    }
+    // ---- TOPs
+    const topMemo = new Map();
+    const keep = renderer.getRenderTarget();
+    function render3d(n) {
+      let S = G.scenes.get(n.id);
+      if (!S) { S = { scene: new THREE.Scene(), amb: new THREE.AmbientLight(0xffffff, 0.15), head: new THREE.DirectionalLight(0xffffff, Math.PI), cam: new THREE.PerspectiveCamera(50, 1, 0.05, 2000), cube: null, cubeCam: null }; S.cam.position.set(0, 0, 5); S.cam.lookAt(0, 0, 0); G.scenes.set(n.id, S); }
+      const sc = S.scene;
+      sc.clear();
+      sc.background = linHex(new THREE.Color(), P(n, 'bg'));
+      S.amb.intensity = P(n, 'ambient') * Math.PI; sc.add(S.amb);
+      for (let k = 0; k < 3; k++) { const g = inputOf(n, k), m = g && geoComp(g); if (m) sc.add(m); }
+      const cn = inputOf(n, 3), cam = cn ? camComp(cn) : S.cam;
+      let lit = false;
+      for (let k = 4; k < 6; k++) { const ln = inputOf(n, k); if (ln) { sc.add(lightComp(ln)); lit = true; } }
+      if (!lit) { S.head.position.copy(cam.position).add(new THREE.Vector3(1, 2, 0)); sc.add(S.head); }
+      const view = P(n, 'view') | 0, pano = view === 2 || (view === 0 && room);
+      const e = rtFor(n.id, w, h, false, !pano);
+      e.a.scissorTest = false; e.cur = 'a';
+      if (pano) {
+        const size = Math.max(128, Math.min(1024, 2 ** Math.round(Math.log2(h * 0.6))));
+        if (!S.cube || S.cube.width !== size) { if (S.cube) S.cube.dispose(); S.cube = new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType }); S.cubeCam = new THREE.CubeCamera(0.05, 2000, S.cube); }
+        S.cubeCam.position.copy(cam.position);
+        S.cubeCam.update(renderer, sc);
+        equiMat.uniforms.uCube.value = S.cube.texture;
+        equiMat.uniforms.uRot.value.setFromMatrix4(cam.matrixWorld);
+        G.quad.material = equiMat; renderer.setRenderTarget(e.a); G.quad.render(renderer);
+      } else {
+        cam.aspect = w / h; cam.updateProjectionMatrix();
+        renderer.setRenderTarget(e.a); renderer.render(sc, cam);
+      }
+      return e.a.texture;
+    }
+    function top(n) {
+      if (topMemo.has(n.id)) return topMemo.get(n.id);
+      topMemo.set(n.id, null);
+      const op = OPS[n.type];
+      let tex;
+      if (n.type === 'render') tex = render3d(n);
+      else {
+        let m = matFor(renderer, n.type, n.type === 'code' ? (n.params && n.params.code) || '' : '');
+        if (m.err) { G.errors[n.id] = m.err; m = matFor(renderer, 'solid', ''); m.mat.uniforms.u_c1.value.set(0.25, 0.02, 0.02); }
+        const ins = [0, 1].map((k) => { const a = k < op.ins.length ? inputOf(n, k) : null; return a ? top(a) : null; });
+        const u = m.mat.uniforms;
+        u.uTime.value = t; u.uAspect.value = w / h; u.uLevel.value = level || 0; u.uRoom.value = room ? 1 : 0; u.uRes.value.set(w, h);
+        if (!m.err) for (const p of op.params || []) {
+          if (p.type === 'code') continue;
+          const v = P(n, p.k);
+          if (p.type === 'col') u['u_' + p.k].value.copy(hexV(v)); else u['u_' + p.k].value = p.type === 'seg' ? (v | 0) : +v;
+        }
+        if (n.type === 'out' && u.u_gain) u.u_gain.value = 0.25 + ((o.intensity ?? 60) / 100) * 1.25;
+        u.uIn0.value = ins[0] || BLACK; u.uIn1.value = ins[1] || BLACK;
+        const e = rtFor(n.id, w, h, n.type === 'feedback');
+        let target;
+        if (n.type === 'feedback') { const prevT = e[e.cur]; const nx = e.cur === 'a' ? 'b' : 'a'; u.uPrev.value = prevT.texture; target = e[nx]; e.cur = nx; }
+        else { u.uPrev.value = BLACK; target = e.a; e.cur = 'a'; }
+        if (clip) { target.scissor.set(Math.floor(clip[0] * w), Math.floor(clip[1] * h), Math.ceil((clip[2] - clip[0]) * w) + 2, Math.ceil((clip[3] - clip[1]) * h) + 2); target.scissorTest = true; } else target.scissorTest = false;
+        G.quad.material = m.mat;
+        renderer.setRenderTarget(target);
+        G.quad.render(renderer);
+        tex = target.texture;
+      }
+      topMemo.set(n.id, tex);
+      return tex;
+    }
+    G.errors = {};
+    const out = [...nodes.values()].find((n) => n.type === 'out');
+    if (out) top(out);
+    // while the node editor is watching, everything cooks so every node has a picture
+    if (performance.now() < G.cookAllUntil) for (const n of nodes.values()) {
+      const f = famOf(n);
+      if (f === 'TOP') top(n); else if (f === 'SOP') sop(n); else if (f === 'MAT') mat(n); else if (n.type === 'geo') geoComp(n);
     }
     renderer.setRenderTarget(keep);
-    // forget the pictures of nodes that are gone
-    for (const id of [...G.rts.keys()]) if (!nodes.has(id)) { const e = G.rts.get(id); e.a.dispose(); if (e.b) e.b.dispose(); G.rts.delete(id); }
-    const oe = G.rts.get(out.id);
+    // forget what belongs to nodes that are gone
+    for (const [id, e] of [...G.rts]) if (!nodes.has(id)) { e.a.dispose(); if (e.b) e.b.dispose(); G.rts.delete(id); }
+    for (const [id, e] of [...G.sops]) if (!nodes.has(id)) { if (e.geo) e.geo.dispose(); G.sops.delete(id); }
+    for (const [id, m] of [...G.mat3]) if (!nodes.has(id)) { m.dispose(); G.mat3.delete(id); }
+    for (const [id, S] of [...G.scenes]) if (!nodes.has(id)) { if (S.cube) S.cube.dispose(); G.scenes.delete(id); }
+    for (const M of [G.chops, G.meshes, G.cams, G.lights]) for (const id of [...M.keys()]) if (!nodes.has(id)) M.delete(id);
+    const oe = out && G.rts.get(out.id);
     G.out = oe ? oe[oe.cur].texture : null;
     return G.out;
   };
-  // small pictures of every node, for the editor: { id: { w, h, data } }
-  let thumbRT = null; const copyMat = new THREE.ShaderMaterial({ uniforms: { uT: { value: null } }, vertexShader: vert, fragmentShader: 'uniform sampler2D uT; varying vec2 vUv; void main(){ gl_FragColor = vec4(texture2D(uT, vUv).rgb, 1.0); }', depthTest: false, depthWrite: false });
+
+  // small pictures of every node for the editor, and the recent values of every CHOP
+  let thumbRT = null;
+  const copyMat = new THREE.ShaderMaterial({ uniforms: { uT: { value: null } }, vertexShader: vert, fragmentShader: 'uniform sampler2D uT; varying vec2 vUv; void main(){ gl_FragColor = vec4(texture2D(uT, vUv).rgb, 1.0); }', depthTest: false, depthWrite: false });
+  const pv = { scene: new THREE.Scene(), cam: new THREE.PerspectiveCamera(35, 2, 0.01, 1000), mesh: new THREE.Mesh(), ball: new THREE.SphereGeometry(1, 32, 20),
+    wire: new THREE.MeshBasicMaterial({ color: 0xd0d0d0, wireframe: true }), key: new THREE.DirectionalLight(0xffffff, 2.6), amb: new THREE.AmbientLight(0xffffff, 0.6) };
+  pv.scene.background = new THREE.Color(0x101010); pv.scene.add(pv.mesh, pv.key, pv.amb);
   G.thumbs = (renderer, tw, th) => {
-    if (!thumbRT || thumbRT.width !== tw || thumbRT.height !== th) { if (thumbRT) thumbRT.dispose(); thumbRT = new THREE.WebGLRenderTarget(tw, th, { depthBuffer: false }); }
-    const out = {}, keep = renderer.getRenderTarget();
+    G.cookAllUntil = performance.now() + 1500;
+    if (!thumbRT || thumbRT.width !== tw || thumbRT.height !== th) { if (thumbRT) thumbRT.dispose(); thumbRT = new THREE.WebGLRenderTarget(tw, th, { depthBuffer: true }); }
+    const out = {}, chops = {}, keep = renderer.getRenderTarget();
+    const read = (id) => { const data = new Uint8Array(tw * th * 4); renderer.readRenderTargetPixels(thumbRT, 0, 0, tw, th, data); out[id] = { w: tw, h: th, data }; };
     for (const [id, e] of G.rts) {
       copyMat.uniforms.uT.value = e[e.cur].texture; G.quad.material = copyMat;
-      renderer.setRenderTarget(thumbRT); G.quad.render(renderer);
-      const data = new Uint8Array(tw * th * 4); renderer.readRenderTargetPixels(thumbRT, 0, 0, tw, th, data);
-      out[id] = { w: tw, h: th, data };
+      renderer.setRenderTarget(thumbRT); G.quad.render(renderer); read(id);
     }
+    const spin = performance.now() / 1000 * 0.5;
+    for (const n of G.nodes.values()) {
+      const f = OPS[n.type] ? OPS[n.type].fam : '';
+      let geo = null, m = null;
+      if (f === 'SOP') { const e = G.sops.get(n.id); geo = e && e.geo; m = pv.wire; }
+      else if (f === 'MAT') { geo = pv.ball; m = G.mat3.get(n.id); }
+      else if (n.type === 'geo') { const me = G.meshes.get(n.id); if (me && me.geometry) { geo = me.geometry; m = me.material; } }
+      if (f === 'CHOP') { const st = G.chops.get(n.id); if (st) chops[n.id] = { v: st.last || 0, hist: st.hist.slice() }; continue; }
+      if (!geo || !m) continue;
+      if (!geo.boundingSphere) geo.computeBoundingSphere();
+      const bs = geo.boundingSphere, r = Math.max(0.01, bs.radius);
+      pv.mesh.geometry = geo; pv.mesh.material = m;
+      pv.mesh.position.copy(bs.center).multiplyScalar(-1); pv.mesh.rotation.set(0, 0, 0);
+      const d = r / Math.sin(17.5 * RAD) * 1.05;
+      pv.cam.aspect = tw / th; pv.cam.position.set(Math.sin(spin) * d * 0.85, d * 0.35, Math.cos(spin) * d * 0.85); pv.cam.lookAt(0, 0, 0); pv.cam.updateProjectionMatrix();
+      pv.key.position.copy(pv.cam.position).add(new THREE.Vector3(r, r * 2, 0));
+      renderer.setRenderTarget(thumbRT); renderer.render(pv.scene, pv.cam); read(n.id);
+    }
+    pv.mesh.geometry = pv.ball; pv.mesh.material = pv.wire;
     renderer.setRenderTarget(keep);
-    return out;
+    return { thumbs: out, chops };
   };
-  G.dispose = () => { for (const e of G.rts.values()) { e.a.dispose(); if (e.b) e.b.dispose(); } for (const m of G.mats.values()) m.mat.dispose(); G.quad.dispose(); copyMat.dispose(); if (thumbRT) thumbRT.dispose(); };
+  G.dispose = () => {
+    for (const e of G.rts.values()) { e.a.dispose(); if (e.b) e.b.dispose(); }
+    for (const m of G.mats.values()) m.mat.dispose();
+    for (const e of G.sops.values()) if (e.geo) e.geo.dispose();
+    for (const m of G.mat3.values()) m.dispose();
+    for (const S of G.scenes.values()) if (S.cube) S.cube.dispose();
+    G.quad.dispose(); copyMat.dispose(); equiMat.dispose(); pv.ball.dispose(); pv.wire.dispose(); if (G.defMat) G.defMat.dispose(); if (thumbRT) thumbRT.dispose();
+  };
   return G;
+}
+
+// builds a SOP's shape. v(key) reads a setting, ins are the wired shapes
+function buildSop(type, v, ins, t) {
+  const A = ins[0];
+  switch (type) {
+    case 'sphere': return new THREE.SphereGeometry(v('r'), v('cols') | 0, v('rows') | 0);
+    case 'box': { const d = Math.max(1, v('div') | 0); return new THREE.BoxGeometry(v('sx'), v('sy'), v('sz'), d, d, d); }
+    case 'torus': return new THREE.TorusGeometry(v('r'), v('thick'), v('rows') | 0, v('cols') | 0);
+    case 'grid': return new THREE.PlaneGeometry(v('sx'), v('sy'), v('cols') | 0, v('rows') | 0);
+    case 'tube': return new THREE.CylinderGeometry(v('r'), v('r'), v('h'), v('cols') | 0, v('rows') | 0, true);
+    case 'circle': return new THREE.CircleGeometry(v('r'), v('div') | 0);
+    case 'xformsop': {
+      if (!A) return null;
+      const g = A.clone();
+      g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(v('tx'), v('ty'), v('tz')), new THREE.Quaternion().setFromEuler(new THREE.Euler(v('rx') * RAD, v('ry') * RAD, v('rz') * RAD)), new THREE.Vector3().setScalar(v('s'))));
+      return g;
+    }
+    case 'noisesop': {
+      if (!A) return null;
+      const g = A.clone(); if (!g.attributes.normal) g.computeVertexNormals();
+      const pos = g.attributes.position, nor = g.attributes.normal, f = v('freq'), a = v('amp') * 2, z = t * v('speed');
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i), y = pos.getY(i), w = pos.getZ(i);
+        const d = (noise3(x * f + z, y * f, w * f - z * 0.7) - 0.5) * a;
+        pos.setXYZ(i, x + nor.getX(i) * d, y + nor.getY(i) * d, w + nor.getZ(i) * d);
+      }
+      g.computeVertexNormals(); return g;
+    }
+    case 'twist': {
+      if (!A) return null;
+      const g = A.clone(); g.computeBoundingBox();
+      const ax = v('axis') | 0, bb = g.boundingBox, lo = bb.min.getComponent(ax), span = Math.max(1e-6, bb.max.getComponent(ax) - lo), ang = v('angle') * RAD;
+      const pos = g.attributes.position, p = new THREE.Vector3(), axis = new THREE.Vector3().setComponent(ax, 1);
+      for (let i = 0; i < pos.count; i++) { p.fromBufferAttribute(pos, i); p.applyAxisAngle(axis, ((p.getComponent(ax) - lo) / span - 0.5) * ang); pos.setXYZ(i, p.x, p.y, p.z); }
+      g.computeVertexNormals(); return g;
+    }
+    case 'copy': {
+      if (!A) return null;
+      const n = Math.max(1, Math.min(100, v('n') | 0)), parts = [];
+      for (let i = 0; i < n; i++) {
+        const g = A.clone();
+        g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(v('tx') * i, v('ty') * i, v('tz') * i), new THREE.Quaternion().setFromEuler(new THREE.Euler(v('rx') * i * RAD, v('ry') * i * RAD, v('rz') * i * RAD)), new THREE.Vector3().setScalar(Math.pow(v('s'), i))));
+        parts.push(g);
+      }
+      const merged = mergeGeometries(parts); parts.forEach((g) => g.dispose());
+      return merged;
+    }
+    case 'merge': {
+      const [a, b] = ins;
+      if (!a && !b) return null;
+      if (!a || !b) return (a || b).clone();
+      const x = a.index ? a.toNonIndexed() : a.clone(), y = b.index ? b.toNonIndexed() : b.clone();
+      for (const g of [x, y]) for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+      const merged = mergeGeometries([x, y]) || x.clone(); x.dispose(); y.dispose();
+      return merged;
+    }
+  }
+  return null;
 }

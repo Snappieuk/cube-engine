@@ -1,5 +1,7 @@
-// Operators for visual graphs: small picture-making steps wired together, in the spirit of TouchDesigner's TOPs.
-// Used by the node editor (names, inputs, settings) and by the renderer (each one is a shader pass).
+// Operators for visual graphs, a small TouchDesigner: TOPs make and change pictures (each one is a shader pass),
+// CHOPs make moving numbers that can drive any setting, SOPs make 3D shapes, MATs colour them,
+// and COMPs (geometry, camera, light) go into a Render TOP.
+// Used by the node editor (names, ports, settings) and by the renderer in visual.js.
 // In a shader: uv is 0..1 across the picture, P is the direction (Whole room) or the position (A box),
 // t is time, tex0(uv) and tex1(uv) read the inputs, and each setting is a uniform named u_<key>.
 
@@ -8,6 +10,10 @@ const N = (k, label, min, max, def, step = 0.01) => ({ k, label, type: 'num', mi
 const S = (k, label, opts, def = 0) => ({ k, label, type: 'seg', opts, def });
 
 export const OP_CATS = [['gen', 'Make'], ['filter', 'Change'], ['combine', 'Combine']];
+// families, in TouchDesigner's order and colours
+export const FAMS = [['TOP', 'Pictures', '#8a62c4'], ['CHOP', 'Numbers', '#45a85f'], ['SOP', '3D shapes', '#4a7fc1'], ['MAT', 'Materials', '#b9a53c'], ['COMP', '3D scene', '#8c8c8c']];
+// what each kind of port carries
+export const PORT = { TOP: ['TOP', '#8a62c4'], CHOP: ['CHOP', '#45a85f'], SOP: ['SOP', '#4a7fc1'], MAT: ['MAT', '#b9a53c'], GEO: ['Geometry COMP', '#9a9a9a'], CAM: ['Camera COMP', '#9a9a9a'], LIGHT: ['Light COMP', '#9a9a9a'] };
 
 export const OPS = {
   // ---------------------------------------------------------------- make
@@ -168,9 +174,64 @@ export const OPS = {
     glsl: `float m = lum(tex1(uv)); if(u_flip == 1) m = 1.0 - m;
     m = smoothstep(0.5 - u_soft * 0.5 - 0.001, 0.5 + u_soft * 0.5 + 0.001, m);
     return vec4(tex0(uv).rgb * m, 1.0);` },
+  // ---------------------------------------------------------------- 3D into a picture
+  render: { name: 'Render', cat: 'gen', fam: 'TOP', ins: ['GEO', 'GEO', 'GEO', 'CAM', 'LIGHT', 'LIGHT'], inNames: ['Geometry 1', 'Geometry 2', 'Geometry 3', 'Camera', 'Light 1', 'Light 2'],
+    params: [S('view', 'View', ['Auto', 'Camera', '360']), N('ambient', 'Ambient light', 0, 1, 0.15), C('bg', 'Background', '#000000')] },
+
+  // ---------------------------------------------------------------- CHOPs: numbers that change over time
+  constant: { name: 'Constant', cat: 'gen', fam: 'CHOP', ins: [], params: [N('value', 'Value', -10, 10, 1)] },
+  lfo: { name: 'LFO', cat: 'gen', fam: 'CHOP', ins: [], params: [S('wave', 'Wave', ['Sine', 'Triangle', 'Ramp', 'Square', 'Pulse']), N('rate', 'Rate (per second)', 0, 5, 0.25), N('amp', 'Amplitude', 0, 10, 1), N('offset', 'Offset', -10, 10, 0), N('phase', 'Phase', 0, 1, 0)] },
+  noisechop: { name: 'Noise', cat: 'gen', fam: 'CHOP', ins: [], params: [N('speed', 'Speed', 0, 5, 0.5), N('amp', 'Amplitude', 0, 10, 1), N('offset', 'Offset', -10, 10, 0), N('seed', 'Seed', 0, 100, 1, 1)] },
+  mousein: { name: 'Mouse In', cat: 'gen', fam: 'CHOP', ins: [], params: [S('axis', 'Channel', ['X (across)', 'Y (up)']), S('range', 'Range', ['0 to 1', '-1 to 1'])] },
+  audioin: { name: 'Audio In', cat: 'gen', fam: 'CHOP', ins: [], params: [N('gain', 'Gain', 0, 10, 1)] },
+  timer: { name: 'Timer', cat: 'gen', fam: 'CHOP', ins: [], params: [N('length', 'Length (seconds)', 0.1, 60, 4), N('rate', 'Rate', 0, 4, 1)] },
+  math: { name: 'Math', cat: 'filter', fam: 'CHOP', ins: ['CHOP', 'CHOP'], params: [S('comb', 'Combine', ['Add', 'Subtract', 'Multiply', 'Maximum', 'Minimum']), N('from0', 'From low', -10, 10, 0), N('from1', 'From high', -10, 10, 1), N('to0', 'To low', -10, 10, 0), N('to1', 'To high', -10, 10, 1)] },
+  lag: { name: 'Lag', cat: 'filter', fam: 'CHOP', ins: ['CHOP'], params: [N('up', 'Lag rising (s)', 0, 5, 0.3), N('down', 'Lag falling (s)', 0, 5, 0.3)] },
+  speed: { name: 'Speed', cat: 'filter', fam: 'CHOP', ins: ['CHOP'], params: [N('limit', 'Wrap at', 0, 100, 0)] },
+
+  // ---------------------------------------------------------------- SOPs: 3D shapes
+  sphere: { name: 'Sphere', cat: 'gen', fam: 'SOP', ins: [], params: [N('r', 'Radius', 0.05, 5, 1), N('rows', 'Rows', 3, 64, 24, 1), N('cols', 'Columns', 3, 96, 32, 1)] },
+  box: { name: 'Box', cat: 'gen', fam: 'SOP', ins: [], params: [N('sx', 'Size X', 0.05, 10, 1), N('sy', 'Size Y', 0.05, 10, 1), N('sz', 'Size Z', 0.05, 10, 1), N('div', 'Divisions', 1, 32, 1, 1)] },
+  torus: { name: 'Torus', cat: 'gen', fam: 'SOP', ins: [], params: [N('r', 'Radius', 0.05, 5, 1), N('thick', 'Thickness', 0.01, 2, 0.35), N('rows', 'Rows', 3, 64, 16, 1), N('cols', 'Columns', 3, 128, 48, 1)] },
+  grid: { name: 'Grid', cat: 'gen', fam: 'SOP', ins: [], params: [N('sx', 'Size X', 0.1, 40, 4), N('sy', 'Size Y', 0.1, 40, 4), N('rows', 'Rows', 1, 200, 20, 1), N('cols', 'Columns', 1, 200, 20, 1)] },
+  tube: { name: 'Tube', cat: 'gen', fam: 'SOP', ins: [], params: [N('r', 'Radius', 0.05, 5, 0.5), N('h', 'Height', 0.05, 10, 2), N('cols', 'Columns', 3, 96, 32, 1), N('rows', 'Rows', 1, 64, 8, 1)] },
+  circle: { name: 'Circle', cat: 'gen', fam: 'SOP', ins: [], params: [N('r', 'Radius', 0.05, 5, 1), N('div', 'Divisions', 3, 128, 32, 1)] },
+  xformsop: { name: 'Transform', cat: 'filter', fam: 'SOP', ins: ['SOP'], params: [N('tx', 'Move X', -10, 10, 0), N('ty', 'Move Y', -10, 10, 0), N('tz', 'Move Z', -10, 10, 0), N('rx', 'Rotate X', -180, 180, 0, 1), N('ry', 'Rotate Y', -180, 180, 0, 1), N('rz', 'Rotate Z', -180, 180, 0, 1), N('s', 'Scale', 0.01, 10, 1)] },
+  noisesop: { name: 'Noise', cat: 'filter', fam: 'SOP', ins: ['SOP'], params: [N('amp', 'Amplitude', 0, 2, 0.3), N('freq', 'Frequency', 0.1, 10, 1.5), N('speed', 'Speed', 0, 5, 0.5)] },
+  twist: { name: 'Twist', cat: 'filter', fam: 'SOP', ins: ['SOP'], params: [N('angle', 'Twist', -720, 720, 180, 1), S('axis', 'Axis', ['X', 'Y', 'Z'], 1)] },
+  copy: { name: 'Copy', cat: 'filter', fam: 'SOP', ins: ['SOP'], params: [N('n', 'Copies', 1, 100, 8, 1), N('tx', 'Move X each', -5, 5, 0), N('ty', 'Move Y each', -5, 5, 0), N('tz', 'Move Z each', -5, 5, 0), N('rx', 'Rotate X each', -180, 180, 0, 1), N('ry', 'Rotate Y each', -180, 180, 45, 1), N('rz', 'Rotate Z each', -180, 180, 0, 1), N('s', 'Scale each', 0.5, 1.5, 1)] },
+  merge: { name: 'Merge', cat: 'combine', fam: 'SOP', ins: ['SOP', 'SOP'], params: [] },
+
+  // ---------------------------------------------------------------- MATs
+  phong: { name: 'Phong', cat: 'gen', fam: 'MAT', ins: ['TOP'], inNames: ['Colour map (TOP)'], params: [C('col', 'Colour', '#d8d8d8'), C('spec', 'Specular', '#ffffff'), C('emit', 'Emit', '#000000'), N('shine', 'Shininess', 1, 200, 40, 1), S('wire', 'Wireframe', ['Off', 'On'])] },
+  constmat: { name: 'Constant', cat: 'gen', fam: 'MAT', ins: ['TOP'], inNames: ['Colour map (TOP)'], params: [C('col', 'Colour', '#ffffff'), N('alpha', 'Opacity', 0, 1, 1), S('wire', 'Wireframe', ['Off', 'On'])] },
+
+  // ---------------------------------------------------------------- COMPs
+  geo: { name: 'Geometry', cat: 'gen', fam: 'COMP', out: 'GEO', ins: ['SOP', 'MAT'], inNames: ['Shape (SOP)', 'Material (MAT)'], params: [N('tx', 'Move X', -20, 20, 0), N('ty', 'Move Y', -20, 20, 0), N('tz', 'Move Z', -20, 20, 0), N('rx', 'Rotate X', -180, 180, 0, 1), N('ry', 'Rotate Y', -180, 180, 0, 1), N('rz', 'Rotate Z', -180, 180, 0, 1), N('spinx', 'Spin X (°/s)', -180, 180, 0, 1), N('spiny', 'Spin Y (°/s)', -180, 180, 20, 1), N('s', 'Scale', 0.01, 10, 1)] },
+  cam: { name: 'Camera', cat: 'gen', fam: 'COMP', out: 'CAM', ins: [], params: [N('tx', 'Position X', -50, 50, 0), N('ty', 'Position Y', -50, 50, 0), N('tz', 'Position Z', -50, 50, 5), N('fov', 'Field of view', 10, 120, 50, 1), N('orbit', 'Orbit (°/s)', -180, 180, 0, 1)] },
+  light: { name: 'Light', cat: 'gen', fam: 'COMP', out: 'LIGHT', ins: [], params: [S('kind', 'Type', ['Point', 'Directional']), N('tx', 'Position X', -50, 50, 3), N('ty', 'Position Y', -50, 50, 4), N('tz', 'Position Z', -50, 50, 5), C('col', 'Colour', '#ffffff'), N('dimmer', 'Dimmer', 0, 5, 1)] },
+
   // ---------------------------------------------------------------- the picture on the canvas
-  out: { name: 'Out', cat: 'out', inputs: 1, params: [{ k: 'gain', type: 'num', hidden: true, def: 1 }], glsl: `return vec4(tex0(uv).rgb * u_gain, 1.0);` },
+  out: { name: 'Out', cat: 'out', fam: 'TOP', ins: ['TOP'], params: [{ k: 'gain', type: 'num', hidden: true, def: 1 }], glsl: `return vec4(tex0(uv).rgb * u_gain, 1.0);` },
 };
+
+const TOP_NAMES = { gradient: 'Ramp', shapes: 'Pattern', solid: 'Constant', code: 'GLSL', levels: 'Level', hsv: 'HSV Adjust', ramp: 'Lookup', kaleido: 'Kaleido', edges: 'Edge', mix: 'Composite', mask: 'Matte' };
+for (const [type, op] of Object.entries(OPS)) {
+  if (!op.fam) op.fam = 'TOP';
+  if (op.fam === 'TOP' && TOP_NAMES[type]) op.name = TOP_NAMES[type];
+  if (!op.ins) op.ins = Array(op.inputs || 0).fill('TOP');
+  op.inputs = op.ins.length;
+  if (!op.out) op.out = type === 'out' ? null : op.fam;
+  op.full = op.name + ' ' + op.fam;
+  op.base = op.name.toLowerCase().replace(/[^a-z]/g, '');
+}
+// a node's name, TouchDesigner style: noise1, level2
+export function nodeName(n) { return n.name || (OPS[n.type] ? OPS[n.type].base : n.type) + String(n.id).replace(/\D/g, ''); }
+export function freshName(g, type) {
+  const base = OPS[type].base, used = new Set(g.nodes.map(nodeName));
+  let k = 1; while (used.has(base + k)) k++;
+  return base + k;
+}
 
 export const CODE_START = `// Inputs: P (direction or position), uv (0 to 1), t (time).
 // Read the wired inputs with tex0(uv) and tex1(uv).

@@ -1,7 +1,8 @@
-// The node editor for visual layers: operators as boxes, wired output to input, each showing a small live picture.
-// Drag a box to move it. Drag from an output (right) to an input (left) to wire them; letting go on empty space
-// offers operators to add there, already wired. Drag empty space to pan, scroll to zoom. Right-click for more.
-import { OPS, OP_CATS, CODE_START } from './ops.js';
+// The node editor for visual layers, a small TouchDesigner. Operators sit in a network, wired output (right)
+// to input (left). Each family has its own colour: TOPs (pictures), CHOPs (numbers), SOPs (3D shapes), MATs and COMPs.
+// Dragging a CHOP's output onto another operator drives one of its settings, like exporting in TouchDesigner.
+// Drag empty space to pan, scroll to zoom, Tab or right-click for the operator menu.
+import { OPS, OP_CATS, FAMS, PORT, CODE_START, nodeName, freshName } from './ops.js';
 
 const h = (tag, attrs = {}, ...kids) => {
   const el = document.createElement(tag);
@@ -14,11 +15,52 @@ const h = (tag, attrs = {}, ...kids) => {
   for (const c of kids.flat()) if (c !== null && c !== undefined && c !== false) el.append(c.nodeType ? c : document.createTextNode(String(c)));
   return el;
 };
-const NW = 176, TH = 88;   // box width and picture height, in editor units
+const NW = 176, TH = 88, HEAD = 30;   // box width, picture height and title height, in editor units
+const FAMC = Object.fromEntries(FAMS.map(([f, , c]) => [f, c]));
+const bodyH = (op) => Math.max(TH, op.ins.length * 18 + 8);
+const portY = (op, k) => { const n = op.ins.length, bh = bodyH(op); return HEAD + (n === 1 ? bh / 2 : bh * (k + 0.5) / n); };
+const fits = (from, op) => op.ins.findIndex((t) => t === OPS[from.type].out);
 
-// host: the element to fill. api: { graph(), save(graph, final), select(id), selected(), thumbs() -> Promise<{thumbs, errors}>, name() }
+// a few ready-made networks
+const EXAMPLES = [
+  ['3D scene', 'A torus with noise on it, lit and rendered, with trails', () => ({
+    nodes: [
+      { type: 'torus', x: 0, y: 0, params: { r: 1, thick: 0.35, rows: 24, cols: 64 } },
+      { type: 'noisesop', x: 230, y: 0, params: { amp: 0.25, freq: 1.6, speed: 0.6 } },
+      { type: 'phong', x: 230, y: 170, params: { col: '#d8d8d8', spec: '#ffffff', emit: '#000000', shine: 60, wire: 0 } },
+      { type: 'geo', x: 460, y: 40, params: { spiny: 25, spinx: 10 } },
+      { type: 'cam', x: 460, y: 220, params: { tz: 2.8, fov: 55 } },
+      { type: 'light', x: 460, y: 360, params: { tx: 3, ty: 4, tz: 5, col: '#ffd7a8', dimmer: 1.2 } },
+      { type: 'render', x: 700, y: 40, params: { view: 0, ambient: 0.15, bg: '#000000' } },
+      { type: 'feedback', x: 930, y: 40, params: { amount: 0.8 } },
+    ],
+    links: [[0, 1, 0], [1, 3, 0], [2, 3, 1], [3, 6, 0], [4, 6, 3], [5, 6, 4], [6, 7, 0]], out: 7,
+  })],
+  ['Driven by a CHOP', 'An LFO turning the colour and noise changing the kaleidoscope', () => ({
+    nodes: [
+      { type: 'flow', x: 0, y: 0, params: {} },
+      { type: 'kaleido', x: 230, y: 0, params: { segments: 6, spin: 0 } },
+      { type: 'hsv', x: 460, y: 0, params: {} },
+      { type: 'lfo', x: 0, y: 190, params: { wave: 0, rate: 0.1, amp: 180, offset: 0 } },
+      { type: 'noisechop', x: 230, y: 190, params: { speed: 0.4, amp: 6, offset: 9 } },
+    ],
+    links: [[0, 1, 0], [1, 2, 0], [3, 2, 'hue'], [4, 1, 'segments']], out: 2,
+  })],
+  ['Audio', 'Sound level, smoothed with a Lag CHOP, scaling a pattern', () => ({
+    nodes: [
+      { type: 'shapes', x: 0, y: 0, params: { shape: 0, count: 8 } },
+      { type: 'transform', x: 230, y: 0, params: {} },
+      { type: 'audioin', x: 0, y: 190, params: { gain: 3 } },
+      { type: 'lag', x: 230, y: 190, params: { up: 0.05, down: 0.4 } },
+      { type: 'math', x: 460, y: 190, params: { comb: 0, from0: 0, from1: 1, to0: 1, to1: 2.5 } },
+    ],
+    links: [[0, 1, 0], [2, 3, 0], [3, 4, 0], [4, 1, 'scale']], out: 1,
+  })],
+];
+
+// host: the element to fill. api: { graph(), save(graph, final), select(id), selected(), thumbs() -> Promise<{thumbs, chops, errors}>, name() }
 export function createNodeEditor(host, api) {
-  const E = { pan: [40, 40], zoom: 1, drag: null, menu: null, boxes: new Map() };
+  const E = { pan: [40, 40], zoom: 1, drag: null, menu: null, boxes: new Map(), mouse: [200, 200] };
   host.innerHTML = '';
   const area = h('div', { class: 'ne-area', tabindex: 0 });
   const world = h('div', { class: 'ne-world' });
@@ -27,22 +69,27 @@ export function createNodeEditor(host, api) {
   area.append(world);
   const title = h('span', { class: 'ne-title' });
   const bar = h('div', { class: 'ne-bar' }, title, h('span', { class: 'sp' }),
-    h('button', { onclick: (e) => { const r = e.target.getBoundingClientRect(); openAdd(r.left, r.bottom + 4, null); } }, '+ Add'),
-    h('button', { onclick: () => fit(), title: 'Show every node' }, 'Fit'));
-  const tip = h('div', { class: 'ne-tip' }, 'Drag from an output (right) to an input (left) to wire. Let go on empty space to add a node there. Right-click for more.');
+    h('button', { onclick: (e) => { const r = e.target.getBoundingClientRect(); openExamples(r.left, r.bottom + 4); } }, 'Examples'),
+    h('button', { onclick: (e) => { const r = e.target.getBoundingClientRect(); const a = area.getBoundingClientRect(); openAdd(r.left, r.bottom + 4, null, toWorld(a.left + a.width / 2, a.top + a.height / 2)); } }, '+ Add operator'),
+    h('button', { onclick: () => fit(), title: 'Show every operator' }, 'Fit'));
+  const tip = h('div', { class: 'ne-tip' }, 'Tab or right-click adds an operator. Wire an output (right) to an input (left). Drop a CHOP wire on an operator to drive one of its settings.');
   host.append(bar, area, tip);
 
   const G = () => api.graph() || { nodes: [], links: [], next: 1 };
   const save = (final) => api.save(G(), final);
   const toWorld = (x, y) => { const r = area.getBoundingClientRect(); return [(x - r.left - E.pan[0]) / E.zoom, (y - r.top - E.pan[1]) / E.zoom]; };
   const applyView = () => { world.style.transform = `translate(${E.pan[0]}px, ${E.pan[1]}px) scale(${E.zoom})`; };
+  const newId = (g) => { const id = 'n' + (g.next || g.nodes.length + 1); g.next = (g.next || g.nodes.length + 1) + 1; return g.nodes.some((n) => n.id === id) ? newId(g) : id; };
+  const defaults = (type) => Object.fromEntries((OPS[type].params || []).filter((p) => !p.hidden).map((p) => [p.k, p.type === 'code' ? CODE_START : p.def]));
 
   function portPos(n, kind, k) {   // a port's centre, in editor units
-    const op = OPS[n.type], ins = op.inputs || 0;
-    if (kind === 'out') return [n.x + NW, n.y + 30 + TH / 2];
-    return [n.x, n.y + 30 + (ins === 1 ? TH / 2 : TH * (k === 0 ? 0.3 : 0.7))];
+    const op = OPS[n.type];
+    if (kind === 'out') return [n.x + NW, n.y + HEAD + bodyH(op) / 2];
+    if (kind === 'top') return [n.x + NW / 2, n.y];
+    return [n.x, n.y + portY(op, k)];
   }
   const curve = (a, b) => { const dx = Math.max(40, Math.abs(b[0] - a[0]) * 0.5); return `M${a[0]},${a[1]} C${a[0] + dx},${a[1]} ${b[0] - dx},${b[1]} ${b[0]},${b[1]}`; };
+  const curveTop = (a, b) => { const dx = Math.max(40, Math.abs(b[0] - a[0]) * 0.4), dy = Math.max(40, Math.abs(b[1] - a[1]) * 0.5); return `M${a[0]},${a[1]} C${a[0] + dx},${a[1]} ${b[0]},${b[1] - dy} ${b[0]},${b[1]}`; };
 
   function render() {
     const g = G();
@@ -52,14 +99,16 @@ export function createNodeEditor(host, api) {
     const sel = api.selected();
     for (const n of g.nodes) {
       const op = OPS[n.type]; if (!op) continue;
-      const cv = h('canvas', { width: 128, height: 64, class: 'ne-pic' });
-      const ins = Array.from({ length: op.inputs || 0 }, (_, k) => h('span', { class: 'ne-port in', 'data-k': k, style: `top:${30 + (op.inputs === 1 ? TH / 2 : TH * (k === 0 ? 0.3 : 0.7)) - 7}px`, title: op.inputs === 2 ? (k === 0 ? 'Input 1' : 'Input 2') : 'Input' }));
-      const outp = n.type === 'out' ? null : h('span', { class: 'ne-port out', style: `top:${30 + TH / 2 - 7}px`, title: 'Output' });
-      const box = h('div', { class: `ne-node cat-${op.cat}` + (n.id === sel ? ' on' : ''), style: `left:${n.x}px;top:${n.y}px;width:${NW}px`, 'data-id': n.id },
-        h('div', { class: 'ne-head' }, h('span', {}, op.name), n.type === 'out' ? h('span', { class: 'ne-tag' }, 'canvas') : null),
-        h('div', { class: 'ne-body', style: `height:${TH}px` }, cv), ...ins, outp);
+      const bh = bodyH(op);
+      const cv = h('canvas', { width: 128, height: Math.round(128 * bh / NW), class: 'ne-pic' });
+      const ins = op.ins.map((t, k) => h('span', { class: 'ne-port in', 'data-k': k, 'data-t': t, style: `top:${portY(op, k) - 7}px;--pc:${PORT[t][1]}`, title: (op.inNames ? op.inNames[k] : op.ins.length > 1 ? 'Input ' + (k + 1) : 'Input') + ' · ' + PORT[t][0] }));
+      const outp = op.out ? h('span', { class: 'ne-port out', style: `top:${HEAD + bh / 2 - 7}px;--pc:${PORT[op.out][1]}`, title: 'Output · ' + PORT[op.out][0] }) : null;
+      const box = h('div', { class: `ne-node fam-${op.fam}` + (n.id === sel ? ' on' : ''), style: `left:${n.x}px;top:${n.y}px;width:${NW}px;--fc:${FAMC[op.fam]}`, 'data-id': n.id },
+        h('div', { class: 'ne-head' }, h('span', { class: 'ne-name' }, nodeName(n)), h('span', { class: 'ne-tag' }, n.type === 'out' ? 'canvas' : op.full)),
+        h('div', { class: 'ne-body', style: `height:${bh}px` }, cv), ...ins, outp);
       world.append(box);
-      E.boxes.set(n.id, { box, cv });
+      E.boxes.set(n.id, { box, cv, n, op });
+      if (op.out === 'CAM' || op.out === 'LIGHT') drawIcon(cv, op.out);
     }
     drawLinks();
   }
@@ -67,26 +116,49 @@ export function createNodeEditor(host, api) {
     const g = G(), byId = new Map(g.nodes.map((n) => [n.id, n]));
     let html = '';
     for (const l of g.links) {
-      const a = byId.get(l.from), b = byId.get(l.to); if (!a || !b) continue;
-      html += `<path d="${curve(portPos(a, 'out'), portPos(b, 'in', l.port | 0))}"/>`;
+      const a = byId.get(l.from), b = byId.get(l.to); if (!a || !b || !OPS[a.type] || !OPS[b.type]) continue;
+      const col = PORT[OPS[a.type].out || 'TOP'][1];
+      if (l.param) {
+        const p = portPos(b, 'top'), lab = (OPS[b.type].params.find((x) => x.k === l.param) || {}).label || l.param;
+        html += `<path class="drive" style="stroke:${col}" d="${curveTop(portPos(a, 'out'), p)}"/><text x="${p[0] + 6}" y="${p[1] - 6}" fill="${col}">${lab.replace(/</g, '&lt;')}</text>`;
+      } else html += `<path style="stroke:${col}" d="${curve(portPos(a, 'out'), portPos(b, 'in', l.port | 0))}"/>`;
     }
     if (temp) html += `<path class="temp" d="${curve(temp[0], temp[1])}"/>`;
     svg.innerHTML = html;
   }
+  function drawIcon(cv, kind) {
+    const c = cv.getContext('2d'), W = cv.width, H = cv.height;
+    c.fillStyle = '#101010'; c.fillRect(0, 0, W, H);
+    c.strokeStyle = '#9a9a9a'; c.lineWidth = 2;
+    if (kind === 'CAM') { c.strokeRect(W / 2 - 22, H / 2 - 12, 30, 24); c.beginPath(); c.moveTo(W / 2 + 8, H / 2); c.lineTo(W / 2 + 24, H / 2 - 11); c.lineTo(W / 2 + 24, H / 2 + 11); c.closePath(); c.stroke(); }
+    else { c.beginPath(); c.arc(W / 2, H / 2, 9, 0, 7); c.stroke(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; c.beginPath(); c.moveTo(W / 2 + Math.cos(a) * 15, H / 2 + Math.sin(a) * 15); c.lineTo(W / 2 + Math.cos(a) * 22, H / 2 + Math.sin(a) * 22); c.stroke(); } }
+  }
+  function drawChop(cv, ch) {
+    const c = cv.getContext('2d'), W = cv.width, H = cv.height, hs = ch.hist.length ? ch.hist : [ch.v];
+    c.fillStyle = '#0d120e'; c.fillRect(0, 0, W, H);
+    let lo = Math.min(...hs), hi = Math.max(...hs); if (hi - lo < 1e-6) { lo -= 1; hi += 1; }
+    const pad = (hi - lo) * 0.15; lo -= pad; hi += pad;
+    const y = (v) => H - (v - lo) / (hi - lo) * H;
+    if (lo < 0 && hi > 0) { c.strokeStyle = '#25332a'; c.lineWidth = 1; c.beginPath(); c.moveTo(0, y(0)); c.lineTo(W, y(0)); c.stroke(); }
+    c.strokeStyle = '#6fd08a'; c.lineWidth = 1.5; c.beginPath();
+    hs.forEach((v, i) => { const x = W - (hs.length - 1 - i) * (W / 119); if (i) c.lineTo(x, y(v)); else c.moveTo(x, y(v)); });
+    c.stroke();
+    c.fillStyle = '#d8f0de'; c.font = '600 13px Consolas, monospace'; c.textAlign = 'right';
+    c.fillText(ch.v.toFixed(Math.abs(ch.v) >= 100 ? 1 : 3), W - 5, 15);
+  }
 
-  // ---- adding nodes
+  // ---- adding operators
   function addNode(type, x, y, from) {
-    const g = G();
-    const op = OPS[type];
-    const n = { id: 'n' + (g.next || g.nodes.length + 1), type, x: Math.round(x), y: Math.round(y), params: Object.fromEntries((op.params || []).filter((p) => !p.hidden).map((p) => [p.k, p.type === 'code' ? CODE_START : p.def])) };
-    g.next = (g.next || g.nodes.length + 1) + 1;
+    const g = G(), op = OPS[type];
+    const n = { id: newId(g), type, name: freshName(g, type), x: Math.round(x), y: Math.round(y), params: defaults(type) };
     g.nodes.push(n);
-    if (from && (op.inputs || 0) > 0) {
-      g.links.push({ from: from.id, to: n.id, port: 0 });
-      // put it between the node and whatever that node fed
-      const fed = g.links.filter((l) => l.from === from.id && l.to !== n.id);
-      if (fed.length === 1 && type !== 'out') { fed[0].from = n.id; }
-      // push the nodes downstream of the new one to its right so wires run forwards
+    const k = from ? fits(from, op) : -1;
+    if (from && k >= 0) {
+      g.links.push({ from: from.id, to: n.id, port: k });
+      // put it between the operator and the one wire it fed, when the new one passes the same kind on
+      const fed = g.links.filter((l) => l.from === from.id && l.to !== n.id && !l.param);
+      if (fed.length === 1 && op.out === OPS[from.type].out && type !== 'out') fed[0].from = n.id;
+      // push what comes after the new one to its right so wires run forwards
       const down = new Set(), todo = [n.id];
       while (todo.length) { const id = todo.pop(); for (const l of g.links) if (l.from === id && !down.has(l.to)) { down.add(l.to); todo.push(l.to); } }
       const minX = Math.min(...g.nodes.filter((m) => down.has(m.id)).map((m) => m.x));
@@ -96,41 +168,101 @@ export function createNodeEditor(host, api) {
     save(true); api.select(n.id); render();
   }
   function closeMenu() { if (E.menu) { E.menu.remove(); E.menu = null; } }
-  function openAdd(x, y, from, at) {
-    closeMenu();
-    const pos = at || toWorld(x, y);
-    const items = [];
-    for (const [cat, label] of OP_CATS) {
-      const list = Object.entries(OPS).filter(([, op]) => op.cat === cat && (!from || (op.inputs || 0) > 0));
-      if (!list.length) continue;
-      items.push(h('div', { class: 'ne-mcat' }, label));
-      items.push(h('div', { class: 'ne-mgrid' }, list.map(([type, op]) => h('button', { onclick: () => { closeMenu(); addNode(type, pos[0], pos[1] - 40, from); } }, op.name))));
-    }
-    E.menu = h('div', { class: 'ctx ne-menu' }, h('div', { class: 'ctxhead' }, h('span', { class: 'ctxname' }, from ? 'Add after ' + OPS[from.type].name : 'Add a node')), ...items);
+  function placeMenu(x, y) {
     document.body.append(E.menu);
     const r = E.menu.getBoundingClientRect();
     E.menu.style.left = Math.max(4, Math.min(x, innerWidth - r.width - 4)) + 'px';
     E.menu.style.top = Math.max(4, Math.min(y, innerHeight - r.height - 4)) + 'px';
+  }
+  // the operator menu, with a tab for each family and a search box
+  function openAdd(x, y, from, at) {
+    closeMenu();
+    const pos = at || toWorld(x, y);
+    const ok = (type, op) => type !== 'out' && (!from || fits(from, op) >= 0);
+    const fams = FAMS.filter(([f]) => Object.entries(OPS).some(([type, op]) => op.fam === f && ok(type, op)));
+    if (!fams.length) return;
+    let fam = from && fams.some(([f]) => f === OPS[from.type].fam) ? OPS[from.type].fam : fams[0][0];
+    const search = h('input', { type: 'text', class: 'ne-search', placeholder: 'Search operators' });
+    const tabs = h('div', { class: 'ne-ftabs' });
+    const list = h('div', { class: 'ne-mlist' });
+    const fill = () => {
+      const q = search.value.trim().toLowerCase();
+      tabs.replaceChildren(...fams.map(([f, label, c]) => h('button', { class: f === fam && !q ? 'on' : '', style: `--fc:${c}`, title: label, onclick: () => { fam = f; search.value = ''; fill(); search.focus(); } }, f)));
+      list.replaceChildren();
+      for (const [f] of (q ? fams : [[fam]])) for (const [cat, label] of OP_CATS) {
+        const ops = Object.entries(OPS).filter(([type, op]) => op.fam === f && op.cat === cat && ok(type, op) && (!q || op.full.toLowerCase().includes(q)));
+        if (!ops.length) continue;
+        if (!q) list.append(h('div', { class: 'ne-mcat' }, label));
+        list.append(h('div', { class: 'ne-mgrid' }, ops.map(([type, op]) => h('button', { style: `--fc:${FAMC[op.fam]}`, onclick: () => { closeMenu(); addNode(type, pos[0], pos[1] - 40, from); } }, h('i'), q ? op.full : op.name))));
+      }
+      if (!list.children.length) list.append(h('div', { class: 'ne-mcat' }, 'Nothing matches'));
+    };
+    search.addEventListener('input', fill);
+    search.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') closeMenu();
+      if (e.key === 'Enter') { const b = list.querySelector('button'); if (b) b.click(); }
+    });
+    E.menu = h('div', { class: 'ctx ne-menu' }, h('div', { class: 'ctxhead' }, h('span', { class: 'ctxname' }, from ? 'Add after ' + nodeName(from) : 'Add an operator')), tabs, search, list);
+    fill();
+    placeMenu(x, y);
+    search.focus();
+  }
+  function openExamples(x, y) {
+    closeMenu();
+    E.menu = h('div', { class: 'ctx ne-ex' }, h('div', { class: 'ctxhead' }, h('span', { class: 'ctxname' }, 'Add an example')),
+      ...EXAMPLES.map(([label, desc, make]) => h('button', { class: 'ctxitem tall', onclick: () => { closeMenu(); addExample(make()); } }, h('span', {}, h('b', {}, label), h('small', {}, desc)))),
+      h('div', { class: 'ne-mcat' }, 'The example is wired into Out. What was there stays in the network.'));
+    placeMenu(x, y);
+  }
+  function addExample(ex) {
+    const g = G();
+    const xs = g.nodes.map((n) => n.x), ys = g.nodes.map((n) => n.y);
+    const x0 = g.nodes.length ? Math.min(...xs) : 0, y0 = g.nodes.length ? Math.max(...ys) + 220 : 0;
+    const made = ex.nodes.map((d) => { const n = { id: newId(g), type: d.type, name: freshName(g, d.type), x: x0 + d.x, y: y0 + d.y, params: { ...defaults(d.type), ...d.params } }; g.nodes.push(n); return n; });
+    for (const [a, b, p] of ex.links) g.links.push(typeof p === 'string' ? { from: made[a].id, to: made[b].id, param: p } : { from: made[a].id, to: made[b].id, port: p });
+    const out = g.nodes.find((n) => n.type === 'out');
+    if (out) {
+      g.links = g.links.filter((l) => !(l.to === out.id && !l.param));
+      g.links.push({ from: made[ex.out].id, to: out.id, port: 0 });
+      out.x = made[ex.out].x + 240; out.y = made[ex.out].y;
+    }
+    save(true); render(); fit();
+  }
+  // which setting a CHOP should drive
+  function openDrive(x, y, chop, n) {
+    closeMenu();
+    const g = G(), op = OPS[n.type];
+    const nums = op.params.filter((p) => p.type === 'num' && !p.hidden);
+    if (!nums.length) return;
+    E.menu = h('div', { class: 'ctx' }, h('div', { class: 'ctxhead', style: `--c:${FAMC.CHOP}` }, h('span', { class: 'ctxname' }, `${nodeName(chop)} drives a setting of ${nodeName(n)}`)),
+      ...nums.map((p) => {
+        const on = g.links.find((l) => l.to === n.id && l.param === p.k);
+        return h('button', { class: 'ctxitem', onclick: () => { closeMenu(); g.links = g.links.filter((l) => !(l.to === n.id && l.param === p.k)); g.links.push({ from: chop.id, to: n.id, param: p.k }); save(true); drawLinks(); api.select(n.id); } },
+          h('span', {}, p.label), on ? h('kbd', {}, nodeName(g.nodes.find((m) => m.id === on.from) || {})) : null);
+      }));
+    placeMenu(x, y);
   }
   function nodeMenu(x, y, n) {
     closeMenu();
     const g = G();
     const act = (label, fn, danger) => h('button', { class: 'ctxitem' + (danger ? ' danger' : ''), onclick: () => { closeMenu(); fn(); } }, h('span', {}, label));
     const list = [];
-    if (n.type !== 'out') list.push(act('Duplicate', () => { const c = JSON.parse(JSON.stringify(n)); c.id = 'n' + (g.next || g.nodes.length + 1); g.next = (g.next || 1) + 1; c.x += 30; c.y += 30; g.nodes.push(c); save(true); api.select(c.id); render(); }));
-    list.push(act('Disconnect inputs', () => { g.links = g.links.filter((l) => l.to !== n.id); save(true); render(); }));
+    if (n.type !== 'out') list.push(act('Duplicate', () => { const c = JSON.parse(JSON.stringify(n)); c.id = newId(g); c.name = freshName(g, n.type); c.x += 30; c.y += 30; g.nodes.push(c); save(true); api.select(c.id); render(); }));
+    list.push(act('Disconnect inputs', () => { g.links = g.links.filter((l) => l.to !== n.id || l.param); save(true); render(); }));
+    if (g.links.some((l) => l.to === n.id && l.param)) list.push(act('Stop CHOPs driving its settings', () => { g.links = g.links.filter((l) => !(l.to === n.id && l.param)); save(true); render(); api.select(n.id); }));
     if (n.type !== 'out') list.push(h('div', { class: 'ctxsep' }), act('Delete', () => removeNode(n.id), true));
-    E.menu = h('div', { class: 'ctx' }, h('div', { class: 'ctxhead' }, h('span', { class: 'ctxname' }, OPS[n.type].name)), ...list);
-    document.body.append(E.menu);
-    E.menu.style.left = x + 'px'; E.menu.style.top = y + 'px';
+    E.menu = h('div', { class: 'ctx' }, h('div', { class: 'ctxhead', style: `--c:${FAMC[OPS[n.type].fam]}` }, h('span', { class: 'ctxname' }, nodeName(n)), h('span', { class: 'tag' }, OPS[n.type].full)), ...list);
+    placeMenu(x, y);
   }
   function removeNode(id) {
     const g = G(), n = g.nodes.find((x) => x.id === id);
     if (!n || n.type === 'out') return;
     // join what fed it to what it fed, so deleting a filter keeps the chain going
-    const inL = g.links.find((l) => l.to === id && (l.port | 0) === 0), outs = g.links.filter((l) => l.from === id);
+    const op = OPS[n.type];
+    const inL = g.links.find((l) => l.to === id && !l.param && (l.port | 0) === 0), outs = g.links.filter((l) => l.from === id && !l.param);
     g.links = g.links.filter((l) => l.to !== id && l.from !== id);
-    if (inL) for (const o of outs) g.links.push({ from: inL.from, to: o.to, port: o.port });
+    if (inL && op.ins[0] === op.out) for (const o of outs) g.links.push({ from: inL.from, to: o.to, port: o.port });
     g.nodes = g.nodes.filter((x) => x.id !== id);
     if (api.selected() === id) api.select(null);
     save(true); render();
@@ -138,7 +270,7 @@ export function createNodeEditor(host, api) {
   function fit() {
     const g = G(); if (!g.nodes.length) return;
     const xs = g.nodes.map((n) => n.x), ys = g.nodes.map((n) => n.y);
-    const x0 = Math.min(...xs) - 40, y0 = Math.min(...ys) - 40, x1 = Math.max(...xs) + NW + 40, y1 = Math.max(...ys) + TH + 80;
+    const x0 = Math.min(...xs) - 40, y0 = Math.min(...ys) - 50, x1 = Math.max(...xs) + NW + 40, y1 = Math.max(...g.nodes.map((n) => n.y + HEAD + bodyH(OPS[n.type] || OPS.out))) + 40;
     const r = area.getBoundingClientRect();
     E.zoom = Math.max(0.3, Math.min(1.4, Math.min(r.width / (x1 - x0), r.height / (y1 - y0))));
     E.pan = [(r.width - (x1 - x0) * E.zoom) / 2 - x0 * E.zoom, (r.height - (y1 - y0) * E.zoom) / 2 - y0 * E.zoom];
@@ -155,9 +287,10 @@ export function createNodeEditor(host, api) {
       const n = g.nodes.find((x) => x.id === box.dataset.id);
       if (port.classList.contains('out')) E.drag = { mode: 'wire', from: n, a: portPos(n, 'out') };
       else {   // pick up the wire already in this input and move it
-        const k = +port.dataset.k, l = g.links.find((x) => x.to === n.id && (x.port | 0) === k);
+        const k = +port.dataset.k, l = g.links.find((x) => x.to === n.id && !x.param && (x.port | 0) === k);
         if (l) { g.links = g.links.filter((x) => x !== l); const from = g.nodes.find((x) => x.id === l.from); E.drag = { mode: 'wire', from, a: portPos(from, 'out'), moved: true }; save(false); drawLinks(); }
       }
+      if (E.drag && E.drag.mode === 'wire') area.dataset.wire = OPS[E.drag.from.type].out;
     } else if (box) {
       const n = g.nodes.find((x) => x.id === box.dataset.id);
       if (api.selected() !== n.id) { api.select(n.id); for (const [id, b] of E.boxes) b.box.classList.toggle('on', id === n.id); }
@@ -167,6 +300,7 @@ export function createNodeEditor(host, api) {
     if (E.drag) area.setPointerCapture(e.pointerId);
   });
   area.addEventListener('pointermove', (e) => {
+    E.mouse = [e.clientX, e.clientY];
     const d = E.drag; if (!d) return;
     if (d.mode === 'pan') { E.pan = [d.pan[0] + e.clientX - d.x, d.pan[1] + e.clientY - d.y]; applyView(); }
     else if (d.mode === 'move') { const w = toWorld(e.clientX, e.clientY); d.n.x = Math.round(w[0] - d.off[0]); d.n.y = Math.round(w[1] - d.off[1]); d.box.style.left = d.n.x + 'px'; d.box.style.top = d.n.y + 'px'; d.moved = true; drawLinks(); }
@@ -174,15 +308,27 @@ export function createNodeEditor(host, api) {
   });
   area.addEventListener('pointerup', (e) => {
     const d = E.drag; E.drag = null; if (!d) return;
+    delete area.dataset.wire;
     if (d.mode === 'move' && d.moved) save(true);
     if (d.mode === 'wire') {
       const el = document.elementFromPoint(e.clientX, e.clientY), port = el && el.closest('.ne-port.in'), box = el && el.closest('.ne-node');
-      const g = G();
-      if (port && box && box.dataset.id !== d.from.id) {
+      const g = G(), kind = OPS[d.from.type].out;
+      const target = box && g.nodes.find((x) => x.id === box.dataset.id);
+      if (port && target && target.id !== d.from.id) {
         const k = +port.dataset.k;
-        g.links = g.links.filter((l) => !(l.to === box.dataset.id && (l.port | 0) === k));
-        g.links.push({ from: d.from.id, to: box.dataset.id, port: k });
-        save(true); drawLinks();
+        if (OPS[target.type].ins[k] === kind) {
+          g.links = g.links.filter((l) => !(l.to === target.id && !l.param && (l.port | 0) === k));
+          g.links.push({ from: d.from.id, to: target.id, port: k });
+          save(true);
+        }
+        drawLinks();
+      } else if (target && target.id !== d.from.id && kind === 'CHOP' && !OPS[target.type].ins.includes('CHOP')) { drawLinks(); openDrive(e.clientX, e.clientY, d.from, target); }
+      else if (target && target.id !== d.from.id) {   // dropped on an operator: use its first free input of the right kind
+        const op = OPS[target.type], ks = op.ins.map((t, k) => (t === kind ? k : -1)).filter((k) => k >= 0);
+        const k = ks.find((j) => !g.links.some((l) => l.to === target.id && !l.param && (l.port | 0) === j)) ?? ks[0];
+        if (k !== undefined) { g.links = g.links.filter((l) => !(l.to === target.id && !l.param && (l.port | 0) === k)); g.links.push({ from: d.from.id, to: target.id, port: k }); save(true); }
+        else if (kind === 'CHOP') openDrive(e.clientX, e.clientY, d.from, target);
+        drawLinks();
       } else if (d.moved && !box) { drawLinks(); openAdd(e.clientX, e.clientY, d.from); }
       else drawLinks();
     }
@@ -200,11 +346,19 @@ export function createNodeEditor(host, api) {
     else openAdd(e.clientX, e.clientY, null);
   });
   area.addEventListener('dblclick', (e) => { if (!e.target.closest('.ne-node')) openAdd(e.clientX, e.clientY, null); });
-  area.addEventListener('keydown', (e) => { if ((e.key === 'Delete' || e.key === 'Backspace') && api.selected()) { e.preventDefault(); removeNode(api.selected()); } });
+  area.addEventListener('keydown', (e) => {
+    if ((e.key === 'Delete' || e.key === 'Backspace') && api.selected()) { e.preventDefault(); removeNode(api.selected()); }
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      const r = area.getBoundingClientRect(), inside = E.mouse[0] > r.left && E.mouse[0] < r.right && E.mouse[1] > r.top && E.mouse[1] < r.bottom;
+      const at = inside ? E.mouse : [r.left + r.width / 2, r.top + r.height / 2];
+      openAdd(at[0], at[1], null, toWorld(at[0], at[1]));
+    }
+  });
   const outside = (e) => { if (E.menu && !E.menu.contains(e.target)) closeMenu(); };
   addEventListener('pointerdown', outside, true);
 
-  // ---- live pictures
+  // ---- live pictures and numbers
   let busy = false;
   const timer = setInterval(async () => {
     if (busy || !host.isConnected || host.offsetParent === null) return;
@@ -212,17 +366,20 @@ export function createNodeEditor(host, api) {
     try {
       const res = await api.thumbs();
       if (res) for (const [id, b] of E.boxes) {
-        const t = res.thumbs[id], err = res.errors && res.errors[id];
+        const err = res.errors && res.errors[id];
         b.box.classList.toggle('err', !!err); b.box.title = err || '';
+        const ch = res.chops && res.chops[id];
+        if (ch) { drawChop(b.cv, ch); continue; }
+        const t = res.thumbs[id];
         if (!t) continue;
+        if (b.cv.width !== t.w || b.cv.height !== t.h) { b.cv.width = t.w; b.cv.height = t.h; }
         const ctx = b.cv.getContext('2d'), img = ctx.createImageData(t.w, t.h);
         for (let y = 0; y < t.h; y++) img.data.set(t.data.subarray((t.h - 1 - y) * t.w * 4, (t.h - y) * t.w * 4), y * t.w * 4);   // the picture comes upside down
-        if (b.cv.width !== t.w) { b.cv.width = t.w; b.cv.height = t.h; }
         ctx.putImageData(img, 0, 0);
       }
     } catch (err) { /* the preview is not ready */ }
     busy = false;
-  }, 300);
+  }, 200);
 
   applyView(); render();
   setTimeout(fit, 30);

@@ -6,7 +6,7 @@
 // role=preview : the small live preview inside the control panel (ceiling, wall and floor unfolded).
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
-import { createVisual } from './visual.js';
+import { createVisual, setVisualMouse } from './visual.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
@@ -2871,7 +2871,7 @@ function frame(now) {
     if (r.vis && !testOn) {
       const [w, h] = visualSize(d);
       const o = d.visual || {}, room = o.fill !== 'box';
-      if (r.vis.update(renderer, o, w, h, now, visualFps(), room ? panoBand(d) : null, (o.fx && o.fx.react) ? soundLevel() : 0)) {
+      if (r.vis.update(renderer, o, w, h, now, visualFps(), room ? panoBand(d) : null, ((o.fx && o.fx.react) || (o.graph && o.graph.nodes && o.graph.nodes.some((n) => n.type === 'audioin' || (n.params && n.params.sound > 0)))) ? soundLevel() : 0)) {
         r.tex = r.vis.tex(); r.aspect = w / h; visNew = true;
         const err = r.vis.error ? 'Custom code: ' + r.vis.error : '';
         if (err !== (r.visErr || '')) { r.visErr = err; r.error = err; if (MASTER) postStatus(); }
@@ -3075,7 +3075,9 @@ addEventListener('resize', resize);
   if (!PREVIEW && await goFullscreen()) $('fs').style.display = 'none';
 })();
 
-window.__visThumbs = (id, tw = 128, th = 64) => { const r = rt.get(id); return r && r.vis && r.vis.graph ? { thumbs: r.vis.graph.thumbs(renderer, tw, th), errors: r.vis.graph.errors } : null; };
+window.__visThumbs = (id, tw = 128, th = 64) => { const r = rt.get(id); if (!(r && r.vis && r.vis.graph)) return null; const x = r.vis.graph.thumbs(renderer, tw, th); return { thumbs: x.thumbs, chops: x.chops, errors: r.vis.graph.errors }; };
+// the mouse over the canvas, for Mouse In CHOPs
+addEventListener('pointermove', (e) => setVisualMouse(e.clientX / innerWidth, 1 - e.clientY / innerHeight), { passive: true });
 window.__out = {
 
   get state() {

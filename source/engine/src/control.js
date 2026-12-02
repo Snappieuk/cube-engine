@@ -1,6 +1,6 @@
 // Cube Engine control panel (v3): library, merged-canvas editor with live preview, layers, sessions and setup.
 import { createNodeEditor } from './nodeeditor.js';
-import { OPS, graphFromVisual } from './ops.js';
+import { OPS, FAMS, nodeName, graphFromVisual } from './ops.js';
 import { SURFS, LAYOUTS, TILED, contentUrl, newId, mergeConfig, eyeOf, stackLayout, surfacePx, autoAssign, screenInfo, matchScreen, cornersFor,
   canvasDims, presets, bands, layerFromItem, TYPE_LABEL, MODEL_DEFAULTS, PERF, panoCoverage, youtubeId, resolveProj,
   RIGS, rigOf, rigNames, rigMaster, surfLabel, presetKeys, tiledFractions, rigToSurfs, surfAxes, surfBand, halfCubeTemplate, groupSubs, VISUAL_TEMPLATE, inStep } from './shared.js';
@@ -871,13 +871,26 @@ function editInNodes(l) {
 function renderNodeProps(box, l, n) {
   const op = OPS[n.type];
   const g = l.visual.graph;
+  const fc = (FAMS.find((f) => f[0] === op.fam) || [])[2] || '#888';
   const setP = (k, v, re) => { n.params = { ...(n.params || {}), [k]: v }; updateLayer(l.id, { visual: { ...l.visual, graph: g } }, re); };
-  box.append(h('div', { class: 'ophead b-visual' }, h('span', { class: 'tag' }, 'NODE'), h('span', { class: 'ptitle' }, op.name)),
+  const saveG = () => { updateLayer(l.id, { visual: { ...l.visual, graph: g } }, true); if (nodeEd) nodeEd.render(); };
+  const nm = h('input', { type: 'text', class: 'grow', value: nodeName(n), spellcheck: 'false' });
+  nm.addEventListener('change', () => { const v = nm.value.trim().replace(/\s+/g, '_'); if (v && !g.nodes.some((x) => x !== n && nodeName(x) === v)) n.name = v; else nm.value = nodeName(n); saveG(); });
+  nm.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') nm.blur(); });
+  box.append(h('div', { class: 'ophead', style: `--c:${fc}` }, h('span', { class: 'tag', style: `color:${fc}` }, op.fam), h('span', { class: 'ptitle' }, op.full)),
+    h('div', { class: 'row' }, h('label', {}, 'Name'), nm),
     h('div', { class: 'transport' }, h('button', { onclick: () => { nodeSel = null; renderProps(); if (nodeEd) nodeEd.render(); } }, '← Layer settings')));
   const val = (p) => (n.params && n.params[p.k] !== undefined ? n.params[p.k] : p.def);
+  const drivers = new Map(g.links.filter((x) => x.to === n.id && x.param).map((x) => [x.param, g.nodes.find((m) => m.id === x.from)]));
   const cols = op.params.filter((p) => p.type === 'col');
   for (const p of op.params) {
     if (p.hidden || p.type === 'col') continue;
+    const d = drivers.get(p.k);
+    if (d) {
+      box.append(h('div', { class: 'row' }, h('label', {}, p.label), h('span', { class: 'driven grow', title: 'This setting follows the CHOP. Set the CHOP\'s range to suit, for example with a Math CHOP.' }, '← ' + nodeName(d)),
+        h('button', { class: 'mini', onclick: () => { g.links = g.links.filter((x) => !(x.to === n.id && x.param === p.k)); saveG(); renderProps(); } }, 'Unlink')));
+      continue;
+    }
     if (p.type === 'num') box.append(slider(p.label, p.min, p.max, p.step, val(p), (v) => setP(p.k, v), '', p.step < 0.01 ? 3 : p.step < 1 ? 2 : 0));
     else if (p.type === 'seg') box.append(seg(p.label, p.opts.map((o, i) => [String(i), o]), String(val(p) | 0), (v) => setP(p.k, +v, true)));
     else if (p.type === 'code') {
@@ -889,6 +902,9 @@ function renderNodeProps(box, l, n) {
     }
   }
   if (cols.length) box.append(h('div', { class: 'trio' }, cols.map((p) => { const inp = h('input', { type: 'color', value: val(p) }); inp.addEventListener('input', () => setP(p.k, inp.value)); return h('label', {}, p.label, inp); })));
+  const hint = { CHOP: 'Drag this CHOP\'s output onto another operator to choose a setting for it to drive.', SOP: 'Wire the shape into a Geometry COMP, then the Geometry COMP into a Render TOP.', MAT: 'Wire the material into the second input of a Geometry COMP. A TOP wired into it is used as a picture on the surface.', COMP: 'Geometry, Camera and Light COMPs go into the inputs of a Render TOP.' }[op.fam];
+  if (n.type === 'render') box.append(h('p', { class: 'hint' }, 'Auto draws the whole room around the camera on a 360 layer, and the camera\'s view in a box. Without a camera it looks at the middle from 5 units away. Without a light it uses one beside the camera.'));
+  else if (hint) box.append(h('p', { class: 'hint' }, hint));
 }
 function renderLiveProps(box, l) {
   box.append(head(l.type === 'camera' ? 'Camera' : 'Screen capture'));
