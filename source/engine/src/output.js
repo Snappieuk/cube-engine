@@ -1504,7 +1504,7 @@ function canvasCursor(e) {
 // like a first-person game, and clicks go to the content at the crosshair in the middle of the main screen. Esc lets
 // go. The turning is done here, on the picture, so games and pages carry on exactly as they were made.
 const look = { el: null, last: 0 };
-function lookTarget() { return arranging() ? null : turnTarget(); }
+function lookTarget() { return arranging() || cfg.lookMode === 'drag' ? null : turnTarget(); }
 function crosshair() { const R = wallRect(); return [R.x + R.w / 2, R.y + R.h / 2]; }
 function lockLook() { try { const p = document.body.requestPointerLock({ unadjustedMovement: true }); if (p && p.catch) p.catch(() => document.body.requestPointerLock()); } catch (e) { document.body.requestPointerLock(); } }
 if (MASTER && !PREVIEW) {
@@ -2038,7 +2038,8 @@ const commands = {
   rtcReply: (m) => { const e = MASTER && rtcPeers.get(m.peer); if (e) e.pc.setRemoteDescription({ type: 'answer', sdp: m.sdp }).catch(() => {}); },
   rtcBye: (m) => { const e = MASTER && rtcPeers.get(m.peer); if (e) { rtcPeers.delete(m.peer); try { e.pc.close(); } catch (err) { /* ignore */ } } },
   status: (m) => { if (PREVIEW) { if (m.role === 'span' || m.role === 'main' || m.role === 'wall') canvasSeen = performance.now(); previewStatus(m); } },
-  cfg: (m) => { const was = cfg.canvasMouse; setConfig(m.cfg); if (MASTER && !PREVIEW && was && was !== cfg.canvasMouse) modeToast(cfg.canvasMouse === 'arrange' ? 'ARRANGE: drag to move, scroll to resize' : 'INTERACT: clicks go to the content'); },
+  cfg: (m) => { const wasLook = cfg.lookMode; const was = cfg.canvasMouse; setConfig(m.cfg);
+    if (MASTER && !PREVIEW && wasLook && wasLook !== cfg.lookMode) { if (cfg.lookMode === 'drag' && document.pointerLockElement) document.exitPointerLock(); modeToast(cfg.lookMode === 'drag' ? 'DRAG TO LOOK' : 'CLICK TO CAPTURE THE MOUSE: Esc lets go'); } if (MASTER && !PREVIEW && was && was !== cfg.canvasMouse) modeToast(cfg.canvasMouse === 'arrange' ? 'ARRANGE: drag to move, scroll to resize' : 'INTERACT: clicks go to the content'); },
   state: (m) => setLayers(m.layers || []),
   sync: (m) => applySync(m),
   layerCmd: (m) => { if (hosting()) layerCmd(m); },
@@ -2101,6 +2102,14 @@ addEventListener('keydown', (e) => {
     if (mapping.on) { chan.postMessage({ t: 'mapEsc' }); return; }
     if (SHELL && window.cubeShell.hideCanvas) window.cubeShell.hideCanvas();
     else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    return;
+  }
+  // Ctrl+L: capture the mouse on 360 content (FPS style), or drag to look. Never sent to games.
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'l' && MASTER) {
+    e.preventDefault();
+    const next = cfg.lookMode === 'drag' ? 'capture' : 'drag';
+    if (next === 'drag' && document.pointerLockElement) document.exitPointerLock();
+    chan.postMessage({ t: 'lookMode', mode: next });
     return;
   }
   // Ctrl+Z / Ctrl+Y undo and redo in the control panel, unless a web page has the keyboard

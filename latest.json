@@ -1,10 +1,10 @@
 {
   "engine": {
-    "version": "1.1.9",
-    "file": "engine/1.1.9.tar.gz",
-    "sha256": "96bd258d92b99d1034664dae6fe10b9d1fc851b9e12ce10e8ab4a686ad7665f6",
+    "version": "1.1.10",
+    "file": "engine/1.1.10.tar.gz",
+    "sha256": "193c382c59ab57590f64f9b78ffb26dba13ee21a1cfab083a524e5fd7ddb2200",
     "minShell": "1.1.0",
-    "size": 1516469
+    "size": 1516874
   },
   "shell": {
     "version": "1.1.2",
@@ -12,6 +12,6 @@
     "sha256": "7d7b210c6c94fc3197f118f52df68177d2b6557ed154f86a98901bb8fe42ac23",
     "size": 17107
   },
-  "published": "2026-12-02T09:35:30.332Z",
-  "notes": "The crosshair is a dot. Auto field of view keeps true perspective in rooms that surround you, and fits about 70 degrees on flatter setups."
+  "published": "2026-12-02T09:39:04.353Z",
+  "notes": "Capture / Drag switch in the top bar (Ctrl+L on the canvas) for looking round 360 content."
 }

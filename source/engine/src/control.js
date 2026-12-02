@@ -1934,11 +1934,13 @@ function toggleTest() { chan.postMessage({ t: 'test', on: !(status && status.tes
 // ------------------------------------------------------------ header, tabs, messages
 let shellHidden = false;
 if (SHELL) setInterval(async () => { try { const st = await window.cubeShell.canvasState(); const hid = !!(st.open && st.visible === false); if (hid !== shellHidden) { shellHidden = hid; renderHeader(); } } catch (e) { /* ignore */ } }, 1000);
+function setLookMode(m) { cfg.lookMode = m === 'drag' ? 'drag' : 'capture'; pushCfg(); renderHeader(); }
 function setMouseMode(m) {
   cfg.canvasMouse = m === 'arrange' ? 'arrange' : 'interact';
   pushCfg(); renderHeader();
 }
 function renderHeader() {
+  document.querySelectorAll('#lookmode button').forEach((b) => b.classList.toggle('on', b.dataset.l === (cfg.lookMode === 'drag' ? 'drag' : 'capture')));
   document.querySelectorAll('#mousemode button').forEach((b) => b.classList.toggle('on', b.dataset.m === (cfg.canvasMouse === 'arrange' ? 'arrange' : 'interact')));
   const ok = outputOpen();
   const pill = $('outstatus');
@@ -1995,6 +1997,7 @@ chan.onmessage = (e) => {
   if (m.t === 'canvasKey') { stepShow(m.dir); return; }
   if (m.t === 'undo') { undoStep(m.dir, 'content'); return; }   // from the canvas window: its content
   if (m.t === 'mouseMode') { setMouseMode(m.mode); return; }
+  if (m.t === 'lookMode') { setLookMode(m.mode); return; }
   if (m.t === 'mapEsc') { if (wiz) endWizard(); else chan.postMessage({ t: 'mapMode', on: false }); return; }
   if (m.t === 'mapEdit') {
     cfg.map = cfg.map || {};
@@ -2032,6 +2035,7 @@ $('fsall').addEventListener('click', fullscreenAll);
 if (SHELL) { $('fsall').style.display = 'none'; $('openout').textContent = 'Open canvas'; $('closeout').textContent = 'Close canvas'; }
 $('testtop').addEventListener('click', toggleTest);
 document.querySelectorAll('#mousemode button').forEach((b) => b.addEventListener('click', () => setMouseMode(b.dataset.m)));
+document.querySelectorAll('#lookmode button').forEach((b) => b.addEventListener('click', () => setLookMode(b.dataset.l)));
 $('refresh').addEventListener('click', loadLibrary);
 // ------------------------------------------------------------ adding content
 const loadMod = (u) => import(u);   // pdf and template code loads only when needed
