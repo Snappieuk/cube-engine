@@ -1908,7 +1908,7 @@ const look = { el: null, last: 0 };
 // a layer can turn capture off (visuals start with it off): then a click there drags the view instead
 const isVisBox = (id) => { const d = defs.find((x) => x.id === id); return !!(d && d.type === 'visual'); };
 const captures = (d) => (d.type === 'visual' ? d.capture === true : d.capture !== false);
-function lookTarget() { if (arranging() || cfg.lookMode === 'drag') return null; const t = turnTarget(); return t && captures(t) ? t : null; }
+function lookTarget() { if (arranging() || cfg.lookMode === 'drag' || fromAfar) return null; const t = turnTarget(); return t && captures(t) ? t : null; }
 function crosshair() { const R = wallRect(); return [R.x + R.w / 2, R.y + R.h / 2]; }
 function lockLook() { try { const p = document.body.requestPointerLock({ unadjustedMovement: true }); if (p && p.catch) p.catch(() => document.body.requestPointerLock()); } catch (e) { document.body.requestPointerLock(); } }
 if (MASTER && !PREVIEW) {
@@ -2478,6 +2478,31 @@ function layerCmd(m) {
   dirty = true;
   postStatus();
 }
+// a press, move, release or scroll at a point in this window, given to whatever is under it.
+// While it runs, fromAfar is set: the mouse can't be locked from another window, so looking around works by dragging.
+let fromAfar = false;
+function pointAt(m, p) { fromAfar = true; try { pointAt1(m, p); } finally { fromAfar = false; } }
+function pointAt1(m, p) {
+  const btns = m.buttons !== undefined ? m.buttons : m.type === 'up' ? 0 : 1;
+  {
+      // an embedded web page under the point takes it directly
+      for (let i = defs.length - 1; i >= 0; i--) {
+        const d = defs[i], r = rt.get(d.id);
+        if (!r || !r.iframe || d.type !== 'web' || d.visible === false) continue;
+        const b = r.iframe.getBoundingClientRect(), [pw, ph] = PREVIEW && !r.direct ? webPageSize(d) : [b.width, b.height];
+        if (p[0] < b.left || p[0] > b.right || p[1] < b.top || p[1] > b.bottom) continue;
+        framePointer(r.iframe, { type: m.type, x: (p[0] - b.left) * pw / b.width, y: (p[1] - b.top) * ph / b.height, buttons: btns, deltaY: m.deltaY });
+        return;
+      }
+    }
+    const target = document.elementFromPoint(p[0], p[1]) || document.body;
+    const base = { bubbles: true, cancelable: true, clientX: p[0], clientY: p[1], screenX: p[0], screenY: p[1], button: m.button || 0, buttons: btns, movementX: +m.mx || 0, movementY: +m.my || 0 };
+    const pe = (type) => new PointerEvent(type, { ...base, pointerId: 77, pointerType: 'mouse', isPrimary: true });
+    if (m.type === 'down') target.dispatchEvent(pe('pointerdown'));
+    else if (m.type === 'move') target.dispatchEvent(pe('pointermove'));
+    else if (m.type === 'up') { target.dispatchEvent(pe('pointerup')); target.dispatchEvent(new MouseEvent((m.button | 0) === 2 ? 'contextmenu' : 'click', base)); }
+    else if (m.type === 'wheel') target.dispatchEvent(new WheelEvent('wheel', { ...base, deltaY: m.deltaY || 0 }));
+}
 // where the network remote's pointer is, shown as a ring so people can follow it
 let rcurEl = null, rcurT = null;
 function remoteCursor(p) {
@@ -2494,26 +2519,10 @@ const commands = {
     if (m.to === 'preview' ? !PREVIEW_SHELL : (!MASTER || PREVIEW)) return;
     const p = clientOfCanvas(m.cu, m.cv); if (!p) return;
     if (m.remote) remoteCursor(p);
-    const btns = m.buttons !== undefined ? m.buttons : m.type === 'up' ? 0 : 1;
-    {
-      // an embedded web page under the point takes it directly
-      for (let i = defs.length - 1; i >= 0; i--) {
-        const d = defs[i], r = rt.get(d.id);
-        if (!r || !r.iframe || d.type !== 'web' || d.visible === false) continue;
-        const b = r.iframe.getBoundingClientRect(), [pw, ph] = PREVIEW && !r.direct ? webPageSize(d) : [b.width, b.height];
-        if (p[0] < b.left || p[0] > b.right || p[1] < b.top || p[1] > b.bottom) continue;
-        framePointer(r.iframe, { type: m.type, x: (p[0] - b.left) * pw / b.width, y: (p[1] - b.top) * ph / b.height, buttons: btns, deltaY: m.deltaY });
-        return;
-      }
-    }
-    const target = document.elementFromPoint(p[0], p[1]) || document.body;
-    const base = { bubbles: true, cancelable: true, clientX: p[0], clientY: p[1], screenX: p[0], screenY: p[1], button: m.button || 0, buttons: btns };
-    const pe = (type) => new PointerEvent(type, { ...base, pointerId: 77, pointerType: 'mouse', isPrimary: true });
-    if (m.type === 'down') target.dispatchEvent(pe('pointerdown'));
-    else if (m.type === 'move') target.dispatchEvent(pe('pointermove'));
-    else if (m.type === 'up') { target.dispatchEvent(pe('pointerup')); target.dispatchEvent(new MouseEvent('click', base)); }
-    else if (m.type === 'wheel') target.dispatchEvent(new WheelEvent('wheel', { ...base, deltaY: m.deltaY || 0 }));
+    pointAt(m, p);
   },
+  // the Live view in the control panel: a point in this window's own pixels
+  cpointer: (m) => { if (!MASTER || PREVIEW) return; pointAt(m, [+m.x || 0, +m.y || 0]); },
   // keys from the network remote, played here as if typed on this PC
   rkey: (m) => {
     if (m.to === 'preview' ? !PREVIEW_SHELL : (!MASTER || PREVIEW)) return;

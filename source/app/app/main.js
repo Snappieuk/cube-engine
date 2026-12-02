@@ -279,6 +279,8 @@ ipcMain.handle('shell:info', () => {
   for (const list of Object.values(os.networkInterfaces())) for (const n of list || []) if (n.family === 'IPv4' && !n.internal) nets.push(`http://${n.address}:${srv.port}/control`);
   return { version: app.getVersion(), dataDir: DATA, port: srv.port, lan: srv.host === '0.0.0.0', lanUrls: nets, autoStart: app.getLoginItemSettings().openAtLogin };
 });
+// the canvas window as a video source, for the Live view in the control panel
+ipcMain.handle('shell:canvasSource', () => (canvasWin && !canvasWin.isDestroyed() ? canvasWin.getMediaSourceId() : null));
 ipcMain.handle('shell:setAutoStart', (_e, on) => { app.setLoginItemSettings({ openAtLogin: !!on }); return app.getLoginItemSettings().openAtLogin; });
 ipcMain.handle('shell:openContentFolder', () => shell.openPath(path.join(DATA, 'content')));
 // windows and screens that can be shown on the cube (not the engine's own windows)

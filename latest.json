@@ -1,17 +1,17 @@
 {
   "engine": {
-    "version": "1.1.43",
-    "file": "engine/1.1.43.tar.gz",
-    "sha256": "200a04e73274e8f0f81445da90f45b76630eb376c5fc6ccedf06f35b98284fbf",
+    "version": "1.1.44",
+    "file": "engine/1.1.44.tar.gz",
+    "sha256": "4210d2abab5fb6e1779e481a4233ecc7d9a84da295c3c3c195567a787d1238f1",
     "minShell": "1.1.0",
-    "size": 1644627
+    "size": 1645312
   },
   "shell": {
-    "version": "1.1.6",
-    "file": "shell/1.1.6.tar.gz",
-    "sha256": "2422c9043dfcccfd083c5a06036f9c6a02f277a47230522b0d17212f82310e43",
-    "size": 34138
+    "version": "1.1.7",
+    "file": "shell/1.1.7.tar.gz",
+    "sha256": "6214988510af8284d456a702d35750b35bee55b23ed39dda1090daf74d4425f4",
+    "size": 34191
   },
-  "published": "2026-12-02T15:22:57.191Z",
-  "notes": "The canvas places each display's picture again when the window moves, so changing displays in Settings no longer leaves the picture shifted."
+  "published": "2026-12-02T15:38:17.554Z",
+  "notes": "Live view on the Canvas tab: see exactly what is on the real screens and use it from the control panel with the mouse and keyboard."
 }

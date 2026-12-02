@@ -1634,8 +1634,10 @@ function contentApi() {
   };
 }
 async function setView(v) {
+  if (v === 'live' && !SHELL) v = 'flat';
   view3d.on = v === '3d';
   document.querySelectorAll('#viewmode button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
+  liveView(v === 'live');
   $('pvwrap').classList.toggle('is3d', view3d.on);
   const box = $('pv3d'); box.hidden = !view3d.on;
   if (!view3d.on) return;
@@ -1656,6 +1658,66 @@ async function setView(v) {
   }
 }
 document.querySelectorAll('#viewmode button').forEach((b) => b.addEventListener('click', () => setView(b.dataset.v)));
+if (!SHELL) document.querySelector('#viewmode button[data-v="live"]').remove();
+
+// ------------------------------------------------------------ Live: the canvas window itself, mirrored here
+// For a desk that faces away from the cube: this shows what is really on the screens, and the mouse and keyboard
+// here are passed to the canvas window, the same as using it in person.
+const live = { on: false, stream: null, src: null, bounds: null, timer: 0, down: false, last: null };
+function liveNote(html) { $('livenote').innerHTML = ''; if (html) $('livenote').append(...html); }
+async function liveConnect() {
+  if (!live.on) return;
+  let st = null; try { st = await window.cubeShell.canvasState(); } catch (e) { /* not ready */ }
+  live.bounds = st && st.bounds;
+  if (!st || !st.open) {
+    if (live.stream) { live.stream.getTracks().forEach((t) => t.stop()); live.stream = null; live.src = null; $('livevid').srcObject = null; }
+    liveNote(['The canvas window is closed.', h('br'), h('button', { onclick: () => $('openout').click() }, 'Open canvas')]);
+    return;
+  }
+  let id = null; try { id = await window.cubeShell.canvasSource(); } catch (e) { /* older app */ }
+  if (!id) { liveNote(['Update the app to see the canvas here.']); return; }
+  if (id === live.src && live.stream && live.stream.active) { liveNote(null); return; }
+  if (live.stream) live.stream.getTracks().forEach((t) => t.stop());
+  try {
+    live.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: id, maxWidth: 3840, maxHeight: 2160, maxFrameRate: 30 } } });
+    live.src = id; $('livevid').srcObject = live.stream; liveNote(null);
+  } catch (e) { live.stream = null; live.src = null; liveNote(['The canvas window could not be shown here.']); }
+}
+function liveView(on) {
+  live.on = on;
+  $('pvlive').hidden = !on;
+  clearInterval(live.timer);
+  if (on) { liveConnect(); live.timer = setInterval(liveConnect, 2000); setTimeout(() => $('pvlive').focus(), 50); }
+  else if (live.stream) { live.stream.getTracks().forEach((t) => t.stop()); live.stream = null; live.src = null; $('livevid').srcObject = null; }
+}
+// a point on the video, in the canvas window's own pixels
+function livePoint(e) {
+  const v = $('livevid'), r = v.getBoundingClientRect(), vw = v.videoWidth, vh = v.videoHeight, b = live.bounds;
+  if (!vw || !vh || !b) return null;
+  const k = Math.min(r.width / vw, r.height / vh), w = vw * k, hh = vh * k, x0 = r.left + (r.width - w) / 2, y0 = r.top + (r.height - hh) / 2;
+  const u = (e.clientX - x0) / w, v2 = (e.clientY - y0) / hh;
+  if (u < 0 || u > 1 || v2 < 0 || v2 > 1) return null;
+  return [u * b.width, v2 * b.height, 1 / k * b.width / vw];
+}
+function liveSend(type, e, extra = {}) {
+  const p = livePoint(e); if (!p) return;
+  chan.postMessage({ t: 'cpointer', type, x: p[0], y: p[1], button: e.button || 0, buttons: e.buttons || 0, mx: (e.movementX || 0) * p[2], my: (e.movementY || 0) * p[2], ...extra });
+}
+{
+  const el = $('pvlive'), vid = $('livevid');
+  vid.addEventListener('pointerdown', (e) => { e.preventDefault(); el.focus(); vid.setPointerCapture(e.pointerId); live.down = true; liveSend('down', e); });
+  vid.addEventListener('pointermove', (e) => liveSend('move', e));
+  vid.addEventListener('pointerup', (e) => { live.down = false; liveSend('up', e, { buttons: 0 }); });
+  vid.addEventListener('wheel', (e) => { e.preventDefault(); liveSend('wheel', e, { deltaY: e.deltaY }); }, { passive: false });
+  vid.addEventListener('contextmenu', (e) => e.preventDefault());
+  const key = (e, type) => {
+    if (e.ctrlKey && ['s', 'z', 'y'].includes(e.key.toLowerCase())) return;   // the control panel's own shortcuts still work
+    e.preventDefault(); e.stopPropagation();
+    chan.postMessage({ t: 'rkey', to: 'canvas', type, key: e.key, code: e.code });
+  };
+  el.addEventListener('keydown', (e) => key(e, 'down'));
+  el.addEventListener('keyup', (e) => key(e, 'up'));
+}
 // from: 'gizmo' (dragged in the model: the panel follows), 'slider' (the panel is being used: leave it), 'panel' (redraw it)
 function editSurf(n, patch, from) {
   const live = from !== 'panel';
