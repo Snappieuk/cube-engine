@@ -1,10 +1,10 @@
 {
   "engine": {
-    "version": "1.1.25",
-    "file": "engine/1.1.25.tar.gz",
-    "sha256": "4e4dd556fe0ee83f29c6baca66d75ef6957ca92263590aecd083022f125407ff",
+    "version": "1.1.26",
+    "file": "engine/1.1.26.tar.gz",
+    "sha256": "0c889c1c8bdc9c774a70586f50012d6092c72b442fed935f48f5c11c936f84cc",
     "minShell": "1.1.0",
-    "size": 1534441
+    "size": 1534459
   },
   "shell": {
     "version": "1.1.3",
@@ -12,6 +12,6 @@
     "sha256": "8128832a58f2de98f4cc754799ec3ef0cd9e99c46fbd716c914af9f6a3f2a199",
     "size": 32470
   },
-  "published": "2026-12-02T11:50:43.480Z",
-  "notes": "Cue fades always finish"
+  "published": "2026-12-02T11:54:55.858Z",
+  "notes": "Go starts cues from the first one"
 }

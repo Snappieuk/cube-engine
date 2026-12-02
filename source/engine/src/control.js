@@ -1000,7 +1000,13 @@ function renderCueTail() {
   }
 }
 setInterval(() => { if (cueEnds) { const el = document.querySelector('.cue.live .cmeta'); const c = cues[cueLive]; if (el && c) el.textContent = (c.trans === 'cut' ? 'Cut' : `Fade ${c.dur ?? 0.8}s`) + `, next in ${Math.max(0, Math.ceil((cueEnds - Date.now()) / 1000))}s`; } }, 500);
-$('cuego').addEventListener('click', () => goCue(cueSel >= 0 ? (cueLive === cueSel && cueSel + 1 < cues.length ? cueSel + 1 : cueSel) : 0));
+// Go: from the start when nothing has played yet, then the next cue. A cue picked in the list while the show runs plays next.
+$('cuego').addEventListener('click', () => {
+  if (!cues.length) return;
+  if (cueLive < 0) goCue(0);
+  else if (cueSel >= 0 && cueSel !== cueLive) goCue(cueSel);
+  else goCue(Math.min(cueLive + 1, cues.length - 1));
+});
 $('cueprev').addEventListener('click', () => stepShow(-1));
 $('cuenext').addEventListener('click', () => stepShow(1));
 
