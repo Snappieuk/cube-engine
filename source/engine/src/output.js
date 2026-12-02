@@ -1823,7 +1823,9 @@ function canvasCursor(e) {
 // like a first-person game, and clicks go to the content at the crosshair in the middle of the main screen. Esc lets
 // go. The turning is done here, on the picture, so games and pages carry on exactly as they were made.
 const look = { el: null, last: 0 };
-function lookTarget() { return arranging() || cfg.lookMode === 'drag' ? null : turnTarget(); }
+// a layer can turn capture off (visuals start with it off): then a click there drags the view instead
+const captures = (d) => (d.type === 'visual' ? d.capture === true : d.capture !== false);
+function lookTarget() { if (arranging() || cfg.lookMode === 'drag') return null; const t = turnTarget(); return t && captures(t) ? t : null; }
 function crosshair() { const R = wallRect(); return [R.x + R.w / 2, R.y + R.h / 2]; }
 function lockLook() { try { const p = document.body.requestPointerLock({ unadjustedMovement: true }); if (p && p.catch) p.catch(() => document.body.requestPointerLock()); } catch (e) { document.body.requestPointerLock(); } }
 if (MASTER && !PREVIEW) {

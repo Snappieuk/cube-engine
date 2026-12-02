@@ -724,7 +724,8 @@ function renderProps(force) {
       h('div', { class: 'row' }, h('label', {}, 'Field of view'),
         h('div', { class: 'seg' }, h('button', { class: l.fov ? '' : 'on', onclick: () => updateLayer(l.id, { fov: undefined }, true) }, 'Auto'))),
       slider('', 30, 400, 5, l.fov || 100, (v) => updateLayer(l.id, { fov: v }), '%'),
-      h('p', { class: 'hint' }, 'Auto suits the screens you have. Higher values fit more of the picture on at once.'));
+      h('p', { class: 'hint' }, 'Auto suits the screens you have. Higher values fit more of the picture on at once.'),
+      captureRow(l));
     if (l.type !== 'web' && l.type !== 'visual') box.append(
       slider('Covers across', 30, 360, 1, hf, (v) => updateLayer(l.id, { hfov: v }), '°'),
       slider('Covers up/down', 10, 180, 1, vf, (v) => updateLayer(l.id, { vfov: v }), '°'),
@@ -736,7 +737,7 @@ function renderProps(force) {
   if (l.type === 'colour') renderColourProps(box, l);
   if (l.type === 'visual') renderVisualProps(box, l, kind);
   if (l.type === 'camera' || l.type === 'screen') renderLiveProps(box, l);
-  if (kind === 'model') renderModelProps(box, l, st);
+  if (kind === 'model') { renderModelProps(box, l, st); box.append(captureRow(l)); }
   if (['flat', 'pano', 'web'].includes(kind) && l.type !== 'colour' && !st.direct) renderAdjust(box, l, kind);   // a page shown direct is drawn by the browser, so colour changes don't reach it
   if (kind === 'cube') box.append(h('p', { class: 'hint' }, 'While a cube build is visible it fills the back wall, ceiling and floor. Click on the cube displays to play it.'));
 }
@@ -838,6 +839,12 @@ function renderVisualProps(box, l, kind) {
       h('div', { class: 'chips' }, presetKeys(cfg).map((k) => h('button', { onclick: () => updateLayer(l.id, { rect: P[k].rect.slice() }, true) }, P[k].label)))),
     slider('Opacity', 0, 100, 1, Math.round((l.opacity ?? 1) * 100), (v) => updateLayer(l.id, { opacity: v / 100 }), '%'));
   }
+}
+// whether clicking this layer on the canvas locks the mouse and shows the dot, in Capture mode
+function captureRow(l) {
+  const on = l.type === 'visual' ? l.capture === true : l.capture !== false;
+  return h('div', {}, seg('Capture mouse', [['on', 'On'], ['off', 'Off']], on ? 'on' : 'off', (v) => updateLayer(l.id, { capture: v === 'on' }, true)),
+    h('p', { class: 'hint' }, 'When off, clicking this layer doesn\'t lock the mouse or show the dot. Drag to turn the view instead.'));
 }
 function renderLiveProps(box, l) {
   box.append(head(l.type === 'camera' ? 'Camera' : 'Screen capture'));
