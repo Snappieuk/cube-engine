@@ -254,8 +254,10 @@ function fullscreenAll() {
     renderHeader();
   }, 700);
 }
+// the canvas is gone: say so straight away, so the status and the preview do not wait to notice
+function canvasGone() { lastSeen = 0; chan.postMessage({ t: 'canvasBye' }); renderHeader(); }
 function closeOutputs() {
-  if (SHELL) { window.cubeShell.closeCanvas(); return; }
+  if (SHELL) { window.cubeShell.closeCanvas(); canvasGone(); return; }
   chan.postMessage({ t: 'closeOutputs' });
   for (const w of Object.values(window.__cubeWins || {})) { try { w.close(); } catch (e) { /* ignore */ } }
   window.__cubeWins = {};
@@ -2177,7 +2179,7 @@ function toggleTest() { chan.postMessage({ t: 'test', on: !(status && status.tes
 
 // ------------------------------------------------------------ header, tabs, messages
 let shellHidden = false;
-if (SHELL) setInterval(async () => { try { const st = await window.cubeShell.canvasState(); const hid = !!(st.open && st.visible === false); if (hid !== shellHidden) { shellHidden = hid; renderHeader(); } } catch (e) { /* ignore */ } }, 1000);
+if (SHELL) setInterval(async () => { try { const st = await window.cubeShell.canvasState(); if (!st.open && lastSeen) canvasGone(); const hid = !!(st.open && st.visible === false); if (hid !== shellHidden) { shellHidden = hid; renderHeader(); } } catch (e) { /* ignore */ } }, 1000);
 // mouse modes only change how clicks are handled: tell the windows straight away, without refreshing the canvas
 function pushModes() { chan.postMessage({ t: 'cfg', cfg: { ...cfg, canvas: { layers } } }); saveConfig(); }
 function setLookMode(m) { cfg.lookMode = m === 'drag' ? 'drag' : 'capture'; pushModes(); renderHeader(); }
@@ -2190,7 +2192,7 @@ function renderHeader() {
   document.querySelectorAll('#mousemode button').forEach((b) => b.classList.toggle('on', b.dataset.m === (cfg.canvasMouse === 'arrange' ? 'arrange' : 'interact')));
   const ok = outputOpen();
   const pill = $('outstatus');
-  if (!ok) { pill.className = 'pill off'; pill.textContent = 'Cube windows not open'; }
+  if (!ok) { pill.className = 'pill off'; pill.textContent = SHELL ? 'Canvas closed' : 'Cube windows not open'; }
   else if (SHELL) { pill.className = 'pill ok'; pill.textContent = status.hidden || shellHidden ? 'Canvas hidden. Open canvas shows it' : `Canvas window open, ${status.outRes[0]}×${status.outRes[1]}, ${status.fps} fps`; }
   else if (cfg.layout === 'tiled') { pill.className = 'pill ok'; pill.textContent = `Output, ${status.outRes[0]}×${status.outRes[1]}, ${status.fps} fps${status.fullscreen ? '' : ', not fullscreen'}`; }
   else {

@@ -1,10 +1,10 @@
 {
   "engine": {
-    "version": "1.1.23",
-    "file": "engine/1.1.23.tar.gz",
-    "sha256": "8263193bd7b74a22dc2a3060013535fabfc812bbc06c5c1d66e36fdf25a563c5",
+    "version": "1.1.24",
+    "file": "engine/1.1.24.tar.gz",
+    "sha256": "41b2ad71b89cd689204c9567599cc60b9b58aa22f61e186cef7f459047f4a17f",
     "minShell": "1.1.0",
-    "size": 1534398
+    "size": 1534429
   },
   "shell": {
     "version": "1.1.3",
@@ -12,6 +12,6 @@
     "sha256": "8128832a58f2de98f4cc754799ec3ef0cd9e99c46fbd716c914af9f6a3f2a199",
     "size": 32470
   },
-  "published": "2026-12-02T11:43:02.229Z",
-  "notes": "Separate PowerPoint templates for the two cube types"
+  "published": "2026-12-02T11:45:19.701Z",
+  "notes": "Close canvas updates the status straight away"
 }
