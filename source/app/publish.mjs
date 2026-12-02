@@ -38,9 +38,9 @@ fs.mkdirSync(path.join(repo, 'engine'), { recursive: true }); fs.mkdirSync(path.
   fs.writeFileSync(path.join(repo, file), buf);
   latest.engine = { version: ev.version, file, sha256: sha(buf), minShell: ev.minShell || '0', size: buf.length };
 }
-// the app's own files (everything but the engine, the sample content and the icon)
+// the app's own files and the window icon (everything but the engine and the sample content)
 {
-  const files = fs.readdirSync(APP).filter((f) => /\.(js|json)$/.test(f));
+  const files = fs.readdirSync(APP).filter((f) => /\.(js|json)$/.test(f) || f === 'icon.png');
   const buf = tar(APP, files);
   const file = `shell/${shellVersion}.tar.gz`;
   fs.writeFileSync(path.join(repo, file), buf);
