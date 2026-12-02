@@ -138,7 +138,7 @@ function openCanvas(quiet) {
   const role = cfg.layout === 'tiled' ? 'main' : 'span';
   const key = JSON.stringify([b, aa, role]);
   if (canvasWin && !canvasWin.isDestroyed()) {
-    if (key === canvasKey) { if (!quiet) canvasWin.show(); return canvasState(); }
+    if (key === canvasKey) { if (!quiet) { canvasWin.show(); canvasWin.focus(); if (!b.framed) fitCanvas(b); } return canvasState(); }
     canvasWin.destroy();
   }
   canvasKey = key;
@@ -152,9 +152,30 @@ function openCanvas(quiet) {
   if (!b.framed) canvasWin.setBounds({ x: b.x, y: b.y, width: b.width, height: b.height });
   const ytb = process.env.CUBE_YT_BASE ? '&ytbase=' + encodeURIComponent(process.env.CUBE_YT_BASE) : '';
   canvasWin.loadURL(`http://localhost:${srv.port}/output?role=${role}&aa=${aa}&shell=1${ytb}`);
-  canvasWin.once('ready-to-show', () => { if (!wasHidden) canvasWin.show(); if (!b.framed) canvasWin.setBounds({ x: b.x, y: b.y, width: b.width, height: b.height }); });
+  canvasWin.once('ready-to-show', () => { if (!wasHidden) canvasWin.show(); if (!b.framed) fitCanvas(b); });
+  if (!b.framed) {
+    // Windows keeps its taskbar above ordinary always-on-top windows, so the canvas sits at the screen-saver level.
+    // When the canvas also covers the main display, it only does that while it has focus, so the control panel can still come forward.
+    if (!b.coversMain) canvasWin.setAlwaysOnTop(true, 'screen-saver');
+    else {
+      canvasWin.on('focus', () => { if (canvasWin && !canvasWin.isDestroyed()) canvasWin.setAlwaysOnTop(true, 'screen-saver'); });
+      canvasWin.on('blur', () => { if (canvasWin && !canvasWin.isDestroyed()) canvasWin.setAlwaysOnTop(false); });
+    }
+  }
   canvasWin.on('closed', () => { canvasWin = null; canvasKey = ''; destroyAllWeb(); });
   return canvasState();
+}
+// a window across displays with different scaling can come out the wrong size the first time:
+// set the bounds again until Windows agrees, so no strip of a display is left uncovered
+function fitCanvas(b) {
+  let tries = 0;
+  const fix = () => {
+    if (!canvasWin || canvasWin.isDestroyed()) return;
+    const g = canvasWin.getBounds();
+    if (g.x !== b.x || g.y !== b.y || g.width !== b.width || g.height !== b.height) { canvasWin.setPosition(b.x, b.y); canvasWin.setBounds({ x: b.x, y: b.y, width: b.width, height: b.height }); }
+    if (++tries < 6) setTimeout(fix, tries * 150);
+  };
+  fix();
 }
 function closeCanvas() { if (canvasWin && !canvasWin.isDestroyed()) canvasWin.destroy(); canvasWin = null; canvasKey = ''; return canvasState(); }
 function canvasState() {

@@ -7,11 +7,11 @@
     "size": 1644558
   },
   "shell": {
-    "version": "1.1.4",
-    "file": "shell/1.1.4.tar.gz",
-    "sha256": "ed582ab3d3b848909ec95692e49fb1f3a456becab50dc35991bafb5bae6d89c8",
-    "size": 33004
+    "version": "1.1.5",
+    "file": "shell/1.1.5.tar.gz",
+    "sha256": "a56f6993b7e381af16d040e46890268d907f9ac5b6b64337829256003f1c2382",
+    "size": 33363
   },
-  "published": "2026-12-02T13:44:54.988Z",
-  "notes": "New examples: Rocket, Nebula, Liquid metal, Ring storm, Neon grid, Plasma and Galaxy. Cone shape. Objects can turn to face where they are going."
+  "published": "2026-12-02T13:58:43.308Z",
+  "notes": "The canvas window covers the Windows taskbar, and its size is checked again after opening so no strip of a display is left uncovered."
 }
