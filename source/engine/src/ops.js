@@ -157,7 +157,8 @@ export const OPS = {
     return vec4(mix(u_c1, u_c2, smoothstep(u_level - u_soft, u_level + u_soft, l)), 1.0);` },
   invert: { name: 'Invert', cat: 'filter', inputs: 1, params: [], glsl: `return vec4(1.0 - tex0(uv).rgb, 1.0);` },
   // ---------------------------------------------------------------- combine
-  mix: { name: 'Mix', cat: 'combine', inputs: 2, params: [S('mode', 'Mode', ['Over', 'Add', 'Multiply', 'Screen', 'Difference', 'Lighten', 'Darken']), N('amount', 'Amount', 0, 1, 0.5)],
+  mix: { name: 'Mix', cat: 'combine', inputs: 2, params: [N('count', 'Inputs', 2, 8, 2, 1), S('mode', 'Mode', ['Over', 'Add', 'Multiply', 'Screen', 'Difference', 'Lighten', 'Darken']), N('amount', 'Amount', 0, 1, 0.5)],
+    dynIns: (n) => Array(Math.max(2, Math.min(8, (n.params && n.params.count) | 0 || 2))).fill('TOP'),
     glsl: `vec3 a = tex0(uv).rgb, b = tex1(uv).rgb, o;
     if(u_mode == 0) o = mix(a, b, u_amount);
     else if(u_mode == 1) o = a + b * u_amount;
@@ -228,7 +229,7 @@ const PLAIN = {
   kaleido: ['Kaleidoscope', 'Mirrored slices around the middle.'], mirror: ['Mirror', 'Copies one half of the picture onto the other.'], warp: ['Warp', 'Wobbles the picture.'],
   blur: ['Blur', 'Softens the picture.'], feedback: ['Trails', 'Leaves fading trails behind anything that moves.'], pixelate: ['Pixelate', 'Big square pixels.'],
   posterise: ['Posterise', 'Fewer colours, like a printed poster.'], edges: ['Outline', 'Finds the edges and makes them glow.'], threshold: ['Two colours', 'Light parts become one colour, dark parts another.'],
-  invert: ['Invert', 'Swaps light and dark.'], mix: ['Mix', 'Blends two pictures together.'], displace: ['Push', 'Uses the second picture to push the first one around.'],
+  invert: ['Invert', 'Swaps light and dark.'], mix: ['Mix', 'Blends pictures together, one on top of the next. Set how many inputs it has in its settings.'], displace: ['Push', 'Uses the second picture to push the first one around.'],
   mask: ['Mask', 'Shows the first picture only where the second one is light.'], out: ['Out', 'Whatever is connected here shows on the canvas. With several Outs, they are laid on top of each other in order, and you can switch each one on or off.'],
   constant: ['Number', 'A number that stays where you set it.'], lfo: ['Wave', 'Goes up and down, again and again. Good for pulsing and swaying.'],
   noisechop: ['Wander', 'Drifts up and down at random, smoothly.'], mousein: ['Mouse', 'Where the mouse is on the canvas.'], audioin: ['Sound level', 'How loud the sound is right now.'],
@@ -252,6 +253,8 @@ for (const [type, op] of Object.entries(OPS)) {
   op.full = op.name;
   op.base = op.name.toLowerCase().replace(/[^a-z]/g, '');
 }
+// the inputs a box has: usually fixed, but a Mix has as many as its settings say
+export function insOf(n) { const op = OPS[n.type]; return op ? (op.dynIns ? op.dynIns(n) : op.ins) : []; }
 // a node's name, TouchDesigner style: noise1, level2
 export function nodeName(n) { return n.name || (OPS[n.type] ? OPS[n.type].base : n.type) + String(n.id).replace(/\D/g, ''); }
 export function defaultsOf(type) {

@@ -2,7 +2,7 @@
 // to input (left). Each family has its own colour: TOPs (pictures), CHOPs (numbers), SOPs (3D shapes), MATs and COMPs.
 // Dragging a CHOP's output onto another operator drives one of its settings, like exporting in TouchDesigner.
 // Drag empty space to pan, scroll to zoom, Tab or right-click for the operator menu.
-import { OPS, OP_CATS, FAMS, PORT, nodeName, freshName, defaultsOf } from './ops.js';
+import { OPS, OP_CATS, FAMS, PORT, nodeName, freshName, defaultsOf, insOf } from './ops.js';
 
 const h = (tag, attrs = {}, ...kids) => {
   const el = document.createElement(tag);
@@ -20,6 +20,7 @@ const FAMC = Object.fromEntries(FAMS.map(([f, , c]) => [f, c]));
 const bodyH = (op) => Math.max(TH, op.ins.length * 18 + 8);
 const portY = (op, k) => { const n = op.ins.length, bh = bodyH(op); return HEAD + (n === 1 ? bh / 2 : bh * (k + 0.5) / n); };
 const fits = (from, op) => op.ins.findIndex((t) => t === OPS[from.type].out);
+const opOf = (n) => (OPS[n.type] ? { ...OPS[n.type], ins: insOf(n) } : OPS.out);   // the box as it is now, with its current inputs
 
 // a few ready-made networks
 const EXAMPLES = [
@@ -186,7 +187,7 @@ export function createNodeEditor(host, api) {
   const defaults = defaultsOf;
 
   function portPos(n, kind, k) {   // a port's centre, in editor units
-    const op = OPS[n.type];
+    const op = opOf(n);
     if (kind === 'out') return [n.x + NW, n.y + HEAD + bodyH(op) / 2];
     if (kind === 'top') return [n.x + NW / 2, n.y];
     return [n.x, n.y + portY(op, k)];
@@ -203,8 +204,8 @@ export function createNodeEditor(host, api) {
     E.boxes.clear();
     const sel = api.selected();
     for (const n of g.nodes) {
-      const op = OPS[n.type]; if (!op) continue;
-      const bh = bodyH(op);
+      if (!OPS[n.type]) continue;
+      const op = opOf(n), bh = bodyH(op);
       const cv = keepCv.get(n.id) || h('canvas', { width: 128, height: Math.round(128 * bh / NW), class: 'ne-pic' });
       const ins = op.ins.map((t, k) => h('span', { class: 'ne-port in', 'data-k': k, 'data-t': t, style: `top:${portY(op, k) - 7}px;--pc:${PORT[t][1]}`, title: (op.inNames ? op.inNames[k] + ': ' : op.ins.length > 1 ? 'Input ' + (k + 1) + ': ' : 'Input: ') + PORT[t][0] }));
       const outp = op.out ? h('span', { class: 'ne-port out', style: `top:${HEAD + bh / 2 - 7}px;--pc:${PORT[op.out][1]}`, title: 'Output: ' + PORT[op.out][0] + '. Drag from here to connect.' }) : null;
@@ -378,7 +379,7 @@ export function createNodeEditor(host, api) {
   function fit() {
     const g = G(); if (!g.nodes.length) return;
     const xs = g.nodes.map((n) => n.x), ys = g.nodes.map((n) => n.y);
-    const x0 = Math.min(...xs) - 40, y0 = Math.min(...ys) - 50, x1 = Math.max(...xs) + NW + 40, y1 = Math.max(...g.nodes.map((n) => n.y + HEAD + bodyH(OPS[n.type] || OPS.out))) + 40;
+    const x0 = Math.min(...xs) - 40, y0 = Math.min(...ys) - 50, x1 = Math.max(...xs) + NW + 40, y1 = Math.max(...g.nodes.map((n) => n.y + HEAD + bodyH(opOf(n)))) + 40;
     const r = area.getBoundingClientRect();
     E.zoom = Math.max(0.3, Math.min(1.4, Math.min(r.width / (x1 - x0), r.height / (y1 - y0))));
     E.pan = [(r.width - (x1 - x0) * E.zoom) / 2 - x0 * E.zoom, (r.height - (y1 - y0) * E.zoom) / 2 - y0 * E.zoom];
@@ -480,7 +481,7 @@ export function createNodeEditor(host, api) {
       marquee.hidden = true;
       if (!d.moved) { if (!d.add) setSel([]); return; }
       const a = toWorld(Math.min(d.x, e.clientX), Math.min(d.y, e.clientY)), b = toWorld(Math.max(d.x, e.clientX), Math.max(d.y, e.clientY));
-      const hit = G().nodes.filter((n) => OPS[n.type] && n.x < b[0] && n.x + NW > a[0] && n.y < b[1] && n.y + HEAD + bodyH(OPS[n.type]) > a[1]).map((n) => n.id);
+      const hit = G().nodes.filter((n) => OPS[n.type] && n.x < b[0] && n.x + NW > a[0] && n.y < b[1] && n.y + HEAD + bodyH(opOf(n)) > a[1]).map((n) => n.id);
       const ids = d.add ? [...new Set([...E.multi, ...hit])] : hit;
       setSel(ids);
       return;
@@ -491,15 +492,15 @@ export function createNodeEditor(host, api) {
       const target = box && g.nodes.find((x) => x.id === box.dataset.id);
       if (port && target && target.id !== d.from.id) {
         const k = +port.dataset.k;
-        if (OPS[target.type].ins[k] === kind) {
+        if (insOf(target)[k] === kind) {
           g.links = g.links.filter((l) => !(l.to === target.id && !l.param && (l.port | 0) === k));
           g.links.push({ from: d.from.id, to: target.id, port: k });
           save(true);
         }
         drawLinks();
-      } else if (target && target.id !== d.from.id && kind === 'CHOP' && !OPS[target.type].ins.includes('CHOP')) { drawLinks(); openDrive(e.clientX, e.clientY, d.from, target); }
+      } else if (target && target.id !== d.from.id && kind === 'CHOP' && !insOf(target).includes('CHOP')) { drawLinks(); openDrive(e.clientX, e.clientY, d.from, target); }
       else if (target && target.id !== d.from.id) {   // dropped on an operator: use its first free input of the right kind
-        const op = OPS[target.type], ks = op.ins.map((t, k) => (t === kind ? k : -1)).filter((k) => k >= 0);
+        const ks = insOf(target).map((t, k) => (t === kind ? k : -1)).filter((k) => k >= 0);
         const k = ks.find((j) => !g.links.some((l) => l.to === target.id && !l.param && (l.port | 0) === j)) ?? ks[0];
         if (k !== undefined) { g.links = g.links.filter((l) => !(l.to === target.id && !l.param && (l.port | 0) === k)); g.links.push({ from: d.from.id, to: target.id, port: k }); save(true); }
         else if (kind === 'CHOP') openDrive(e.clientX, e.clientY, d.from, target);

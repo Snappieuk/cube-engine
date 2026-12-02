@@ -929,7 +929,9 @@ function renderNodeProps(box, l, n) {
         h('button', { class: 'mini', onclick: () => { g.links = g.links.filter((x) => !(x.to === n.id && x.param === p.k)); saveG(); renderProps(); } }, 'Unlink')));
       continue;
     }
-    if (p.type === 'num') box.append(slider(p.label, p.min, p.max, p.step, val(p), (v) => setP(p.k, v), '', p.step < 0.01 ? 3 : p.step < 1 ? 2 : 0));
+    if (p.type === 'num' && p.k === 'count' && op.dynIns) box.append(slider(p.label, p.min, p.max, p.step, val(p), (v) => {   // how many inputs: the box grows or shrinks to match
+      g.links = g.links.filter((x) => !(x.to === n.id && !x.param && (x.port | 0) >= v)); setP(p.k, v); if (nodeEd) nodeEd.render(); }, '', 0));
+    else if (p.type === 'num') box.append(slider(p.label, p.min, p.max, p.step, val(p), (v) => setP(p.k, v), '', p.step < 0.01 ? 3 : p.step < 1 ? 2 : 0));
     else if (p.type === 'seg') box.append(seg(p.label, p.opts.map((o, i) => [String(i), o]), String(val(p) | 0), (v) => { setP(p.k, +v, true); if (nodeEd) nodeEd.render(); }));
     else if (p.type === 'code') {
       const ta = h('textarea', { class: 'code', spellcheck: 'false', rows: 16 }); ta.value = val(p) || (n.type === 'glslmat' ? MAT_CODE : CODE_START);

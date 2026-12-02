@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { VISUAL_TEMPLATE } from './shared.js';
-import { OPS, MAT_CODE } from './ops.js';
+import { OPS, MAT_CODE, insOf } from './ops.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 export { VISUAL_TEMPLATE };
 
@@ -388,7 +388,7 @@ export function createGraphRunner() {
       if (l.param) { if (famOf(a) === 'CHOP') drive.set(l.to + '|' + l.param, a); }
       else feed.set(l.to + '|' + (l.port | 0), a);
     }
-    const inputOf = (n, k) => { const a = feed.get(n.id + '|' + k); return a && outOf(a) === OPS[n.type].ins[k] ? a : null; };
+    const inputOf = (n, k) => { const a = feed.get(n.id + '|' + k); return a && outOf(a) === insOf(n)[k] ? a : null; };
     // ---- CHOPs
     const val = new Map();
     const P = (n, k) => {
@@ -567,7 +567,9 @@ export function createGraphRunner() {
       else {
         let m = matFor(renderer, n.type, n.type === 'code' ? (n.params && n.params.code) || '' : '');
         if (m.err) { G.errors[n.id] = m.err; m = matFor(renderer, 'solid', ''); m.mat.uniforms.u_c1.value.set(0.25, 0.02, 0.02); }
-        const ins = [0, 1].map((k) => { const a = k < op.ins.length ? inputOf(n, k) : null; return a ? top(a) : null; });
+        const nIns = insOf(n).length;
+        const ins = [0, 1].map((k) => { const a = k < nIns ? inputOf(n, k) : null; return a ? top(a) : null; });
+        const extra = n.type === 'mix' ? Array.from({ length: Math.max(0, nIns - 2) }, (_, k) => { const a = inputOf(n, k + 2); return a ? top(a) : null; }) : [];
         const u = m.mat.uniforms;
         u.uTime.value = t; u.uAspect.value = w / h; u.uLevel.value = level || 0; u.uRoom.value = room ? 1 : 0; u.uRes.value.set(w, h);
         if (u.uC1) { u.uC1.value.copy(hexV(o.c1 || '#0a1428')); u.uC2.value.copy(hexV(o.c2 || '#2a6db0')); u.uC3.value.copy(hexV(o.c3 || '#f0a860')); }
@@ -587,6 +589,19 @@ export function createGraphRunner() {
         renderer.setRenderTarget(target);
         G.quad.render(renderer);
         tex = target.texture;
+        // a Mix with more than two inputs: each further picture is mixed onto the result so far
+        if (extra.some(Boolean)) {
+          const f = rtFor(n.id + '#fold', w, h, true);
+          for (const t2 of extra) {
+            if (!t2) continue;
+            const nx = f.cur === 'a' ? 'b' : 'a';
+            u.uIn0.value = tex; u.uIn1.value = t2;
+            f[nx].scissorTest = target.scissorTest; f[nx].scissor.copy(target.scissor);
+            renderer.setRenderTarget(f[nx]); G.quad.render(renderer);
+            f.cur = nx; tex = f[nx].texture;
+          }
+          topMemo.set(n.id, tex);
+        }
       }
       topMemo.set(n.id, tex);
       return tex;
@@ -617,12 +632,12 @@ export function createGraphRunner() {
     }
     renderer.setRenderTarget(keep);
     // forget what belongs to nodes that are gone
-    for (const [id, e] of [...G.rts]) if (!nodes.has(id) && id !== '__comp') { e.a.dispose(); if (e.b) e.b.dispose(); G.rts.delete(id); }
+    for (const [id, e] of [...G.rts]) if (!nodes.has(id.split('#')[0]) && id !== '__comp') { e.a.dispose(); if (e.b) e.b.dispose(); G.rts.delete(id); }
     for (const [id, e] of [...G.sops]) if (!nodes.has(id)) { if (e.geo) e.geo.dispose(); G.sops.delete(id); }
     for (const [id, m] of [...G.mat3]) if (!nodes.has(id)) { m.dispose(); G.mat3.delete(id); }
     for (const [id, S] of [...G.scenes]) if (!nodes.has(id)) { if (S.cube) S.cube.dispose(); G.scenes.delete(id); }
     for (const M of [G.chops, G.meshes, G.cams, G.lights]) for (const id of [...M.keys()]) if (!nodes.has(id)) M.delete(id);
-    G.out = outTex;
+    G.out = outTex; G.topTex = topMemo;
     return G.out;
   };
 
@@ -661,7 +676,7 @@ export function createGraphRunner() {
         const x = (i % cols) * tw, y = Math.floor(i / cols) * th;
         thumbRT.viewport.set(x, y, tw, th); thumbRT.scissor.set(x, y, tw, th); thumbRT.scissorTest = true;
         renderer.setRenderTarget(thumbRT);
-        if (it.kind === 'top') { const e = G.rts.get(it.id); copyMat.uniforms.uT.value = e[e.cur].texture; G.quad.material = copyMat; G.quad.render(renderer); return; }
+        if (it.kind === 'top') { const e = G.rts.get(it.id); copyMat.uniforms.uT.value = (G.topTex && G.topTex.get(it.id)) || e[e.cur].texture; G.quad.material = copyMat; G.quad.render(renderer); return; }
         const geo = it.geo; if (!geo.boundingSphere) geo.computeBoundingSphere();
         const bs = geo.boundingSphere, r = Math.max(0.01, bs.radius);
         pv.mesh.geometry = geo; pv.mesh.material = it.m;
