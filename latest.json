@@ -1,10 +1,10 @@
 {
   "engine": {
-    "version": "1.1.12",
-    "file": "engine/1.1.12.tar.gz",
-    "sha256": "7490d24d02b63fec04e21688da976e72df0c579f1bee0a856f901d4456b47d56",
+    "version": "1.1.13",
+    "file": "engine/1.1.13.tar.gz",
+    "sha256": "c146fa14bc54fd30abef7e1ad5f26596d2f8380a89fcae1f5233fd38ec453f55",
     "minShell": "1.1.0",
-    "size": 1518374
+    "size": 1523824
   },
   "shell": {
     "version": "1.1.2",
@@ -12,6 +12,6 @@
     "sha256": "7d7b210c6c94fc3197f118f52df68177d2b6557ed154f86a98901bb8fe42ac23",
     "size": 17107
   },
-  "published": "2026-12-02T09:50:14.032Z",
-  "notes": "Games and web pages pick the fastest way to show on your screens: direct on a desk, through the engine in a room"
+  "published": "2026-12-02T10:29:27.133Z",
+  "notes": "360 games much faster, flat game or 360 choice, right-click menu, tooltips, cube builds fixed"
 }

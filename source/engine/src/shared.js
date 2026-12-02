@@ -549,13 +549,41 @@ export function cornersFor(name, cfg) {
 }
 
 // URL parameters for interactive cube builds. They render at pr=1 into a canvas exactly the size of the layout.
+// Cube builds know one room: a back wall with a ceiling and floor reaching out from it. A half-cube made from the
+// template has those too (its side walls are extra), so builds play on its back wall, ceiling and floor.
+export function backWallNames(cfg) {
+  const r = cfg.rig || {};
+  if (r.kind === 'halfcube') return ['wall'];
+  if (r.kind !== 'custom' || !Array.isArray(r.surfs)) return [];
+  const has = (n) => r.surfs.some((x) => x.n === n);
+  if (!has('ceiling') || !has('floor')) return [];
+  return r.surfs.filter((x) => x.n === 'wall' || x.side === 'wall' || /^wall\d+$/.test(x.n)).map((x) => x.n);
+}
+export function buildsFit(cfg) { return backWallNames(cfg).length > 0; }
+export function buildRoom(cfg) {
+  const r = cfg.rig || {};
+  if (r.kind !== 'custom') return cfg.room;
+  const ceil = r.surfs.find((x) => x.n === 'ceiling'), back = r.surfs.filter((x) => backWallNames(cfg).includes(x.n));
+  if (!ceil || !back.length) return cfg.room;
+  return { W: +back.reduce((a, x) => a + x.w, 0).toFixed(4), H: back[0].h, D: ceil.h };
+}
+// the back wall's place in a layout, joining its parts when it is split across outputs
+export function withBackWall(cfg, regions) {
+  if (regions.wall) return regions;
+  const rs = backWallNames(cfg).map((n) => regions[n]).filter(Boolean);
+  if (!rs.length) return regions;
+  const x0 = Math.min(...rs.map((q) => q.x)), y0 = Math.min(...rs.map((q) => q.y)), x1 = Math.max(...rs.map((q) => q.x + q.w)), y1 = Math.max(...rs.map((q) => q.y + q.h));
+  return { ...regions, wall: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } };
+}
 export function buildParams(cfg, layout, pr = 1) {
   const e = eyeOf(cfg);
   const p = new URLSearchParams();
   p.set('mode', 'cube');
   p.set('engine', '1');
   p.set('pr', String(+pr.toFixed(3)));
-  p.set('room', [cfg.room.W, cfg.room.H, cfg.room.D].join(','));
+  const room = buildRoom(cfg);
+  p.set('room', [room.W, room.H, room.D].join(','));
+  layout = { ...layout, regions: withBackWall(cfg, layout.regions) };
   p.set('eye', e.map((v) => +v.toFixed(3)).join(','));
   p.set('layout', SURFS.map((s) => {
     const r = layout.regions[s];

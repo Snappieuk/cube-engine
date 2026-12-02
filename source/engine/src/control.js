@@ -36,12 +36,12 @@ const GROUPS = [['3d', '3D models'], ['360', '360° videos and images'], ['youtu
 const selLayer = () => layers.find((l) => l.id === sel) || null;
 let pstatus = {};   // what the preview has loaded, used while the cube windows are closed
 const lstat = (id) => (outputOpen() && status && status.layers && status.layers[id]) || pstatus[id] || {};
-const outputOpen = () => status && Date.now() - lastSeen < 2000;
+const outputOpen = () => status && lastSeen > 0 && Date.now() - lastSeen < 8000;   // a busy canvas may report late
 const kindOf = (l) => (l.type === 'auto' ? lstat(l.id).kind || 'auto'
   : l.type === 'youtube' ? (l.as === 'flat' ? 'flat' : 'pano')
   : l.type === 'camera' || l.type === 'screen' ? (l.as === 'pano' ? 'pano' : 'flat')
   : l.type === 'text' || l.type === 'colour' ? 'flat'
-  : l.type === 'web' && l.as === 'pano' && !lstat(l.id).direct ? 'pano' : l.type);
+  : l.type === 'web' && l.as === 'pano' && (lstat(l.id).loaded ? lstat(l.id).kind === 'pano' : l.view === '360') ? 'pano' : l.type);
 
 // ------------------------------------------------------------ pushing state + persistence
 let saveTimer = null;
@@ -130,6 +130,39 @@ addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (k === 'z' && !e.shiftKey) { e.preventDefault(); undoStep(-1); }
   else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); undoStep(1); }
+});
+// ---- tooltips: quicker and easier to read than the system ones. "HEADING|text" shows a heading line.
+const tipEl = h('div', { id: 'tip', role: 'tooltip' });
+document.body.append(tipEl);
+let tipT = null, tipFor = null;
+function hideTip() { clearTimeout(tipT); tipT = null; tipFor = null; tipEl.classList.remove('on'); }
+addEventListener('pointerover', (e) => {
+  const el = e.target.closest && e.target.closest('[title],[data-tip]');
+  if (!el || el.dataset.tipoff) { if (!el) hideTip(); return; }
+  if (el.hasAttribute('title')) { el.dataset.tip = el.getAttribute('title'); el.removeAttribute('title'); }
+  if (el === tipFor) return;
+  hideTip(); tipFor = el;
+  tipT = setTimeout(() => {
+    if (tipFor !== el || !el.isConnected) return;
+    const [head, body] = el.dataset.tip.includes('|') ? el.dataset.tip.split('|') : ['', el.dataset.tip];
+    tipEl.replaceChildren(...(head ? [h('b', {}, head)] : []), h('span', {}, body));
+    tipEl.classList.add('on');
+    const r = el.getBoundingClientRect(), t = tipEl.getBoundingClientRect();
+    const below = r.bottom + 8 + t.height < innerHeight;
+    tipEl.style.left = clamp(r.left + r.width / 2 - t.width / 2, 6, innerWidth - t.width - 6) + 'px';
+    tipEl.style.top = (below ? r.bottom + 8 : r.top - t.height - 8) + 'px';
+  }, 420);
+});
+addEventListener('pointerout', (e) => { if (tipFor && (!e.relatedTarget || !tipFor.contains(e.relatedTarget))) hideTip(); });
+addEventListener('pointerdown', hideTip, true);
+addEventListener('wheel', hideTip, { passive: true, capture: true });
+// Delete removes the selected layer when the layers list or the preview has the focus
+addEventListener('keydown', (e) => {
+  if (e.key !== 'Delete' || !sel) return;
+  const t = e.target;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+  const onCanvasTab = $('page-canvas') && $('page-canvas').style.display !== 'none';
+  if ((t && t.closest && t.closest('#layers')) || (t === document.body && onCanvasTab)) { e.preventDefault(); removeLayer(sel); }
 });
 function pushCfg() { noteChange(); if (!cfg.roomManual) cfg.room = mergeConfig(cfg).room; chan.postMessage({ t: 'cfg', cfg: { ...cfg, canvas: { layers } } }); saveConfig(); reopenCanvasSoon(); try { roomSync(); } catch (e) { /* not set up yet */ } }   // both 3D views follow every change
 function pushLayers(rerender = true) {
@@ -448,6 +481,46 @@ function moveLayer(id, dir) {
   [layers[i], layers[j]] = [layers[j], layers[i]];
   pushLayers();
 }
+// one action on a layer, from the right-click menu here or on the canvas window
+function layerAction(id, a) {
+  const l = layers.find((x) => x.id === id); if (!l) return;
+  if (a === 'delete') { removeLayer(id); return; }
+  if (a === 'hide') { updateLayer(id, { visible: l.visible === false }, true); renderLayers(); return; }
+  if (a === 'front' || a === 'back') { layers = layers.filter((x) => x !== l); if (a === 'front') layers.push(l); else layers.unshift(l); }
+  if (a === 'dup') { const c = JSON.parse(JSON.stringify(l)); c.id = newId(); c.name = l.name + ' copy'; layers.splice(layers.indexOf(l) + 1, 0, c); sel = c.id; }
+  if (a === 'reload') { cmd(id, 'reload'); return; }
+  if (a === 'select') { if (sel !== id) { sel = id; renderLayers(); renderProps(); } return; }
+  pushLayers(); renderLayers(); renderProps();
+}
+function layerMenuItems(l) {
+  const items = [['front', 'Bring to front'], ['back', 'Send to back'], ['hide', l.visible === false ? 'Show' : 'Hide'], ['dup', 'Duplicate']];
+  if (l.type === 'web') items.push(['reload', 'Reload page']);
+  items.push(null, ['delete', 'Delete', 'Del']);
+  return items;
+}
+let ctxEl = null;
+function closeCtx() { if (ctxEl) { ctxEl.remove(); ctxEl = null; } }
+function openCtx(x, y, l) {
+  closeCtx();
+  if (sel !== l.id) { sel = l.id; renderLayers(); renderProps(); }
+  const [ft, fc] = famOf(kindOf(l), l.media, l.type === 'web' && l.as === 'pano' ? 'web360' : l.type);
+  ctxEl = h('div', { id: 'ctxmenu', class: 'ctx' },
+    h('div', { class: 'ctxhead ' + fc }, h('span', { class: 'tag' }, ft), h('span', { class: 'ctxname' }, l.name)),
+    ...layerMenuItems(l).map((it) => it ? h('button', { class: 'ctxitem' + (it[0] === 'delete' ? ' danger' : ''), onclick: () => { closeCtx(); layerAction(l.id, it[0]); } }, h('span', {}, it[1]), it[2] ? h('kbd', {}, it[2]) : null) : h('div', { class: 'ctxsep' })));
+  document.body.append(ctxEl);
+  const r = ctxEl.getBoundingClientRect();
+  ctxEl.style.left = Math.min(x, innerWidth - r.width - 4) + 'px';
+  ctxEl.style.top = Math.min(y, innerHeight - r.height - 4) + 'px';
+}
+addEventListener('pointerdown', (e) => { if (ctxEl && !ctxEl.contains(e.target)) closeCtx(); }, true);
+addEventListener('keydown', (e) => { if (ctxEl && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeCtx(); } }, true);
+addEventListener('blur', closeCtx);
+// the item under a point on the flat preview: a box on top, else the 360 picture or 3D model behind
+function layerAtUV(u, v) {
+  const boxy = (l) => l && (kindOf(l) === 'flat' || kindOf(l) === 'web') && l.rect;
+  const hit = [...layers].reverse().find((l) => l.visible !== false && boxy(l) && u >= l.rect[0] && u <= l.rect[0] + l.rect[2] && v >= l.rect[1] && v <= l.rect[1] + l.rect[3]);
+  return hit || [...layers].reverse().find((l) => l.visible !== false && (kindOf(l) === 'model' || kindOf(l) === 'pano')) || null;
+}
 function removeLayer(id) { layers = layers.filter((l) => l.id !== id); if (sel === id) sel = layers.length ? layers[layers.length - 1].id : null; pushLayers(); }
 function renderLayers() {
   const box = $('layers');
@@ -457,7 +530,8 @@ function renderLayers() {
     const st = lstat(l.id);
     const state = st.error ? h('span', { class: 'lerr', title: st.error }, 'error') : st.loaded === false ? h('span', { class: 'lload' }, 'loading') : null;
     const [ft, fc] = famOf(kindOf(l), l.media, l.type === 'web' && l.as === 'pano' ? 'web360' : l.type);
-    box.append(h('div', { class: 'layer ' + fc + (l.id === sel ? ' on' : '') + (l.visible === false ? ' off' : ''), onclick: (e) => { if (e.target.closest('button,input')) return; sel = l.id; renderLayers(); renderProps(); } },
+    box.append(h('div', { class: 'layer ' + fc + (l.id === sel ? ' on' : '') + (l.visible === false ? ' off' : ''), onclick: (e) => { if (e.target.closest('button,input')) return; sel = l.id; renderLayers(); renderProps(); },
+      oncontextmenu: (e) => { e.preventDefault(); openCtx(e.clientX, e.clientY, l); }, tabindex: 0 },
       h('input', { type: 'checkbox', class: 'vis', checked: l.visible !== false, title: 'Show or hide', onchange: (e) => updateLayer(l.id, { visible: e.target.checked }, true) }),
       h('span', { class: 'lname' }, l.name), state,
       h('span', { class: 'tag' }, ft),
@@ -522,6 +596,7 @@ function renderProps() {
   const [ft, fc] = famOf(kind, l.media);
   box.append(h('div', { class: 'ophead ' + fc }, h('span', { class: 'tag' }, ft), h('span', { class: 'ptitle' }, l.name)));
   if (st.error) box.append(h('p', { class: 'hint err' }, st.error));
+  if (l.type === 'web' && SHELL) renderPageProps(box, l, st);
 
   if (l.type === 'auto' || ((l.type === 'pano' || l.type === 'flat') && l.media !== 'slides')) {
     box.append(seg('Show as', [['pano', '360°'], ['flat', 'Flat']], kind, (v) => updateLayer(l.id, { type: v, rect: l.rect || presets(cfg).main.rect.slice() }, true)));
@@ -601,27 +676,13 @@ function renderProps() {
       h('div', { class: 'row' }, h('label', {}, 'Field of view'),
         h('div', { class: 'seg' }, h('button', { class: l.fov ? '' : 'on', onclick: () => updateLayer(l.id, { fov: undefined }, true) }, 'Auto'))),
       slider('', 30, 400, 5, l.fov || 100, (v) => updateLayer(l.id, { fov: v }), '%'),
-      h('p', { class: 'hint' }, '100% is true perspective. Higher fits more of the 360 picture onto the screens, like stepping back inside it. Auto uses true perspective in a room that surrounds you, and on flatter setups like a desk fits about 70° top to bottom, close to what YouTube shows.'),
+      h('p', { class: 'hint' }, '100% is true perspective. Higher fits more of the 360 picture onto the screens, like stepping back inside it. Auto uses true perspective in a room that surrounds you, and on flatter setups like a desk fits about 70° top to bottom, close to what YouTube shows.'));
+    if (l.type !== 'web') box.append(
       slider('Covers across', 30, 360, 1, hf, (v) => updateLayer(l.id, { hfov: v }), '°'),
       slider('Covers up/down', 10, 180, 1, vf, (v) => updateLayer(l.id, { vfov: v }), '°'),
       h('div', { class: 'transport' }, h('button', { onclick: () => updateLayer(l.id, { hfov: null, vfov: null }, true) }, 'Detect from picture shape')),
       h('p', { class: 'hint' }, 'How much of the view the picture covers. A full 360° picture is 360° × 180°. A phone panorama usually covers about 360° × 60°. Uncovered parts stay black.'),
       h('p', { class: 'hint' }, 'Drag in the preview to turn the 360° picture. Put a 3D model above it to use it as the model\'s surroundings.'));
-  }
-  if (l.type === 'web' && SHELL) {
-    box.append(seg('Show as', [['flat', 'Flat page'], ['pano', '360 page']], l.as === 'pano' ? 'pano' : 'flat', (v) => updateLayer(l.id, { as: v === 'pano' ? 'pano' : undefined }, true)));
-    const direct = !!st.direct;
-    box.append(seg('Display', [['auto', 'Auto'], ['direct', 'Direct'], ['mapped', 'Through engine']], l.display || 'auto', (v) => updateLayer(l.id, { display: v === 'auto' ? undefined : v }, true)),
-      h('p', { class: 'hint' }, (st.loaded ? (direct ? 'Showing direct. ' : 'Showing through the engine. ') : '')
-        + 'Direct puts the page straight on the screens, as smooth as opening it on its own, with the real mouse and keyboard. It can\'t bend round curved screens or follow corner mapping. Through the engine wraps it round the room. Auto picks direct on flat screens like a desk and the engine in a room that surrounds you.'));
-    if (l.as === 'pano' && direct) {
-      box.append(h('p', { class: 'hint' }, 'The game runs in its own desktop mode here, so its own mouse look and controls work as normal.'),
-        h('div', { class: 'transport' }, h('button', { onclick: () => cmd(l.id, 'reload') }, '⟳ Reload page')));
-    } else if (l.as === 'pano') {
-      box.append(seg('Detail', [['auto', 'Auto'], ['low', 'Low'], ['std', 'Standard'], ['high', 'High'], ['max', 'Max']], l.res || 'auto', (v) => updateLayer(l.id, { res: v === 'auto' ? undefined : v }, true)),
-        h('p', { class: 'hint' }, 'The game runs in Igloo mode and its picture wraps round the room in true perspective. Auto matches the detail to your screens. Low is lighter on the graphics card. Max matches the Igloo (7680 × 3840).'),
-        h('div', { class: 'transport' }, h('button', { onclick: () => cmd(l.id, 'reload') }, '⟳ Reload page')));
-    }
   }
   if (l.type === 'text') renderTextProps(box, l);
   if (l.type === 'colour') renderColourProps(box, l);
@@ -680,6 +741,29 @@ function renderLiveProps(box, l) {
       ? 'Webcams and HDMI capture cards both show up here. Pick 360° for a 360 camera in webcam mode.'
       : 'Shows a window or screen live, for example PowerPoint in slide show, a browser or an app. Keep the window open, and not minimised.'));
 }
+function renderPageProps(box, l, st) {
+    const game = l.as === 'pano', is360 = st.loaded ? st.kind === 'pano' : l.view === '360';
+    box.append(seg('Page type', [['page', 'Web page'], ['game', '360 game']], game ? 'game' : 'page', (v) => updateLayer(l.id, { as: v === 'game' ? 'pano' : undefined, view: undefined, display: undefined }, true)),
+      h('p', { class: 'hint' }, '360 games are pages made for the Igloo, like the ones in the 360 folder. They can be played flat on a desk or wrapped round a room.'));
+    if (game) {
+      const v = l.view || (l.display === 'direct' ? 'flat' : l.display === 'mapped' ? '360' : 'auto');
+      box.append(seg('Show as', [['auto', 'Auto'], ['flat', 'Flat game'], ['360', '360']], v, (x) => updateLayer(l.id, { view: x === 'auto' ? undefined : x, display: undefined }, true)),
+        h('p', { class: 'hint' }, (st.loaded ? (is360 ? 'Showing as 360. ' : 'Showing as a flat game. ') : '')
+          + 'Flat game plays it in its own desktop mode, as fast as opening the file, with its own mouse look. 360 wraps it round you across the screens. Auto picks 360 when your screens surround you and the flat game otherwise.'));
+    }
+    if (!game || !is360) {
+      box.append(seg('Display', [['auto', 'Auto'], ['direct', 'Direct'], ['mapped', 'Through engine']], l.display || 'auto', (x) => updateLayer(l.id, { display: x === 'auto' ? undefined : x }, true)),
+        h('p', { class: 'hint' }, (st.loaded ? (st.direct ? 'Showing direct. ' : 'Showing through the engine. ') : '')
+          + 'Direct puts the page straight on the screens with the real mouse and keyboard. It can\'t bend round curved screens or follow corner mapping. Through the engine can. Auto picks direct on flat screens.'));
+    }
+    if (game && is360) {
+      box.append(seg('Detail', [['auto', 'Auto'], ['low', 'Low'], ['std', 'Standard'], ['high', 'High'], ['max', 'Max']], l.res || 'auto', (x) => updateLayer(l.id, { res: x === 'auto' ? undefined : x }, true)),
+        h('p', { class: 'hint' }, 'Auto matches the detail to your screens. Low is lighter on the graphics card. Max matches the Igloo (7680 × 3840).'),
+        seg('Draw', [['seen', 'Only what\'s on screen'], ['all', 'Everything']], l.skipUnseen === false ? 'all' : 'seen', (x) => updateLayer(l.id, { skipUnseen: x === 'all' ? false : undefined }, true)),
+        h('p', { class: 'hint' }, 'Only what\'s on screen skips the directions none of your screens face, which makes the game much faster on a desk. Use Everything if part of a game ever looks stuck.'));
+    }
+    if (game && is360) box.append(h('div', { class: 'transport' }, h('button', { onclick: () => cmd(l.id, 'reload') }, '⟳ Reload page')));
+  }
 function renderAdjust(box, l, kind) {
   const a = l.adj || {};
   const setA = (patch) => updateLayer(l.id, { adj: { ...l.adj, ...patch } });
@@ -925,9 +1009,10 @@ function snapLines() {
 function snap(val, lines, tolPx, sizePx) { for (const L of lines) if (Math.abs(val - L) * sizePx < tolPx) return L; return val; }
 function pvCapture(e) { if (!e.cuv) pv.setPointerCapture(e.pointerId); }
 function pvRect(e) { if (!e.cuv) return pv.getBoundingClientRect(); const { W, T } = canvasDims(cfg); return { width: 1400, height: 1400 * T / W }; }
-let pvClick = null;   // Interact: a press on the flat preview that turns out to be a click goes to the content
+let pvClick = null, pvRight = null;   // Interact: a press on the flat preview that turns out to be a click goes to the content
 function pvDown(e) {
   if (!e.cuv) pv.focus();
+  if (e.button === 2 && !e.cuv) { pvRight = { x: e.clientX, y: e.clientY }; return; }
   const [u, v] = pvUV(e);
   pvClick = !e.cuv && cfg.canvasMouse !== 'arrange' && e.button !== 1 ? { cuv: [u, v], x: e.clientX, y: e.clientY, button: e.button } : null;
   const rect = pvRect(e);
@@ -953,6 +1038,13 @@ function pvDown(e) {
   }
 }
 pv.addEventListener('pointerdown', pvDown);
+pv.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  if (!pvRight || Math.hypot(e.clientX - pvRight.x, e.clientY - pvRight.y) > 5) { pvRight = null; return; }
+  pvRight = null;
+  const r = pv.getBoundingClientRect(), l = layerAtUV((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+  if (l) openCtx(e.clientX, e.clientY, l);
+});
 function pvMove(e) {
   if (pvClick && Math.hypot(e.clientX - pvClick.x, e.clientY - pvClick.y) > 4) pvClick = null;
   if (!drag) return;
@@ -2014,6 +2106,8 @@ chan.onmessage = (e) => {
     if ($('page-setup').style.display !== 'none') renderSetup();
     return;
   }
+  if (m.t === 'canvasBye') { lastSeen = 0; return; }
+  if (m.t === 'layerAction') { layerAction(m.id, m.action); return; }
   if (m.t === 'status') {
     status = m; lastSeen = Date.now();
     for (const l of layers) {

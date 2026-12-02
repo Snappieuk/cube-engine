@@ -18,7 +18,7 @@ import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { SURFS, mergeConfig, eyeOf, cornersFor, buildParams, contentUrl, stackLayout, tiledLayout,
   drawSurfaceLabels, fullscreenOnRole, canvasDims, bands, MODEL_DEFAULTS, PERF, panoCoverage, physToCanvas, resolveProj, presets,
-  rigOf, rigNames, rigMaster, surfacePx, surfacePos, surfaceCanvas, stAxes, stAt, pinsOf, surfLabel } from './shared.js';
+  rigOf, rigNames, rigMaster, surfacePx, surfacePos, buildsFit, withBackWall, surfaceCanvas, stAxes, stAt, pinsOf, surfLabel } from './shared.js';
 
 const chan = new BroadcastChannel('cube-engine');
 const Q = new URLSearchParams(location.search);
@@ -564,7 +564,7 @@ function computeBuildLayout() {
   if (ROLE === 'span') {
     const regionsCss = {};
     for (const v of visible) regionsCss[v.name] = { x: Math.round(v.rect.x), y: Math.round(v.rect.y), w: Math.round(v.rect.w), h: Math.round(v.rect.h) };
-    BL = { Wc: innerWidth, Hc: innerHeight, regions: regionsCss };
+    BL = { Wc: innerWidth, Hc: innerHeight, regions: withBackWall(cfg, regionsCss) };
     view = { sx: 1, sy: 1, tx: 0, ty: 0 };
   } else if (ROLE !== 'main') {
     BL = stackLayout(cfg);
@@ -651,17 +651,27 @@ function directSafe(d) {
   const ns = coveredScreens(directRect(d));
   return ns.length > 0 && ns.every((n) => !complexSurface(n) && !(((cfg.rot && cfg.rot[n]) || 0) % 360) && !(cfg.flip && cfg.flip[n]));
 }
+// A web layer is an ordinary page, or a 360 game (an Igloo-style page). A 360 game is played as a flat game in its
+// own desktop mode, or as 360 wrapped round the room. Auto: 360 when the screens surround the viewer, else flat.
+function pageMode(d) {
+  if (d.type !== 'web') return '';
+  if (d.as !== 'pano') return 'page';
+  const v = d.view || (d.display === 'direct' ? 'flat' : d.display === 'mapped' ? '360' : '');
+  return v === 'flat' ? 'game' : v === '360' ? '360' : surrounds() ? '360' : 'game';
+}
 function directMode(d) {
-  if (d.type !== 'web') return false;
+  const m = pageMode(d);
+  if (!m || m === '360') return false;
   if (d.display === 'direct') return true;
   if (d.display === 'mapped') return false;
   return !surrounds() && directSafe(d);
 }
-function directUrl(d) {
+function pageUrl(d) {
   let url = d.url || location.origin + contentUrl(d.src);
-  if (d.as === 'pano') url = /[?&]mode=/.test(url) ? url.replace(/([?&]mode=)[^&#]*/, '$1desktop') : url + (url.includes('?') ? '&' : '?') + 'mode=desktop';
+  if (pageMode(d) === 'game') url = /[?&]mode=/.test(url) ? url.replace(/([?&]mode=)[^&#]*/, '$1desktop') : url + (url.includes('?') ? '&' : '?') + 'mode=desktop';
   return url;
 }
+const directUrl = pageUrl;
 // where the page goes in this window: the box round every part of the screens it covers
 function directBox(d) {
   const rect = directRect(d), rg = rigOf(cfg), e = 1e-4;
@@ -699,7 +709,7 @@ function hookDirectFrame(f) {
     if (MASTER && !PREVIEW && !arranging() && frontDirect() === f) try { win.focus(); } catch (e) { /* ignore */ }
   });
 }
-function srcKey(d) { return [directMode(d) ? 'direct' : '', d.type === 'auto' || d.type === 'pano' || d.type === 'flat' ? 'media' : d.type, d.src, d.url, (d.files || []).join('|'), d.media, d.yt, d.type === 'web' ? (d.as === 'pano' ? 'pano' + (d.res || '') : 'flat') : ''].join('#'); }
+function srcKey(d) { return [pageMode(d), directMode(d) ? 'direct' : '', d.type === 'auto' || d.type === 'pano' || d.type === 'flat' ? 'media' : d.type, d.src, d.url, (d.files || []).join('|'), d.media, d.yt, d.type === 'web' ? (d.as === 'pano' ? 'pano' + (d.res || '') : 'flat') : ''].join('#'); }
 function toast(msg, ms = 4000) {
   if (PREVIEW) return;
   const t = $('toast'); t.textContent = msg; t.style.display = 'block';
@@ -773,22 +783,22 @@ async function createRt(d) {
       else if (PREVIEW_SHELL && await hostHere(r)) { if (r.dead) return; r.iframe = makeFrame(directUrl(d), 'web'); }
       if (r.iframe) { r.iframe.classList.add('direct'); hookDirectFrame(r.iframe); }
       r.loaded = true; placeFrames();
-    } else if (d.type === 'web' && d.as === 'pano') {
+    } else if (d.type === 'web' && pageMode(d) === '360') {
       await createPanoPage(d, r);
       if (r.dead) return;
     } else if (d.type === 'web' && SHELL && MASTER) {
       // desktop app: the page is rendered off-screen and its pixels arrive as frames, so it can go anywhere on the canvas
       const [pw, ph] = webPageSize(d);
-      r.web = { w: pw, h: ph, url: d.url || location.origin + contentUrl(d.src), zoom: d.zoom || 100 };
+      r.web = { w: pw, h: ph, url: pageUrl(d), zoom: d.zoom || 100 };
       r.tex = makeWebTexture(pw, ph);
       r.aspect = pw / ph; r.kind = 'flat'; r.swap = 1;
       await window.cubeShell.webCreate({ id: d.id, url: r.web.url, width: pw, height: ph, zoom: r.web.zoom / 100 });
       r.loaded = true;
-    } else if (d.type === 'cube' && rigOf(cfg).kind !== 'halfcube') {
+    } else if (d.type === 'cube' && !buildsFit(cfg)) {
       throw new Error('Cube builds were made for the older one-wall layout and do not run on this setup yet.');
     } else if (d.type === 'cube' || d.type === 'web') {
-      if (MASTER) r.iframe = makeFrame(d.type === 'cube' ? cubeSrc(d) : (d.url || contentUrl(d.src)), d.type);
-      else if (d.type === 'web' && PREVIEW_SHELL && await hostHere(r)) { if (r.dead) return; r.iframe = makeFrame(d.url || contentUrl(d.src), 'web'); placeFrames(); }
+      if (MASTER) r.iframe = makeFrame(d.type === 'cube' ? cubeSrc(d) : pageUrl(d), d.type);
+      else if (d.type === 'web' && PREVIEW_SHELL && await hostHere(r)) { if (r.dead) return; r.iframe = makeFrame(pageUrl(d), 'web'); placeFrames(); }
       r.loaded = true;
     } else if (d.type === 'model') {
       const { obj, animations } = await loadModel(d.src);
@@ -898,7 +908,7 @@ function pageCanvas(doc) {
 }
 // Auto detail for a 360 page: no sharper than the screens can show. The sharpest screen's pixels per degree sets
 // the picture (360° across) and the game's cube camera (90° a face), so small setups never pay for an 8K render.
-function panoPageAuto() {
+function panoPageAuto(d) {
   const P = PERF[cfg.perf] || PERF.balanced, rg = rigOf(cfg), eye = eyeOf(cfg);
   let ppd = 6;
   for (const n of rg.names) {
@@ -909,6 +919,7 @@ function panoPageAuto() {
     const deg = (ang(a, m) + ang(m, b)) * 180 / Math.PI;
     if (deg > 1) ppd = Math.max(ppd, px[0] * sub[2] * P.wall / deg);
   }
+  ppd /= fovK(d);   // on a desk the picture is shown zoomed out, so each screen pixel covers more of it
   const strong = P.wall >= 1;
   const W = clamp(Math.ceil(ppd * 360 / 512) * 512, 2048, strong ? 7680 : 4096);
   const cube = clamp(Math.ceil(ppd * 90 / 256) * 256, 768, strong ? 2048 : 1536);
@@ -921,7 +932,7 @@ async function createPanoPage(d, r) {
   }
   let url = d.url || location.origin + contentUrl(d.src);
   // Igloo mode, and a cube camera sharp enough for the detail chosen (unless the address already sets them)
-  const [W, H, cubeRes] = d.res === 'max' ? [7680, 3840, 2048] : d.res === 'high' ? [4096, 2048, 2048] : d.res === 'low' ? [2048, 1024, 1024] : d.res === 'std' ? [3072, 1536, 1536] : panoPageAuto();
+  const [W, H, cubeRes] = d.res === 'max' ? [7680, 3840, 2048] : d.res === 'high' ? [4096, 2048, 2048] : d.res === 'low' ? [2048, 1024, 1024] : d.res === 'std' ? [3072, 1536, 1536] : panoPageAuto(d);
   const add = (k, v) => { if (!new RegExp('[?&]' + k + '=').test(url)) url += (url.includes('?') ? '&' : '?') + k + '=' + v; };
   add('mode', 'igloo'); add('cube', cubeRes);
   const f = document.createElement('iframe');
@@ -942,12 +953,143 @@ async function createPanoPage(d, r) {
   }
   if (r.dead) return;
   usePageCanvas(r, c);
+  r.page.cull = { on: true, none: false, mask: [1, 1, 1, 1, 1, 1], rect: null, gen: 0, key: '' };
+  try { hookGL(f.contentWindow, r.page.cull); } catch (e) { /* another address: drawn in full */ }
   r.page.poll = setInterval(() => {   // the page may replace its canvas (a new level, a resize)
     let doc = null; try { doc = f.contentDocument; } catch (e) { return; }
     const k = doc && pageCanvas(doc);
     if (k && k !== r.page.canvas) usePageCanvas(r, k);
+    try { if (f.contentWindow.__cubeCull !== r.page.cull) { r.page.cull.key = ''; hookGL(f.contentWindow, r.page.cull); } } catch (e) { /* ignore */ }   // reloaded
   }, 1000);
   r.kind = 'pano'; r.relay = true; r.loaded = true;
+}
+// ---- only draw what the screens show
+// A 360 game draws its world six times (one per side of a cube round the viewer) and then a whole 360 picture,
+// even where no screen is looking. The page is on our own address, so the engine can listen in on its drawing
+// calls without changing the game: cube sides nobody sees are skipped, and the 360 picture and its bloom are only
+// drawn over the part the screens show. A hidden game draws nothing at all.
+// Each cube side's camera looks along one axis (three.js): +x, -x, +y, -y, +z, -z.
+function hookGL(win, cull) {
+  win.__cubeCull = cull;
+  if (!win.__cubeRaf) {   // counts the game's own frames, for the stats (key I)
+    win.__cubeRaf = true;
+    const raf = win.requestAnimationFrame.bind(win);
+    win.requestAnimationFrame = (cb) => raf((t) => { const c = win.__cubeCull; if (c) c.frames = (c.frames || 0) + 1; cb(t); });
+  }
+  for (const C of [win.WebGL2RenderingContext, win.WebGLRenderingContext]) {
+    if (!C || C.prototype.__cubeHooked) continue;
+    const P = C.prototype; P.__cubeHooked = true;
+    const o = {};
+    for (const k of ['bindFramebuffer', 'framebufferTexture2D', 'drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'drawRangeElements', 'clear', 'viewport', 'enable', 'disable', 'scissor']) o[k] = P[k];
+    const FB = 0x8D40, SC = 0x0C11, CUBE0 = 0x8515;
+    const faces = new WeakMap();
+    const faceOf = (gl, fb) => {
+      if (!fb) return -1;
+      let f = faces.get(fb);
+      if (f === undefined) {
+        f = -1;
+        try {
+          if (gl.getFramebufferAttachmentParameter(FB, 0x8CE0, 0x8CD0) === 0x1702) {   // colour attachment is a texture
+            const cf = gl.getFramebufferAttachmentParameter(FB, 0x8CE0, 0x8CD3);       // which cube side, 0 if none
+            if (cf >= CUBE0 && cf < CUBE0 + 6) f = cf - CUBE0;
+          }
+        } catch (e) { f = -1; }
+        faces.set(fb, f);
+      }
+      return f;
+    };
+    const st = (gl) => gl.__cs || (gl.__cs = { face: -1, vp: [0, 0, 1, 1], sc: false, sr: [0, 0, 1, 1], key: '' });
+    P.bindFramebuffer = function (t, fb) { o.bindFramebuffer.call(this, t, fb); if (t === FB || t === 0x8CA9) { const s = st(this); s.fbo = fb; s.face = faceOf(this, fb); s.key = ''; } };
+    // three.js attaches the cube side it is about to draw to each time it switches to it
+    P.framebufferTexture2D = function (t, att, tt, tex, lvl) {
+      o.framebufferTexture2D.call(this, t, att, tt, tex, lvl);
+      if (att !== 0x8CE0) return;
+      const s = st(this), f = tt >= CUBE0 && tt < CUBE0 + 6 ? tt - CUBE0 : -1;
+      if (s.fbo) faces.set(s.fbo, f);
+      s.face = f; s.key = '';
+    };
+    P.viewport = function (x, y, w, h) { o.viewport.call(this, x, y, w, h); const s = st(this); s.vp = [x, y, w, h]; s.key = ''; };
+    P.enable = function (c) { if (c === SC) { const s = st(this); s.sc = true; s.key = ''; } return o.enable.call(this, c); };
+    P.disable = function (c) { if (c === SC) { const s = st(this); s.sc = false; s.key = ''; } return o.disable.call(this, c); };
+    P.scissor = function (x, y, w, h) { const s = st(this); s.sr = [x, y, w, h]; s.key = ''; return o.scissor.call(this, x, y, w, h); };
+    // false: skip this draw. Otherwise clip it to the part of the 360 picture on show.
+    const prep = (gl) => {
+      const c = win.__cubeCull, s = st(gl);
+      if (!c || !c.on) { if (s.key !== 'off') { s.key = 'off'; s.sc ? o.enable.call(gl, SC) : o.disable.call(gl, SC); o.scissor.apply(gl, s.sr); } return true; }
+      if (c.none) return false;
+      if (s.face >= 0) {
+        if (!c.mask[s.face]) return false;
+        if (s.key !== 'cube') { s.key = 'cube'; s.sc ? o.enable.call(gl, SC) : o.disable.call(gl, SC); o.scissor.apply(gl, s.sr); }
+        return true;
+      }
+      const key = c.gen + ':' + s.vp.join(',');
+      if (s.key === key) return true;
+      s.key = key;
+      const [x, y, w, h] = s.vp, cw = gl.drawingBufferWidth, ch = gl.drawingBufferHeight;
+      // the 360 picture and the bloom steps: the whole canvas, or the same shape at a half, a quarter...
+      let full = false;
+      for (let k = 0; k < 7 && !full; k++) full = Math.abs(w - (cw >> k)) <= 1 && Math.abs(h - (ch >> k)) <= 1;
+      if (!full || !c.rect || s.sc) { s.sc ? o.enable.call(gl, SC) : o.disable.call(gl, SC); o.scissor.apply(gl, s.sr); return true; }
+      const [u0, v0, u1, v1] = c.rect;
+      o.enable.call(gl, SC);
+      o.scissor.call(gl, Math.floor(x + u0 * w), Math.floor(y + v0 * h), Math.ceil((u1 - u0) * w) + 1, Math.ceil((v1 - v0) * h) + 1);
+      return true;
+    };
+    for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'drawRangeElements', 'clear']) {
+      if (!o[k]) continue;
+      const f = o[k];
+      P[k] = function () { if (!prep(this)) return; const c = win.__cubeCull; if (c && c.count) c.count[st(this).face + 1]++; return f.apply(this, arguments); };
+    }
+  }
+}
+// which cube sides and which part of the 360 picture the screens show, from the same sums the screens use
+let cullGen = 1;
+function updateCull(d, r, showing) {
+  const c = r.page && r.page.cull; if (!c) return;
+  if (!showing) { if (!c.none) { c.none = true; c.gen = ++cullGen; } return; }
+  const zoom = fovK(d), yaw = (d.yaw || 0) * Math.PI / 180, pitch = (d.pitch || 0) * Math.PI / 180;
+  const key = JSON.stringify([cfg.rig, cfg.eye, cfg.sub, zoom, yaw, pitch, d.skipUnseen]);
+  if (key === c.key && !c.none) return;
+  c.key = key; c.none = false; c.gen = ++cullGen;
+  c.on = d.skipUnseen !== false;
+  const rg = rigOf(cfg), mask = [0, 0, 0, 0, 0, 0], lons = [];
+  let la0 = 9, la1 = -9;
+  const cp = Math.cos(pitch), sp = Math.sin(pitch);
+  for (const n of rg.names) {
+    const g = rg.geo[n];
+    for (let i = 0; i <= 16; i++) for (let j = 0; j <= 10; j++) {
+      const p = surfacePos(g, i / 16, j / 10);
+      let x = p[0] - EYE.x, y = p[1] - EYE.y, z = p[2] - EYE.z;
+      const l = Math.hypot(x, y, z) || 1; x /= l; y /= l; z /= l;
+      if (zoom !== 1) {
+        const lo = Math.atan2(x, -z) * zoom, la = clamp(Math.asin(clamp(y, -1, 1)) * zoom, -Math.PI / 2, Math.PI / 2);
+        x = Math.cos(la) * Math.sin(lo); y = Math.sin(la); z = -Math.cos(la) * Math.cos(lo);
+      }
+      const ey = y * cp - z * sp, ez = y * sp + z * cp;
+      const lon = Math.atan2(x, -ez) + yaw, lat = Math.asin(clamp(ey, -1, 1));
+      lons.push(lon); la0 = Math.min(la0, lat); la1 = Math.max(la1, lat);
+      // the direction in the game's world, and every cube side it is on or close to
+      const v = [Math.cos(lat) * Math.sin(lon), Math.sin(lat), -Math.cos(lat) * Math.cos(lon)];
+      const m = Math.max(Math.abs(v[0]), Math.abs(v[1]), Math.abs(v[2]));
+      for (let a = 0; a < 3; a++) if (Math.abs(v[a]) >= m * 0.8) mask[a * 2 + (v[a] >= 0 ? 0 : 1)] = 1;
+    }
+  }
+  c.mask = mask;
+  // the narrowest band round the circle that holds every direction, plus a margin
+  const TAU = Math.PI * 2, mg = 12 * Math.PI / 180;
+  const a = lons.map((x) => ((x % TAU) + TAU) % TAU).sort((p, q) => p - q);
+  let gap = 0, at = 0;
+  for (let i = 0; i < a.length; i++) { const nx = i + 1 < a.length ? a[i + 1] : a[0] + TAU, g = nx - a[i]; if (g > gap) { gap = g; at = i; } }
+  const span = TAU - gap;
+  const lat0 = Math.max(-Math.PI / 2, la0 - mg), lat1 = Math.min(Math.PI / 2, la1 + mg);
+  const v0 = lat0 / Math.PI + 0.5, v1 = lat1 / Math.PI + 0.5;
+  if (span + 2 * mg >= TAU * 0.95) c.rect = [0, v0, 1, v1];
+  else {
+    const start = (at + 1 < a.length ? a[at + 1] : a[0]) - mg;      // lon where the band starts, going east
+    let u0 = (start / TAU + 0.5) % 1, u1 = u0 + (span + 2 * mg) / TAU;
+    if (u0 < 0) u0 += 1;
+    c.rect = u1 <= 1 ? [u0, v0, u1, v1] : [0, v0, 1, v1];          // a band across the seam: draw the full width
+  }
 }
 // WebGL games clear their picture once it is on screen, so copying the canvas from outside gets nothing.
 // A capture stream takes each frame as it is shown, so the picture comes through a video element instead.
@@ -1110,7 +1252,9 @@ function ytPlaceholder(text, flat) {
 const PREVIEW_SHELL = PREVIEW && (() => { try { return !!(window.parent && window.parent.cubeShell); } catch (e) { return false; } })();
 let canvasSeen = 0;
 const previewBorn = performance.now();
-const canvasOpen = () => performance.now() - canvasSeen < 2500;
+// The canvas says when it closes. Until then a busy canvas that is slow to report still counts as open, so the
+// preview never starts a second copy of a game or video alongside it.
+const canvasOpen = () => canvasSeen > 0 && performance.now() - canvasSeen < 10000;
 async function hostHere(r) {
   if (!PREVIEW_SHELL) return false;
   while (performance.now() - previewBorn < 1500 && !canvasOpen()) await new Promise((res) => setTimeout(res, 100));
@@ -1223,7 +1367,13 @@ async function rtcOffer(m) {
   pc.addEventListener('connectionstatechange', () => { if (['failed', 'closed'].includes(pc.connectionState)) { rtcPeers.delete(m.peer); try { pc.close(); } catch (err) { /* ignore */ } } });
   await pc.setLocalDescription(await pc.createOffer());
   await iceDone(pc);
-  try { const prm = sender.getParameters(); prm.encodings = [{ ...(prm.encodings && prm.encodings[0]), maxBitrate: 8000000 }]; await sender.setParameters(prm); } catch (err) { /* ignore */ }
+  // the control panel's preview is a small guide: about 1280 across at 15 a second, so encoding it costs little
+  try {
+    const w = (track.getSettings && track.getSettings().width) || (r.video && r.video.videoWidth) || 1280;
+    const prm = sender.getParameters();
+    prm.encodings = [{ ...(prm.encodings && prm.encodings[0]), maxBitrate: 2500000, maxFramerate: 15, scaleResolutionDownBy: Math.max(1, w / 1280) }];
+    await sender.setParameters(prm);
+  } catch (err) { /* ignore */ }
   chan.postMessage({ t: 'rtcOffer', peer: m.peer, id: m.id, sdp: pc.localDescription.sdp });
 }
 function previewYouTube(d, r) { return previewRelay(d, r, 'Starting YouTube'); }
@@ -1636,6 +1786,49 @@ if (MASTER && !PREVIEW) {
     if (now - look.last > 33) { look.last = now; const a = atCross(); if (a) forwardToFrame(a.pg.r.page.frame, { type: 'move', ...a.q, buttons: e.buttons }); }
   }, true);
 }
+// ---- right-click menu on the canvas window: in Arrange for anything, in Interact for anything that is not a page or
+// game (those keep their own right-click). Right-drag still turns the view.
+let cmenu = null, cmenuDown = null;
+function closeCmenu() { if (cmenu) { cmenu.remove(); cmenu = null; } }
+function itemUnder(x, y) {
+  const cp = canvasPoint(x, y); if (!cp) return null;
+  if (!arranging() && SHELL && webHit(x, y)) return null;
+  const f = flatUnder(cp); if (f) return f;
+  const t = turnTarget(); if (!t) return null;
+  const r = rt.get(t.id);
+  return !arranging() && r && (r.page || r.direct) ? null : t;
+}
+function openCmenu(x, y, d) {
+  closeCmenu();
+  chan.postMessage({ t: 'layerAction', id: d.id, action: 'select' });
+  const items = [['front', 'Bring to front'], ['back', 'Send to back'], ['hide', 'Hide'], ['dup', 'Duplicate']];
+  if (d.type === 'web') items.push(['reload', 'Reload page']);
+  items.push(null, ['delete', 'Delete']);
+  cmenu = document.createElement('div'); cmenu.className = 'ctx';
+  const head = document.createElement('div'); head.className = 'ctxhead'; head.textContent = d.name || d.type; cmenu.append(head);
+  for (const it of items) {
+    if (!it) { const sp = document.createElement('div'); sp.className = 'ctxsep'; cmenu.append(sp); continue; }
+    const b = document.createElement('button'); b.className = 'ctxitem' + (it[0] === 'delete' ? ' danger' : ''); b.textContent = it[1];
+    b.addEventListener('click', () => { closeCmenu(); chan.postMessage({ t: 'layerAction', id: d.id, action: it[0] }); });
+    cmenu.append(b);
+  }
+  document.body.append(cmenu);
+  const rc = cmenu.getBoundingClientRect();
+  cmenu.style.left = Math.min(x, innerWidth - rc.width - 4) + 'px'; cmenu.style.top = Math.min(y, innerHeight - rc.height - 4) + 'px';
+}
+if (MASTER && !PREVIEW) {
+  addEventListener('pointerdown', (e) => {
+    if (cmenu && !cmenu.contains(e.target)) { closeCmenu(); if (e.button !== 2) { e.stopImmediatePropagation(); e.preventDefault(); } }
+    cmenuDown = e.button === 2 ? { x: e.clientX, y: e.clientY } : null;
+  }, true);
+  addEventListener('contextmenu', (e) => {
+    const d0 = cmenuDown; cmenuDown = null;
+    if (!d0 || document.pointerLockElement || activeCube() || Math.hypot(e.clientX - d0.x, e.clientY - d0.y) > 5) return;
+    const d = itemUnder(e.clientX, e.clientY);
+    if (d) openCmenu(e.clientX, e.clientY, d);
+  });
+  addEventListener('keydown', (e) => { if (cmenu && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closeCmenu(); } }, true);
+}
 if ((MASTER && !PREVIEW) || PREVIEW_SHELL) {
   addEventListener('contextmenu', (e) => e.preventDefault());
   addEventListener('pointerdown', (e) => {
@@ -1744,6 +1937,14 @@ function toggleStats() {
       let ytq = ''; try { const p = r.yt && ytPlayer(r); if (p && p.getPlaybackQuality) ytq = '  youtube ' + p.getPlaybackQuality(); } catch (e) { /* none */ }
       lines.push(`${(d.name || d.type).slice(0, 28).toUpperCase()}  ${v.videoWidth}x${v.videoHeight}${ytq}`,
         `   ${v.paused ? 'paused' : 'playing'}  buffered ${ahead.toFixed(1)} s  dropped ${q ? q.droppedVideoFrames : '?'} of ${q ? q.totalVideoFrames : '?'} frames${v.readyState < 3 ? '  WAITING FOR DATA' : ''}`);
+    }
+    for (const d of defs) {
+      const r = rt.get(d.id), c = r && r.page && r.page.cull; if (!c) continue;
+      const now = performance.now(), fps = c.lastT ? ((c.frames || 0) - c.lastF) * 1000 / (now - c.lastT) : 0;
+      c.lastT = now; c.lastF = c.frames || 0;
+      const sides = c.none ? 'none (hidden)' : !c.on ? 'all 6' : ['+x', '-x', 'up', 'down', 'back', 'front'].filter((_, i) => c.mask[i]).join(' ');
+      lines.push(`${(d.name || 'page').slice(0, 28).toUpperCase()}  game ${fps.toFixed(0)} fps  ${r.page.W}x${r.page.H}`,
+        `   cube sides drawn: ${sides}`, `   picture drawn: ${c.on && c.rect ? Math.round((c.rect[2] - c.rect[0]) * (c.rect[3] - c.rect[1]) * 100) + '%' : '100%'}`);
     }
     if (lines.length === 1) lines.push('No video playing');
     el.textContent = lines.join('\n');
@@ -2137,6 +2338,7 @@ const commands = {
   rtcOffer: (m) => { if (PREVIEW) rtcAnswer(m); },
   rtcReply: (m) => { const e = MASTER && rtcPeers.get(m.peer); if (e) e.pc.setRemoteDescription({ type: 'answer', sdp: m.sdp }).catch(() => {}); },
   rtcBye: (m) => { const e = MASTER && rtcPeers.get(m.peer); if (e) { rtcPeers.delete(m.peer); try { e.pc.close(); } catch (err) { /* ignore */ } } },
+  canvasBye: () => { if (PREVIEW) canvasSeen = 0; },
   status: (m) => { if (PREVIEW) { if (m.role === 'span' || m.role === 'main' || m.role === 'wall') canvasSeen = performance.now(); previewStatus(m); } },
   cfg: (m) => { const wasLook = cfg.lookMode; const was = cfg.canvasMouse; setConfig(m.cfg);
     if (MASTER && !PREVIEW && wasLook && wasLook !== cfg.lookMode) { if (cfg.lookMode === 'drag' && document.pointerLockElement) document.exitPointerLock(); modeToast(cfg.lookMode === 'drag' ? 'DRAG TO LOOK' : 'CLICK TO CAPTURE THE MOUSE: Esc lets go'); } if (MASTER && !PREVIEW && was && was !== cfg.canvasMouse) modeToast(cfg.canvasMouse === 'arrange' ? 'ARRANGE: drag to move, scroll to resize' : 'INTERACT: clicks go to the content'); },
@@ -2497,6 +2699,7 @@ function frame(now) {
     if (r.kind === 'model') model = { d, r };
     if (r.video && !r.video.paused) { videoPlaying = true; hookVideo(r.video); }
   }
+  for (const d of defs) { const r = rt.get(d.id); if (r && r.page && r.page.cull) updateCull(d, r, !!pano && pano.r === r && !testOn); }
   const cube = activeCube();
   const cubeShowing = cube && !testOn;
   let animating = false;
@@ -2681,6 +2884,7 @@ addEventListener('resize', resize);
   if (MASTER) postStatus();
   // a hidden canvas window stops drawing, but keeps saying it is there, so the preview does not start a second copy
   if (MASTER && !PREVIEW) setInterval(() => { if (performance.now() - statusAt > 900) postStatus(); }, 1000);
+  if (MASTER && !PREVIEW) addEventListener('pagehide', () => chan.postMessage({ t: 'canvasBye' }));
   if (!PREVIEW && await goFullscreen()) $('fs').style.display = 'none';
 })();
 
