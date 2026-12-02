@@ -1,10 +1,10 @@
 {
   "engine": {
-    "version": "1.1.11",
-    "file": "engine/1.1.11.tar.gz",
-    "sha256": "82db21063a8c7be8ff031fe19b0cad4bb9f191fdf35efa1514906ad5383e9fa2",
+    "version": "1.1.12",
+    "file": "engine/1.1.12.tar.gz",
+    "sha256": "7490d24d02b63fec04e21688da976e72df0c579f1bee0a856f901d4456b47d56",
     "minShell": "1.1.0",
-    "size": 1516877
+    "size": 1518374
   },
   "shell": {
     "version": "1.1.2",
@@ -12,6 +12,6 @@
     "sha256": "7d7b210c6c94fc3197f118f52df68177d2b6557ed154f86a98901bb8fe42ac23",
     "size": 17107
   },
-  "published": "2026-12-02T09:41:02.915Z",
-  "notes": "Capture mode turns the right way: mouse right looks right, mouse up looks up."
+  "published": "2026-12-02T09:50:14.032Z",
+  "notes": "Games and web pages pick the fastest way to show on your screens: direct on a desk, through the engine in a room"
 }

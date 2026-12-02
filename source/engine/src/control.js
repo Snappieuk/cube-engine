@@ -41,7 +41,7 @@ const kindOf = (l) => (l.type === 'auto' ? lstat(l.id).kind || 'auto'
   : l.type === 'youtube' ? (l.as === 'flat' ? 'flat' : 'pano')
   : l.type === 'camera' || l.type === 'screen' ? (l.as === 'pano' ? 'pano' : 'flat')
   : l.type === 'text' || l.type === 'colour' ? 'flat'
-  : l.type === 'web' && l.as === 'pano' ? 'pano' : l.type);
+  : l.type === 'web' && l.as === 'pano' && !lstat(l.id).direct ? 'pano' : l.type);
 
 // ------------------------------------------------------------ pushing state + persistence
 let saveTimer = null;
@@ -610,9 +610,16 @@ function renderProps() {
   }
   if (l.type === 'web' && SHELL) {
     box.append(seg('Show as', [['flat', 'Flat page'], ['pano', '360 page']], l.as === 'pano' ? 'pano' : 'flat', (v) => updateLayer(l.id, { as: v === 'pano' ? 'pano' : undefined }, true)));
-    if (l.as === 'pano') {
-      box.append(seg('Detail', [['low', 'Low'], ['std', 'Standard'], ['high', 'High'], ['max', 'Max']], l.res || 'std', (v) => updateLayer(l.id, { res: v === 'std' ? undefined : v }, true)),
-        h('p', { class: 'hint' }, 'For pages that draw a 360 picture, such as the Igloo games. The page runs in Igloo mode and its picture wraps round the room in true perspective. Click and type on the screens to play. Low is lighter on the graphics card. High and Max are sharper and need a strong one. Max matches the Igloo (7680 × 3840).'),
+    const direct = !!st.direct;
+    box.append(seg('Display', [['auto', 'Auto'], ['direct', 'Direct'], ['mapped', 'Through engine']], l.display || 'auto', (v) => updateLayer(l.id, { display: v === 'auto' ? undefined : v }, true)),
+      h('p', { class: 'hint' }, (st.loaded ? (direct ? 'Showing direct. ' : 'Showing through the engine. ') : '')
+        + 'Direct puts the page straight on the screens, as smooth as opening it on its own, with the real mouse and keyboard. It can\'t bend round curved screens or follow corner mapping. Through the engine wraps it round the room. Auto picks direct on flat screens like a desk and the engine in a room that surrounds you.'));
+    if (l.as === 'pano' && direct) {
+      box.append(h('p', { class: 'hint' }, 'The game runs in its own desktop mode here, so its own mouse look and controls work as normal.'),
+        h('div', { class: 'transport' }, h('button', { onclick: () => cmd(l.id, 'reload') }, '⟳ Reload page')));
+    } else if (l.as === 'pano') {
+      box.append(seg('Detail', [['auto', 'Auto'], ['low', 'Low'], ['std', 'Standard'], ['high', 'High'], ['max', 'Max']], l.res || 'auto', (v) => updateLayer(l.id, { res: v === 'auto' ? undefined : v }, true)),
+        h('p', { class: 'hint' }, 'The game runs in Igloo mode and its picture wraps round the room in true perspective. Auto matches the detail to your screens. Low is lighter on the graphics card. Max matches the Igloo (7680 × 3840).'),
         h('div', { class: 'transport' }, h('button', { onclick: () => cmd(l.id, 'reload') }, '⟳ Reload page')));
     }
   }

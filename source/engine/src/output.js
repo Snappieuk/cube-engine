@@ -634,7 +634,72 @@ function fovK(d) {
 function adjOf(d) { const a = d.adj || {}; return [(a.b || 0) / 100, 1 + (a.c || 0) / 100, 1 + (a.s || 0) / 100, (a.h || 0) * Math.PI / 180]; }
 function cropOf(d) { const c = d.crop || [0, 0, 0, 0]; return c.map((x) => clamp((x || 0) / 100, 0, 0.45)); }
 function hexRgb(hx) { const n = parseInt(String(hx || '#00ff00').replace('#', ''), 16) || 0; return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; }
-function srcKey(d) { return [d.type === 'auto' || d.type === 'pano' || d.type === 'flat' ? 'media' : d.type, d.src, d.url, (d.files || []).join('|'), d.media, d.yt, d.type === 'web' ? (d.as === 'pano' ? 'pano' + (d.res || '') : 'flat') : ''].join('#'); }
+// ============================================================ direct pages
+// On flat screens (a desk, one wall) a web page or game is best shown as a live window placed straight over the
+// screens it covers: the browser draws it with no copying, and it gets the real mouse and keyboard. A game made for
+// the Igloo then runs in its own desktop mode, with its own mouse look. In a room that surrounds the viewer, or on a
+// curved, mapped or turned screen, the page has to be drawn through the engine instead so it can wrap and bend.
+function directRect(d) {
+  if (d.rect) return d.rect;
+  return d.as === 'pano' ? rigOf(cfg).geo[rigMaster(cfg)].canvas : [0, 0.4, 1, 0.2];
+}
+function coveredScreens(rect) {
+  const rg = rigOf(cfg);
+  return rg.names.filter((n) => { const c = rg.geo[n].canvas; return !(rect[0] >= c[0] + c[2] || rect[0] + rect[2] <= c[0] || rect[1] >= c[1] + c[3] || rect[1] + rect[3] <= c[1]); });
+}
+function directSafe(d) {
+  const ns = coveredScreens(directRect(d));
+  return ns.length > 0 && ns.every((n) => !complexSurface(n) && !(((cfg.rot && cfg.rot[n]) || 0) % 360) && !(cfg.flip && cfg.flip[n]));
+}
+function directMode(d) {
+  if (d.type !== 'web') return false;
+  if (d.display === 'direct') return true;
+  if (d.display === 'mapped') return false;
+  return !surrounds() && directSafe(d);
+}
+function directUrl(d) {
+  let url = d.url || location.origin + contentUrl(d.src);
+  if (d.as === 'pano') url = /[?&]mode=/.test(url) ? url.replace(/([?&]mode=)[^&#]*/, '$1desktop') : url + (url.includes('?') ? '&' : '?') + 'mode=desktop';
+  return url;
+}
+// where the page goes in this window: the box round every part of the screens it covers
+function directBox(d) {
+  const rect = directRect(d), rg = rigOf(cfg), e = 1e-4;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const n of coveredScreens(rect)) {
+    const c = rg.geo[n].canvas;
+    const u0 = Math.max(rect[0], c[0]) + e, u1 = Math.min(rect[0] + rect[2], c[0] + c[2]) - e;
+    const v0 = Math.max(rect[1], c[1]) + e, v1 = Math.min(rect[1] + rect[3], c[1] + c[3]) - e;
+    for (const [cu, cv] of [[u0, v0], [u1, v0], [u0, v1], [u1, v1]]) {
+      const p = clientOfCanvas(cu, cv); if (!p) continue;
+      x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]);
+    }
+  }
+  if (!(x1 > x0 && y1 > y0)) return null;
+  return { x: Math.round(x0), y: Math.round(y0), w: Math.round(x1 - x0), h: Math.round(y1 - y0) };
+}
+function frontDirect() {
+  for (let i = defs.length - 1; i >= 0; i--) {
+    const d = defs[i], r = rt.get(d.id);
+    if (!r || !r.loaded || d.visible === false) continue;
+    return r.direct && r.iframe ? r.iframe : null;
+  }
+  return null;
+}
+// Escape inside the page still gets out of the canvas, unless the game is holding the mouse (then it lets go first)
+function hookDirectFrame(f) {
+  f.addEventListener('load', () => {
+    let win; try { win = f.contentWindow; if (!win.document) return; } catch (e) { return; }
+    win.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || e.shiftKey || win.document.pointerLockElement) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (SHELL && window.cubeShell.hideCanvas) window.cubeShell.hideCanvas();
+      else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    }, true);
+    if (MASTER && !PREVIEW && !arranging() && frontDirect() === f) try { win.focus(); } catch (e) { /* ignore */ }
+  });
+}
+function srcKey(d) { return [directMode(d) ? 'direct' : '', d.type === 'auto' || d.type === 'pano' || d.type === 'flat' ? 'media' : d.type, d.src, d.url, (d.files || []).join('|'), d.media, d.yt, d.type === 'web' ? (d.as === 'pano' ? 'pano' + (d.res || '') : 'flat') : ''].join('#'); }
 function toast(msg, ms = 4000) {
   if (PREVIEW) return;
   const t = $('toast'); t.textContent = msg; t.style.display = 'block';
@@ -702,6 +767,12 @@ async function createRt(d) {
     } else if (d.type === 'camera' || d.type === 'screen') {
       await createLive(d, r);
       if (r.dead) return;
+    } else if (d.type === 'web' && directMode(d)) {
+      r.direct = true; r.kind = 'flat';
+      if (MASTER && !PREVIEW) r.iframe = makeFrame(directUrl(d), 'web');
+      else if (PREVIEW_SHELL && await hostHere(r)) { if (r.dead) return; r.iframe = makeFrame(directUrl(d), 'web'); }
+      if (r.iframe) { r.iframe.classList.add('direct'); hookDirectFrame(r.iframe); }
+      r.loaded = true; placeFrames();
     } else if (d.type === 'web' && d.as === 'pano') {
       await createPanoPage(d, r);
       if (r.dead) return;
@@ -825,6 +896,24 @@ function pageCanvas(doc) {
   for (const c of doc.querySelectorAll('canvas')) if (c.width * c.height > (best ? best.width * best.height : 0) && c.offsetParent !== null) best = c;
   return best;
 }
+// Auto detail for a 360 page: no sharper than the screens can show. The sharpest screen's pixels per degree sets
+// the picture (360° across) and the game's cube camera (90° a face), so small setups never pay for an 8K render.
+function panoPageAuto() {
+  const P = PERF[cfg.perf] || PERF.balanced, rg = rigOf(cfg), eye = eyeOf(cfg);
+  let ppd = 6;
+  for (const n of rg.names) {
+    const g = rg.geo[n], px = surfacePx(cfg, n), sub = (cfg.sub && cfg.sub[n]) || [0, 0, 1, 1];
+    const dir = (p) => { const v = [p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]], l = Math.hypot(...v) || 1; return v.map((c) => c / l); };
+    const a = dir(surfacePos(g, 0, 0.5)), m = dir(surfacePos(g, 0.5, 0.5)), b = dir(surfacePos(g, 1, 0.5));
+    const ang = (p, q) => Math.acos(Math.max(-1, Math.min(1, p[0] * q[0] + p[1] * q[1] + p[2] * q[2])));
+    const deg = (ang(a, m) + ang(m, b)) * 180 / Math.PI;
+    if (deg > 1) ppd = Math.max(ppd, px[0] * sub[2] * P.wall / deg);
+  }
+  const strong = P.wall >= 1;
+  const W = clamp(Math.ceil(ppd * 360 / 512) * 512, 2048, strong ? 7680 : 4096);
+  const cube = clamp(Math.ceil(ppd * 90 / 256) * 256, 768, strong ? 2048 : 1536);
+  return [W, W / 2, cube];
+}
 async function createPanoPage(d, r) {
   if (!(SHELL && MASTER) && !(await hostHere(r))) {
     if (PREVIEW_SHELL) { await previewRelay(d, r, 'Starting the 360 page'); return; }
@@ -832,7 +921,7 @@ async function createPanoPage(d, r) {
   }
   let url = d.url || location.origin + contentUrl(d.src);
   // Igloo mode, and a cube camera sharp enough for the detail chosen (unless the address already sets them)
-  const [W, H, cubeRes] = d.res === 'max' ? [7680, 3840, 2048] : d.res === 'high' ? [4096, 2048, 2048] : d.res === 'low' ? [2048, 1024, 1024] : [3072, 1536, 1536];
+  const [W, H, cubeRes] = d.res === 'max' ? [7680, 3840, 2048] : d.res === 'high' ? [4096, 2048, 2048] : d.res === 'low' ? [2048, 1024, 1024] : d.res === 'std' ? [3072, 1536, 1536] : panoPageAuto();
   const add = (k, v) => { if (!new RegExp('[?&]' + k + '=').test(url)) url += (url.includes('?') ? '&' : '?') + k + '=' + v; };
   add('mode', 'igloo'); add('cube', cubeRes);
   const f = document.createElement('iframe');
@@ -1823,6 +1912,7 @@ function placeFrames() {
     defs.forEach((d, i) => {
       const r = rt.get(d.id);
       if (!r || !r.iframe || d.type !== 'web') return;
+      if (r.direct) { placeDirect(d, r, i); return; }
       const [u, v, w, h] = d.rect || [0, 0.4, 1, 0.2];
       const [pw, ph] = webPageSize(d);
       const bw = w * innerWidth, bh = h * innerHeight;
@@ -1839,6 +1929,7 @@ function placeFrames() {
   defs.forEach((d, i) => {
     const r = rt.get(d.id);
     if (!r || !r.iframe) return;
+    if (r.direct) { placeDirect(d, r, i); return; }
     const f = r.iframe;
     f.style.zIndex = String(2 + i);
     if (d.type === 'cube') {
@@ -1852,6 +1943,13 @@ function placeFrames() {
         display: d.visible === false || hh < 2 || (cube && !testOn) || testOn ? 'none' : 'block' });
     }
   });
+}
+function placeDirect(d, r, i) {
+  const b = directBox(d);
+  Object.assign(r.iframe.style, b ? { left: b.x + 'px', top: b.y + 'px', width: b.w + 'px', height: b.h + 'px', transform: 'none' } : {});
+  r.iframe.style.zIndex = String(4 + i);   // above the canvas picture and its overlay
+  r.iframe.style.pointerEvents = arranging() ? 'none' : 'auto';
+  r.iframe.style.display = !b || d.visible === false || testOn ? 'none' : 'block';
 }
 function buildCanvas() {
   const cube = activeCube();
@@ -1954,7 +2052,7 @@ function postStatus() {
     if (!r) continue;
     const v = r.video;
     layers[d.id] = {
-      loaded: r.loaded, error: r.error, kind: r.kind, aspect: r.aspect,
+      loaded: r.loaded, error: r.error, kind: r.kind, aspect: r.aspect, direct: !!r.direct,
       playing: v ? !v.paused : false, time: v ? v.currentTime : 0, duration: ytDuration(r) || (v && isFinite(v.duration) ? v.duration : 0), muted: v ? v.muted : false,
       ad: !!(r.yt && r.yt.ad), title: r.yt ? r.yt.title : undefined, proj: r.yt ? r.yt.proj : undefined, vsize: v ? [v.videoWidth, v.videoHeight] : null,
       slide: r.slides ? r.slides.index : null, slides: r.slides ? r.slides.files.length : null,
@@ -1976,6 +2074,7 @@ function setConfig(c) {
   computeLayout();
   for (const r of rt.values()) if (r.video && MASTER) r.video.volume = cfg.volume;
   if (MASTER && before !== geo()) for (const d of defs) { const r = rt.get(d.id); if (d.type === 'cube' && r && r.iframe) r.iframe.src = cubeSrc(d); }
+  for (const d of defs) { const r = rt.get(d.id); if (r && d.type === 'web' && r.key !== srcKey(d)) { disposeRt(r); rt.delete(d.id); createRt(d); } }
   placeFrames();
   positionFsButton();
   dirty = true;
@@ -2000,7 +2099,7 @@ function layerCmd(m) {
     case 'seek': if (v && isFinite(m.time)) v.currentTime = Math.max(0, m.time); break;
     case 'restart': if (v) { v.currentTime = 0; v.play().catch(() => {}); } break;
     case 'mute': r.userMuted = !!m.on; if (v) v.muted = !!m.on; break;
-    case 'reload': if (r.page && r.page.frame) { try { r.page.frame.contentWindow.location.reload(); } catch (e) { r.page.frame.src = r.page.frame.src; } } break;
+    case 'reload': if (r.direct && r.iframe) { try { r.iframe.contentWindow.location.reload(); } catch (e) { r.iframe.src = r.iframe.src; } } else if (r.page && r.page.frame) { try { r.page.frame.contentWindow.location.reload(); } catch (e) { r.page.frame.src = r.page.frame.src; } } break;
     case 'slide': if (r.slides) gotoSlide(r, m.index !== undefined ? m.index : r.slides.index + (m.delta || 0)); break;
     default: break;
   }
@@ -2015,12 +2114,12 @@ const commands = {
     // to the canvas window when it is open, else to the preview, which is then playing everything itself
     if (m.to === 'preview' ? !PREVIEW_SHELL : (!MASTER || PREVIEW)) return;
     const p = clientOfCanvas(m.cu, m.cv); if (!p) return;
-    if (PREVIEW) {
+    {
       // an embedded web page under the point takes it directly
       for (let i = defs.length - 1; i >= 0; i--) {
         const d = defs[i], r = rt.get(d.id);
         if (!r || !r.iframe || d.type !== 'web' || d.visible === false) continue;
-        const b = r.iframe.getBoundingClientRect(), [pw, ph] = webPageSize(d);
+        const b = r.iframe.getBoundingClientRect(), [pw, ph] = PREVIEW && !r.direct ? webPageSize(d) : [b.width, b.height];
         if (p[0] < b.left || p[0] > b.right || p[1] < b.top || p[1] > b.bottom) continue;
         framePointer(r.iframe, { type: m.type, x: (p[0] - b.left) * pw / b.width, y: (p[1] - b.top) * ph / b.height, buttons: m.type === 'up' ? 0 : 1, deltaY: m.deltaY });
         return;
@@ -2117,6 +2216,8 @@ addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && ['z', 'y'].includes(e.key.toLowerCase()) && MASTER && !(SHELL && webFocus && !arranging())) {
     e.preventDefault(); chan.postMessage({ t: 'undo', dir: e.key.toLowerCase() === 'y' || e.shiftKey ? 1 : -1 }); return;
   }
+  const dp = MASTER && !PREVIEW && !arranging() && frontDirect();
+  if (dp) { forwardKey(dp, e, 'keydown'); try { dp.contentWindow.focus(); } catch (err) { /* ignore */ } if (!['F11', 'F5'].includes(e.key)) e.preventDefault(); return; }
   if (webKey(e, 'keyDown')) return;
   const fp = MASTER && !PREVIEW && !arranging() && frontPage();
   if (fp) { forwardKey(fp.r.page.frame, e, 'keydown'); if (!['F11', 'F5'].includes(e.key)) e.preventDefault(); return; }
@@ -2132,7 +2233,7 @@ addEventListener('keydown', (e) => {
   }
   keys.add(k); keyNav();
 });
-addEventListener('keyup', (e) => { if (!MASTER) return; { const fp = !PREVIEW && frontPage(); if (fp) { forwardKey(fp.r.page.frame, e, 'keyup'); return; } } keys.delete(e.key.toLowerCase()); keyNav(); });
+addEventListener('keyup', (e) => { if (!MASTER) return; { const dp = !PREVIEW && !arranging() && frontDirect(); if (dp) { forwardKey(dp, e, 'keyup'); return; } } { const fp = !PREVIEW && frontPage(); if (fp) { forwardKey(fp.r.page.frame, e, 'keyup'); return; } } keys.delete(e.key.toLowerCase()); keyNav(); });
 function keyNav() {
   const t = topModel(); if (!t || modelOpts(t).mode !== 'walk') return;
   const has = (...a) => a.some((x) => keys.has(x));
@@ -2555,7 +2656,7 @@ function tick(dt) {
       for (const d of defs) {
         const r = rt.get(d.id); if (!r) continue;
         const v = r.video;
-        layers[d.id] = { loaded: r.loaded, error: r.error, kind: r.kind, aspect: r.aspect, size: r.size0 ? r.size0.toArray().map((x) => +x.toFixed(3)) : null, anim: !!r.mixer,
+        layers[d.id] = { loaded: r.loaded, error: r.error, kind: r.kind, aspect: r.aspect, direct: !!r.direct, size: r.size0 ? r.size0.toArray().map((x) => +x.toFixed(3)) : null, anim: !!r.mixer,
           playing: v ? !v.paused : false, time: v ? v.currentTime : 0, duration: ytDuration(r) || (v && isFinite(v.duration) ? v.duration : 0), muted: v ? v.muted : false,
           ad: !!(r.yt && r.yt.ad), title: r.yt ? r.yt.title : undefined, proj: r.yt ? r.yt.proj : undefined, vsize: v ? [v.videoWidth, v.videoHeight] : null,
           slide: r.slides ? r.slides.index : null, slides: r.slides ? r.slides.files.length : null };
