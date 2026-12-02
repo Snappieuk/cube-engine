@@ -1539,8 +1539,9 @@ if (MASTER && !PREVIEW) {
     const t = turnTarget(); if (!t) return;
     const d = defs.find((z) => z.id === t.id), r = rt.get(t.id); if (!d || !r) return;
     const dx = e.movementX || 0, dy = e.movementY || 0;
-    if (r.kind === 'pano') sendEdit(d.id, { yaw: (((d.yaw || 0) - dx * 0.1 + 540) % 360) - 180, pitch: clamp((d.pitch || 0) + dy * 0.07, -60, 60) });
-    else commands.spin({ id: d.id, dyaw: dx * 0.004, dpitch: dy * 0.003 });
+    // like a first-person game: mouse right looks right, mouse up looks up (the opposite of dragging the picture)
+    if (r.kind === 'pano') sendEdit(d.id, { yaw: (((d.yaw || 0) + dx * 0.1 + 540) % 360) - 180, pitch: clamp((d.pitch || 0) - dy * 0.07, -60, 60) });
+    else commands.spin({ id: d.id, dyaw: -dx * 0.004, dpitch: -dy * 0.003 });
     // hovering: the page sees the pointer at the crosshair
     const now = performance.now();
     if (now - look.last > 33) { look.last = now; const a = atCross(); if (a) forwardToFrame(a.pg.r.page.frame, { type: 'move', ...a.q, buttons: e.buttons }); }
