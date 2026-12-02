@@ -660,12 +660,15 @@ async function fadeTo(to, ms, gen) {
     await sleep(16);
   }
 }
+// each slide deck in a cue goes to the slide the cue was saved on
+function cueSlides(at) { for (const d of defs) { const r = rt.get(d.id); if (r && r.slides && r.loaded) gotoSlide(r, at === 'end' ? r.slides.files.length - 1 : d.slide | 0); } }
 async function startCue(m) {
   const gen = ++cueGen;
-  if (m.trans !== 'fade') { setLayers(m.layers || []); fade = fadeTarget = 1; dirty = true; sendSync(true); return; }
+  if (m.trans !== 'fade') { setLayers(m.layers || []); cueSlides(m.slideAt); fade = fadeTarget = 1; dirty = true; sendSync(true); return; }
   const half = Math.max(50, (m.dur || 0.8) * 500);
   if (!(await fadeTo(0, half * fade, gen))) return;
   setLayers(m.layers || []);
+  cueSlides(m.slideAt);
   const t1 = performance.now();
   while (performance.now() - t1 < 4000 && defs.some((d) => { const r = rt.get(d.id); return r && !r.loaded && !r.error; })) { await sleep(60); if (gen !== cueGen) return; }
   await fadeTo(1, half, gen);
@@ -919,11 +922,12 @@ async function createRt(d) {
       if (animations.length) { r.mixer = new THREE.AnimationMixer(obj); animations.forEach((a) => r.mixer.clipAction(a).play()); }
       r.loaded = true;
     } else if (d.media === 'slides') {
-      r.slides = { files: d.files, index: 0, texs: [] };
-      r.slides.texs[0] = await loadImage(d.files[0]);
-      r.aspect = r.slides.texs[0].image.width / r.slides.texs[0].image.height;
+      const i0 = clamp(d.slide | 0, 0, d.files.length - 1);   // a cue can start the deck part-way through
+      r.slides = { files: d.files, index: i0, texs: [] };
+      r.slides.texs[i0] = await loadImage(d.files[i0]);
+      r.aspect = r.slides.texs[i0].image.width / r.slides.texs[i0].image.height;
       r.kind = 'flat'; r.loaded = true;
-      preloadSlide(r, 1);
+      preloadSlide(r, i0 + 1); preloadSlide(r, i0 - 1);
     } else if (d.media === 'video') {
       let v;
       if (MASTER) {

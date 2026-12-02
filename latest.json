@@ -1,10 +1,10 @@
 {
   "engine": {
-    "version": "1.1.26",
-    "file": "engine/1.1.26.tar.gz",
-    "sha256": "0c889c1c8bdc9c774a70586f50012d6092c72b442fed935f48f5c11c936f84cc",
+    "version": "1.1.27",
+    "file": "engine/1.1.27.tar.gz",
+    "sha256": "7e3f42a9f90a598b9305f8e9ed7c622d81ae8065c44d8b7cad1393d789adfe28",
     "minShell": "1.1.0",
-    "size": 1534459
+    "size": 1534776
   },
   "shell": {
     "version": "1.1.3",
@@ -12,6 +12,6 @@
     "sha256": "8128832a58f2de98f4cc754799ec3ef0cd9e99c46fbd716c914af9f6a3f2a199",
     "size": 32470
   },
-  "published": "2026-12-02T11:54:55.858Z",
-  "notes": "Go starts cues from the first one"
+  "published": "2026-12-02T12:00:21.555Z",
+  "notes": "Cues remember slides, Loop for the whole list"
 }

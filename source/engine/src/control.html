@@ -153,6 +153,8 @@
   #layers{max-height:30%}
   #cues{max-height:34%;flex:none;padding:4px 0 6px}
   #app.nocues #cuehead,#app.nocues #cues{display:none}
+  #cueloop{margin-right:6px;font-family:var(--mono);font-size:9.5px;letter-spacing:.16em;text-transform:uppercase}
+  #cueloop.on{background:var(--on);border-color:#8a8a8a;color:#fff}
   .ph .mini{height:18px;padding:0 7px;font-size:10px;margin-left:3px}
   .ph .mini.go{background:#2f6b3f;font-weight:700;letter-spacing:1px}
   .ph .mini.go:hover{background:#3a8250}
@@ -482,7 +484,7 @@
     <section class="pane" id="rightpane">
       <div class="ph glyph"><span class="ptl">Layers</span><span class="sp"></span><span class="dim">top is in front</span><button class="fold" id="sidefold" title="Fold this side away">»</button></div>
       <div id="layers" class="scroll"></div>
-      <div class="ph glyph" id="cuehead">Cues<span class="sp"></span><button id="cueprev" class="mini" title="Back (clicker / Page Up)">◀</button><button id="cuego" class="mini go" title="Go to the selected cue">GO</button><button id="cuenext" class="mini" title="Next (clicker / Page Down)">▶</button></div>
+      <div class="ph glyph" id="cuehead">Cues<span class="sp"></span><button id="cueloop" class="mini" title="LOOP|After the last cue, go back to the first. Applies to Go, the arrows, a clicker and timed cues.">Loop</button><button id="cueprev" class="mini" title="Back (clicker / Page Up)">◀</button><button id="cuego" class="mini go" title="Go to the selected cue">GO</button><button id="cuenext" class="mini" title="Next (clicker / Page Down)">▶</button></div>
       <div id="cues" class="scroll"></div>
       <div class="ph glyph">Parameters</div>
       <div id="props" class="scroll"></div>

@@ -939,16 +939,21 @@ function addLayerDirect(l) { layers.push(l); sel = l.id; pushLayers(); hintIfClo
 // ------------------------------------------------------------ cues (a running order, like an Igloo playlist)
 let cues = [], cueSel = -1, cueLive = -1, cueTimer = null, cueEnds = 0;
 const cloneLayers = (ls) => JSON.parse(JSON.stringify(ls));
-function goCue(i) {
+// the canvas as it is now, for a cue: including the slide each deck is showing
+const snapLayers = () => cloneLayers(layers).map((l) => (l.media === 'slides' && typeof lstat(l.id).slide === 'number' ? { ...l, slide: lstat(l.id).slide } : l));
+const nextCue = (i) => (i + 1 < cues.length ? i + 1 : cfg.cueLoop ? 0 : i);
+// slideAt 'end': the cue's slide decks start on their last slide (stepping back into it with the clicker)
+function goCue(i, slideAt) {
   if (i < 0 || i >= cues.length) return;
   const c = cues[i];
   cueLive = i; cueSel = i;
   layers = cloneLayers(c.layers);
+  if (slideAt === 'end') layers = layers.map((l) => (l.media === 'slides' && l.files ? { ...l, slide: l.files.length - 1 } : l));
   sel = layers.length ? layers[layers.length - 1].id : null;
-  chan.postMessage({ t: 'cue', layers, trans: c.trans || 'fade', dur: c.dur ?? 0.8 });
+  chan.postMessage({ t: 'cue', layers, trans: c.trans || 'fade', dur: c.dur ?? 0.8, slideAt });
   saveConfig(); renderLayers(); renderProps();
   clearTimeout(cueTimer); cueEnds = 0;
-  if (c.auto > 0) { cueEnds = Date.now() + c.auto * 1000; cueTimer = setTimeout(() => { if (cueLive === i) goCue(i + 1 < cues.length ? i + 1 : (c.loop ? 0 : i)); }, c.auto * 1000); }
+  if (c.auto > 0) { cueEnds = Date.now() + c.auto * 1000; cueTimer = setTimeout(() => { if (cueLive === i && nextCue(i) !== i) goCue(nextCue(i)); }, c.auto * 1000); }
   renderCues();
 }
 // the clicker's next and back: step through slides first, then move to the next cue
@@ -959,7 +964,9 @@ function stepShow(dir) {
     const at = st.slide || 0;
     if ((dir > 0 && at < st.slides - 1) || (dir < 0 && at > 0) || !cues.length) { cmd(sl.id, 'slide', { delta: dir }); return; }
   }
-  if (cues.length) goCue(clamp((cueLive < 0 ? (dir > 0 ? -1 : 1) : cueLive) + dir, 0, cues.length - 1));
+  if (!cues.length) return;
+  const to = cueLive >= 0 && dir > 0 ? nextCue(cueLive) : clamp((cueLive < 0 ? (dir > 0 ? -1 : 1) : cueLive) + dir, 0, cues.length - 1);
+  if (to !== cueLive) goCue(to, dir < 0 ? 'end' : undefined);
 }
 function renderCues() {
   const box = $('cues');
@@ -984,8 +991,8 @@ function renderCueTail() {
   box.innerHTML = '';
   const c = cues[cueSel];
   const bar = h('div', { class: 'cuebar' },
-    h('button', { onclick: () => { cues.splice(cueSel + 1, 0, { id: newId(), name: 'Cue ' + (cues.length + 1), layers: cloneLayers(layers), trans: 'fade', dur: 0.8, auto: 0 }); cueSel = cueSel + 1; saveConfig(); renderCues(); }, title: 'Remember the canvas as it is now' }, '+ Cue'),
-    c ? h('button', { onclick: () => { c.layers = cloneLayers(layers); saveConfig(); renderCues(); impStatus(`"${c.name}" now matches the canvas.`); }, title: 'Replace this cue with the canvas as it is now' }, 'Update') : null,
+    h('button', { onclick: () => { cues.splice(cueSel + 1, 0, { id: newId(), name: 'Cue ' + (cues.length + 1), layers: snapLayers(), trans: 'fade', dur: 0.8, auto: 0 }); cueSel = cueSel + 1; saveConfig(); renderCues(); }, title: 'Remember the canvas as it is now' }, '+ Cue'),
+    c ? h('button', { onclick: () => { c.layers = snapLayers(); saveConfig(); renderCues(); impStatus(`"${c.name}" now matches the canvas.`); }, title: 'Replace this cue with the canvas as it is now' }, 'Update') : null,
     c ? h('button', { onclick: async () => { const n = ((await ask('Cue name:', { input: c.name, ok: 'Rename' })) || '').trim(); if (n) { c.name = n; saveConfig(); renderCues(); } } }, 'Rename') : null,
     c ? h('button', { class: 'icon', title: 'Move up', onclick: () => { if (cueSel > 0) { [cues[cueSel - 1], cues[cueSel]] = [cues[cueSel], cues[cueSel - 1]]; if (cueLive === cueSel) cueLive--; else if (cueLive === cueSel - 1) cueLive++; cueSel--; saveConfig(); renderCues(); } } }, '▲') : null,
     c ? h('button', { class: 'icon', title: 'Move down', onclick: () => { if (cueSel < cues.length - 1) { [cues[cueSel + 1], cues[cueSel]] = [cues[cueSel], cues[cueSel + 1]]; if (cueLive === cueSel) cueLive++; else if (cueLive === cueSel + 1) cueLive--; cueSel++; saveConfig(); renderCues(); } } }, '▼') : null,
@@ -995,8 +1002,7 @@ function renderCueTail() {
     box.append(seg('Transition', [['fade', 'Fade'], ['cut', 'Cut']], c.trans || 'fade', (v) => { c.trans = v; saveConfig(); renderCues(); }));
     if (c.trans !== 'cut') box.append(slider('Fade time', 0.2, 5, 0.1, c.dur ?? 0.8, (v) => { c.dur = v; saveConfig(); }, 's', 1));
     box.append(slider('Next after', 0, 600, 1, c.auto || 0, (v) => { c.auto = v; saveConfig(); }, 's'),
-      h('p', { class: 'hint' }, '0 s waits for Next. Use a time to run cues on their own, for a looping display.'),
-      check('Loop to the start', !!c.loop, (v) => { c.loop = v; saveConfig(); }));
+      h('p', { class: 'hint' }, '0 s waits for Next. Use a time to run cues on their own. Turn on Loop at the top of Cues for a display that repeats.'));
   }
 }
 setInterval(() => { if (cueEnds) { const el = document.querySelector('.cue.live .cmeta'); const c = cues[cueLive]; if (el && c) el.textContent = (c.trans === 'cut' ? 'Cut' : `Fade ${c.dur ?? 0.8}s`) + `, next in ${Math.max(0, Math.ceil((cueEnds - Date.now()) / 1000))}s`; } }, 500);
@@ -1005,9 +1011,11 @@ $('cuego').addEventListener('click', () => {
   if (!cues.length) return;
   if (cueLive < 0) goCue(0);
   else if (cueSel >= 0 && cueSel !== cueLive) goCue(cueSel);
-  else goCue(Math.min(cueLive + 1, cues.length - 1));
+  else goCue(nextCue(cueLive));
 });
 $('cueprev').addEventListener('click', () => stepShow(-1));
+function renderCueLoop() { $('cueloop').classList.toggle('on', !!cfg.cueLoop); }
+$('cueloop').addEventListener('click', () => { cfg.cueLoop = !cfg.cueLoop; saveConfig(); renderCueLoop(); });
 $('cuenext').addEventListener('click', () => stepShow(1));
 
 const UNITS = [[1, 'Metres'], [0.01, 'Centimetres'], [0.001, 'Millimetres'], [0.0254, 'Inches'], [0.3048, 'Feet']];
@@ -2518,7 +2526,7 @@ addEventListener('resize', drawPreview);
   undoBaseline();
   // the window's own minimise, maximise and close buttons, in the top bar's colours
   if (SHELL && window.cubeShell.setTitleBar) window.cubeShell.setTitleBar({ color: '#0e0e0e', symbolColor: '#cdcdcd', height: 34 });
-  applyCuesShown();
+  applyCuesShown(); renderCueLoop();
   if (SHELL && window.cubeShell.updateOk) { window.cubeShell.updateOk(); window.cubeShell.setUpdateAuto(cfg.updateAuto !== false); }
   sel = layers.length ? layers[layers.length - 1].id : null;
   if (SHELL) {
