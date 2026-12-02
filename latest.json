@@ -1,10 +1,10 @@
 {
   "engine": {
-    "version": "1.1.34",
-    "file": "engine/1.1.34.tar.gz",
-    "sha256": "4699409def98d58e9aa344428ff75c1a1a03cb5201a4a8e9cb6d9b97f7a7e6ed",
+    "version": "1.1.35",
+    "file": "engine/1.1.35.tar.gz",
+    "sha256": "fb038bc1cc2146290651cf3d2bb773c4e2d0f83a5e348d36065dace8816056e1",
     "minShell": "1.1.0",
-    "size": 1633560
+    "size": 1635564
   },
   "shell": {
     "version": "1.1.4",
@@ -12,6 +12,6 @@
     "sha256": "ed582ab3d3b848909ec95692e49fb1f3a456becab50dc35991bafb5bae6d89c8",
     "size": 33004
   },
-  "published": "2026-12-02T12:48:18.282Z",
-  "notes": "Node editor shows what the canvas shows, in a small viewer you can fold away."
+  "published": "2026-12-02T12:59:33.825Z",
+  "notes": "Several Out boxes, laid on top of each other. Custom surface material written in code. 'Your own code' style is back for simple visuals. Pixelate goes much finer."
 }

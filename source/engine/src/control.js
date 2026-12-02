@@ -1,6 +1,6 @@
 // Cube Engine control panel (v3): library, merged-canvas editor with live preview, layers, sessions and setup.
 import { createNodeEditor } from './nodeeditor.js';
-import { OPS, FAMS, nodeName, graphFromVisual } from './ops.js';
+import { OPS, FAMS, nodeName, graphFromVisual, MAT_CODE, CODE_START } from './ops.js';
 import { SURFS, LAYOUTS, TILED, contentUrl, newId, mergeConfig, eyeOf, stackLayout, surfacePx, autoAssign, screenInfo, matchScreen, cornersFor,
   canvasDims, presets, bands, layerFromItem, TYPE_LABEL, MODEL_DEFAULTS, PERF, panoCoverage, youtubeId, resolveProj,
   RIGS, rigOf, rigNames, rigMaster, surfLabel, presetKeys, tiledFractions, rigToSurfs, surfAxes, surfBand, halfCubeTemplate, groupSubs, VISUAL_TEMPLATE, inStep } from './shared.js';
@@ -802,7 +802,7 @@ function renderColourProps(box, l) {
   slider('Opacity', 0, 100, 1, Math.round((l.opacity ?? 1) * 100), (v) => updateLayer(l.id, { opacity: v / 100 }), '%'),
   h('p', { class: 'hint' }, 'A colour wash behind or over other layers. Lower the opacity to tint what is underneath.'));
 }
-const VIS_STYLES = [['flow', 'Flow'], ['aurora', 'Aurora'], ['cells', 'Cells'], ['contours', 'Contours'], ['lattice', 'Lattice'], ['stars', 'Stars'], ['custom', 'Custom']];
+const VIS_STYLES = [['flow', 'Flow'], ['aurora', 'Aurora'], ['cells', 'Cells'], ['contours', 'Contours'], ['lattice', 'Lattice'], ['stars', 'Stars'], ['custom', 'Your own code']];
 const VIS_PALETTES = [
   ['Ocean', '#0a1428', '#2a6db0', '#f0a860'], ['Ember', '#160805', '#a8341c', '#ffc35a'], ['Neon', '#0a0418', '#7b2ff7', '#18e0d0'],
   ['Forest', '#06120a', '#2f7d4a', '#d9e8a0'], ['Mono', '#050505', '#5a5a5a', '#f2f2f2'], ['Candy', '#1a0820', '#e0508a', '#7fd4ff'],
@@ -817,13 +817,22 @@ function renderVisualProps(box, l, kind) {
       h('button', { onclick: async () => { if (await ask('Go back to a simple style? The node graph is removed.', { ok: 'Use a style' })) { const v = { ...l.visual }; delete v.graph; updateLayer(l.id, { visual: v }, true); closeNodes(); showTab('canvas'); } } }, 'Use a simple style')),
       h('p', { class: 'hint' }, 'This visual is made from nodes. Its look is set in the node editor.'));
   } else {
-    const styleSel = h('select', { class: 'grow', onchange: (e) => set({ style: e.target.value }, true) }, VIS_STYLES.filter(([k]) => k !== 'custom').map(([k, name]) => h('option', { value: k, selected: (o.style || 'flow') === k }, name)));
+    const styleSel = h('select', { class: 'grow', onchange: (e) => set({ style: e.target.value }, true) }, VIS_STYLES.map(([k, name]) => h('option', { value: k, selected: (o.style || 'flow') === k }, name)));
     const pick = (label, key, def) => { const inp = h('input', { type: 'color', class: 'cpick', value: o[key] || def, title: label }); inp.addEventListener('input', () => set({ [key]: inp.value })); return inp; };
     box.append(h('div', { class: 'row' }, h('label', {}, 'Style'), styleSel),
       h('div', { class: 'row' }, h('label', {}, 'Colours'), h('div', { class: 'palpick grow' }, VIS_PALETTES.map(([name, a, b, c]) => h('button', { title: name, onclick: () => set({ c1: a, c2: b, c3: c }, true) }, h('i', { style: `background:${a}` }), h('i', { style: `background:${b}` }), h('i', { style: `background:${c}` }))))),
       h('div', { class: 'row' }, h('label', {}, ''), pick('Background', 'c1', '#0a1428'), pick('Main', 'c2', '#2a6db0'), pick('Highlight', 'c3', '#f0a860')),
-      slider('Scale', 1, 100, 1, o.scale ?? 50, (v) => set({ scale: v }), '%'),
-      h('div', { class: 'transport' }, h('button', { onclick: () => editInNodes(l) }, 'Open node editor')),
+      ...(o.style === 'custom' ? [] : [slider('Scale', 1, 100, 1, o.scale ?? 50, (v) => set({ scale: v }), '%')]));
+    if (o.style === 'custom') {   // the whole look written as a shader
+      const ta = h('textarea', { class: 'code', spellcheck: 'false', rows: 14 }); ta.value = o.code || VISUAL_TEMPLATE;
+      const apply = () => set({ code: ta.value }, true);
+      ta.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); apply(); } if (e.key === 'Tab') { e.preventDefault(); ta.setRangeText('  ', ta.selectionStart, ta.selectionEnd, 'end'); } });
+      const err = lstat(l.id).error;
+      box.append(ta, h('div', { class: 'transport' }, h('button', { onclick: apply }, 'Apply'), h('span', { class: 'muted' }, 'Ctrl+Enter'), h('button', { onclick: () => { ta.value = VISUAL_TEMPLATE; apply(); } }, 'Start again')),
+        ...(err ? [h('p', { class: 'hint err' }, err)] : []),
+        h('p', { class: 'hint' }, 'Write art(p, uv, t) returning a colour. Shadertoy shaders with mainImage also work. The node editor has a Shader code box too, for mixing code with other boxes.'));
+    }
+    box.append(h('div', { class: 'transport' }, h('button', { onclick: () => editInNodes(l) }, 'Open node editor')),
       h('p', { class: 'hint' }, 'Builds the look from boxes connected together, starting from this style.'));
   }
   box.append(seg('Fill', [['room', 'Whole room'], ['box', 'A box']], o.fill === 'box' ? 'box' : 'room', (v) => {
@@ -920,13 +929,13 @@ function renderNodeProps(box, l, n) {
       continue;
     }
     if (p.type === 'num') box.append(slider(p.label, p.min, p.max, p.step, val(p), (v) => setP(p.k, v), '', p.step < 0.01 ? 3 : p.step < 1 ? 2 : 0));
-    else if (p.type === 'seg') box.append(seg(p.label, p.opts.map((o, i) => [String(i), o]), String(val(p) | 0), (v) => setP(p.k, +v, true)));
+    else if (p.type === 'seg') box.append(seg(p.label, p.opts.map((o, i) => [String(i), o]), String(val(p) | 0), (v) => { setP(p.k, +v, true); if (nodeEd) nodeEd.render(); }));
     else if (p.type === 'code') {
-      const ta = h('textarea', { class: 'code', spellcheck: 'false', rows: 16 }); ta.value = val(p) || '';
+      const ta = h('textarea', { class: 'code', spellcheck: 'false', rows: 16 }); ta.value = val(p) || (n.type === 'glslmat' ? MAT_CODE : CODE_START);
       const apply = () => setP('code', ta.value, true);
       ta.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); apply(); } if (e.key === 'Tab') { e.preventDefault(); ta.setRangeText('  ', ta.selectionStart, ta.selectionEnd, 'end'); } });
       box.append(ta, h('div', { class: 'transport' }, h('button', { onclick: apply }, 'Apply'), h('span', { class: 'muted' }, 'Ctrl+Enter')),
-        h('p', { class: 'hint' }, 'Write art(P, uv, t) returning a colour, or paste a Shadertoy shader. tex0(uv) and tex1(uv) read the wired inputs.'));
+        h('p', { class: 'hint' }, op.codeHint || 'Write art(P, uv, t) returning a colour, or paste a Shadertoy shader. tex0(uv) and tex1(uv) read the connected pictures.'));
     }
   }
   for (const p of cols) { const inp = h('input', { type: 'color', class: 'cpick', value: val(p) }); inp.addEventListener('input', () => setP(p.k, inp.value)); box.append(h('div', { class: 'row' }, h('label', {}, p.label), inp)); }

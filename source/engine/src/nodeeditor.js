@@ -2,7 +2,7 @@
 // to input (left). Each family has its own colour: TOPs (pictures), CHOPs (numbers), SOPs (3D shapes), MATs and COMPs.
 // Dragging a CHOP's output onto another operator drives one of its settings, like exporting in TouchDesigner.
 // Drag empty space to pan, scroll to zoom, Tab or right-click for the operator menu.
-import { OPS, OP_CATS, FAMS, PORT, CODE_START, nodeName, freshName } from './ops.js';
+import { OPS, OP_CATS, FAMS, PORT, nodeName, freshName, defaultsOf } from './ops.js';
 
 const h = (tag, attrs = {}, ...kids) => {
   const el = document.createElement(tag);
@@ -105,7 +105,7 @@ export function createNodeEditor(host, api) {
   const toWorld = (x, y) => { const r = area.getBoundingClientRect(); return [(x - r.left - E.pan[0]) / E.zoom, (y - r.top - E.pan[1]) / E.zoom]; };
   const applyView = () => { world.style.transform = `translate(${E.pan[0]}px, ${E.pan[1]}px) scale(${E.zoom})`; };
   const newId = (g) => { const id = 'n' + (g.next || g.nodes.length + 1); g.next = (g.next || g.nodes.length + 1) + 1; return g.nodes.some((n) => n.id === id) ? newId(g) : id; };
-  const defaults = (type) => Object.fromEntries((OPS[type].params || []).filter((p) => !p.hidden).map((p) => [p.k, p.type === 'code' ? CODE_START : p.def]));
+  const defaults = defaultsOf;
 
   function portPos(n, kind, k) {   // a port's centre, in editor units
     const op = OPS[n.type];
@@ -131,7 +131,7 @@ export function createNodeEditor(host, api) {
       const ins = op.ins.map((t, k) => h('span', { class: 'ne-port in', 'data-k': k, 'data-t': t, style: `top:${portY(op, k) - 7}px;--pc:${PORT[t][1]}`, title: (op.inNames ? op.inNames[k] + ': ' : op.ins.length > 1 ? 'Input ' + (k + 1) + ': ' : 'Input: ') + PORT[t][0] }));
       const outp = op.out ? h('span', { class: 'ne-port out', style: `top:${HEAD + bh / 2 - 7}px;--pc:${PORT[op.out][1]}`, title: 'Output: ' + PORT[op.out][0] + '. Drag from here to connect.' }) : null;
       const box = h('div', { class: `ne-node fam-${op.fam}` + (n.id === sel || E.multi.has(n.id) ? ' on' : ''), style: `left:${n.x}px;top:${n.y}px;width:${NW}px;--fc:${FAMC[op.fam]}`, 'data-id': n.id },
-        h('div', { class: 'ne-head' }, h('span', { class: 'ne-name' }, nodeName(n)), h('span', { class: 'ne-tag' }, n.type === 'out' ? 'canvas' : op.kind)),
+        h('div', { class: 'ne-head' }, h('span', { class: 'ne-name' }, nodeName(n)), h('span', { class: 'ne-tag' }, n.type === 'out' ? ((n.params && (n.params.show | 0)) ? 'hidden' : 'canvas') : op.kind)),
         h('div', { class: 'ne-body', style: `height:${bh}px` }, cv), ...ins, outp);
       world.append(box);
       E.boxes.set(n.id, { box, cv, n, op });
@@ -184,7 +184,7 @@ export function createNodeEditor(host, api) {
       g.links.push({ from: from.id, to: n.id, port: k });
       // put it between the operator and the one wire it fed, when the new one passes the same kind on
       const fed = g.links.filter((l) => l.from === from.id && l.to !== n.id && !l.param);
-      if (fed.length === 1 && op.out === OPS[from.type].out && type !== 'out') fed[0].from = n.id;
+      if (fed.length === 1 && op.out === OPS[from.type].out) fed[0].from = n.id;
       // push what comes after the new one to its right so wires run forwards
       const down = new Set(), todo = [n.id];
       while (todo.length) { const id = todo.pop(); for (const l of g.links) if (l.from === id && !down.has(l.to)) { down.add(l.to); todo.push(l.to); } }
@@ -205,7 +205,7 @@ export function createNodeEditor(host, api) {
   function openAdd(x, y, from, at) {
     closeMenu();
     const pos = at || toWorld(x, y);
-    const ok = (type, op) => type !== 'out' && (!from || fits(from, op) >= 0);
+    const ok = (type, op) => !from || fits(from, op) >= 0;
     const fams = FAMS.filter(([f]) => Object.entries(OPS).some(([type, op]) => op.fam === f && ok(type, op)));
     if (!fams.length) return;
     let fam = from && fams.some(([f]) => f === OPS[from.type].fam) ? OPS[from.type].fam : fams[0][0];
@@ -275,17 +275,18 @@ export function createNodeEditor(host, api) {
     const g = G();
     const act = (label, fn, danger) => h('button', { class: 'ctxitem' + (danger ? ' danger' : ''), onclick: () => { closeMenu(); fn(); } }, h('span', {}, label));
     const list = [];
-    if (n.type !== 'out') list.push(act('Duplicate', () => { const c = JSON.parse(JSON.stringify(n)); c.id = newId(g); c.name = freshName(g, n.type); c.x += 30; c.y += 30; g.nodes.push(c); save(true); api.select(c.id); render(); }));
+    list.push(act('Duplicate', () => { const c = JSON.parse(JSON.stringify(n)); c.id = newId(g); c.name = freshName(g, n.type); c.x += 30; c.y += 30; g.nodes.push(c); save(true); api.select(c.id); render(); }));
     list.push(act('Disconnect inputs', () => { g.links = g.links.filter((l) => l.to !== n.id || l.param); save(true); render(); }));
     if (g.links.some((l) => l.to === n.id && l.param)) list.push(act('Stop numbers changing its settings', () => { g.links = g.links.filter((l) => !(l.to === n.id && l.param)); save(true); render(); api.select(n.id); }));
     list.push(act('Copy', () => { if (!E.multi.has(n.id)) setSel([n.id]); copySel(); }));
-    if (n.type !== 'out') list.push(h('div', { class: 'ctxsep' }), act(E.multi.size > 1 && E.multi.has(n.id) ? `Delete ${E.multi.size} boxes` : 'Delete', () => { if (!E.multi.has(n.id)) setSel([n.id]); removeSelected(); }, true));
+    if (n.type !== 'out' || outCount() > 1) list.push(h('div', { class: 'ctxsep' }), act(E.multi.size > 1 && E.multi.has(n.id) ? `Delete ${E.multi.size} boxes` : 'Delete', () => { if (!E.multi.has(n.id)) setSel([n.id]); removeSelected(); }, true));
     E.menu = h('div', { class: 'ctx' }, h('div', { class: 'ctxhead', style: `--c:${FAMC[OPS[n.type].fam]}` }, h('span', { class: 'ctxname' }, nodeName(n)), h('span', { class: 'tag' }, OPS[n.type].kind)), ...list);
     placeMenu(x, y);
   }
+  function outCount() { return G().nodes.filter((n) => n.type === 'out').length; }
   function removeNode(id, batch) {
     const g = G(), n = g.nodes.find((x) => x.id === id);
-    if (!n || n.type === 'out') return;
+    if (!n || (n.type === 'out' && outCount() < 2)) return;
     // join what fed it to what it fed, so deleting a filter keeps the chain going
     const op = OPS[n.type];
     const inL = g.links.find((l) => l.to === id && !l.param && (l.port | 0) === 0), outs = g.links.filter((l) => l.from === id && !l.param);
@@ -309,7 +310,8 @@ export function createNodeEditor(host, api) {
   function markSel() { const one = api.selected(); for (const [id, b] of E.boxes) b.box.classList.toggle('on', E.multi.has(id) || id === one); }
   function setSel(ids, focus) { E.multi = new Set(ids); api.select(focus !== undefined ? focus : ids.length === 1 ? ids[0] : null); markSel(); }
   function removeSelected() {
-    const ids = [...E.multi].filter((id) => { const n = G().nodes.find((x) => x.id === id); return n && n.type !== 'out'; });
+    let keepOut = outCount() - 1;   // at least one Out stays
+    const ids = [...E.multi].filter((id) => { const n = G().nodes.find((x) => x.id === id); if (n && n.type === 'out') { if (keepOut <= 0) return false; keepOut--; } return !!n; });
     if (!ids.length && api.selected()) ids.push(api.selected());
     for (const id of ids) removeNode(id, true);
     E.multi.clear(); save(true); render();
@@ -317,7 +319,7 @@ export function createNodeEditor(host, api) {
   // copy and paste, inside this network or into another visual's
   function copySel() {
     const g = G(), ids = new Set([...E.multi, api.selected()].filter(Boolean));
-    const nodes = g.nodes.filter((n) => ids.has(n.id) && n.type !== 'out');
+    const nodes = g.nodes.filter((n) => ids.has(n.id));
     if (!nodes.length) return;
     const clip = JSON.stringify({ nodes, links: g.links.filter((l) => ids.has(l.from) && ids.has(l.to)) });
     try { localStorage.setItem('cubeNodesClip', clip); } catch (e) { /* too big */ }
@@ -467,7 +469,7 @@ export function createNodeEditor(host, api) {
     try {
       const big = !view.classList.contains('small');
       const res = await api.thumbs(big ? 480 : 0, big ? 240 : 0);
-      { const g = G(), o = g.nodes.find((n) => n.type === 'out'); viewNote.hidden = !!(o && g.links.some((l) => l.to === o.id && !l.param)); }
+      { const g = G(), outs = g.nodes.filter((n) => n.type === 'out'); viewNote.hidden = outs.some((o) => g.links.some((l) => l.to === o.id && !l.param)); }
       if (res && res.big) {
         const t = res.big, ctx = viewCv.getContext('2d'), img = ctx.createImageData(t.w, t.h);
         for (let y = 0; y < t.h; y++) img.data.set(t.data.subarray((t.h - 1 - y) * t.w * 4, (t.h - y) * t.w * 4), y * t.w * 4);

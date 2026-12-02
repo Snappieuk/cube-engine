@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { VISUAL_TEMPLATE } from './shared.js';
-import { OPS } from './ops.js';
+import { OPS, MAT_CODE } from './ops.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 export { VISUAL_TEMPLATE };
 
@@ -316,11 +316,27 @@ void main(){
   gl_FragColor = vec4(textureCube(uCube, d).rgb, 1.0);
 }`;
 
+const MAT_VERT = `varying vec3 vN, vP; varying vec2 vUv;
+void main(){ vUv = uv; vec4 wp = modelMatrix * vec4(position, 1.0); vP = wp.xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * wp; }`;
+const MAT_HEAD = `precision highp float;
+uniform float uTime; uniform sampler2D uIn0; varying vec3 vN, vP; varying vec2 vUv;
+const float PI = 3.14159265;
+float lit(vec3 n){ return max(dot(normalize(n), normalize(vec3(0.5, 0.8, 0.6))), 0.0); }
+float rim(vec3 n, vec3 p){ return pow(1.0 - max(dot(normalize(n), normalize(cameraPosition - p)), 0.0), 2.0); }
+vec4 tex0(vec2 q){ return texture2D(uIn0, q); }
+float h31(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float vnoise(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(h31(i), h31(i + vec3(1,0,0)), f.x), mix(h31(i + vec3(0,1,0)), h31(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(h31(i + vec3(0,0,1)), h31(i + vec3(1,0,1)), f.x), mix(h31(i + vec3(0,1,1)), h31(i + vec3(1,1,1)), f.x), f.y), f.z); }`;
+const MAT_MAIN = `void main(){ vec3 n = normalize(vN); if(!gl_FrontFacing) n = -n; gl_FragColor = vec4(surface(n, vP, vUv, uTime), 1.0); }`;
+
 export function createGraphRunner() {
   const G = { mats: new Map(), rts: new Map(), quad: new FullScreenQuad(null), errors: {}, out: null,
     chops: new Map(), sops: new Map(), mat3: new Map(), meshes: new Map(), cams: new Map(), lights: new Map(), scenes: new Map(),
     lastT: null, histT: 0, cookAllUntil: 0, graph: null, nodes: new Map() };
   const vert = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+  const compMat = new THREE.ShaderMaterial({ uniforms: { uA: { value: BLACK }, uB: { value: BLACK }, uOp: { value: 1 }, uMode: { value: 0 } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: 'uniform sampler2D uA, uB; uniform float uOp; uniform int uMode; varying vec2 vUv; void main(){ vec3 a = texture2D(uA, vUv).rgb, b = texture2D(uB, vUv).rgb; vec3 o = uMode == 1 ? a + b : uMode == 2 ? 1.0 - (1.0 - a) * (1.0 - b) : b; gl_FragColor = vec4(mix(a, o, uOp), 1.0); }', depthTest: false, depthWrite: false });
   const equiMat = new THREE.ShaderMaterial({ uniforms: { uCube: { value: null }, uRot: { value: new THREE.Matrix3() } }, vertexShader: vert, fragmentShader: EQUI, depthTest: false, depthWrite: false });
   const matFor = (renderer, type, code) => {
     const key = type === 'code' ? 'code:' + code : type;
@@ -444,6 +460,7 @@ export function createGraphRunner() {
     function mat(n) {
       if (matMemo.has(n.id)) return matMemo.get(n.id);
       matMemo.set(n.id, null);
+      if (n.type === 'glslmat') { const cm = customMat(n); matMemo.set(n.id, cm); return cm; }
       let m = G.mat3.get(n.id);
       const want = n.type === 'phong' ? 'MeshPhongMaterial' : 'MeshBasicMaterial';
       if (!m || m.type !== want) { if (m) m.dispose(); m = new THREE[want]({ side: THREE.DoubleSide }); G.mat3.set(n.id, m); }
@@ -455,6 +472,30 @@ export function createGraphRunner() {
       if ((m.map || null) !== map) { m.map = map; m.needsUpdate = true; }
       matMemo.set(n.id, m);
       return m;
+    }
+    // a surface the user writes in GLSL. It is compiled once per change of code, and a broken one shows as dark red.
+    function customMat(n) {
+      const code = (n.params && n.params.code) || MAT_CODE;
+      let e = G.mat3.get(n.id);
+      if (!e || e.code !== code) {
+        if (e && e.dispose) e.dispose();
+        const m = new THREE.ShaderMaterial({ uniforms: { uTime: { value: 0 }, uIn0: { value: BLACK } }, vertexShader: MAT_VERT, fragmentShader: MAT_HEAD + '\n// ---- your code ----\n' + code + '\n// ---- end of your code ----\n' + MAT_MAIN, side: THREE.DoubleSide });
+        m.code = code; m.err = '';
+        const prev = renderer.debug.onShaderError;
+        renderer.debug.onShaderError = (gl, program, vs, fs) => {
+          const log = (gl.getShaderInfoLog(fs) || '') + (gl.getProgramInfoLog(program) || '');
+          const src = (gl.getShaderSource(fs) || '').split('\n'), start = src.findIndex((ln) => ln.includes('---- your code ----')) + 2;
+          m.err = log.split('\n').filter((ln) => /ERROR/.test(ln)).slice(0, 3).map((ln) => ln.replace(/ERROR:\s*\d+:(\d+):/, (x, k) => `Line ${Math.max(1, +k - start + 1)}:`)).join('\n') || 'The code could not be used.';
+        };
+        try { const probe = new THREE.WebGLRenderTarget(4, 4), sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(); sc.add(new THREE.Mesh(pv.ball, m)); const k = renderer.getRenderTarget(); renderer.setRenderTarget(probe); renderer.render(sc, cam); renderer.setRenderTarget(k); probe.dispose(); } catch (err) { m.err = m.err || String(err.message || err); }
+        renderer.debug.onShaderError = prev;
+        G.mat3.set(n.id, m); e = m;
+      }
+      if (e.err) { G.errors[n.id] = e.err; return G.badMat || (G.badMat = new THREE.MeshBasicMaterial({ color: 0x400404 })); }
+      e.uniforms.uTime.value = t;
+      const src = inputOf(n, 0); e.uniforms.uIn0.value = (src && top(src)) || BLACK;
+      e.wireframe = (P(n, 'wire') | 0) === 1;
+      return e;
     }
     // ---- COMPs
     const defMat = G.defMat || (G.defMat = new THREE.MeshPhongMaterial({ color: 0xbfbfbf, side: THREE.DoubleSide }));
@@ -548,8 +589,24 @@ export function createGraphRunner() {
       return tex;
     }
     G.errors = {};
-    const out = [...nodes.values()].find((n) => n.type === 'out');
-    if (out) top(out);
+    // every Out that is switched on, laid on top of each other in order (left to right, then top to bottom)
+    const outs = [...nodes.values()].filter((n) => n.type === 'out').sort((a, b) => a.x - b.x || a.y - b.y);
+    const live = outs.filter((n) => (P(n, 'show') | 0) === 0);
+    for (const n of live) top(n);
+    let outTex = null;
+    if (live.length === 1 && P(live[0], 'opacity') >= 1 && (P(live[0], 'blend') | 0) === 0) outTex = topMemo.get(live[0].id);
+    else if (live.length) {
+      const c = rtFor('__comp', w, h, true);
+      let acc = BLACK;
+      for (const n of live) {
+        const nx = c.cur === 'a' ? 'b' : 'a';
+        compMat.uniforms.uA.value = acc; compMat.uniforms.uB.value = topMemo.get(n.id) || BLACK;
+        compMat.uniforms.uOp.value = P(n, 'opacity'); compMat.uniforms.uMode.value = P(n, 'blend') | 0;
+        c[nx].scissorTest = false; G.quad.material = compMat; renderer.setRenderTarget(c[nx]); G.quad.render(renderer);
+        c.cur = nx; acc = c[nx].texture;
+      }
+      outTex = acc;
+    }
     // while the node editor is watching, everything cooks so every node has a picture
     if (performance.now() < G.cookAllUntil) for (const n of nodes.values()) {
       const f = famOf(n);
@@ -557,13 +614,12 @@ export function createGraphRunner() {
     }
     renderer.setRenderTarget(keep);
     // forget what belongs to nodes that are gone
-    for (const [id, e] of [...G.rts]) if (!nodes.has(id)) { e.a.dispose(); if (e.b) e.b.dispose(); G.rts.delete(id); }
+    for (const [id, e] of [...G.rts]) if (!nodes.has(id) && id !== '__comp') { e.a.dispose(); if (e.b) e.b.dispose(); G.rts.delete(id); }
     for (const [id, e] of [...G.sops]) if (!nodes.has(id)) { if (e.geo) e.geo.dispose(); G.sops.delete(id); }
     for (const [id, m] of [...G.mat3]) if (!nodes.has(id)) { m.dispose(); G.mat3.delete(id); }
     for (const [id, S] of [...G.scenes]) if (!nodes.has(id)) { if (S.cube) S.cube.dispose(); G.scenes.delete(id); }
     for (const M of [G.chops, G.meshes, G.cams, G.lights]) for (const id of [...M.keys()]) if (!nodes.has(id)) M.delete(id);
-    const oe = out && G.rts.get(out.id);
-    G.out = oe ? oe[oe.cur].texture : null;
+    G.out = outTex;
     return G.out;
   };
 
@@ -591,7 +647,7 @@ export function createGraphRunner() {
       else if (f === 'MAT') { geo = pv.ball; m = G.mat3.get(n.id); }
       else if (n.type === 'geo') { const me = G.meshes.get(n.id); if (me && me.geometry) { geo = me.geometry; m = me.material; } }
       if (f === 'CHOP') { const st = G.chops.get(n.id); if (st) chops[n.id] = { v: st.last || 0, hist: st.hist.slice() }; continue; }
-      if (!geo || !m) continue;
+      if (!geo || !m || m.err) continue;
       if (!geo.boundingSphere) geo.computeBoundingSphere();
       const bs = geo.boundingSphere, r = Math.max(0.01, bs.radius);
       pv.mesh.geometry = geo; pv.mesh.material = m;
@@ -618,7 +674,7 @@ export function createGraphRunner() {
     for (const e of G.sops.values()) if (e.geo) e.geo.dispose();
     for (const m of G.mat3.values()) m.dispose();
     for (const S of G.scenes.values()) if (S.cube) S.cube.dispose();
-    G.quad.dispose(); copyMat.dispose(); equiMat.dispose(); pv.ball.dispose(); pv.wire.dispose(); if (G.defMat) G.defMat.dispose(); if (thumbRT) thumbRT.dispose(); if (bigRT) bigRT.dispose();
+    G.quad.dispose(); copyMat.dispose(); equiMat.dispose(); compMat.dispose(); pv.ball.dispose(); pv.wire.dispose(); if (G.defMat) G.defMat.dispose(); if (thumbRT) thumbRT.dispose(); if (bigRT) bigRT.dispose();
   };
   return G;
 }

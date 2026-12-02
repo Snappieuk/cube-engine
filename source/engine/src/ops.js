@@ -9,7 +9,7 @@ const C = (k, label, def) => ({ k, label, type: 'col', def });
 const N = (k, label, min, max, def, step = 0.01) => ({ k, label, type: 'num', min, max, def, step });
 const S = (k, label, opts, def = 0) => ({ k, label, type: 'seg', opts, def });
 
-export const OP_CATS = [['gen', 'Make'], ['filter', 'Change'], ['combine', 'Combine']];
+export const OP_CATS = [['gen', 'Make'], ['filter', 'Change'], ['combine', 'Combine'], ['out', 'Show on the canvas']];
 // families, in TouchDesigner's order and colours
 export const FAMS = [['TOP', 'Pictures', '#8a62c4', 'Picture'], ['CHOP', 'Numbers', '#45a85f', 'Number'], ['SOP', 'Shapes', '#4a7fc1', 'Shape'], ['MAT', 'Materials', '#b9a53c', 'Material'], ['COMP', '3D scene', '#8c8c8c', '3D scene']];
 // what each kind of port carries
@@ -141,7 +141,7 @@ export const OPS = {
     vec3 prev = texture2D(uPrev, q).rgb * u_amount, c = tex0(uv).rgb;
     vec3 o = u_mode == 0 ? max(c, prev) : u_mode == 1 ? c + prev : mix(c, prev, u_amount);
     return vec4(o, 1.0);` },
-  pixelate: { name: 'Pixelate', cat: 'filter', inputs: 1, params: [N('size', 'Blocks across', 4, 400, 60, 1)],
+  pixelate: { name: 'Pixelate', cat: 'filter', inputs: 1, params: [N('size', 'Blocks across', 4, 2000, 240, 1)],
     glsl: `vec2 n = vec2(u_size, u_size / uAspect);
     return vec4(tex0((floor(uv * n) + 0.5) / n).rgb, 1.0);` },
   posterise: { name: 'Posterise', cat: 'filter', inputs: 1, params: [N('steps', 'Steps', 2, 16, 4, 1)],
@@ -204,6 +204,8 @@ export const OPS = {
 
   // ---------------------------------------------------------------- MATs
   phong: { name: 'Phong', cat: 'gen', fam: 'MAT', ins: ['TOP'], inNames: ['Picture on the surface'], params: [C('col', 'Colour', '#d8d8d8'), C('spec', 'Shine colour', '#ffffff'), C('emit', 'Glow colour', '#000000'), N('shine', 'Shine', 1, 200, 40, 1), S('wire', 'Wireframe', ['Off', 'On'])] },
+  glslmat: { name: 'Custom', cat: 'gen', fam: 'MAT', ins: ['TOP'], inNames: ['Picture (read with tex0)'], params: [{ k: 'code', label: 'Code', type: 'code', def: '' }, S('wire', 'Wireframe', ['Off', 'On'])],
+    codeHint: 'Write surface(n, p, uv, t) returning a colour. n is the direction the surface faces, p is the position, uv is the position on the surface, t is the time. lit(n) is how much light falls there, from 0 to 1. rim(n, p) is bright at the edges. tex0(uv) reads a picture connected to this box.' },
   constmat: { name: 'Constant', cat: 'gen', fam: 'MAT', ins: ['TOP'], inNames: ['Picture on the surface'], params: [C('col', 'Colour', '#ffffff'), N('alpha', 'Opacity', 0, 1, 1), S('wire', 'Wireframe', ['Off', 'On'])] },
 
   // ---------------------------------------------------------------- COMPs
@@ -212,7 +214,7 @@ export const OPS = {
   light: { name: 'Light', cat: 'gen', fam: 'COMP', out: 'LIGHT', ins: [], params: [S('kind', 'Type', ['Point', 'Directional']), N('tx', 'Position X', -50, 50, 3), N('ty', 'Position Y', -50, 50, 4), N('tz', 'Position Z', -50, 50, 5), C('col', 'Colour', '#ffffff'), N('dimmer', 'Dimmer', 0, 5, 1)] },
 
   // ---------------------------------------------------------------- the picture on the canvas
-  out: { name: 'Out', cat: 'out', fam: 'TOP', ins: ['TOP'], params: [{ k: 'gain', type: 'num', hidden: true, def: 1 }], glsl: `return vec4(tex0(uv).rgb * u_gain, 1.0);` },
+  out: { name: 'Out', cat: 'out', fam: 'TOP', ins: ['TOP'], params: [{ k: 'gain', type: 'num', hidden: true, def: 1 }, S('show', 'Shown', ['On', 'Off']), N('opacity', 'Opacity', 0, 1, 1), S('blend', 'Blend', ['Over', 'Add', 'Screen'])], glsl: `return vec4(tex0(uv).rgb * u_gain, 1.0);` },
 };
 
 // plain names and one-line descriptions, for people who have never used TouchDesigner
@@ -227,7 +229,7 @@ const PLAIN = {
   blur: ['Blur', 'Softens the picture.'], feedback: ['Trails', 'Leaves fading trails behind anything that moves.'], pixelate: ['Pixelate', 'Big square pixels.'],
   posterise: ['Posterise', 'Fewer colours, like a printed poster.'], edges: ['Outline', 'Finds the edges and makes them glow.'], threshold: ['Two colours', 'Light parts become one colour, dark parts another.'],
   invert: ['Invert', 'Swaps light and dark.'], mix: ['Mix', 'Blends two pictures together.'], displace: ['Push', 'Uses the second picture to push the first one around.'],
-  mask: ['Mask', 'Shows the first picture only where the second one is light.'], out: ['Out', 'Whatever is connected here shows on the canvas.'],
+  mask: ['Mask', 'Shows the first picture only where the second one is light.'], out: ['Out', 'Whatever is connected here shows on the canvas. With several Outs, they are laid on top of each other in order, and you can switch each one on or off.'],
   constant: ['Number', 'A number that stays where you set it.'], lfo: ['Wave', 'Goes up and down, again and again. Good for pulsing and swaying.'],
   noisechop: ['Wander', 'Drifts up and down at random, smoothly.'], mousein: ['Mouse', 'Where the mouse is on the canvas.'], audioin: ['Sound level', 'How loud the sound is right now.'],
   timer: ['Timer', 'Counts from 0 to 1, then starts again.'], math: ['Maths', 'Adds or multiplies two numbers, and turns one range into another.'],
@@ -236,7 +238,7 @@ const PLAIN = {
   tube: ['Tube', 'An open-ended tube.'], circle: ['Disc', 'A flat circle.'], xformsop: ['Move shape', 'Moves, turns or resizes a shape.'],
   noisesop: ['Bumpy', 'Pushes the surface in and out at random.'], twist: ['Twist', 'Twists the shape from one end to the other.'],
   copy: ['Copies', 'Repeats the shape, moving each copy a little further.'], merge: ['Combine shapes', 'Puts two shapes together as one.'],
-  phong: ['Shiny surface', 'A surface lit by the lights, with a shine. Can show a picture on it.'], constmat: ['Flat colour surface', 'One colour that ignores the lights. Good for wireframes.'],
+  phong: ['Shiny surface', 'A surface lit by the lights, with a shine. Can show a picture on it.'], constmat: ['Flat colour surface', 'One colour that ignores the lights. Good for wireframes.'], glslmat: ['Custom surface', 'Write a few lines of shader code to colour the surface however you like.'],
   geo: ['Object', 'Puts a shape into the 3D scene with a surface. Move and spin it here.'], cam: ['Camera', 'Where Render 3D looks from.'], light: ['Light', 'Lights the objects. Without one, Render 3D adds a light by the camera.'],
 };
 const FAM_WORD = Object.fromEntries(FAMS.map((f) => [f[0], f[3]]));
@@ -252,12 +254,23 @@ for (const [type, op] of Object.entries(OPS)) {
 }
 // a node's name, TouchDesigner style: noise1, level2
 export function nodeName(n) { return n.name || (OPS[n.type] ? OPS[n.type].base : n.type) + String(n.id).replace(/\D/g, ''); }
+export function defaultsOf(type) {
+  return Object.fromEntries((OPS[type].params || []).filter((p) => !p.hidden).map((p) => [p.k, p.type === 'code' ? (type === 'glslmat' ? MAT_CODE : CODE_START) : p.def]));
+}
 export function freshName(g, type) {
   const base = OPS[type].base, used = new Set(g.nodes.map(nodeName));
   let k = 1; while (used.has(base + k)) k++;
   return base + k;
 }
 
+export const MAT_CODE = `// Colour the surface of an object.
+// n: the direction the surface faces. p: the position. uv: the position on the surface. t: the time.
+// lit(n) is how much light falls there (0 to 1). rim(n, p) is bright at the edges. tex0(uv) reads a connected picture.
+vec3 surface(vec3 n, vec3 p, vec2 uv, float t) {
+  vec3 colour = 0.5 + 0.5 * sin(p * 3.0 + t + vec3(0.0, 2.0, 4.0));
+  return colour * (0.25 + 0.75 * lit(n)) + vec3(0.6, 0.8, 1.0) * rim(n, p);
+}
+`;
 export const CODE_START = `// Inputs: P (direction or position), uv (0 to 1), t (time).
 // Read the wired inputs with tex0(uv) and tex1(uv).
 // Helpers: fbm(p), vnoise(p), rot(angle), hueShift(colour, angle)
