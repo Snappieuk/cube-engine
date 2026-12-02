@@ -77,6 +77,11 @@ export function mergeConfig(c) {
   out.canvasMouse = c.canvasMouse === 'arrange' ? 'arrange' : 'interact';
   out.showCues = !!c.showCues;
   out.cueLoop = !!c.cueLoop;
+  out.cueSteps = Math.max(1, Math.min(99, c.cueSteps | 0 || 1));
+  out.cueStep = Math.max(1, c.cueStep | 0 || 1);
+  out.cueTrans = c.cueTrans === 'cut' ? 'cut' : 'fade';
+  out.cueDur = isFinite(+c.cueDur) && +c.cueDur > 0 ? +c.cueDur : 0.8;
+  out.cueAuto = Math.max(0, +c.cueAuto || 0);
   out.updateAuto = c.updateAuto !== false;   // check for updates by itself
   out.lookMode = c.lookMode === 'drag' ? 'drag' : 'capture';   // 360 content: capture the mouse (FPS) or drag to look
   out.ytQuality = ['hd1080', 'hd1440', 'hd2160', 'highres'].includes(c.ytQuality) ? c.ytQuality : 'hd2160';   // the most YouTube may send
@@ -864,3 +869,6 @@ vec3 art(vec3 p, vec2 uv, float t) {
   return pal(n) + uC3 * pow(rings, 8.0) * 0.6;
 }
 `;
+
+// cues as steps: a layer shows in the steps listed in its 'steps', or in every step when it has none
+export function inStep(l, step) { return !Array.isArray(l.steps) || !l.steps.length || l.steps.includes(step); }

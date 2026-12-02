@@ -14,5 +14,6 @@ fs.copyFileSync('node_modules/pdfjs-dist/build/pdf.worker.min.mjs', out + 'pdf.w
 fs.writeFileSync(out + 'version.json', JSON.stringify({ version: fs.readFileSync('VERSION', 'utf8').trim(), minShell: '1.1.0' }));
 fs.cpSync('node_modules/three/examples/jsm/libs/draco/gltf', out + 'draco', { recursive: true });
 fs.cpSync('node_modules/three/examples/jsm/libs/basis', out + 'basis', { recursive: true });
+fs.cpSync('src/samples', out + 'samples', { recursive: true });
 for (const f of ['basis/README.md', 'draco/draco_encoder.js']) try { fs.rmSync(out + f); } catch (e) {}
 console.log('built', fs.readdirSync(out).map((f) => f + ' ' + (fs.statSync(out + f).size / 1024).toFixed(0) + 'KB').join(', '));

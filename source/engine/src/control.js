@@ -1,7 +1,7 @@
 // Cube Engine control panel (v3): library, merged-canvas editor with live preview, layers, sessions and setup.
 import { SURFS, LAYOUTS, TILED, contentUrl, newId, mergeConfig, eyeOf, stackLayout, surfacePx, autoAssign, screenInfo, matchScreen, cornersFor,
   canvasDims, presets, bands, layerFromItem, TYPE_LABEL, MODEL_DEFAULTS, PERF, panoCoverage, youtubeId, resolveProj,
-  RIGS, rigOf, rigNames, rigMaster, surfLabel, presetKeys, tiledFractions, rigToSurfs, surfAxes, surfBand, halfCubeTemplate, groupSubs, VISUAL_TEMPLATE } from './shared.js';
+  RIGS, rigOf, rigNames, rigMaster, surfLabel, presetKeys, tiledFractions, rigToSurfs, surfAxes, surfBand, halfCubeTemplate, groupSubs, VISUAL_TEMPLATE, inStep } from './shared.js';
 
 const chan = new BroadcastChannel('cube-engine');
 const SHELL = !!(window.cubeShell && window.cubeShell.isShell);   // running inside the Cube Engine desktop app
@@ -101,7 +101,7 @@ function restoreState(k, json) {
   if (k === 'content') {
     layers = st;
     if (!layers.find((l) => l.id === sel)) sel = null;
-    chan.postMessage({ t: 'state', layers });
+    chan.postMessage({ t: 'state', layers: shown() });
     saveConfig();
     renderLayers(); renderProps();
   } else {
@@ -168,7 +168,7 @@ addEventListener('keydown', (e) => {
 function pushCfg() { noteChange(); if (!cfg.roomManual) cfg.room = mergeConfig(cfg).room; chan.postMessage({ t: 'cfg', cfg: { ...cfg, canvas: { layers } } }); saveConfig(); reopenCanvasSoon(); try { roomSync(); } catch (e) { /* not set up yet */ } }   // both 3D views follow every change
 function pushLayers(rerender = true) {
   noteChange();
-  chan.postMessage({ t: 'state', layers });
+  chan.postMessage({ t: 'state', layers: shown() });
   saveConfig();
   if (rerender) { renderLayers(); renderProps(); }
 }
@@ -450,12 +450,21 @@ $('cbadd').addEventListener('click', (e) => { e.stopPropagation(); $('addmenu').
 $('cbopen').addEventListener('click', () => { if (SHELL) window.cubeShell.openContentFolder(); else impStatus('The content folder is the "content" folder next to start-engine.bat.'); });
 function showItem(it) {
   const l = layerFromItem(it, cfg);
-  layers = [l]; sel = l.id;
+  if (stepsOn() && stepCount() > 1) {   // replace only what is on this step
+    const n = curStep(), N = stepCount();
+    layers = layers.flatMap((x) => {
+      if (!inStep(x, n)) return [x];
+      const st = (Array.isArray(x.steps) && x.steps.length ? x.steps : Array.from({ length: N }, (_, k) => k + 1)).filter((k) => k !== n);
+      return st.length ? [{ ...x, steps: st }] : [];
+    });
+    l.steps = [n]; layers.push(l);
+  } else layers = [l];
+  sel = l.id;
   pushLayers();
   hintIfClosed();
 }
 function addItem(it) {
-  const l = layerFromItem(it, cfg);
+  const l = stepNew(layerFromItem(it, cfg));
   if (l.type === 'cube') layers = layers.filter((x) => x.type !== 'cube');
   if (l.type === 'pano' || l.type === 'youtube' || l.as === 'pano') layers.unshift(l); else layers.push(l);
   sel = l.id;
@@ -553,8 +562,8 @@ addEventListener('blur', closeCtx);
 // the item under a point on the flat preview: a box on top, else the 360 picture or 3D model behind
 function layerAtUV(u, v) {
   const boxy = (l) => l && (kindOf(l) === 'flat' || kindOf(l) === 'web') && l.rect;
-  const hit = [...layers].reverse().find((l) => l.visible !== false && boxy(l) && u >= l.rect[0] && u <= l.rect[0] + l.rect[2] && v >= l.rect[1] && v <= l.rect[1] + l.rect[3]);
-  return hit || [...layers].reverse().find((l) => l.visible !== false && (kindOf(l) === 'model' || kindOf(l) === 'pano')) || null;
+  const hit = [...shown()].reverse().find((l) => l.visible !== false && boxy(l) && u >= l.rect[0] && u <= l.rect[0] + l.rect[2] && v >= l.rect[1] && v <= l.rect[1] + l.rect[3]);
+  return hit || [...shown()].reverse().find((l) => l.visible !== false && (kindOf(l) === 'model' || kindOf(l) === 'pano')) || null;
 }
 function removeLayer(id) { layers = layers.filter((l) => l.id !== id); if (sel === id) sel = layers.length ? layers[layers.length - 1].id : null; pushLayers(); }
 function renderLayers() {
@@ -565,10 +574,12 @@ function renderLayers() {
     const st = lstat(l.id);
     const state = st.error ? h('span', { class: 'lerr', title: st.error }, 'error') : st.loaded === false ? h('span', { class: 'lload' }, 'loading') : null;
     const [ft, fc] = famOf(kindOf(l), l.media, l.type === 'web' && l.as === 'pano' ? 'web360' : l.type);
-    box.append(h('div', { class: 'layer ' + fc + (l.id === sel ? ' on' : '') + (l.visible === false ? ' off' : ''), onclick: (e) => { if (e.target.closest('button,input')) return; sel = l.id; renderLayers(); renderProps(); },
+    const outOfStep = stepsOn() && !inStep(l, curStep());
+    box.append(h('div', { class: 'layer ' + fc + (l.id === sel ? ' on' : '') + (l.visible === false || outOfStep ? ' off' : ''), title: outOfStep ? 'Not in this step' : '', onclick: (e) => { if (e.target.closest('button,input')) return; sel = l.id; renderLayers(); renderProps(); },
       oncontextmenu: (e) => { e.preventDefault(); openCtx(e.clientX, e.clientY, l); }, tabindex: 0 },
       h('input', { type: 'checkbox', class: 'vis', checked: l.visible !== false, title: 'Show or hide', onchange: (e) => updateLayer(l.id, { visible: e.target.checked }, true) }),
       h('span', { class: 'lname' }, l.name), state,
+      stepsOn() && Array.isArray(l.steps) && l.steps.length ? h('span', { class: 'lsteps', title: 'Shows in steps ' + l.steps.join(', ') }, l.steps.join(',')) : null,
       h('span', { class: 'tag' }, ft),
       h('button', { class: 'icon', title: 'Bring forward', onclick: () => moveLayer(l.id, 1) }, '▲'),
       h('button', { class: 'icon', title: 'Send back', onclick: () => moveLayer(l.id, -1) }, '▼'),
@@ -645,6 +656,8 @@ function renderProps(force) {
   const [ft, fc] = famOf(kind, l.media);
   box.append(h('div', { class: 'ophead ' + fc }, h('span', { class: 'tag' }, ft), h('span', { class: 'ptitle' }, l.name)));
   if (st.error) box.append(h('p', { class: 'hint err' }, st.error));
+  if (stepsOn()) box.append(stepsRow(l));
+  if (kind === 'pano' || kind === 'model') box.append(captureRow(l));
   if (l.type === 'web' && SHELL) renderPageProps(box, l, st);
 
   if (l.type === 'auto' || ((l.type === 'pano' || l.type === 'flat') && l.media !== 'slides')) {
@@ -726,8 +739,7 @@ function renderProps(force) {
       h('div', { class: 'row' }, h('label', {}, 'Field of view'),
         h('div', { class: 'seg' }, h('button', { class: l.fov ? '' : 'on', onclick: () => updateLayer(l.id, { fov: undefined }, true) }, 'Auto'))),
       slider('', 30, 400, 5, l.fov || 100, (v) => updateLayer(l.id, { fov: v }), '%'),
-      h('p', { class: 'hint' }, 'Auto suits the screens you have. Higher values fit more of the picture on at once.'),
-      captureRow(l));
+      h('p', { class: 'hint' }, 'Auto suits the screens you have. Higher values fit more of the picture on at once.'));
     if (l.type !== 'web' && l.type !== 'visual') box.append(
       slider('Covers across', 30, 360, 1, hf, (v) => updateLayer(l.id, { hfov: v }), '°'),
       slider('Covers up/down', 10, 180, 1, vf, (v) => updateLayer(l.id, { vfov: v }), '°'),
@@ -739,7 +751,7 @@ function renderProps(force) {
   if (l.type === 'colour') renderColourProps(box, l);
   if (l.type === 'visual') renderVisualProps(box, l, kind);
   if (l.type === 'camera' || l.type === 'screen') renderLiveProps(box, l);
-  if (kind === 'model') { renderModelProps(box, l, st); box.append(captureRow(l)); }
+  if (kind === 'model') renderModelProps(box, l, st);
   if (['flat', 'pano', 'web'].includes(kind) && l.type !== 'colour' && !st.direct) renderAdjust(box, l, kind);   // a page shown direct is drawn by the browser, so colour changes don't reach it
   if (kind === 'cube') box.append(h('p', { class: 'hint' }, 'While a cube build is visible it fills the back wall, ceiling and floor. Click on the cube displays to play it.'));
 }
@@ -788,23 +800,19 @@ const VIS_PALETTES = [
 function renderVisualProps(box, l, kind) {
   const o = l.visual || {};
   const set = (patch, re) => updateLayer(l.id, { visual: { ...l.visual, ...patch } }, re);
+  const colour = (label, key, def) => { const inp = h('input', { type: 'color', value: o[key] || def }); inp.addEventListener('input', () => set({ [key]: inp.value })); return h('label', {}, label, inp); };
   box.append(head('Visual'),
-    h('div', { class: 'row' }, h('label', {}, 'Style')),
+    h('div', { class: 'psub2' }, 'Style'),
     h('div', { class: 'stylepick' }, VIS_STYLES.map(([k, name]) => h('button', { class: (o.style || 'flow') === k ? 'on' : '', onclick: () => set({ style: k }, true) }, name))),
     seg('Fill', [['room', 'Whole room'], ['box', 'A box']], o.fill === 'box' ? 'box' : 'room', (v) => set({ fill: v }, true)),
-    h('div', { class: 'row' }, h('label', {}, 'Colours')),
+    h('div', { class: 'psub2' }, 'Colours'),
     h('div', { class: 'palpick' }, VIS_PALETTES.map(([name, a, b, c]) => h('button', { title: name, onclick: () => set({ c1: a, c2: b, c3: c }, true) }, h('i', { style: `background:${a}` }), h('i', { style: `background:${b}` }), h('i', { style: `background:${c}` })))),
-    colourRow('Background', o.c1 || '#0a1428', (c, re) => set({ c1: c }, re)),
-    colourRow('Main', o.c2 || '#2a6db0', (c, re) => set({ c2: c }, re)),
-    colourRow('Highlight', o.c3 || '#f0a860', (c, re) => set({ c3: c }, re)),
+    h('div', { class: 'trio' }, colour('Background', 'c1', '#0a1428'), colour('Main', 'c2', '#2a6db0'), colour('Highlight', 'c3', '#f0a860')),
     slider('Speed', 0, 200, 1, o.speed ?? 50, (v) => set({ speed: v }), '%'),
     slider('Scale', 1, 100, 1, o.scale ?? 50, (v) => set({ scale: v }), '%'),
     slider('Brightness', 0, 100, 1, o.intensity ?? 60, (v) => set({ intensity: v }), '%'),
-    seg('Blend', [['normal', 'Normal'], ['add', 'Add'], ['screen', 'Screen']], o.blend || 'normal', (v) => set({ blend: v === 'normal' ? undefined : v }, true)),
-    h('p', { class: 'hint' }, 'Add and Screen drop the dark parts and let the bright parts light up whatever is underneath.'));
-  box.append(h('p', { class: 'hint' }, o.fill === 'box'
-    ? 'In Interact, drag on it to move the pattern and scroll to zoom. In Arrange, drag to move the box.'
-    : 'Drag on the canvas to turn it. Use Opacity or Chroma key below to let a 360 layer underneath show through.'));
+    seg('Blend', [['normal', 'Normal'], ['add', 'Add'], ['screen', 'Screen']], o.blend || 'normal', (v) => set({ blend: v === 'normal' ? undefined : v }, true)));
+  box.append(h('p', { class: 'hint' }, o.fill === 'box' ? 'Drag on it to move the pattern, scroll to zoom. Add and Screen let what is underneath show through.' : 'Drag on the canvas to turn it. Add and Screen let what is underneath show through.'));
   if (o.style === 'custom') {
     const ta = h('textarea', { class: 'code', spellcheck: 'false', rows: 14 });
     ta.value = o.code || VISUAL_TEMPLATE;
@@ -851,7 +859,8 @@ function renderVisualProps(box, l, kind) {
 function captureRow(l) {
   const on = l.type === 'visual' ? l.capture === true : l.capture !== false;
   return h('div', {}, seg('Capture mouse', [['on', 'On'], ['off', 'Off']], on ? 'on' : 'off', (v) => updateLayer(l.id, { capture: v === 'on' }, true)),
-    h('p', { class: 'hint' }, 'When off, clicking this layer doesn\'t lock the mouse or show the dot. Drag to turn the view instead.'));
+    on ? seg('Show dot', [['on', 'On'], ['off', 'Off']], l.dot === false ? 'off' : 'on', (v) => updateLayer(l.id, { dot: v === 'on' ? undefined : false }, true)) : null,
+    h('p', { class: 'hint' }, on ? 'Clicking this layer locks the mouse so moving it turns the view. Esc unlocks it.' : 'Clicking this layer doesn\'t lock the mouse. Drag to turn the view instead.'));
 }
 function renderLiveProps(box, l) {
   box.append(head(l.type === 'camera' ? 'Camera' : 'Screen capture'));
@@ -924,7 +933,7 @@ async function pickScreen(existingId) {
   const v = await pickDialog('Pick a window or screen to show on the cube:', list.map((x) => ({ label: x.name, sub: x.screen ? 'Whole screen' : 'Window', thumb: x.thumb, value: x })));
   if (!v) return;
   if (existingId) updateLayer(existingId, { source: v.id, name: v.name }, true);
-  else addLayerDirect(layerFromItem({ kind: 'screen', name: v.name, source: v.id }, cfg));
+  else addLayerDirect(stepNew(layerFromItem({ kind: 'screen', name: v.name, source: v.id }, cfg)));
 }
 async function pickCamera() {
   $('addmenu').hidden = true;
@@ -932,91 +941,81 @@ async function pickCamera() {
   if (!cams.length) { await ask('No camera or capture card was found. Plug it in, then try again.', { ok: 'OK', noCancel: true }); return; }
   const v = cams.length === 1 ? cams[0] : await pickDialog('Pick a camera or capture card:', cams.map((c, i) => ({ label: c.label || 'Camera ' + (i + 1), icon: 'CAM', value: c })));
   if (!v) return;
-  addLayerDirect(layerFromItem({ kind: 'camera', name: v.label || 'Camera', device: v.deviceId, deviceLabel: v.label || null }, cfg));
+  addLayerDirect(stepNew(layerFromItem({ kind: 'camera', name: v.label || 'Camera', device: v.deviceId, deviceLabel: v.label || null }, cfg)));
 }
 function addLayerDirect(l) { layers.push(l); sel = l.id; pushLayers(); hintIfClosed(); }
 
-// ------------------------------------------------------------ cues (a running order, like an Igloo playlist)
-let cues = [], cueSel = -1, cueLive = -1, cueTimer = null, cueEnds = 0;
-const cloneLayers = (ls) => JSON.parse(JSON.stringify(ls));
-// the canvas as it is now, for a cue: including the slide each deck is showing
-const snapLayers = () => cloneLayers(layers).map((l) => (l.media === 'slides' && typeof lstat(l.id).slide === 'number' ? { ...l, slide: lstat(l.id).slide } : l));
-const nextCue = (i) => (i + 1 < cues.length ? i + 1 : cfg.cueLoop ? 0 : i);
-// slideAt 'end': the cue's slide decks start on their last slide (stepping back into it with the clicker)
-function goCue(i, slideAt) {
-  if (i < 0 || i >= cues.length) return;
-  const c = cues[i];
-  cueLive = i; cueSel = i;
-  layers = cloneLayers(c.layers);
-  if (slideAt === 'end') layers = layers.map((l) => (l.media === 'slides' && l.files ? { ...l, slide: l.files.length - 1 } : l));
-  sel = layers.length ? layers[layers.length - 1].id : null;
-  chan.postMessage({ t: 'cue', layers, trans: c.trans || 'fade', dur: c.dur ?? 0.8, slideAt });
-  saveConfig(); renderLayers(); renderProps();
-  clearTimeout(cueTimer); cueEnds = 0;
-  if (c.auto > 0) { cueEnds = Date.now() + c.auto * 1000; cueTimer = setTimeout(() => { if (cueLive === i && nextCue(i) !== i) goCue(nextCue(i)); }, c.auto * 1000); }
-  renderCues();
+// ------------------------------------------------------------ cues: numbered steps through the show
+// Each layer picks the steps it shows in (none picked: every step). The canvas always shows the current step, so
+// building a show is just editing the canvas on each step. A clicker goes through slides first, then the steps.
+let cues = [];   // the old saved-canvas cues, kept only so old files still open
+let stepTimer = null, stepEnds = 0;
+const stepsOn = () => !!cfg.showCues;
+const stepCount = () => Math.max(cfg.cueSteps || 1, ...layers.flatMap((l) => l.steps || []));
+const curStep = () => clamp(cfg.cueStep || 1, 1, stepCount());
+function shown() { if (!stepsOn()) return layers; const n = curStep(); return layers.filter((l) => inStep(l, n)); }
+// a layer made while on a step belongs to that step
+function stepNew(l) { if (stepsOn() && stepCount() > 1) l.steps = [curStep()]; return l; }
+const nextStep = () => { const n = curStep(), N = stepCount(); return n < N ? n + 1 : cfg.cueLoop ? 1 : n; };
+// back: decks that come into view start on their last slide, so stepping backwards runs the show in reverse
+function goStep(n, back) {
+  n = clamp(n, 1, stepCount());
+  const before = new Set(shown().map((l) => l.id));
+  cfg.cueStep = n; saveConfig();
+  let ls = shown();
+  if (back) ls = ls.map((l) => (!before.has(l.id) && l.media === 'slides' && l.files ? { ...l, slide: l.files.length - 1 } : l));
+  chan.postMessage({ t: 'cue', layers: ls, trans: cfg.cueTrans, dur: cfg.cueDur });
+  if (!ls.some((l) => l.id === sel)) sel = ls.length ? ls[ls.length - 1].id : null;
+  clearTimeout(stepTimer); stepEnds = 0;
+  if (cfg.cueAuto > 0) { stepEnds = Date.now() + cfg.cueAuto * 1000; stepTimer = setTimeout(() => { if (nextStep() !== curStep()) goStep(nextStep()); }, cfg.cueAuto * 1000); }
+  renderLayers(); renderProps(); renderCues();
 }
-// the clicker's next and back: step through slides first, then move to the next cue
+// the clicker's next and back: the slides of the deck on screen first, then the steps
 function stepShow(dir) {
-  const sl = [...layers].reverse().find((l) => l.media === 'slides' && l.visible !== false);
+  const sl = [...shown()].reverse().find((l) => l.media === 'slides' && l.visible !== false);
   const st = sl && lstat(sl.id);
   if (sl && st && st.slides) {
     const at = st.slide || 0;
-    if ((dir > 0 && at < st.slides - 1) || (dir < 0 && at > 0) || !cues.length) { cmd(sl.id, 'slide', { delta: dir }); return; }
+    if ((dir > 0 && at < st.slides - 1) || (dir < 0 && at > 0) || !stepsOn() || stepCount() < 2) { cmd(sl.id, 'slide', { delta: dir }); return; }
   }
-  if (!cues.length) return;
-  const to = cueLive >= 0 && dir > 0 ? nextCue(cueLive) : clamp((cueLive < 0 ? (dir > 0 ? -1 : 1) : cueLive) + dir, 0, cues.length - 1);
-  if (to !== cueLive) goCue(to, dir < 0 ? 'end' : undefined);
+  if (!stepsOn()) return;
+  if (dir > 0) { if (nextStep() !== curStep()) goStep(nextStep()); } else if (curStep() > 1) goStep(curStep() - 1, true);
 }
 function renderCues() {
   const box = $('cues');
   if (!box) return;
   box.innerHTML = '';
-  if (!cues.length) box.append(h('div', { class: 'empty' }, 'Build a running order: set up the canvas, then "+ Cue" to remember it. Go, or the clicker, moves through the cues.'));
-  cues.forEach((c, i) => {
-    const left = i === cueLive && cueEnds ? Math.max(0, Math.ceil((cueEnds - Date.now()) / 1000)) : 0;
-    box.append(h('div', { class: 'cue' + (i === cueSel ? ' on' : '') + (i === cueLive ? ' live' : ''),
-      onclick: (e) => { if (e.target.closest('button') || cueSel === i) return; cueSel = i; box.querySelectorAll('.cue').forEach((el, k) => el.classList.toggle('on', k === i)); renderCueTail(); },
-      ondblclick: () => goCue(i) },
-      h('span', { class: 'cn' }, String(i + 1)), h('span', { class: 'cname' }, c.name),
-      h('span', { class: 'cmeta' }, (c.trans === 'cut' ? 'Cut' : `Fade ${c.dur ?? 0.8}s`) + (c.auto > 0 ? `, next in ${i === cueLive && left ? left : c.auto}s` : '')),
-      h('button', { class: 'icon', title: 'Go to this cue', onclick: () => goCue(i) }, '▶')));
-  });
-  box.append(h('div', { id: 'cuetail' }));
-  renderCueTail();
+  const N = stepCount(), n = curStep();
+  box.append(h('div', { class: 'steps' },
+    ...Array.from({ length: N }, (_, k) => h('button', { class: 'step' + (k + 1 === n ? ' on' : ''), title: 'Go to step ' + (k + 1), onclick: () => goStep(k + 1) }, String(k + 1))),
+    h('button', { class: 'step add', title: 'Add a step at the end', onclick: () => { cfg.cueSteps = N + 1; saveConfig(); goStep(N + 1); } }, '+'),
+    N > 1 ? h('button', { class: 'step add', title: 'Remove the last step. Layers only in it move to the step before.', onclick: () => {
+      for (const l of layers) if (l.steps) { l.steps = l.steps.filter((k) => k !== N); if (!l.steps.length) l.steps = [N - 1]; }
+      cfg.cueSteps = N - 1; if (cfg.cueStep > N - 1) cfg.cueStep = N - 1; pushLayers(); goStep(curStep());
+    } }, '−') : null));
+  box.append(seg('Change', [['fade', 'Fade'], ['cut', 'Cut']], cfg.cueTrans, (v) => { cfg.cueTrans = v; saveConfig(); renderCues(); }));
+  if (cfg.cueTrans !== 'cut') box.append(slider('Fade time', 0.2, 5, 0.1, cfg.cueDur, (v) => { cfg.cueDur = v; saveConfig(); }, 's', 1));
+  box.append(slider('Next after', 0, 600, 1, cfg.cueAuto, (v) => { cfg.cueAuto = v; saveConfig(); }, 's'),
+    h('p', { class: 'hint' }, 'Pick the steps each layer shows in, in its Parameters. Go, the arrows or a clicker move to the next step, after going through any slides on screen. Next after moves on by itself. 0 waits for you.'));
 }
-function renderCueTail() {
-  const box = $('cuetail');
-  if (!box) return;
-  box.innerHTML = '';
-  const c = cues[cueSel];
-  const bar = h('div', { class: 'cuebar' },
-    h('button', { onclick: () => { cues.splice(cueSel + 1, 0, { id: newId(), name: 'Cue ' + (cues.length + 1), layers: snapLayers(), trans: 'fade', dur: 0.8, auto: 0 }); cueSel = cueSel + 1; saveConfig(); renderCues(); }, title: 'Remember the canvas as it is now' }, '+ Cue'),
-    c ? h('button', { onclick: () => { c.layers = snapLayers(); saveConfig(); renderCues(); impStatus(`"${c.name}" now matches the canvas.`); }, title: 'Replace this cue with the canvas as it is now' }, 'Update') : null,
-    c ? h('button', { onclick: async () => { const n = ((await ask('Cue name:', { input: c.name, ok: 'Rename' })) || '').trim(); if (n) { c.name = n; saveConfig(); renderCues(); } } }, 'Rename') : null,
-    c ? h('button', { class: 'icon', title: 'Move up', onclick: () => { if (cueSel > 0) { [cues[cueSel - 1], cues[cueSel]] = [cues[cueSel], cues[cueSel - 1]]; if (cueLive === cueSel) cueLive--; else if (cueLive === cueSel - 1) cueLive++; cueSel--; saveConfig(); renderCues(); } } }, '▲') : null,
-    c ? h('button', { class: 'icon', title: 'Move down', onclick: () => { if (cueSel < cues.length - 1) { [cues[cueSel + 1], cues[cueSel]] = [cues[cueSel], cues[cueSel + 1]]; if (cueLive === cueSel) cueLive++; else if (cueLive === cueSel + 1) cueLive--; cueSel++; saveConfig(); renderCues(); } } }, '▼') : null,
-    c ? h('button', { class: 'icon', title: 'Delete cue', onclick: () => { cues.splice(cueSel, 1); if (cueLive === cueSel) cueLive = -1; else if (cueLive > cueSel) cueLive--; cueSel = Math.min(cueSel, cues.length - 1); saveConfig(); renderCues(); } }, '✕') : null);
-  box.append(bar);
-  if (c) {
-    box.append(seg('Transition', [['fade', 'Fade'], ['cut', 'Cut']], c.trans || 'fade', (v) => { c.trans = v; saveConfig(); renderCues(); }));
-    if (c.trans !== 'cut') box.append(slider('Fade time', 0.2, 5, 0.1, c.dur ?? 0.8, (v) => { c.dur = v; saveConfig(); }, 's', 1));
-    box.append(slider('Next after', 0, 600, 1, c.auto || 0, (v) => { c.auto = v; saveConfig(); }, 's'),
-      h('p', { class: 'hint' }, '0 s waits for Next. Use a time to run cues on their own. Turn on Loop at the top of Cues for a display that repeats.'));
-  }
-}
-setInterval(() => { if (cueEnds) { const el = document.querySelector('.cue.live .cmeta'); const c = cues[cueLive]; if (el && c) el.textContent = (c.trans === 'cut' ? 'Cut' : `Fade ${c.dur ?? 0.8}s`) + `, next in ${Math.max(0, Math.ceil((cueEnds - Date.now()) / 1000))}s`; } }, 500);
-// Go: from the start when nothing has played yet, then the next cue. A cue picked in the list while the show runs plays next.
-$('cuego').addEventListener('click', () => {
-  if (!cues.length) return;
-  if (cueLive < 0) goCue(0);
-  else if (cueSel >= 0 && cueSel !== cueLive) goCue(cueSel);
-  else goCue(nextCue(cueLive));
-});
+setInterval(() => { if (stepEnds && $('cues')) { const el = document.querySelector('#cues .step.on'); if (el) el.title = `Next in ${Math.max(0, Math.ceil((stepEnds - Date.now()) / 1000))} s`; } }, 500);
+$('cuego').addEventListener('click', () => { if (nextStep() !== curStep()) goStep(nextStep()); });
 $('cueprev').addEventListener('click', () => stepShow(-1));
 function renderCueLoop() { $('cueloop').classList.toggle('on', !!cfg.cueLoop); }
 $('cueloop').addEventListener('click', () => { cfg.cueLoop = !cfg.cueLoop; saveConfig(); renderCueLoop(); });
 $('cuenext').addEventListener('click', () => stepShow(1));
+// which steps the selected layer shows in
+function stepsRow(l) {
+  const N = stepCount(), all = !Array.isArray(l.steps) || !l.steps.length;
+  const toggle = (k) => {
+    let st = all ? [] : l.steps.slice();
+    st = st.includes(k) ? st.filter((x) => x !== k) : [...st, k].sort((a, b) => a - b);
+    updateLayer(l.id, { steps: st.length ? st : undefined }, true); pushLayers();
+  };
+  return h('div', {}, h('div', { class: 'row' }, h('label', {}, 'Shows in'),
+    h('div', { class: 'steps small' }, h('button', { class: 'step wide' + (all ? ' on' : ''), onclick: () => { updateLayer(l.id, { steps: undefined }, true); pushLayers(); } }, 'Every step'),
+      ...Array.from({ length: N }, (_, k) => h('button', { class: 'step' + (!all && l.steps.includes(k + 1) ? ' on' : ''), onclick: () => toggle(k + 1) }, String(k + 1))))));
+}
 
 const UNITS = [[1, 'Metres'], [0.01, 'Centimetres'], [0.001, 'Millimetres'], [0.0254, 'Inches'], [0.3048, 'Feet']];
 function renderModelProps(box, l, st) {
@@ -1091,7 +1090,7 @@ function drawPreview() {
     pctx.fillStyle = 'rgba(0,0,0,0.45)'; pctx.fillRect(x, y - 2 * dpr, pctx.measureText(t).width + 6 * dpr, 15 * dpr);
     pctx.fillStyle = 'rgba(255,255,255,0.8)'; pctx.fillText(t, x + 3 * dpr, y);
   }
-  for (const l of layers) {
+  for (const l of shown()) {
     const k = kindOf(l);
     if (!(k === 'flat' || k === 'web') || !l.rect) continue;
     const [u, v, w, hh] = l.rect;
@@ -1314,7 +1313,7 @@ async function saveSession(asNew) {
     if (!name) return;
   }
   if (!/^[\w\- .()']+$/.test(name)) { await ask('Use letters, numbers, spaces, dots, dashes or brackets in the name.', { ok: 'OK', noCancel: true }); return; }
-  const r = await fetch('/api/sessions/' + encodeURIComponent(name), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, layers, cues }) });
+  const r = await fetch('/api/sessions/' + encodeURIComponent(name), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, layers, cues, steps: { count: cfg.cueSteps, step: cfg.cueStep, trans: cfg.cueTrans, dur: cfg.cueDur, auto: cfg.cueAuto, loop: cfg.cueLoop } }) });
   if (r.ok) { sessionName = name; $('sessnote').textContent = `Saved "${name}"`; loadSessions(); }
 }
 async function openSession(name) {
@@ -1323,7 +1322,9 @@ async function openSession(name) {
   if (!r.ok) return;
   const s = await r.json();
   layers = Array.isArray(s.layers) ? s.layers : [];
-  cues = Array.isArray(s.cues) ? s.cues : []; cueLive = -1; cueSel = cues.length ? 0 : -1; renderCues();
+  cues = Array.isArray(s.cues) ? s.cues : [];
+  if (s.steps) { cfg.cueSteps = s.steps.count || 1; cfg.cueStep = 1; cfg.cueTrans = s.steps.trans || 'fade'; cfg.cueDur = s.steps.dur ?? 0.8; cfg.cueAuto = s.steps.auto || 0; cfg.cueLoop = !!s.steps.loop; renderCueLoop(); }
+  renderCues();
   sel = layers.length ? layers[layers.length - 1].id : null;
   sessionName = name; $('sessnote').textContent = `Loaded "${name}"`;
   pushLayers();
@@ -1419,7 +1420,7 @@ function renderSetup() {
     h('button', { class: 'testbtn', onclick: toggleTest }, status && status.test ? 'Hide test pattern' : 'Show test pattern'), orient));
   // updates last, at the bottom of Setup
   box.append(h('section', {}, h('h3', {}, 'Cues'),
-    seg('Cues panel', [['off', 'Hidden'], ['on', 'Shown']], cfg.showCues ? 'on' : 'off', (v) => { cfg.showCues = v === 'on'; saveConfig(); applyCuesShown(); renderSetup(); }),
+    seg('Cues panel', [['off', 'Hidden'], ['on', 'Shown']], cfg.showCues ? 'on' : 'off', (v) => { cfg.showCues = v === 'on'; saveConfig(); applyCuesShown(); renderSetup(); pushLayers(); renderCues(); }),
     h('p', { class: 'hint' }, 'Cues save the canvas as it is so you can step through a running order with Go or a presentation clicker. Show the panel if you want to use them.')));
   if (SHELL && window.cubeShell.onUpdate) { const ub = h('div', { id: 'updbox' }); fillUpdates(ub); box.append(h('section', {}, h('h3', {}, 'Updates'), ub)); }
 }
@@ -2088,6 +2089,23 @@ function renderUpdateBtn() {
   b.hidden = !a;
   if (a) { b.textContent = a.label; b.onclick = a.run; }
 }
+// example decks that come with the engine: added to the library once (deleting one does not bring it back)
+let seeding = false;
+async function seedExamples() {
+  const name = 'Cube template example - wrap-around';
+  try {
+    if (localStorage.getItem('cubeSeedWrap') || seeding) return;
+    const had = library.find((it) => it.name === name);
+    if (had && had.place) { localStorage.setItem('cubeSeedWrap', '1'); return; }
+    seeding = true;
+    if (had) await contentAction('delete', { id: had.id });   // an earlier try was cut short
+    const r = await fetch('/engine/samples/wrap-example.pdf'); if (!r.ok) return;
+    await pdfToSlides(await r.arrayBuffer(), name, 'whole');
+    localStorage.setItem('cubeSeedWrap', '1');
+    impStatus('');
+    await loadLibrary();
+  } catch (e) { /* the example is only a nicety */ }
+}
 function applyCuesShown() { $('app').classList.toggle('nocues', !cfg.showCues); }
 function fillUpdates(box) {
   box.innerHTML = '';
@@ -2233,7 +2251,7 @@ let lastKey = '';
 chan.onmessage = (e) => {
   const m = e.data;
   if (!m) return;
-  if (m.t === 'hello' && m.from !== 'control') { chan.postMessage({ t: 'cfg', cfg: { ...cfg, canvas: { layers } } }); chan.postMessage({ t: 'state', layers }); }
+  if (m.t === 'hello' && m.from !== 'control') { chan.postMessage({ t: 'cfg', cfg: { ...cfg, canvas: { layers } } }); chan.postMessage({ t: 'state', layers: shown() }); }
   if (m.t === 'mirror') mirrors[m.role] = { t: Date.now(), fullscreen: m.fullscreen, connected: m.connected };
   if (m.t === 'pstatus') {
     // redraw only when something meaningful changes. The play position just moves the timeline.
@@ -2289,7 +2307,7 @@ addEventListener('keydown', (e) => {
   const top = (pred) => [...layers].reverse().find(pred);
   if (e.key === ' ') { e.preventDefault(); const v = (selLayer() && selLayer().media === 'video') ? selLayer() : top((l) => l.media === 'video'); if (v) cmd(v.id, 'toggle'); }
   else if (['ArrowRight', 'PageDown', 'ArrowLeft', 'PageUp'].includes(e.key)) {
-    if (top((l) => l.media === 'slides') || cues.length) { e.preventDefault(); stepShow(e.key === 'ArrowRight' || e.key === 'PageDown' ? 1 : -1); }
+    if (top((l) => l.media === 'slides') || stepsOn()) { e.preventDefault(); stepShow(e.key === 'ArrowRight' || e.key === 'PageDown' ? 1 : -1); }
   } else if (e.key === 't' || e.key === 'T') toggleTest();
 });
 
@@ -2352,14 +2370,14 @@ function slideRenderWidth() {
   for (const n of rg.names) { const px = surfacePx(cfg, n), c = rg.geo[n].canvas; w = Math.max(w, px[0] / Math.max(0.01, c[2])); }
   return Math.round(Math.min(12000, Math.max(1920, w)));
 }
-async function pdfToSlides(pdfData, name) {
+async function pdfToSlides(pdfData, name, placeAs) {
   const { renderPdf } = await loadMod('/engine/pdfrender.js');
   const { folder } = await upload('slides', name, '', '&dir=1');
   const res = await renderPdf(pdfData, slideRenderWidth(), async (blob, i, n) => {
     impStatus(`${name}: slide ${i + 1} of ${n}…`);
     await upload(folder, String(i + 1).padStart(3, '0') + '.jpg', blob);
   });
-  const place = deckPlace(res.aspect);
+  const place = placeAs || deckPlace(res.aspect);
   await upload(folder, 'place.json', JSON.stringify({ place }), '&replace=1');
   return { id: folder, pages: res.pages, place };
 }
@@ -2390,7 +2408,12 @@ async function importFiles(list) {
       } else if (PPT_EXT.includes(ext)) {
         impStatus(`${name}: opening in PowerPoint…`);
         const r = await fetch('/api/convert?name=' + encodeURIComponent(name), { method: 'POST', body: f });
-        if (!r.ok) { let m = 'Could not convert this presentation.'; try { m = (await r.json()).error || m; } catch (e) { /* ignore */ } throw new Error(m); }
+        if (!r.ok) {
+          let m = 'Could not convert this presentation.'; try { m = (await r.json()).error || m; } catch (e) { /* ignore */ }
+          // no PowerPoint or LibreOffice on this PC: say what to do instead, without the technical detail
+          if (/PowerPoint or LibreOffice/.test(m)) m = 'PowerPoint isn\'t installed on this PC, so presentations can\'t be turned into slides here. Open the file in PowerPoint Online (office.com) or Google Slides, download it as a PDF, and add the PDF instead.';
+          throw new Error(m);
+        }
         added.push((await pdfToSlides(await r.arrayBuffer(), baseOf(name))).id);
       } else if (ext === '.html' || ext === '.htm') {
         const text = await f.text();
@@ -2427,9 +2450,9 @@ $('addweb').addEventListener('click', async () => {
   saveLink(url, igloo ? 'Igloo games' : name);
 });
 if (!SHELL) { $('addyt').style.display = 'none'; $('addscreen').style.display = 'none'; }
-$('addtext').addEventListener('click', () => { $('addmenu').hidden = true; addLayerDirect(layerFromItem({ kind: 'text', name: 'Text', value: 'Title' }, cfg)); });
-$('addvisual').addEventListener('click', () => { $('addmenu').hidden = true; const l = layerFromItem({ kind: 'visual', name: 'Visual' }, cfg); layers.push(l); sel = l.id; pushLayers(); });
-$('addcolour').addEventListener('click', () => { $('addmenu').hidden = true; const l = layerFromItem({ kind: 'colour', name: 'Colour' }, cfg); layers.unshift(l); sel = l.id; pushLayers(); });
+$('addtext').addEventListener('click', () => { $('addmenu').hidden = true; addLayerDirect(stepNew(layerFromItem({ kind: 'text', name: 'Text', value: 'Title' }, cfg))); });
+$('addvisual').addEventListener('click', () => { $('addmenu').hidden = true; const l = stepNew(layerFromItem({ kind: 'visual', name: 'Visual' }, cfg)); layers.push(l); sel = l.id; pushLayers(); });
+$('addcolour').addEventListener('click', () => { $('addmenu').hidden = true; const l = stepNew(layerFromItem({ kind: 'colour', name: 'Colour' }, cfg)); layers.unshift(l); sel = l.id; pushLayers(); });
 $('addcam').addEventListener('click', pickCamera);
 $('addscreen').addEventListener('click', () => pickScreen(null));
 $('addyt').addEventListener('click', async () => {
@@ -2537,10 +2560,11 @@ addEventListener('resize', drawPreview);
   } else if (cfg.layout === 'span') cfg.layout = 'three';
   await loadLibrary();
   loadSessions();
+  seedExamples();
   renderLayers(); renderProps(); renderHeader(); renderCues();
   requestAnimationFrame(previewLoop);
   chan.postMessage({ t: 'hello', from: 'control' });
-  chan.postMessage({ t: 'state', layers });
+  chan.postMessage({ t: 'state', layers: shown() });
   if (cfg.autoOpen) setTimeout(() => { if (!outputOpen()) openOutput(); }, 600);
 })();
 window.__ctl = {

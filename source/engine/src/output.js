@@ -664,11 +664,10 @@ async function fadeTo(to, ms, gen) {
 function cueSlides(at) { for (const d of defs) { const r = rt.get(d.id); if (r && r.slides && r.loaded) gotoSlide(r, at === 'end' ? r.slides.files.length - 1 : d.slide | 0); } }
 async function startCue(m) {
   const gen = ++cueGen;
-  if (m.trans !== 'fade') { setLayers(m.layers || []); cueSlides(m.slideAt); fade = fadeTarget = 1; dirty = true; sendSync(true); return; }
+  if (m.trans !== 'fade') { setLayers(m.layers || []); fade = fadeTarget = 1; dirty = true; sendSync(true); return; }
   const half = Math.max(50, (m.dur || 0.8) * 500);
   if (!(await fadeTo(0, half * fade, gen))) return;
   setLayers(m.layers || []);
-  cueSlides(m.slideAt);
   const t1 = performance.now();
   while (performance.now() - t1 < 4000 && defs.some((d) => { const r = rt.get(d.id); return r && !r.loaded && !r.error; })) { await sleep(60); if (gen !== cueGen) return; }
   await fadeTo(1, half, gen);
@@ -1906,7 +1905,7 @@ if (MASTER && !PREVIEW) {
   document.addEventListener('pointerlockchange', () => {
     const on = document.pointerLockElement === document.body;
     if (on && !look.el) { look.el = document.createElement('div'); look.el.id = 'crosshair'; document.body.append(look.el); }
-    if (look.el) { look.el.style.display = on ? 'block' : 'none'; const [x, y] = crosshair(); Object.assign(look.el.style, { left: x + 'px', top: y + 'px' }); }
+    if (look.el) { const t = turnTarget(); look.el.style.display = on && !(t && t.dot === false) ? 'block' : 'none'; const [x, y] = crosshair(); Object.assign(look.el.style, { left: x + 'px', top: y + 'px' }); }
     if (!on) { const t = turnTarget(); if (t) { const d = defs.find((z) => z.id === t.id); if (d && rt.get(d.id) && rt.get(d.id).kind === 'pano') sendEdit(d.id, { yaw: d.yaw, pitch: d.pitch }, true); } }
   });
   const atCross = () => { const pg = frontPage(); if (!pg) return null; const [x, y] = crosshair(); const q = pagePointAt(x, y, pg.d, pg.r); return q ? { pg, q } : null; };
