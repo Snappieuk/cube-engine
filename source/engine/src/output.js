@@ -555,6 +555,7 @@ async function loadModel(rel) {
 // ============================================================ layout: which surfaces this window draws
 // regions: { name: {x,y,w,h} } in canvas pixels. visible: [{ name, rect }] in window CSS pixels.
 let regions = {}, visible = [];
+let layoutAt = null;   // where the window was when the surfaces were placed
 let scale = 1;
 const NOROT = () => ({ ...cfg, rot: {}, flip: {} });
 function cornersOf(n) { return cornersFor(n, PREVIEW ? NOROT() : cfg); }
@@ -569,6 +570,7 @@ function computeLayout() {
   } else if (ROLE === 'span') {
     // one window across the cube displays: each surface is drawn where its display sits inside the window
     const ox = window.screenX, oy = window.screenY;
+    layoutAt = [ox, oy];
     const all = rigNames(cfg).every((n) => cfg.screens[n]);
     regions = {}; visible = [];
     if (all) {
@@ -2883,6 +2885,8 @@ function hookVideo(v) {
   v.requestVideoFrameCallback(cb);
 }
 function frame(now) {
+  // the app can move the window after it opens (or after the displays change) without resizing it: place the surfaces again
+  if (ROLE === 'span' && layoutAt && (window.screenX !== layoutAt[0] || window.screenY !== layoutAt[1])) resize();
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
 
