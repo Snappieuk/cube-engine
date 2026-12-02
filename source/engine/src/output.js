@@ -779,10 +779,17 @@ function hookDirectFrame(f) {
 // The size of a visual's picture. Whole room: a 360 picture as sharp as the screens, of which only the part on
 // show is drawn. A box: the number of screen pixels it covers. The preview draws at half size.
 function visualSize(d) {
-  const k = PREVIEW ? 0.5 : 1, max = Math.min(8192, renderer.capabilities.maxTextureSize || 8192);
-  if ((d.visual || {}).fill !== 'box') { const w = clamp(Math.ceil(panoPpd(d) * 360 * k / 64) * 64, 1024, max); return [w, w / 2]; }
+  // a budget of pixels actually drawn, from the performance setting, so a visual never costs more than the card can take
+  const P = PERF[cfg.perf] || PERF.balanced, budget = (P.wall >= 1 ? 3.5e6 : P.wall >= 0.75 ? 2.0e6 : 1.1e6) * (PREVIEW ? 0.25 : 1);
+  const max = Math.min(8192, renderer.capabilities.maxTextureSize || 8192);
+  if ((d.visual || {}).fill !== 'box') {
+    const b = panoBand(d), frac = Math.max(0.05, (b[2] - b[0]) * (b[3] - b[1]));
+    const want = panoPpd(d) * 360, cap = Math.sqrt(2 * budget / frac);
+    const w = clamp(Math.ceil(Math.min(want, cap) / 64) * 64, 512, max);
+    return [w, w / 2];
+  }
   const [pw, ph] = webPageSize(d);
-  const f = Math.min(1, 4096 / Math.max(pw, ph)) * k;
+  const f = Math.min(1, Math.sqrt(budget / (pw * ph)));
   return [Math.max(16, Math.round(pw * f)), Math.max(16, Math.round(ph * f))];
 }
 // sound for visuals that react to it: the microphone or line-in, measured on the canvas window only
@@ -3068,6 +3075,7 @@ addEventListener('resize', resize);
   if (!PREVIEW && await goFullscreen()) $('fs').style.display = 'none';
 })();
 
+window.__visThumbs = (id, tw = 128, th = 64) => { const r = rt.get(id); return r && r.vis && r.vis.graph ? { thumbs: r.vis.graph.thumbs(renderer, tw, th), errors: r.vis.graph.errors } : null; };
 window.__out = {
 
   get state() {

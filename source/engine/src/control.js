@@ -1,4 +1,6 @@
 // Cube Engine control panel (v3): library, merged-canvas editor with live preview, layers, sessions and setup.
+import { createNodeEditor } from './nodeeditor.js';
+import { OPS, graphFromVisual } from './ops.js';
 import { SURFS, LAYOUTS, TILED, contentUrl, newId, mergeConfig, eyeOf, stackLayout, surfacePx, autoAssign, screenInfo, matchScreen, cornersFor,
   canvasDims, presets, bands, layerFromItem, TYPE_LABEL, MODEL_DEFAULTS, PERF, panoCoverage, youtubeId, resolveProj,
   RIGS, rigOf, rigNames, rigMaster, surfLabel, presetKeys, tiledFractions, rigToSurfs, surfAxes, surfBand, halfCubeTemplate, groupSubs, VISUAL_TEMPLATE, inStep } from './shared.js';
@@ -656,6 +658,12 @@ function renderProps(force) {
   const [ft, fc] = famOf(kind, l.media);
   box.append(h('div', { class: 'ophead ' + fc }, h('span', { class: 'tag' }, ft), h('span', { class: 'ptitle' }, l.name)));
   if (st.error) box.append(h('p', { class: 'hint err' }, st.error));
+  $('tab-nodes').hidden = l.type !== 'visual' && !nodesOpen();
+  if (nodesOpen() && nodeEd && nodeEdFor !== l.id && l.type === 'visual') openNodes();
+  if (nodesOpen() && nodeSel && l.type === 'visual' && l.visual && l.visual.graph) {
+    const n = l.visual.graph.nodes.find((x) => x.id === nodeSel);
+    if (n) { box.innerHTML = ''; renderNodeProps(box, l, n); return; }
+  }
   if (stepsOn()) box.append(stepsRow(l));
   if (kind === 'pano' || kind === 'model') box.append(captureRow(l));
   if (l.type === 'web' && SHELL) renderPageProps(box, l, st);
@@ -801,53 +809,25 @@ function renderVisualProps(box, l, kind) {
   const o = l.visual || {};
   const set = (patch, re) => updateLayer(l.id, { visual: { ...l.visual, ...patch } }, re);
   const colour = (label, key, def) => { const inp = h('input', { type: 'color', value: o[key] || def }); inp.addEventListener('input', () => set({ [key]: inp.value })); return h('label', {}, label, inp); };
-  box.append(head('Visual'),
-    h('div', { class: 'psub2' }, 'Style'),
-    h('div', { class: 'stylepick' }, VIS_STYLES.map(([k, name]) => h('button', { class: (o.style || 'flow') === k ? 'on' : '', onclick: () => set({ style: k }, true) }, name))),
-    seg('Fill', [['room', 'Whole room'], ['box', 'A box']], o.fill === 'box' ? 'box' : 'room', (v) => set({ fill: v }, true)),
-    h('div', { class: 'psub2' }, 'Colours'),
-    h('div', { class: 'palpick' }, VIS_PALETTES.map(([name, a, b, c]) => h('button', { title: name, onclick: () => set({ c1: a, c2: b, c3: c }, true) }, h('i', { style: `background:${a}` }), h('i', { style: `background:${b}` }), h('i', { style: `background:${c}` })))),
-    h('div', { class: 'trio' }, colour('Background', 'c1', '#0a1428'), colour('Main', 'c2', '#2a6db0'), colour('Highlight', 'c3', '#f0a860')),
+  box.append(head('Visual'));
+  if (o.graph) {
+    box.append(h('div', { class: 'transport' }, h('button', { class: 'primary', onclick: () => editInNodes(l) }, 'Open node editor'),
+      h('button', { onclick: async () => { if (await ask('Go back to a simple style? The node graph is removed.', { ok: 'Use a style' })) { const v = { ...l.visual }; delete v.graph; updateLayer(l.id, { visual: v }, true); closeNodes(); showTab('canvas'); } } }, 'Use a simple style')),
+      h('p', { class: 'hint' }, 'This visual is made from nodes. Its look is set in the node editor.'));
+  } else {
+    box.append(h('div', { class: 'psub2' }, 'Style'),
+      h('div', { class: 'stylepick' }, VIS_STYLES.filter(([k]) => k !== 'custom').map(([k, name]) => h('button', { class: (o.style || 'flow') === k ? 'on' : '', onclick: () => set({ style: k }, true) }, name))),
+      h('div', { class: 'psub2' }, 'Colours'),
+      h('div', { class: 'palpick' }, VIS_PALETTES.map(([name, a, b, c]) => h('button', { title: name, onclick: () => set({ c1: a, c2: b, c3: c }, true) }, h('i', { style: `background:${a}` }), h('i', { style: `background:${b}` }), h('i', { style: `background:${c}` })))),
+      h('div', { class: 'trio' }, colour('Background', 'c1', '#0a1428'), colour('Main', 'c2', '#2a6db0'), colour('Highlight', 'c3', '#f0a860')),
+      slider('Scale', 1, 100, 1, o.scale ?? 50, (v) => set({ scale: v }), '%'),
+      h('div', { class: 'transport' }, h('button', { class: 'primary', onclick: () => editInNodes(l) }, 'Open node editor')),
+      h('p', { class: 'hint' }, 'The node editor builds a look from operators wired together, starting from this style.'));
+  }
+  box.append(seg('Fill', [['room', 'Whole room'], ['box', 'A box']], o.fill === 'box' ? 'box' : 'room', (v) => set({ fill: v }, true)),
     slider('Speed', 0, 200, 1, o.speed ?? 50, (v) => set({ speed: v }), '%'),
-    slider('Scale', 1, 100, 1, o.scale ?? 50, (v) => set({ scale: v }), '%'),
     slider('Brightness', 0, 100, 1, o.intensity ?? 60, (v) => set({ intensity: v }), '%'),
     seg('Blend', [['normal', 'Normal'], ['add', 'Add'], ['screen', 'Screen']], o.blend || 'normal', (v) => set({ blend: v === 'normal' ? undefined : v }, true)));
-  box.append(h('p', { class: 'hint' }, o.fill === 'box' ? 'Drag on it to move the pattern, scroll to zoom. Add and Screen let what is underneath show through.' : 'Drag on the canvas to turn it. Add and Screen let what is underneath show through.'));
-  if (o.style === 'custom') {
-    const ta = h('textarea', { class: 'code', spellcheck: 'false', rows: 14 });
-    ta.value = o.code || VISUAL_TEMPLATE;
-    const apply = () => set({ code: ta.value }, false);
-    ta.addEventListener('keydown', (e) => {
-      e.stopPropagation();
-      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); apply(); }
-      if (e.key === 'Tab') { e.preventDefault(); const a = ta.selectionStart; ta.setRangeText('  ', a, ta.selectionEnd, 'end'); }
-    });
-    box.append(head('Your code'), ta,
-      h('div', { class: 'transport' }, h('button', { class: 'primary', onclick: apply }, 'Apply'), h('span', { class: 'muted' }, 'Ctrl+Enter'),
-        h('button', { onclick: () => { ta.value = VISUAL_TEMPLATE; apply(); } }, 'Start again')),
-      h('p', { class: 'hint' }, 'Write a function art(p, uv, t) that returns a colour, or paste a Shadertoy shader as it is. Shadertoy shaders that use textures or extra buffers will not work. Mistakes are shown at the top of this panel, and the last working version keeps playing.'));
-  }
-  // effects, the same for every style, folded away until wanted
-  const fx = o.fx || {};
-  const setFx = (patch, re) => set({ fx: { ...fx, ...patch } }, re);
-  const fxOpen = localStorage.getItem('cubeFxOpen') === '1';
-  const nOn = ['kaleido', 'mirror', 'warp', 'spin', 'trails', 'pixel', 'steps', 'hue', 'react'].filter((k) => fx[k]).length;
-  box.append(h('button', { class: 'foldhead' + (fxOpen ? ' open' : ''), onclick: () => { localStorage.setItem('cubeFxOpen', fxOpen ? '0' : '1'); renderProps(); } },
-    h('span', {}, (fxOpen ? '▾ ' : '▸ ') + 'Effects'), nOn ? h('span', { class: 'muted' }, nOn + ' on') : null));
-  if (fxOpen) {
-    box.append(
-      slider('Kaleidoscope', 0, 16, 1, fx.kaleido || 0, (v) => setFx({ kaleido: v < 2 ? 0 : v }), ''),
-      seg('Mirror', [['0', 'Off'], ['1', 'Left-right'], ['2', 'Up-down'], ['3', 'Both']], String(fx.mirror || 0), (v) => setFx({ mirror: +v }, true)),
-      slider('Warp', 0, 100, 1, fx.warp || 0, (v) => setFx({ warp: v }), '%'),
-      slider('Spin', -100, 100, 1, fx.spin || 0, (v) => setFx({ spin: v }), '%'),
-      slider('Trails', 0, 97, 1, fx.trails || 0, (v) => setFx({ trails: v }), '%'),
-      slider('Pixelate', 0, 100, 1, fx.pixel || 0, (v) => setFx({ pixel: v }), '%'),
-      slider('Posterise', 0, 16, 1, fx.steps || 0, (v) => setFx({ steps: v < 2 ? 0 : v }), ''),
-      slider('Colour cycle', 0, 100, 1, fx.hue || 0, (v) => setFx({ hue: v }), '%'),
-      slider('React to sound', 0, 100, 1, fx.react || 0, (v) => setFx({ react: v }), '%'),
-      h('p', { class: 'hint' }, 'Kaleidoscope and Posterise are off at 0. React to sound listens to the microphone or line-in on the PC running the canvas.'),
-      h('div', { class: 'transport' }, h('button', { onclick: () => set({ fx: {} }, true) }, 'Turn all effects off')));
-  }
   if (kind === 'flat') {
     const P = presets(cfg);
     box.append(h('div', { class: 'row' }, h('label', {}, 'Place on'),
@@ -855,12 +835,60 @@ function renderVisualProps(box, l, kind) {
     slider('Opacity', 0, 100, 1, Math.round((l.opacity ?? 1) * 100), (v) => updateLayer(l.id, { opacity: v / 100 }), '%'));
   }
 }
-// whether clicking this layer on the canvas locks the mouse and shows the dot, in Capture mode
+// whether clicking this layer on the canvas locks the mouse, and whether the dot shows while it does
 function captureRow(l) {
   const on = l.type === 'visual' ? l.capture === true : l.capture !== false;
   return h('div', {}, seg('Capture mouse', [['on', 'On'], ['off', 'Off']], on ? 'on' : 'off', (v) => updateLayer(l.id, { capture: v === 'on' }, true)),
     on ? seg('Show dot', [['on', 'On'], ['off', 'Off']], l.dot === false ? 'off' : 'on', (v) => updateLayer(l.id, { dot: v === 'on' ? undefined : false }, true)) : null,
     h('p', { class: 'hint' }, on ? 'Clicking this layer locks the mouse so moving it turns the view. Esc unlocks it.' : 'Clicking this layer doesn\'t lock the mouse. Drag to turn the view instead.'));
+}
+// ---- the node editor, for the selected visual layer
+let nodeEd = null, nodeEdFor = null, nodeSel = null;
+const nodesOpen = () => $('page-nodes').style.display !== 'none';
+function editLayer() { const l = selLayer(); return l && l.type === 'visual' && l.visual && l.visual.graph ? l : null; }
+function openNodes() {
+  const l = editLayer();
+  if (nodeEd && nodeEdFor === (l && l.id)) return;
+  closeNodes();
+  const host = $('page-nodes');
+  if (!l) { host.innerHTML = ''; host.append(h('div', { class: 'ne-empty' }, 'Select a visual layer, then press "Open node editor" in its Parameters.')); return; }
+  nodeEdFor = l.id;
+  nodeEd = createNodeEditor(host, {
+    name: () => (layers.find((x) => x.id === nodeEdFor) || {}).name || '',
+    graph: () => { const x = layers.find((y) => y.id === nodeEdFor); return x && x.visual && x.visual.graph; },
+    save: (g, final) => { const x = layers.find((y) => y.id === nodeEdFor); if (x) updateLayer(x.id, { visual: { ...x.visual, graph: g } }, final); },
+    select: (id) => { nodeSel = id; renderProps(); },
+    selected: () => nodeSel,
+    thumbs: async () => { try { const w = $('pvframe').contentWindow; return w.__visThumbs ? w.__visThumbs(nodeEdFor) : null; } catch (e) { return null; } },
+  });
+}
+function closeNodes() { if (nodeEd) { nodeEd.destroy(); nodeEd = null; nodeEdFor = null; } }
+function editInNodes(l) {
+  if (!(l.visual && l.visual.graph)) updateLayer(l.id, { visual: { ...l.visual, graph: graphFromVisual(l.visual || {}) } });
+  nodeSel = null; closeNodes(); showTab('nodes');
+}
+// the settings of the selected node
+function renderNodeProps(box, l, n) {
+  const op = OPS[n.type];
+  const g = l.visual.graph;
+  const setP = (k, v, re) => { n.params = { ...(n.params || {}), [k]: v }; updateLayer(l.id, { visual: { ...l.visual, graph: g } }, re); };
+  box.append(h('div', { class: 'ophead b-visual' }, h('span', { class: 'tag' }, 'NODE'), h('span', { class: 'ptitle' }, op.name)),
+    h('div', { class: 'transport' }, h('button', { onclick: () => { nodeSel = null; renderProps(); if (nodeEd) nodeEd.render(); } }, '← Layer settings')));
+  const val = (p) => (n.params && n.params[p.k] !== undefined ? n.params[p.k] : p.def);
+  const cols = op.params.filter((p) => p.type === 'col');
+  for (const p of op.params) {
+    if (p.hidden || p.type === 'col') continue;
+    if (p.type === 'num') box.append(slider(p.label, p.min, p.max, p.step, val(p), (v) => setP(p.k, v), '', p.step < 0.01 ? 3 : p.step < 1 ? 2 : 0));
+    else if (p.type === 'seg') box.append(seg(p.label, p.opts.map((o, i) => [String(i), o]), String(val(p) | 0), (v) => setP(p.k, +v, true)));
+    else if (p.type === 'code') {
+      const ta = h('textarea', { class: 'code', spellcheck: 'false', rows: 16 }); ta.value = val(p) || '';
+      const apply = () => setP('code', ta.value, true);
+      ta.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); apply(); } if (e.key === 'Tab') { e.preventDefault(); ta.setRangeText('  ', ta.selectionStart, ta.selectionEnd, 'end'); } });
+      box.append(ta, h('div', { class: 'transport' }, h('button', { class: 'primary', onclick: apply }, 'Apply'), h('span', { class: 'muted' }, 'Ctrl+Enter')),
+        h('p', { class: 'hint' }, 'Write art(P, uv, t) returning a colour, or paste a Shadertoy shader. tex0(uv) and tex1(uv) read the wired inputs.'));
+    }
+  }
+  if (cols.length) box.append(h('div', { class: 'trio' }, cols.map((p) => { const inp = h('input', { type: 'color', value: val(p) }); inp.addEventListener('input', () => setP(p.k, inp.value)); return h('label', {}, p.label, inp); })));
 }
 function renderLiveProps(box, l) {
   box.append(head(l.type === 'camera' ? 'Camera' : 'Screen capture'));
@@ -2242,7 +2270,8 @@ function renderHeader() {
   $('testtop').textContent = ok && status.test ? 'Hide test pattern' : 'Test pattern';
 }
 function showTab(name) {
-  for (const t of ['canvas', 'content', 'setup']) { $('tab-' + t).classList.toggle('on', t === name); $('page-' + t).style.display = t === name ? (t === 'setup' ? '' : 'flex') : 'none'; }
+  for (const t of ['canvas', 'content', 'setup', 'nodes']) { $('tab-' + t).classList.toggle('on', t === name); $('page-' + t).style.display = t === name ? (t === 'setup' ? '' : 'flex') : 'none'; }
+  if (name === 'nodes') openNodes(); else closeNodes();
   if (name === 'setup') renderSetup();
   if (name === 'content') renderBrowser();
   if (name === 'canvas') drawPreview();
@@ -2537,6 +2566,7 @@ $('search').addEventListener('input', (e) => { filter = e.target.value; renderLi
 $('tab-canvas').addEventListener('click', () => showTab('canvas'));
 $('tab-setup').addEventListener('click', () => showTab('setup'));
 $('tab-content').addEventListener('click', () => showTab('content'));
+$('tab-nodes').addEventListener('click', () => showTab('nodes'));
 $('clear').addEventListener('click', async () => { if (!layers.length || await ask('Remove every layer from the canvas?', { ok: 'Clear canvas' })) { layers = []; sel = null; sessionName = ''; pushLayers(); } });
 $('sessions').addEventListener('change', (e) => openSession(e.target.value));
 $('savesess').addEventListener('click', () => saveSession(false));

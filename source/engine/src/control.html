@@ -421,6 +421,36 @@
   .ctxitem.danger{color:#ff8b8b}.ctxitem.danger:hover{background:#2a1616;box-shadow:inset 2px 0 0 #ff6b6b}
   .ctxsep{height:1px;margin:4px 10px;background:repeating-linear-gradient(90deg,#3a3a3a 0 3px,transparent 3px 6px)}
   @media (prefers-reduced-motion:reduce){.empty::before{animation:none}}
+
+  /* ---------- node editor ---------- */
+  #page-nodes{flex:1;flex-direction:column;min-height:0;position:relative;background:#0c0c0c}
+  .ne-bar{display:flex;align-items:center;gap:6px;height:34px;padding:0 10px;border-bottom:1px solid var(--line)}
+  .ne-title{font-family:var(--mono);font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:#d8d8d8}
+  .ne-area{flex:1;position:relative;overflow:hidden;outline:none;cursor:grab;
+    background-color:#0c0c0c;background-image:radial-gradient(#262626 1px,transparent 1px);background-size:20px 20px}
+  .ne-area:active{cursor:grabbing}
+  .ne-world{position:absolute;left:0;top:0;transform-origin:0 0}
+  .ne-links{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none}
+  .ne-links path{fill:none;stroke:#8a8a8a;stroke-width:1.6}
+  .ne-links path.temp{stroke:#e9e9e9;stroke-dasharray:5 4}
+  .ne-node{position:absolute;background:#161616;border:1px solid #2e2e2e;border-radius:3px;box-shadow:0 6px 18px rgba(0,0,0,.45);cursor:default;user-select:none}
+  .ne-node.on{border-color:#e9e9e9;box-shadow:0 0 0 1px #e9e9e9,0 6px 18px rgba(0,0,0,.45)}
+  .ne-node.err{border-color:#d0504a}
+  .ne-head{display:flex;justify-content:space-between;align-items:center;height:30px;padding:0 9px;border-bottom:1px solid #262626;font-size:11.5px;color:#ececec;border-left:3px solid var(--nc,#666)}
+  .ne-tag{font-family:var(--mono);font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:#9a9a9a}
+  .ne-body{display:flex;background:#000}
+  .ne-pic{width:100%;height:100%;display:block;image-rendering:auto}
+  .cat-gen{--nc:#4a8fe0}.cat-filter{--nc:#b58a2e}.cat-combine{--nc:#c0618f}.cat-out{--nc:#e9e9e9}
+  .ne-port{position:absolute;width:14px;height:14px;border-radius:50%;background:#0c0c0c;border:2px solid #9a9a9a;cursor:crosshair}
+  .ne-port.in{left:-8px}.ne-port.out{right:-8px}
+  .ne-port:hover{border-color:#fff;background:#3a3a3a}
+  .ne-tip{position:absolute;left:12px;bottom:10px;font-size:11px;color:#7d7d7d;pointer-events:none}
+  .ne-menu{min-width:300px;max-width:360px}
+  .ne-mcat{font-family:var(--mono);font-size:9.5px;letter-spacing:.2em;text-transform:uppercase;color:#8a8a8a;padding:8px 12px 4px}
+  .ne-mgrid{display:grid;grid-template-columns:1fr 1fr;gap:2px;padding:0 6px 4px}
+  .ne-mgrid button{border:0;background:none;text-align:left;height:24px;padding:0 8px;color:#e2e2e2;font-size:12px}
+  .ne-mgrid button:hover{background:#222}
+  .ne-empty{margin:auto;color:var(--dim);text-align:center;padding:40px}
 </style>
 </head>
 <body>
@@ -464,7 +494,7 @@
       <div id="library" class="scroll"></div>
     </section>
     <section class="pane" id="viewpane">
-      <div class="ph"><button id="tab-canvas" class="tab on">Canvas</button><button id="tab-content" class="tab">Content</button><button id="tab-setup" class="tab">Setup</button><span class="sp"></span><span class="dim" id="canvashint">Unfolded</span><div id="viewmode" class="seg vm" ><button data-v="flat" class="on" title="FLAT|Shows the whole canvas laid out flat, with the screens side by side.">Flat</button><button data-v="3d" title="3D|Shows the screens as a 3D model with the content on them. You can click on the content here as well.">3D</button></div></div>
+      <div class="ph"><button id="tab-canvas" class="tab on">Canvas</button><button id="tab-content" class="tab">Content</button><button id="tab-setup" class="tab">Setup</button><button id="tab-nodes" class="tab" hidden>Nodes</button><span class="sp"></span><span class="dim" id="canvashint">Unfolded</span><div id="viewmode" class="seg vm" ><button data-v="flat" class="on" title="FLAT|Shows the whole canvas laid out flat, with the screens side by side.">Flat</button><button data-v="3d" title="3D|Shows the screens as a 3D model with the content on them. You can click on the content here as well.">3D</button></div></div>
       <div id="page-canvas">
         <div id="pvwrap"><div id="pvbox"><iframe id="pvframe" allow="camera; autoplay; fullscreen" src="/output?role=preview&aa=1" tabindex="-1" title="Live preview"></iframe><canvas id="preview" tabindex="0" data-tipoff="1"></canvas></div><div id="pv3d" hidden></div></div>
         <div class="vfoot">
@@ -476,6 +506,7 @@
           <span id="sessnote"></span>
         </div>
       </div>
+      <div id="page-nodes" style="display:none"></div>
       <div id="page-content" style="display:none">
         <nav id="cbfolders"></nav>
         <div id="cbmain">
