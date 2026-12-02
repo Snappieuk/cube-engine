@@ -1,10 +1,10 @@
 {
   "engine": {
-    "version": "1.1.17",
-    "file": "engine/1.1.17.tar.gz",
-    "sha256": "93ef070eda211a7eaa424e6e3f2d3f306b66452ad7b0d4a863efad08edfd1f8f",
+    "version": "1.1.18",
+    "file": "engine/1.1.18.tar.gz",
+    "sha256": "eb47fd5a12701883bce1a6179bf998f4bff7dbd03d5ff4b7662934adeec4d64c",
     "minShell": "1.1.0",
-    "size": 1523499
+    "size": 1527167
   },
   "shell": {
     "version": "1.1.3",
@@ -12,6 +12,6 @@
     "sha256": "8128832a58f2de98f4cc754799ec3ef0cd9e99c46fbd716c914af9f6a3f2a199",
     "size": 32470
   },
-  "published": "2026-12-02T10:49:18.344Z",
-  "notes": "Drag and scroll web pages in the preview"
+  "published": "2026-12-02T11:07:42.666Z",
+  "notes": "Visual layers (generative art), Arrange works first time"
 }

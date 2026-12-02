@@ -243,7 +243,13 @@
   .wiztools{display:flex;justify-content:center;gap:6px}
   .wiznav{display:flex;gap:6px;padding:8px 10px;border-top:1px solid var(--gap);background:var(--head)}
   .wiznav button{height:26px;padding:0 14px}
-  .b-text{--c:#c9c9c9} .b-colour{--c:#d08a3c} .b-live{--c:#d0504a}
+  .b-text{--c:#c9c9c9} .b-colour{--c:#d08a3c} .b-live{--c:#d0504a} .b-visual{--c:#4fc2b0}
+  .stylepick{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:4px 8px 6px 150px}
+  .stylepick button{height:26px;font-size:11px}
+  .stylepick button.on{background:var(--on);border-color:#8a8a8a;color:#fff}
+  .palpick{display:flex;flex-wrap:wrap;gap:4px;margin:2px 8px 6px 150px}
+  .palpick button{display:flex;gap:0;padding:0;width:46px;height:18px;overflow:hidden;border-color:#333}
+  .palpick button i{flex:1;height:100%}
   .dlg.wide{width:min(760px,90vw)}
   .pickgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;max-height:60vh;overflow:auto;margin:8px 0}
   .pick{height:auto;display:flex;flex-direction:column;align-items:stretch;gap:4px;padding:6px;text-align:left;white-space:normal;background:#262626}
@@ -433,6 +439,7 @@
         <hr>
         <button id="addtext">Text<small>A title or label, anywhere on the canvas</small></button>
         <button id="addcolour">Colour or gradient<small>A background or a wash over other layers</small></button>
+        <button id="addvisual">Visual<small>Moving generative art for the room or a box</small></button>
         <button id="addcam">Camera or capture card…<small>Webcam, HDMI capture, 360 camera</small></button>
         <button id="addscreen">Window or screen…<small>Show any app live, such as PowerPoint</small></button>
         <hr>

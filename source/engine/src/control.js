@@ -41,6 +41,7 @@ const kindOf = (l) => (l.type === 'auto' ? lstat(l.id).kind || 'auto'
   : l.type === 'youtube' ? (l.as === 'flat' ? 'flat' : 'pano')
   : l.type === 'camera' || l.type === 'screen' ? (l.as === 'pano' ? 'pano' : 'flat')
   : l.type === 'text' || l.type === 'colour' ? 'flat'
+  : l.type === 'visual' ? ((l.visual || {}).fill === 'box' ? 'flat' : 'pano')
   : l.type === 'web' && l.as === 'pano' && (lstat(l.id).loaded ? lstat(l.id).kind === 'pano' : l.view === '360') ? 'pano' : l.type);
 
 // ------------------------------------------------------------ pushing state + persistence
@@ -267,7 +268,7 @@ async function loadLibrary() {
 }
 function groupOf(it) { const f = (it.folder || '').toLowerCase(); return GROUPS.some((g) => g[0] === f) ? f : ''; }
 const BADGE = { model: ['3D', 'b-model'], pano: ['360', 'b-pano'], flat: ['FLAT', 'b-flat'], slides: ['SLIDES', 'b-slides'], web: ['WEB', 'b-web'], web360: ['360 PAGE', 'b-pano'], youtube: ['YOUTUBE', 'b-pano'], cube: ['BUILD', 'b-cube'], auto: ['MEDIA', 'b-flat'] };
-const TYPE_BADGE = { web360: ['360 PAGE', 'b-pano'], text: ['TEXT', 'b-text'], colour: ['COLOUR', 'b-colour'], camera: ['CAMERA', 'b-live'], screen: ['SCREEN', 'b-live'], youtube: ['YOUTUBE', 'b-pano'] };
+const TYPE_BADGE = { visual: ['VISUAL', 'b-visual'], web360: ['360 PAGE', 'b-pano'], text: ['TEXT', 'b-text'], colour: ['COLOUR', 'b-colour'], camera: ['CAMERA', 'b-live'], screen: ['SCREEN', 'b-live'], youtube: ['YOUTUBE', 'b-pano'] };
 const famOf = (k, media, type) => (TYPE_BADGE[type] || (k === 'flat' && media === 'slides' ? BADGE.slides : BADGE[k] || BADGE.auto));
 let libShut = new Set();
 // sections start closed: this remembers the ones opened
@@ -641,7 +642,7 @@ function renderProps() {
       h('span', { class: 'muted' }, st.slides ? `Slide ${st.slide + 1} of ${st.slides}` : ''),
       h('button', { onclick: () => cmd(l.id, 'slide', { delta: 1 }) }, 'Next ▶')));
   }
-  if (kind === 'flat' || kind === 'web') {
+  if ((kind === 'flat' || kind === 'web') && l.type !== 'visual') {
     const P = presets(cfg);
     const keys = kind === 'web' && !SHELL ? ['main'] : presetKeys(cfg);
     box.append(h('div', { class: 'row' }, h('label', {}, 'Place on'),
@@ -678,7 +679,7 @@ function renderProps() {
         h('div', { class: 'seg' }, h('button', { class: l.fov ? '' : 'on', onclick: () => updateLayer(l.id, { fov: undefined }, true) }, 'Auto'))),
       slider('', 30, 400, 5, l.fov || 100, (v) => updateLayer(l.id, { fov: v }), '%'),
       h('p', { class: 'hint' }, 'Auto suits the screens you have. Higher values fit more of the picture on at once.'));
-    if (l.type !== 'web') box.append(
+    if (l.type !== 'web' && l.type !== 'visual') box.append(
       slider('Covers across', 30, 360, 1, hf, (v) => updateLayer(l.id, { hfov: v }), '°'),
       slider('Covers up/down', 10, 180, 1, vf, (v) => updateLayer(l.id, { vfov: v }), '°'),
       h('div', { class: 'transport' }, h('button', { onclick: () => updateLayer(l.id, { hfov: null, vfov: null }, true) }, 'Detect from picture shape')),
@@ -687,6 +688,7 @@ function renderProps() {
   }
   if (l.type === 'text') renderTextProps(box, l);
   if (l.type === 'colour') renderColourProps(box, l);
+  if (l.type === 'visual') renderVisualProps(box, l, kind);
   if (l.type === 'camera' || l.type === 'screen') renderLiveProps(box, l);
   if (kind === 'model') renderModelProps(box, l, st);
   if (['flat', 'pano', 'web'].includes(kind) && l.type !== 'colour' && !st.direct) renderAdjust(box, l, kind);   // a page shown direct is drawn by the browser, so colour changes don't reach it
@@ -728,6 +730,33 @@ function renderColourProps(box, l) {
     h('div', { class: 'chips' }, presetKeys(cfg).map((k) => h('button', { onclick: () => updateLayer(l.id, { rect: P[k].rect.slice() }, true) }, P[k].label)))),
   slider('Opacity', 0, 100, 1, Math.round((l.opacity ?? 1) * 100), (v) => updateLayer(l.id, { opacity: v / 100 }), '%'),
   h('p', { class: 'hint' }, 'A colour wash behind or over other layers. Lower the opacity to tint what is underneath.'));
+}
+const VIS_STYLES = [['flow', 'Flow'], ['aurora', 'Aurora'], ['cells', 'Cells'], ['contours', 'Contours'], ['lattice', 'Lattice'], ['stars', 'Stars']];
+const VIS_PALETTES = [
+  ['Ocean', '#0a1428', '#2a6db0', '#f0a860'], ['Ember', '#160805', '#a8341c', '#ffc35a'], ['Neon', '#0a0418', '#7b2ff7', '#18e0d0'],
+  ['Forest', '#06120a', '#2f7d4a', '#d9e8a0'], ['Mono', '#050505', '#5a5a5a', '#f2f2f2'], ['Candy', '#1a0820', '#e0508a', '#7fd4ff'],
+];
+function renderVisualProps(box, l, kind) {
+  const o = l.visual || {};
+  const set = (patch, re) => updateLayer(l.id, { visual: { ...l.visual, ...patch } }, re);
+  box.append(head('Visual'),
+    h('div', { class: 'row' }, h('label', {}, 'Style')),
+    h('div', { class: 'stylepick' }, VIS_STYLES.map(([k, name]) => h('button', { class: (o.style || 'flow') === k ? 'on' : '', onclick: () => set({ style: k }, true) }, name))),
+    seg('Fill', [['room', 'Whole room'], ['box', 'A box']], o.fill === 'box' ? 'box' : 'room', (v) => set({ fill: v }, true)),
+    h('div', { class: 'row' }, h('label', {}, 'Colours')),
+    h('div', { class: 'palpick' }, VIS_PALETTES.map(([name, a, b, c]) => h('button', { title: name, onclick: () => set({ c1: a, c2: b, c3: c }, true) }, h('i', { style: `background:${a}` }), h('i', { style: `background:${b}` }), h('i', { style: `background:${c}` })))),
+    colourRow('Background', o.c1 || '#0a1428', (c, re) => set({ c1: c }, re)),
+    colourRow('Main', o.c2 || '#2a6db0', (c, re) => set({ c2: c }, re)),
+    colourRow('Highlight', o.c3 || '#f0a860', (c, re) => set({ c3: c }, re)),
+    slider('Speed', 0, 200, 1, o.speed ?? 50, (v) => set({ speed: v }), '%'),
+    slider('Scale', 1, 100, 1, o.scale ?? 50, (v) => set({ scale: v }), '%'),
+    slider('Brightness', 0, 100, 1, o.intensity ?? 60, (v) => set({ intensity: v }), '%'));
+  if (kind === 'flat') {
+    const P = presets(cfg);
+    box.append(h('div', { class: 'row' }, h('label', {}, 'Place on'),
+      h('div', { class: 'chips' }, presetKeys(cfg).map((k) => h('button', { onclick: () => updateLayer(l.id, { rect: P[k].rect.slice() }, true) }, P[k].label)))),
+    slider('Opacity', 0, 100, 1, Math.round((l.opacity ?? 1) * 100), (v) => updateLayer(l.id, { opacity: v / 100 }), '%'));
+  }
 }
 function renderLiveProps(box, l) {
   box.append(head(l.type === 'camera' ? 'Camera' : 'Screen capture'));
@@ -2040,10 +2069,12 @@ function toggleTest() { chan.postMessage({ t: 'test', on: !(status && status.tes
 // ------------------------------------------------------------ header, tabs, messages
 let shellHidden = false;
 if (SHELL) setInterval(async () => { try { const st = await window.cubeShell.canvasState(); const hid = !!(st.open && st.visible === false); if (hid !== shellHidden) { shellHidden = hid; renderHeader(); } } catch (e) { /* ignore */ } }, 1000);
-function setLookMode(m) { cfg.lookMode = m === 'drag' ? 'drag' : 'capture'; pushCfg(); renderHeader(); }
+// mouse modes only change how clicks are handled: tell the windows straight away, without refreshing the canvas
+function pushModes() { chan.postMessage({ t: 'cfg', cfg: { ...cfg, canvas: { layers } } }); saveConfig(); }
+function setLookMode(m) { cfg.lookMode = m === 'drag' ? 'drag' : 'capture'; pushModes(); renderHeader(); }
 function setMouseMode(m) {
   cfg.canvasMouse = m === 'arrange' ? 'arrange' : 'interact';
-  pushCfg(); renderHeader();
+  pushModes(); renderHeader();
 }
 function renderHeader() {
   document.querySelectorAll('#lookmode button').forEach((b) => b.classList.toggle('on', b.dataset.l === (cfg.lookMode === 'drag' ? 'drag' : 'capture')));
@@ -2272,6 +2303,7 @@ $('addweb').addEventListener('click', async () => {
 });
 if (!SHELL) { $('addyt').style.display = 'none'; $('addscreen').style.display = 'none'; }
 $('addtext').addEventListener('click', () => { $('addmenu').hidden = true; addLayerDirect(layerFromItem({ kind: 'text', name: 'Text', value: 'Title' }, cfg)); });
+$('addvisual').addEventListener('click', () => { $('addmenu').hidden = true; const l = layerFromItem({ kind: 'visual', name: 'Visual' }, cfg); layers.unshift(l); sel = l.id; pushLayers(); });
 $('addcolour').addEventListener('click', () => { $('addmenu').hidden = true; const l = layerFromItem({ kind: 'colour', name: 'Colour' }, cfg); layers.unshift(l); sel = l.id; pushLayers(); });
 $('addcam').addEventListener('click', pickCamera);
 $('addscreen').addEventListener('click', () => pickScreen(null));

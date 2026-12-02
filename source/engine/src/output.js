@@ -6,6 +6,7 @@
 // role=preview : the small live preview inside the control panel (ceiling, wall and floor unfolded).
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
+import { createVisual } from './visual.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
@@ -709,7 +710,16 @@ function hookDirectFrame(f) {
     if (MASTER && !PREVIEW && !arranging() && frontDirect() === f) try { win.focus(); } catch (e) { /* ignore */ }
   });
 }
-function srcKey(d) { return [pageMode(d), directMode(d) ? 'direct' : '', d.type === 'auto' || d.type === 'pano' || d.type === 'flat' ? 'media' : d.type, d.src, d.url, (d.files || []).join('|'), d.media, d.yt, d.type === 'web' ? (d.as === 'pano' ? 'pano' + (d.res || '') : 'flat') : ''].join('#'); }
+// the size of a visual's picture: a 360 picture for the room, or the box's shape. Lighter in the preview.
+function visualSize(d) {
+  const P = PERF[cfg.perf] || PERF.balanced, k = PREVIEW ? 0.5 : P.wall >= 1 ? 1.34 : 1;
+  if ((d.visual || {}).fill !== 'box') { const w = Math.round(1536 * k / 8) * 8; return [w, w / 2]; }
+  const { W, T } = canvasDims(cfg), rect = d.rect || [0, 0, 1, 1];
+  const a = clamp((rect[2] * W) / Math.max(1e-3, rect[3] * T), 0.1, 10), big = Math.round(1280 * k);
+  return a >= 1 ? [big, Math.max(8, Math.round(big / a))] : [Math.max(8, Math.round(big * a)), big];
+}
+const visualFps = () => (PREVIEW && canvasOpen() ? 10 : 30);
+function srcKey(d) { return [d.type === 'visual' ? 'vis-' + ((d.visual || {}).fill || 'room') : '', pageMode(d), directMode(d) ? 'direct' : '', d.type === 'auto' || d.type === 'pano' || d.type === 'flat' ? 'media' : d.type, d.src, d.url, (d.files || []).join('|'), d.media, d.yt, d.type === 'web' ? (d.as === 'pano' ? 'pano' + (d.res || '') : 'flat') : ''].join('#'); }
 function toast(msg, ms = 4000) {
   if (PREVIEW) return;
   const t = $('toast'); t.textContent = msg; t.style.display = 'block';
@@ -719,6 +729,7 @@ function disposeRt(r) {
   if (!r) return;
   r.dead = true;
   if (r.live) { r.live.getTracks().forEach((t) => t.stop()); r.live = null; }
+  if (r.vis) { r.vis.dispose(); r.vis = null; }
   if (r.page) { clearInterval(r.page.poll); if (r.page.frame) r.page.frame.remove(); if (r.relayStream) r.relayStream.getTracks().forEach((t) => t.stop()); r.page = null; }
   if (r.yt) {
     clearInterval(r.yt.poll);
@@ -771,6 +782,13 @@ async function createRt(d) {
     if (d.type === 'youtube') {
       await createYouTube(d, r);
       if (r.dead) return;
+    } else if (d.type === 'visual') {
+      r.vis = createVisual();
+      const room = (d.visual || {}).fill !== 'box';
+      r.kind = room ? 'pano' : 'flat';
+      const [w, h] = visualSize(d);
+      r.vis.update(renderer, d.visual || {}, w, h, performance.now(), 1000);
+      r.tex = r.vis.tex(); r.aspect = w / h; r.loaded = true;
     } else if (d.type === 'text' || d.type === 'colour') {
       drawGenerated(d, r);
       r.kind = 'flat'; r.loaded = true;
@@ -2706,10 +2724,14 @@ function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
 
   // ---- what is showing
-  let pano = null, model = null, videoPlaying = false;
+  let pano = null, model = null, videoPlaying = false, visNew = false;
   for (const d of defs) {
     const r = rt.get(d.id);
     if (!r || d.visible === false || !r.loaded) continue;
+    if (r.vis && !testOn) {
+      const [w, h] = visualSize(d);
+      if (r.vis.update(renderer, d.visual || {}, w, h, now, visualFps())) { r.tex = r.vis.tex(); r.aspect = w / h; visNew = true; }
+    }
     if (r.kind === 'pano' && texOf(r)) pano = { d, r };
     if (r.kind === 'model') model = { d, r };
     if (r.video && !r.video.paused) { videoPlaying = true; hookVideo(r.video); }
@@ -2717,7 +2739,7 @@ function frame(now) {
   for (const d of defs) { const r = rt.get(d.id); if (r && r.page && r.page.cull) updateCull(d, r, !!pano && pano.r === r && !testOn); }
   const cube = activeCube();
   const cubeShowing = cube && !testOn;
-  let animating = false;
+  let animating = visNew;
   if (MASTER) {
     if (fade !== fadeTarget) { const st = dt * fadeSpeed; fade = Math.abs(fadeTarget - fade) <= st ? fadeTarget : fade + Math.sign(fadeTarget - fade) * st; animating = true; }
     if (stepMaster(dt)) animating = true;

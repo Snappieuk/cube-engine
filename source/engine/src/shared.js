@@ -803,6 +803,7 @@ export function layerFromItem(item, cfg) {
     case 'web': return { ...base, type: 'web', rect: P.main.rect.slice() };
     case 'web360': return { ...base, type: 'web', as: 'pano', yaw: 0, pitch: 0, rect: P.main.rect.slice() };
     case 'text': return { ...base, type: 'text', rect: [0.1, P.main.rect[1] + P.main.rect[3] * 0.3, 0.8, P.main.rect[3] * 0.4], fit: 'stretch', text: { value: item.value || 'Title', align: 'center', size: 0, bold: true, color: '#e6e6e6', panel: false } };
+    case 'visual': return { ...base, type: 'visual', rect: P.whole.rect.slice(), fit: 'stretch', yaw: 0, pitch: 0, visual: { style: 'flow', fill: 'room', c1: '#0a1428', c2: '#2a6db0', c3: '#f0a860', speed: 50, scale: 50, intensity: 60 } };
     case 'colour': return { ...base, type: 'colour', rect: P.whole.rect.slice(), fit: 'stretch', colour: { mode: 'gradient', c1: '#1a2a44', c2: '#050505', angle: 180 } };
     case 'camera': return { ...base, type: 'camera', media: 'live', device: item.device || null, deviceLabel: item.deviceLabel || null, as: 'flat', rect: P.main.rect.slice(), fit: 'fit' };
     case 'screen': return { ...base, type: 'screen', media: 'live', source: item.source, as: 'flat', rect: P.main.rect.slice(), fit: 'fit' };
@@ -812,7 +813,7 @@ export function layerFromItem(item, cfg) {
     default: return { ...base, type: 'auto', rect: P.main.rect.slice(), fit: 'fit', glow: false, loop: true, yaw: 0, pitch: 0 };
   }
 }
-export const TYPE_LABEL = { text: 'Text', colour: 'Colour', camera: 'Camera', screen: 'Screen', youtube: 'YouTube', pano: '360°', flat: 'Flat', web: 'Web', cube: 'Cube build', model: '3D model', auto: 'Media' };
+export const TYPE_LABEL = { text: 'Text', colour: 'Colour', visual: 'Visual', camera: 'Camera', screen: 'Screen', youtube: 'YouTube', pano: '360°', flat: 'Flat', web: 'Web', cube: 'Cube build', model: '3D model', auto: 'Media' };
 
 // how much of the view a panorama covers, guessed from its shape (degrees across, degrees up/down)
 export function panoCoverage(aspect) {
