@@ -1012,6 +1012,15 @@ function pvDown(e) {
   }
   const inside = (l) => boxy(l) && u >= l.rect[0] && u <= l.rect[0] + l.rect[2] && v >= l.rect[1] && v <= l.rect[1] + l.rect[3];
   const hit = boxy(s) && inside(s) ? s : [...layers].reverse().find((l) => l.visible !== false && inside(l));
+  // Interact: pressing on a web page or game uses it (drag a map, scroll a page), like on the canvas window.
+  // Arrange is for moving it.
+  if (hit && kindOf(hit) === 'web' && cfg.canvasMouse !== 'arrange') {
+    if (hit.id !== sel) { sel = hit.id; renderLayers(); renderProps(); }
+    pvClick = null;
+    drag = { mode: 'page', id: hit.id, button: e.button };
+    vpointer('down', { cuv: [u, v], button: e.button });
+    pvCapture(e); return;
+  }
   if (hit) {
     if (hit.id !== sel) { sel = hit.id; renderLayers(); renderProps(); }
     drag = { mode: 'move', id: hit.id, u0: u, v0: v, start: hit.rect.slice() };
@@ -1035,6 +1044,7 @@ pv.addEventListener('contextmenu', (e) => {
 function pvMove(e) {
   if (pvClick && Math.hypot(e.clientX - pvClick.x, e.clientY - pvClick.y) > 4) pvClick = null;
   if (!drag) return;
+  if (drag.mode === 'page') { vpointer('move', { cuv: pvUV(e), button: drag.button }); return; }
   const l = layers.find((x) => x.id === drag.id);
   if (!l) return;
   const rect = pvRect(e);
@@ -1071,11 +1081,17 @@ function pvMove(e) {
 }
 pv.addEventListener('pointermove', pvMove);
 function pvUp() { if (drag) renderProps(); drag = null; }
-pv.addEventListener('pointerup', () => {
+pv.addEventListener('pointerup', (e) => {
+  if (drag && drag.mode === 'page') { vpointer('up', { cuv: pvUV(e), button: drag.button }); drag = null; return; }
   pvUp();
   if (pvClick) { const c = pvClick; pvClick = null; vpointer('down', c); vpointer('up', c); }
 });
 pv.addEventListener('wheel', (e) => {
+  // scrolling over a web page or game scrolls or zooms it, as on the canvas window
+  if (cfg.canvasMouse !== 'arrange') {
+    const [u, v] = pvUV(e), l = layerAtUV(u, v);
+    if (l && kindOf(l) === 'web') { e.preventDefault(); chan.postMessage({ t: 'vpointer', to: outputOpen() ? 'canvas' : 'preview', type: 'wheel', cu: u, cv: v, deltaY: e.deltaY }); return; }
+  }
   const s = selLayer() || [...layers].reverse().find((l) => kindOf(l) === 'model');
   if (!s || kindOf(s) !== 'model') return;
   e.preventDefault();
