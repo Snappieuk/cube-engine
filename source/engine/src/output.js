@@ -555,6 +555,12 @@ async function loadModel(rel) {
 // regions: { name: {x,y,w,h} } in canvas pixels. visible: [{ name, rect }] in window CSS pixels.
 let regions = {}, visible = [];
 let layoutAt = null;   // where the window was when the surfaces were placed
+// where each display sits inside the canvas window, from the app (null in a normal window)
+let placement = null;
+if (SHELL && ROLE === 'span') {
+  window.cubeShell.onPlacement((p) => { if (JSON.stringify(p) !== JSON.stringify(placement)) { placement = p; resize(); } });
+  window.cubeShell.placement().then((p) => { if (p) { placement = p; resize(); } });
+}
 let scale = 1;
 const NOROT = () => ({ ...cfg, rot: {}, flip: {} });
 function cornersOf(n) { return cornersFor(n, PREVIEW ? NOROT() : cfg); }
@@ -567,19 +573,19 @@ function computeLayout() {
     regions = tiledLayout(Wc, Hc, cfg).regions;
     visible = rigNames(cfg).map((n) => { const r = regions[n]; return { name: n, rect: { x: r.x / Wc * innerWidth, y: r.y / Hc * innerHeight, w: r.w / Wc * innerWidth, h: r.h / Hc * innerHeight } }; });
   } else if (ROLE === 'span') {
-    // one window across the cube displays: each surface is drawn where its display sits inside the window
-    const ox = window.screenX, oy = window.screenY;
-    layoutAt = [ox, oy];
-    const all = rigNames(cfg).every((n) => cfg.screens[n]);
+    // one window across the displays: each surface is drawn where its display sits inside the window. The app works
+    // that out (as fractions of the window, in real pixels) and tells this page; a surface with no display draws nothing.
+    layoutAt = [window.screenX, window.screenY];
     regions = {}; visible = [];
-    if (all) {
+    if (placement) {
       for (const n of rigNames(cfg)) {
-        const sc = cfg.screens[n], sub = (cfg.sub && cfg.sub[n]) || [0, 0, 1, 1];
-        const css = { x: sc.left - ox + sub[0] * sc.width, y: sc.top - oy + sub[1] * sc.height, w: sub[2] * sc.width, h: sub[3] * sc.height };
+        const f = placement[n]; if (!f) continue;
+        const sub = (cfg.sub && cfg.sub[n]) || [0, 0, 1, 1];
+        const css = { x: (f[0] + sub[0] * f[2]) * innerWidth, y: (f[1] + sub[1] * f[3]) * innerHeight, w: sub[2] * f[2] * innerWidth, h: sub[3] * f[3] * innerHeight };
         visible.push({ name: n, rect: css });
         regions[n] = { x: Math.round(css.x * dpr * scale), y: Math.round(css.y * dpr * scale), w: Math.round(css.w * dpr * scale), h: Math.round(css.h * dpr * scale) };
       }
-    } else {
+    } else {   // a normal window while the displays aren't all assigned: the surfaces side by side
       regions = tiledLayout(Wc, Hc, cfg).regions;
       visible = rigNames(cfg).map((n) => { const r = regions[n]; return { name: n, rect: { x: r.x / Wc * innerWidth, y: r.y / Hc * innerHeight, w: r.w / Wc * innerWidth, h: r.h / Hc * innerHeight } }; });
     }

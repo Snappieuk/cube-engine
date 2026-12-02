@@ -12,6 +12,8 @@ if (own) contextBridge.exposeInMainWorld('cubeShell', {
   canvasState: () => ipcRenderer.invoke('shell:canvasState'),
   canvasSource: () => ipcRenderer.invoke('shell:canvasSource'),
   refreshCanvas: () => ipcRenderer.invoke('shell:refreshCanvas'),
+  placement: () => ipcRenderer.invoke('shell:placement'),
+  onPlacement: (cb) => ipcRenderer.on('shell:placement', (_e, p) => cb(p)),
   setTitleBar: (o) => ipcRenderer.send('shell:titleBar', o),
   hideCanvas: () => ipcRenderer.invoke('shell:hideCanvas'),
   info: () => ipcRenderer.invoke('shell:info'),

@@ -1,17 +1,17 @@
 {
   "engine": {
-    "version": "1.2.1",
-    "file": "engine/1.2.1.tar.gz",
-    "sha256": "cfe295e2711eca80c620f4b674536205210d23f9e2efcffe0b26a9d0f53a3bdb",
+    "version": "1.2.2",
+    "file": "engine/1.2.2.tar.gz",
+    "sha256": "a48fff972cf504f4fe0192bbad42fb273c66502ce76ed0a9ab4b4f3e11b1e7ac",
     "minShell": "1.1.0",
-    "size": 1639179
+    "size": 1639170
   },
   "shell": {
-    "version": "1.1.9",
-    "file": "shell/1.1.9.tar.gz",
-    "sha256": "c784760c874ac854f610952e84fde03f711ed296d27ebac9e9c4fb10c498622f",
-    "size": 34707
+    "version": "1.1.10",
+    "file": "shell/1.1.10.tar.gz",
+    "sha256": "89d8e96d520b0193e9a7965e9296cd97cae687b4cc95ed86268a62aa612d1afd",
+    "size": 35254
   },
-  "published": "2026-12-02T17:06:28.432Z",
-  "notes": "Engine 1.2.1 / app 1.1.9: cleanup. One renderer for visuals, one path for web pages in canvas and preview, one add-layer path, preview mirror fixed, dead code removed."
+  "published": "2026-12-02T18:10:44.042Z",
+  "notes": "Canvas placement worked out in real pixels by the app, so an unused display between assigned ones is cut out properly, including with mixed scaling."
 }

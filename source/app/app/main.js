@@ -117,8 +117,10 @@ function canvasBounds(cfg) {
     : SURFS;
   const master = custom && custom.length ? (custom.includes(rig.master) ? rig.master : custom[0]) : rig.kind === 'row' ? 's' + (Math.floor((n - 1) / 2) + 1) : rig.kind === 'curved' ? 'w' + (Math.floor((nw - 1) / 2) + 1) : 'wall';
   const roles = cfg.layout === 'tiled' ? [master] : names;
-  const found = roles.map((r) => matchDisplay(list, cfg.screens && cfg.screens[r])).filter(Boolean);
-  if (!found.length) {   // nothing assigned yet: a normal window on the main display so it can still be tried out
+  const pairs = roles.map((r) => [r, matchDisplay(list, cfg.screens && cfg.screens[r])]);
+  const found = pairs.map((p) => p[1]).filter(Boolean);
+  // until every screen of the setup has a display, the canvas is a normal window on the main display
+  if (found.length < roles.length) {
     const p = list.find((d) => d.isPrimary) || list[0] || { left: 0, top: 0, width: 1280, height: 720 };
     const w = Math.round(p.width * 0.6), h = Math.round(w * (cfg.layout === 'tiled' ? 9 / 16 : 0.5625));
     return { x: p.left + 60, y: p.top + 60, width: w, height: h, framed: true };
@@ -126,14 +128,30 @@ function canvasBounds(cfg) {
   const x0 = Math.min(...found.map((d) => d.left)), y0 = Math.min(...found.map((d) => d.top));
   const x1 = Math.max(...found.map((d) => d.left + d.width)), y1 = Math.max(...found.map((d) => d.top + d.height));
   // on a desk setup the canvas can cover the main display too: then it must not stay on top of the control panel
-  const out = { x: x0, y: y0, width: x1 - x0, height: y1 - y0, framed: false, coversMain: found.some((d) => d.isPrimary) };
+  const out = { x: x0, y: y0, width: x1 - x0, height: y1 - y0, framed: false, coversMain: found.some((d) => d.isPrimary), assigned: pairs };
   // a display that isn't part of the setup but sits inside that rectangle (or a gap between displays) is cut out of the window,
   // so the canvas only appears on the assigned displays
   const inside = (d) => d.left < x1 && d.left + d.width > x0 && d.top < y1 && d.top + d.height > y0;
   const area = found.reduce((a, d) => a + d.width * d.height, 0);
-  if (list.some((d) => !found.includes(d) && inside(d)) || area < out.width * out.height) out.shape = found.map((d) => ({ x: d.left - x0, y: d.top - y0, width: d.width, height: d.height }));
+  out.cut = list.some((d) => !found.includes(d) && inside(d)) || area < out.width * out.height;
   return out;
 }
+// Where each assigned display sits inside the canvas window, as fractions of the window. Worked out in physical
+// pixels, so it stays right when the displays use different scaling (their DIP coordinates don't line up then).
+const FAKE = !!process.env.CUBE_FAKE_DISPLAYS;
+const rectOf = (d) => ({ x: d.left, y: d.top, width: d.width, height: d.height });
+function canvasPlacement(b) {
+  if (!canvasWin || canvasWin.isDestroyed() || !b || b.framed) return null;
+  const wb = canvasWin.getContentBounds();
+  const w = FAKE ? wb : screen.dipToScreenRect(canvasWin, wb);
+  const out = {};
+  for (const [n, d] of b.assigned) {
+    const p = FAKE ? rectOf(d) : screen.dipToScreenRect(null, rectOf(d));
+    out[n] = [(p.x - w.x) / w.width, (p.y - w.y) / w.height, p.width / w.width, p.height / w.height];
+  }
+  return { place: out, dip: [wb.width, wb.height] };
+}
+let placement = null;
 
 // ------------------------------------------------------------ windows
 let controlWin = null, canvasWin = null, canvasKey = '';
@@ -197,7 +215,18 @@ function fitCanvas(b) {
     if (!canvasWin || canvasWin.isDestroyed()) return;
     const g = canvasWin.getBounds();
     if (g.x !== b.x || g.y !== b.y || g.width !== b.width || g.height !== b.height) { canvasWin.setPosition(b.x, b.y); canvasWin.setBounds({ x: b.x, y: b.y, width: b.width, height: b.height }); }
-    if (b.shape && canvasWin.setShape) { try { canvasWin.setShape(b.shape); } catch (e) { /* not supported here */ } }
+    placement = canvasPlacement(b);
+    // a display that isn't part of the setup but sits inside the window (or a gap between displays) is cut out of it,
+    // so the canvas only appears on the assigned displays
+    if (placement && b.cut && canvasWin.setShape) {
+      const [W, H] = placement.dip;
+      const rects = Object.values(placement.place).map(([x, y, w, h]) => {
+        const l = Math.max(0, Math.floor(x * W)), t = Math.max(0, Math.floor(y * H));
+        return { x: l, y: t, width: Math.ceil((x + w) * W) - l, height: Math.ceil((y + h) * H) - t };
+      });
+      try { canvasWin.setShape(rects); } catch (e) { /* not supported here */ }
+    }
+    if (placement) canvasWin.webContents.send('shell:placement', placement.place);
     if (++tries < 6) setTimeout(fix, tries * 150);
   };
   fix();
@@ -278,6 +307,7 @@ ipcMain.handle('shell:openCanvas', () => openCanvas());
 ipcMain.handle('shell:refreshCanvas', () => openCanvas(true));
 ipcMain.handle('shell:closeCanvas', () => closeCanvas());
 ipcMain.handle('shell:canvasState', () => canvasState());
+ipcMain.handle('shell:placement', () => (placement ? placement.place : null));
 // the engine's theme sets the colours of the window's own buttons
 ipcMain.on('shell:titleBar', (_e, o) => {
   if (!controlWin || controlWin.isDestroyed() || !controlWin.setTitleBarOverlay || !o) return;
