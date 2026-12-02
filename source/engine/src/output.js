@@ -953,7 +953,7 @@ async function createPanoPage(d, r) {
   }
   if (r.dead) return;
   usePageCanvas(r, c);
-  r.page.cull = { on: true, none: false, mask: [1, 1, 1, 1, 1, 1], rect: null, gen: 0, key: '' };
+  r.page.cull = { on: true, none: false, rect: null, gen: 0, key: '' };
   try { hookGL(f.contentWindow, r.page.cull); } catch (e) { /* another address: drawn in full */ }
   r.page.poll = setInterval(() => {   // the page may replace its canvas (a new level, a resize)
     let doc = null; try { doc = f.contentDocument; } catch (e) { return; }
@@ -964,11 +964,10 @@ async function createPanoPage(d, r) {
   r.kind = 'pano'; r.relay = true; r.loaded = true;
 }
 // ---- only draw what the screens show
-// A 360 game draws its world six times (one per side of a cube round the viewer) and then a whole 360 picture,
-// even where no screen is looking. The page is on our own address, so the engine can listen in on its drawing
-// calls without changing the game: cube sides nobody sees are skipped, and the 360 picture and its bloom are only
-// drawn over the part the screens show. A hidden game draws nothing at all.
-// Each cube side's camera looks along one axis (three.js): +x, -x, +y, -y, +z, -z.
+// A 360 game draws a whole 360 picture (and its bloom) even where no screen is looking. The page is on our own
+// address, so the engine can listen in on its drawing calls without changing the game: the 360 picture is only
+// drawn over the part the screens show, and a hidden game draws nothing at all. The six cube views are always
+// drawn in full, because a game may turn its own camera and the engine cannot tell which of them it needs.
 function hookGL(win, cull) {
   win.__cubeCull = cull;
   if (!win.__cubeRaf) {   // counts the game's own frames, for the stats (key I)
@@ -1018,7 +1017,6 @@ function hookGL(win, cull) {
       if (!c || !c.on) { if (s.key !== 'off') { s.key = 'off'; s.sc ? o.enable.call(gl, SC) : o.disable.call(gl, SC); o.scissor.apply(gl, s.sr); } return true; }
       if (c.none) return false;
       if (s.face >= 0) {
-        if (!c.mask[s.face]) return false;
         if (s.key !== 'cube') { s.key = 'cube'; s.sc ? o.enable.call(gl, SC) : o.disable.call(gl, SC); o.scissor.apply(gl, s.sr); }
         return true;
       }
@@ -1042,17 +1040,17 @@ function hookGL(win, cull) {
     }
   }
 }
-// which cube sides and which part of the 360 picture the screens show, from the same sums the screens use
+// which part of the 360 picture the screens show, from the same sums the screens use
 let cullGen = 1;
 function updateCull(d, r, showing) {
   const c = r.page && r.page.cull; if (!c) return;
   if (!showing) { if (!c.none) { c.none = true; c.gen = ++cullGen; } return; }
   const zoom = fovK(d), yaw = (d.yaw || 0) * Math.PI / 180, pitch = (d.pitch || 0) * Math.PI / 180;
-  const key = JSON.stringify([cfg.rig, cfg.eye, cfg.sub, zoom, yaw, pitch, d.skipUnseen]);
+  const key = JSON.stringify([cfg.rig, cfg.eye, cfg.sub, zoom, yaw, pitch]);
   if (key === c.key && !c.none) return;
   c.key = key; c.none = false; c.gen = ++cullGen;
-  c.on = d.skipUnseen !== false;
-  const rg = rigOf(cfg), mask = [0, 0, 0, 0, 0, 0], lons = [];
+  c.on = true;
+  const rg = rigOf(cfg), lons = [];
   let la0 = 9, la1 = -9;
   const cp = Math.cos(pitch), sp = Math.sin(pitch);
   for (const n of rg.names) {
@@ -1068,13 +1066,8 @@ function updateCull(d, r, showing) {
       const ey = y * cp - z * sp, ez = y * sp + z * cp;
       const lon = Math.atan2(x, -ez) + yaw, lat = Math.asin(clamp(ey, -1, 1));
       lons.push(lon); la0 = Math.min(la0, lat); la1 = Math.max(la1, lat);
-      // the direction in the game's world, and every cube side it is on or close to
-      const v = [Math.cos(lat) * Math.sin(lon), Math.sin(lat), -Math.cos(lat) * Math.cos(lon)];
-      const m = Math.max(Math.abs(v[0]), Math.abs(v[1]), Math.abs(v[2]));
-      for (let a = 0; a < 3; a++) if (Math.abs(v[a]) >= m * 0.8) mask[a * 2 + (v[a] >= 0 ? 0 : 1)] = 1;
     }
   }
-  c.mask = mask;
   // the narrowest band round the circle that holds every direction, plus a margin
   const TAU = Math.PI * 2, mg = 12 * Math.PI / 180;
   const a = lons.map((x) => ((x % TAU) + TAU) % TAU).sort((p, q) => p - q);
@@ -1942,9 +1935,8 @@ function toggleStats() {
       const r = rt.get(d.id), c = r && r.page && r.page.cull; if (!c) continue;
       const now = performance.now(), fps = c.lastT ? ((c.frames || 0) - c.lastF) * 1000 / (now - c.lastT) : 0;
       c.lastT = now; c.lastF = c.frames || 0;
-      const sides = c.none ? 'none (hidden)' : !c.on ? 'all 6' : ['+x', '-x', 'up', 'down', 'back', 'front'].filter((_, i) => c.mask[i]).join(' ');
       lines.push(`${(d.name || 'page').slice(0, 28).toUpperCase()}  game ${fps.toFixed(0)} fps  ${r.page.W}x${r.page.H}`,
-        `   cube sides drawn: ${sides}`, `   picture drawn: ${c.on && c.rect ? Math.round((c.rect[2] - c.rect[0]) * (c.rect[3] - c.rect[1]) * 100) + '%' : '100%'}`);
+        `   picture drawn: ${c.on && c.rect ? Math.round((c.rect[2] - c.rect[0]) * (c.rect[3] - c.rect[1]) * 100) + '%' : '100%'}`);
     }
     if (lines.length === 1) lines.push('No video playing');
     el.textContent = lines.join('\n');

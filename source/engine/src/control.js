@@ -651,7 +651,9 @@ function renderProps() {
       box.append(check('Glow', !!l.glow, (v) => updateLayer(l.id, { glow: v })));
       box.append(slider('Opacity', 0, 100, 1, Math.round((l.opacity ?? 1) * 100), (v) => updateLayer(l.id, { opacity: v / 100 }), '%'));
     }
-    if (kind === 'web' && SHELL) {
+    if (kind === 'web' && SHELL && st.direct) {
+      box.append(h('div', { class: 'transport' }, h('button', { onclick: () => cmd(l.id, 'reload') }, '⟳ Reload page')));
+    } else if (kind === 'web' && SHELL) {
       const urlIn = h('input', { type: 'text', value: l.url || '', class: 'urlin' });
       urlIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { window.cubeShell.webNav(l.id, 'load', urlIn.value); } });
       box.append(h('div', { class: 'row' }, h('label', {}, 'Address'), urlIn),
@@ -660,9 +662,8 @@ function renderProps() {
           h('button', { onclick: () => window.cubeShell.webNav(l.id, 'forward') }, 'Forward ▶'),
           h('button', { onclick: () => window.cubeShell.webNav(l.id, 'reload') }, '⟳ Reload')),
         slider('Zoom', 25, 400, 5, l.zoom || 100, (v) => updateLayer(l.id, { zoom: v }), '%'),
-        h('p', { class: 'hint' }, 'The page is drawn at the full resolution of the screens it covers. Raise the zoom to make its text bigger.'),
         slider('Opacity', 0, 100, 1, Math.round((l.opacity ?? 1) * 100), (v) => updateLayer(l.id, { opacity: v / 100 }), '%'),
-        h('p', { class: 'hint' }, 'The page is drawn onto the canvas, so it can go anywhere, even across the corners. Click and type on it on the cube itself. Pages that are not shown in the preview still appear on the cube.'));
+        h('p', { class: 'hint' }, 'Raise the zoom to make the page\'s text bigger.'));
     } else box.append(h('p', { class: 'hint' }, kind === 'web'
       ? 'Web pages show on the wall only. Drag the box in the preview to move or resize it. Some websites refuse to be shown inside another page.'
       : 'Drag the box in the preview to move it, or drag a corner to resize. It can fold across the corners onto the floor or ceiling.'));
@@ -676,7 +677,7 @@ function renderProps() {
       h('div', { class: 'row' }, h('label', {}, 'Field of view'),
         h('div', { class: 'seg' }, h('button', { class: l.fov ? '' : 'on', onclick: () => updateLayer(l.id, { fov: undefined }, true) }, 'Auto'))),
       slider('', 30, 400, 5, l.fov || 100, (v) => updateLayer(l.id, { fov: v }), '%'),
-      h('p', { class: 'hint' }, '100% is true perspective. Higher values fit more of the 360 picture onto the screens. Auto uses true perspective in a room that surrounds you. On flatter setups such as a desk it fits about 70° from top to bottom, which is close to what YouTube shows.'));
+      h('p', { class: 'hint' }, 'Auto suits the screens you have. Higher values fit more of the picture on at once.'));
     if (l.type !== 'web') box.append(
       slider('Covers across', 30, 360, 1, hf, (v) => updateLayer(l.id, { hfov: v }), '°'),
       slider('Covers up/down', 10, 180, 1, vf, (v) => updateLayer(l.id, { vfov: v }), '°'),
@@ -688,7 +689,7 @@ function renderProps() {
   if (l.type === 'colour') renderColourProps(box, l);
   if (l.type === 'camera' || l.type === 'screen') renderLiveProps(box, l);
   if (kind === 'model') renderModelProps(box, l, st);
-  if (['flat', 'pano', 'web'].includes(kind) && l.type !== 'colour') renderAdjust(box, l, kind);
+  if (['flat', 'pano', 'web'].includes(kind) && l.type !== 'colour' && !st.direct) renderAdjust(box, l, kind);   // a page shown direct is drawn by the browser, so colour changes don't reach it
   if (kind === 'cube') box.append(h('p', { class: 'hint' }, 'While a cube build is visible it fills the back wall, ceiling and floor. Click on the cube displays to play it.'));
 }
 // ------------------------------------------------------------ text, colour, camera, screen and adjustments
@@ -742,28 +743,14 @@ function renderLiveProps(box, l) {
       : 'Shows a window or screen live, for example PowerPoint in slide show, a browser or an app. Keep the window open, and not minimised.'));
 }
 function renderPageProps(box, l, st) {
-    const game = l.as === 'pano', is360 = st.loaded ? st.kind === 'pano' : l.view === '360';
-    box.append(seg('Page type', [['page', 'Web page'], ['game', '360 game']], game ? 'game' : 'page', (v) => updateLayer(l.id, { as: v === 'game' ? 'pano' : undefined, view: undefined, display: undefined }, true)),
-      h('p', { class: 'hint' }, 'Choose 360 game for pages made for the Igloo, such as the ones in the 360 folder. These can be shown as a flat game or in 360.'));
-    if (game) {
-      const v = l.view || (l.display === 'direct' ? 'flat' : l.display === 'mapped' ? '360' : 'auto');
-      box.append(seg('Show as', [['auto', 'Auto'], ['flat', 'Flat game'], ['360', '360']], v, (x) => updateLayer(l.id, { view: x === 'auto' ? undefined : x, display: undefined }, true)),
-        h('p', { class: 'hint' }, (st.loaded ? (is360 ? 'Currently shown in 360. ' : 'Currently shown as a flat game. ') : '')
-          + 'Flat game runs the game in its own desktop mode, which performs about the same as opening the file directly and uses the game\'s own mouse controls. 360 spreads the game across all the screens around you. Auto uses 360 when the screens surround you and the flat game otherwise.'));
-    }
-    if (!game || !is360) {
-      box.append(seg('Display', [['auto', 'Auto'], ['direct', 'Direct'], ['mapped', 'Through engine']], l.display || 'auto', (x) => updateLayer(l.id, { display: x === 'auto' ? undefined : x }, true)),
-        h('p', { class: 'hint' }, (st.loaded ? (st.direct ? 'Currently shown direct. ' : 'Currently shown through the engine. ') : '')
-          + 'Direct places the page on the screens as a normal browser window, so it runs at full speed and receives the mouse and keyboard directly. It can\'t be curved or follow corner mapping, which Through engine supports. Auto uses direct on flat screens.'));
-    }
-    if (game && is360) {
-      box.append(seg('Detail', [['auto', 'Auto'], ['low', 'Low'], ['std', 'Standard'], ['high', 'High'], ['max', 'Max']], l.res || 'auto', (x) => updateLayer(l.id, { res: x === 'auto' ? undefined : x }, true)),
-        h('p', { class: 'hint' }, 'Auto sets the detail to suit your screens. Low is easier on the graphics card. Max is the same resolution as the Igloo (7680 × 3840).'),
-        seg('Draw', [['seen', 'Only what\'s on screen'], ['all', 'Everything']], l.skipUnseen === false ? 'all' : 'seen', (x) => updateLayer(l.id, { skipUnseen: x === 'all' ? false : undefined }, true)),
-        h('p', { class: 'hint' }, 'Only what\'s on screen skips drawing the parts of the game that none of your screens show, which makes it much faster on a desk. Switch to Everything if part of the game stops updating.'));
-    }
-    if (game && is360) box.append(h('div', { class: 'transport' }, h('button', { onclick: () => cmd(l.id, 'reload') }, '⟳ Reload page')));
-  }
+  if (l.as !== 'pano') return;
+  const is360 = st.loaded ? st.kind === 'pano' : l.view === '360';
+  const v = l.view || (l.display === 'direct' ? 'flat' : l.display === 'mapped' ? '360' : 'auto');
+  box.append(seg('Show as', [['auto', 'Auto'], ['flat', 'Flat game'], ['360', '360']], v, (x) => updateLayer(l.id, { view: x === 'auto' ? undefined : x, display: undefined }, true)),
+    h('p', { class: 'hint' }, 'Flat game runs fastest and uses the game\'s own controls. 360 spreads it across the screens around you. Auto uses 360 when the screens surround you.'));
+  if (is360) box.append(seg('Detail', [['auto', 'Auto'], ['low', 'Low'], ['std', 'Standard'], ['high', 'High'], ['max', 'Max']], l.res || 'auto', (x) => updateLayer(l.id, { res: x === 'auto' ? undefined : x }, true)),
+    h('div', { class: 'transport' }, h('button', { onclick: () => cmd(l.id, 'reload') }, '⟳ Reload page')));
+}
 function renderAdjust(box, l, kind) {
   const a = l.adj || {};
   const setA = (patch) => updateLayer(l.id, { adj: { ...l.adj, ...patch } });
