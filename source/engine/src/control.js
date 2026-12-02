@@ -676,12 +676,12 @@ function renderProps() {
       h('div', { class: 'row' }, h('label', {}, 'Field of view'),
         h('div', { class: 'seg' }, h('button', { class: l.fov ? '' : 'on', onclick: () => updateLayer(l.id, { fov: undefined }, true) }, 'Auto'))),
       slider('', 30, 400, 5, l.fov || 100, (v) => updateLayer(l.id, { fov: v }), '%'),
-      h('p', { class: 'hint' }, '100% is true perspective. Higher fits more of the 360 picture onto the screens, like stepping back inside it. Auto uses true perspective in a room that surrounds you, and on flatter setups like a desk fits about 70° top to bottom, close to what YouTube shows.'));
+      h('p', { class: 'hint' }, '100% is true perspective. Higher values fit more of the 360 picture onto the screens. Auto uses true perspective in a room that surrounds you. On flatter setups such as a desk it fits about 70° from top to bottom, which is close to what YouTube shows.'));
     if (l.type !== 'web') box.append(
       slider('Covers across', 30, 360, 1, hf, (v) => updateLayer(l.id, { hfov: v }), '°'),
       slider('Covers up/down', 10, 180, 1, vf, (v) => updateLayer(l.id, { vfov: v }), '°'),
       h('div', { class: 'transport' }, h('button', { onclick: () => updateLayer(l.id, { hfov: null, vfov: null }, true) }, 'Detect from picture shape')),
-      h('p', { class: 'hint' }, 'How much of the view the picture covers. A full 360° picture is 360° × 180°. A phone panorama usually covers about 360° × 60°. Uncovered parts stay black.'),
+      h('p', { class: 'hint' }, 'How much of the view the picture covers. A full 360° picture is 360° × 180°. A phone panorama usually covers about 360° × 60°. Any part it doesn\'t cover is shown as black.'),
       h('p', { class: 'hint' }, 'Drag in the preview to turn the 360° picture. Put a 3D model above it to use it as the model\'s surroundings.'));
   }
   if (l.type === 'text') renderTextProps(box, l);
@@ -689,7 +689,7 @@ function renderProps() {
   if (l.type === 'camera' || l.type === 'screen') renderLiveProps(box, l);
   if (kind === 'model') renderModelProps(box, l, st);
   if (['flat', 'pano', 'web'].includes(kind) && l.type !== 'colour') renderAdjust(box, l, kind);
-  if (kind === 'cube') box.append(h('p', { class: 'hint' }, 'A cube build takes over the whole room while it is visible. Click on the cube displays to play it.'));
+  if (kind === 'cube') box.append(h('p', { class: 'hint' }, 'While a cube build is visible it fills the back wall, ceiling and floor. Click on the cube displays to play it.'));
 }
 // ------------------------------------------------------------ text, colour, camera, screen and adjustments
 const SWATCH = ['#e6e6e6', '#9a9a9a', '#4d7fa8', '#e0b84a', '#c0618f', '#45a85f', '#000000'];
@@ -744,23 +744,23 @@ function renderLiveProps(box, l) {
 function renderPageProps(box, l, st) {
     const game = l.as === 'pano', is360 = st.loaded ? st.kind === 'pano' : l.view === '360';
     box.append(seg('Page type', [['page', 'Web page'], ['game', '360 game']], game ? 'game' : 'page', (v) => updateLayer(l.id, { as: v === 'game' ? 'pano' : undefined, view: undefined, display: undefined }, true)),
-      h('p', { class: 'hint' }, '360 games are pages made for the Igloo, like the ones in the 360 folder. They can be played flat on a desk or wrapped round a room.'));
+      h('p', { class: 'hint' }, 'Choose 360 game for pages made for the Igloo, such as the ones in the 360 folder. These can be shown as a flat game or in 360.'));
     if (game) {
       const v = l.view || (l.display === 'direct' ? 'flat' : l.display === 'mapped' ? '360' : 'auto');
       box.append(seg('Show as', [['auto', 'Auto'], ['flat', 'Flat game'], ['360', '360']], v, (x) => updateLayer(l.id, { view: x === 'auto' ? undefined : x, display: undefined }, true)),
-        h('p', { class: 'hint' }, (st.loaded ? (is360 ? 'Showing as 360. ' : 'Showing as a flat game. ') : '')
-          + 'Flat game plays it in its own desktop mode, as fast as opening the file, with its own mouse look. 360 wraps it round you across the screens. Auto picks 360 when your screens surround you and the flat game otherwise.'));
+        h('p', { class: 'hint' }, (st.loaded ? (is360 ? 'Currently shown in 360. ' : 'Currently shown as a flat game. ') : '')
+          + 'Flat game runs the game in its own desktop mode, which performs about the same as opening the file directly and uses the game\'s own mouse controls. 360 spreads the game across all the screens around you. Auto uses 360 when the screens surround you and the flat game otherwise.'));
     }
     if (!game || !is360) {
       box.append(seg('Display', [['auto', 'Auto'], ['direct', 'Direct'], ['mapped', 'Through engine']], l.display || 'auto', (x) => updateLayer(l.id, { display: x === 'auto' ? undefined : x }, true)),
-        h('p', { class: 'hint' }, (st.loaded ? (st.direct ? 'Showing direct. ' : 'Showing through the engine. ') : '')
-          + 'Direct puts the page straight on the screens with the real mouse and keyboard. It can\'t bend round curved screens or follow corner mapping. Through the engine can. Auto picks direct on flat screens.'));
+        h('p', { class: 'hint' }, (st.loaded ? (st.direct ? 'Currently shown direct. ' : 'Currently shown through the engine. ') : '')
+          + 'Direct places the page on the screens as a normal browser window, so it runs at full speed and receives the mouse and keyboard directly. It can\'t be curved or follow corner mapping, which Through engine supports. Auto uses direct on flat screens.'));
     }
     if (game && is360) {
       box.append(seg('Detail', [['auto', 'Auto'], ['low', 'Low'], ['std', 'Standard'], ['high', 'High'], ['max', 'Max']], l.res || 'auto', (x) => updateLayer(l.id, { res: x === 'auto' ? undefined : x }, true)),
-        h('p', { class: 'hint' }, 'Auto matches the detail to your screens. Low is lighter on the graphics card. Max matches the Igloo (7680 × 3840).'),
+        h('p', { class: 'hint' }, 'Auto sets the detail to suit your screens. Low is easier on the graphics card. Max is the same resolution as the Igloo (7680 × 3840).'),
         seg('Draw', [['seen', 'Only what\'s on screen'], ['all', 'Everything']], l.skipUnseen === false ? 'all' : 'seen', (x) => updateLayer(l.id, { skipUnseen: x === 'all' ? false : undefined }, true)),
-        h('p', { class: 'hint' }, 'Only what\'s on screen skips the directions none of your screens face, which makes the game much faster on a desk. Use Everything if part of a game ever looks stuck.'));
+        h('p', { class: 'hint' }, 'Only what\'s on screen skips drawing the parts of the game that none of your screens show, which makes it much faster on a desk. Switch to Everything if part of the game stops updating.'));
     }
     if (game && is360) box.append(h('div', { class: 'transport' }, h('button', { onclick: () => cmd(l.id, 'reload') }, '⟳ Reload page')));
   }
@@ -1203,7 +1203,7 @@ function renderSetup() {
       sec.append(h('table', { class: 'crop' }, h('tr', {}, ['Display', 'Size', 'Position', ''].map((t) => h('th', {}, t))),
         list.map((d, i) => h('tr', {}, h('td', {}, d.label || `Display ${i + 1}`), h('td', {}, `${Math.round(d.width * d.devicePixelRatio)}×${Math.round(d.height * d.devicePixelRatio)}`),
           h('td', {}, `${d.left}, ${d.top}`), h('td', {}, d.isPrimary ? 'main display' : '')))));
-    } else sec.append(h('p', { class: 'hint' }, 'Press Detect displays. Chrome will ask to manage windows on all your displays. Allow it.'));
+    } else sec.append(h('p', { class: 'hint' }, 'Press Detect displays. Chrome will ask for permission to manage windows on all your displays. Choose Allow.'));
     const shareGroups = new Set();
     for (const role of rigNames(cfg)) {
       const sx = cfg.rig.kind === 'custom' && cfg.rig.surfs.find((q) => q.n === role);
@@ -1261,6 +1261,9 @@ function renderSetup() {
     h('p', { class: 'hint' }, 'Turn on the test pattern. If a screen is upside down or mirrored, fix it here.'),
     h('button', { class: 'testbtn', onclick: toggleTest }, status && status.test ? 'Hide test pattern' : 'Show test pattern'), orient));
   // updates last, at the bottom of Setup
+  box.append(h('section', {}, h('h3', {}, 'Cues'),
+    seg('Cues panel', [['off', 'Hidden'], ['on', 'Shown']], cfg.showCues ? 'on' : 'off', (v) => { cfg.showCues = v === 'on'; saveConfig(); applyCuesShown(); renderSetup(); }),
+    h('p', { class: 'hint' }, 'Cues save the canvas as it is so you can step through a running order with Go or a presentation clicker. Show the panel if you want to use them.')));
   if (SHELL && window.cubeShell.onUpdate) { const ub = h('div', { id: 'updbox' }); fillUpdates(ub); box.append(h('section', {}, h('h3', {}, 'Updates'), ub)); }
 }
 // ------------------------------------------------------------ display setup: the room model
@@ -1533,9 +1536,9 @@ function renderBasic() {
     const N = r.wallOuts || 1;
     sec.append(h('div', { class: 'row' }, h('label', {}, 'Wall outputs'),
       h('div', { class: 'seg' }, [1, 2, 3, 4].map((n) => h('button', { class: n === N ? 'on' : '', onclick: () => setBasic('halfcube', n) }, String(n))))),
-    h('p', { class: 'hint' }, `An open-fronted box. The wall wraps round the left, back and right as one strip${N > 1 ? `, split evenly across ${N} displays` : ' on one display'}. The ceiling and floor have their own. The shape comes from the resolutions.`));
+    h('p', { class: 'hint' }, `A room with an open front. The wall runs round the left, back and right as one strip${N > 1 ? `, split evenly across ${N} displays` : ' on one display'}. The ceiling and floor each have their own display. The room\'s proportions are worked out from the display resolutions.`));
   }
-  else if (b === 'onewall') sec.append(h('p', { class: 'hint' }, 'One back wall on the wall output, with the ceiling and floor reaching out from it.'));
+  else if (b === 'onewall') sec.append(h('p', { class: 'hint' }, 'A single back wall on the wall output, with the ceiling and floor coming forward from its top and bottom edges.'));
   else if (b === 'row') {
     sec.append(h('div', { class: 'row' }, h('label', {}, 'Screens'),
       h('div', { class: 'seg' }, [1, 2, 3, 4, 5, 6].map((n) => h('button', { class: n === r.count ? 'on' : '', onclick: () => { cfg.screens = {}; setRig({ count: n }); } }, String(n))))),
@@ -1928,6 +1931,7 @@ function renderUpdateBtn() {
   b.hidden = !a;
   if (a) { b.textContent = a.label; b.onclick = a.run; }
 }
+function applyCuesShown() { $('app').classList.toggle('nocues', !cfg.showCues); }
 function fillUpdates(box) {
   box.innerHTML = '';
   const st = upd || {};
@@ -2336,6 +2340,7 @@ addEventListener('resize', drawPreview);
   undoBaseline();
   // the window's own minimise, maximise and close buttons, in the top bar's colours
   if (SHELL && window.cubeShell.setTitleBar) window.cubeShell.setTitleBar({ color: '#0e0e0e', symbolColor: '#cdcdcd', height: 34 });
+  applyCuesShown();
   if (SHELL && window.cubeShell.updateOk) { window.cubeShell.updateOk(); window.cubeShell.setUpdateAuto(cfg.updateAuto !== false); }
   sel = layers.length ? layers[layers.length - 1].id : null;
   if (SHELL) {

@@ -152,6 +152,7 @@
   #props{flex:1;padding-bottom:12px}
   #layers{max-height:30%}
   #cues{max-height:34%;flex:none;padding:4px 0 6px}
+  #app.nocues #cuehead,#app.nocues #cues{display:none}
   .ph .mini{height:18px;padding:0 7px;font-size:10px;margin-left:3px}
   .ph .mini.go{background:#2f6b3f;font-weight:700;letter-spacing:1px}
   .ph .mini.go:hover{background:#3a8250}
@@ -410,13 +411,13 @@
     <span class="brand"><span class="logo"><i><b></b><b></b><b></b><b></b><b></b><b></b></i></span>CUBE ENGINE<span id="verlbl" class="ver"></span></span>
     <span id="outstatus" class="pill off">Cube windows not open</span>
     <span class="sp"></span>
-    <button id="openout" class="primary" title="Open the canvas window across the displays chosen in Setup. It shows everything on the real screens.">Open cube windows</button>
+    <button id="openout" class="primary" title="Opens the canvas window on the displays chosen in Setup.">Open cube windows</button>
     <button id="fsall">Fullscreen all</button>
-    <button id="closeout" title="Close the canvas window. The preview here keeps playing everything.">Close</button>
+    <button id="closeout" title="Closes the canvas window. The preview in this window carries on playing everything.">Close</button>
     <button id="updbtn" class="primary upd" hidden></button>
-    <div id="mousemode" class="seg mm"><button data-m="interact" title="INTERACT|Clicks go to the content: press buttons in games and pages, play and pause videos, turn 360 pictures. Key M on the canvas switches.">Interact</button><button data-m="arrange" title="ARRANGE|Clicks move things instead. Drag an item to move it, scroll over it to resize it. Nothing reaches games or pages. Key M on the canvas switches.">Arrange</button></div>
-    <div id="lookmode" class="seg mm"><button data-l="capture" title="CAPTURE|Click a 360 picture or 3D model to grab the mouse. Moving it turns the view like a first-person game, and clicks land on the dot in the middle. Esc lets go. Ctrl+L switches.">Capture</button><button data-l="drag" title="DRAG|The mouse stays free. Hold and drag to turn the view. Right-drag turns it in either mode. Ctrl+L switches.">Drag</button></div>
-    <button id="testtop" title="Show a numbered grid on every screen, to check the layout and the mapping line up.">Test pattern</button>
+    <div id="mousemode" class="seg mm"><button data-m="interact" title="INTERACT|Clicks are passed to the content, so you can use games and web pages, play and pause videos and look around 360 pictures. Press M on the canvas to switch modes.">Interact</button><button data-m="arrange" title="ARRANGE|Clicks are used for moving and resizing items, and are not passed to the content. Drag an item to move it and scroll over it to change its size. Press M on the canvas to switch modes.">Arrange</button></div>
+    <div id="lookmode" class="seg mm"><button data-l="capture" title="CAPTURE|Clicking on a 360 picture or 3D model locks the mouse to the canvas. Moving the mouse then turns the view, as in a first-person game, and clicks go to the dot in the middle of the screen. Press Esc to unlock the mouse, or Ctrl+L to switch modes.">Capture</button><button data-l="drag" title="DRAG|The mouse is not locked. To turn the view, hold the left button and drag. Dragging with the right button turns the view in either mode. Press Ctrl+L to switch modes.">Drag</button></div>
+    <button id="testtop" title="Shows a numbered grid on every screen so you can check the layout and mapping.">Test pattern</button>
     <span id="saved"></span>
   </header>
   <div id="outnote"></div>
@@ -442,7 +443,7 @@
       <div id="library" class="scroll"></div>
     </section>
     <section class="pane" id="viewpane">
-      <div class="ph"><button id="tab-canvas" class="tab on">Canvas</button><button id="tab-content" class="tab">Content</button><button id="tab-setup" class="tab">Setup</button><span class="sp"></span><span class="dim" id="canvashint">Unfolded</span><div id="viewmode" class="seg vm" ><button data-v="flat" class="on" title="FLAT|The whole canvas laid out flat, every screen side by side.">Flat</button><button data-v="3d" title="3D|The screens as a 3D model with the content on them. You can click and play on them here too.">3D</button></div></div>
+      <div class="ph"><button id="tab-canvas" class="tab on">Canvas</button><button id="tab-content" class="tab">Content</button><button id="tab-setup" class="tab">Setup</button><span class="sp"></span><span class="dim" id="canvashint">Unfolded</span><div id="viewmode" class="seg vm" ><button data-v="flat" class="on" title="FLAT|Shows the whole canvas laid out flat, with the screens side by side.">Flat</button><button data-v="3d" title="3D|Shows the screens as a 3D model with the content on them. You can click on the content here as well.">3D</button></div></div>
       <div id="page-canvas">
         <div id="pvwrap"><div id="pvbox"><iframe id="pvframe" allow="camera; autoplay; fullscreen" src="/output?role=preview&aa=1" tabindex="-1" title="Live preview"></iframe><canvas id="preview" tabindex="0" data-tipoff="1"></canvas></div><div id="pv3d" hidden></div></div>
         <div class="vfoot">
@@ -473,7 +474,7 @@
     <section class="pane" id="rightpane">
       <div class="ph glyph"><span class="ptl">Layers</span><span class="sp"></span><span class="dim">top is in front</span><button class="fold" id="sidefold" title="Fold this side away">»</button></div>
       <div id="layers" class="scroll"></div>
-      <div class="ph glyph">Cues<span class="sp"></span><button id="cueprev" class="mini" title="Back (clicker / Page Up)">◀</button><button id="cuego" class="mini go" title="Go to the selected cue">GO</button><button id="cuenext" class="mini" title="Next (clicker / Page Down)">▶</button></div>
+      <div class="ph glyph" id="cuehead">Cues<span class="sp"></span><button id="cueprev" class="mini" title="Back (clicker / Page Up)">◀</button><button id="cuego" class="mini go" title="Go to the selected cue">GO</button><button id="cuenext" class="mini" title="Next (clicker / Page Down)">▶</button></div>
       <div id="cues" class="scroll"></div>
       <div class="ph glyph">Parameters</div>
       <div id="props" class="scroll"></div>

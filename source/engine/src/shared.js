@@ -75,6 +75,7 @@ export function mergeConfig(c) {
   else if (c.quality === 'full') out.perf = 'best';
   out.autoOpen = !!c.autoOpen;
   out.canvasMouse = c.canvasMouse === 'arrange' ? 'arrange' : 'interact';
+  out.showCues = !!c.showCues;
   out.updateAuto = c.updateAuto !== false;   // check for updates by itself
   out.lookMode = c.lookMode === 'drag' ? 'drag' : 'capture';   // 360 content: capture the mouse (FPS) or drag to look
   out.ytQuality = ['hd1080', 'hd1440', 'hd2160', 'highres'].includes(c.ytQuality) ? c.ytQuality : 'hd2160';   // the most YouTube may send
