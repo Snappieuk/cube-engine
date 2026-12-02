@@ -144,7 +144,7 @@ addEventListener('pointerover', (e) => {
   if (!el || el.dataset.tipoff) { if (!el) hideTip(); return; }
   if (el.hasAttribute('title')) { el.dataset.tip = el.getAttribute('title'); el.removeAttribute('title'); }
   if (el === tipFor) return;
-  hideTip(); tipFor = el;
+  hideTip(); if (!(el.dataset.tip || '').trim()) return; tipFor = el;
   tipT = setTimeout(() => {
     if (tipFor !== el || !el.isConnected) return;
     const [head, body] = el.dataset.tip.includes('|') ? el.dataset.tip.split('|') : ['', el.dataset.tip];

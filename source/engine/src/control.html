@@ -388,39 +388,23 @@
   ::-webkit-scrollbar-thumb{background:#2a2a2a;border-radius:4px}::-webkit-scrollbar-thumb:hover{background:#3a3a3a}
   @media (prefers-reduced-motion:reduce){.logo i{animation:none}}
 
-  /* ---------- wireframe details, in the spirit of the logo ---------- */
-  :root{--wire:rgba(255,255,255,.34);--wire2:rgba(255,255,255,.16)}
-  .ph.glyph::before{content:"";width:11px;height:11px;flex:none;margin-right:9px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23bdbdbd' stroke-width='1.1'%3E%3Cpath d='M12 2.5 20.5 7.2v9.6L12 21.5 3.5 16.8V7.2z'/%3E%3Cpath d='M3.5 7.2 12 12l8.5-4.8M12 12v9.5'/%3E%3Cpath d='M12 2.5v9.5M3.5 16.8 12 12l8.5 4.8' stroke-dasharray='1.2 1.6' opacity='.55'/%3E%3C/svg%3E") center/contain no-repeat;opacity:.8}
-  /* the selected item's title carries a dimension line */
-  .ophead{position:relative}
-  .ophead::after{content:"";flex:1;min-width:20px;height:7px;margin-left:6px;border-left:1px solid var(--wire);border-right:1px solid var(--wire);
-    background:linear-gradient(var(--wire2),var(--wire2)) center/100% 1px no-repeat}
-  /* setup headings get a small wire diamond */
-  #setup h3::before{content:"";display:inline-block;width:6px;height:6px;margin-right:10px;border:1px solid var(--wire);transform:rotate(45deg) translateY(-1px)}
-  /* empty places show a faint wire cube */
-  .empty{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;padding:18px 14px;line-height:1.5}
-  .empty::before{content:"";width:30px;height:30px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23bdbdbd' stroke-width='1.1'%3E%3Cpath d='M12 2.5 20.5 7.2v9.6L12 21.5 3.5 16.8V7.2z'/%3E%3Cpath d='M3.5 7.2 12 12l8.5-4.8M12 12v9.5'/%3E%3Cpath d='M12 2.5v9.5M3.5 16.8 12 12l8.5 4.8' stroke-dasharray='1.2 1.6' opacity='.55'/%3E%3C/svg%3E") center/contain no-repeat;opacity:.45;animation:wirebob 6s ease-in-out infinite}
-  #cbinfo .empty::before{width:44px;height:44px}
-  @keyframes wirebob{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
-  /* corner brackets: tooltips, menus, dialogs */
-  #tip,.ctx,.dlg{position:fixed;background:#0f0f0f;border:1px solid #2c2c2c;box-shadow:0 10px 34px rgba(0,0,0,.75)}
+  /* ---------- menus, tooltips, dialogs ---------- */
+  #tip,.ctx,.dlg{position:fixed;background:#111317;border:1px solid #2a2e34;border-radius:3px;box-shadow:0 12px 36px rgba(0,0,0,.6)}
   .dlg{position:relative}
-  #tip::before,#tip::after,.ctx::before,.ctx::after,.dlg::before,.dlg::after{content:"";position:absolute;width:7px;height:7px;pointer-events:none;border:0 solid rgba(255,255,255,.7)}
-  #tip::before,.ctx::before,.dlg::before{left:-1px;top:-1px;border-width:1px 0 0 1px}
-  #tip::after,.ctx::after,.dlg::after{right:-1px;bottom:-1px;border-width:0 1px 1px 0}
-  #tip{z-index:100;max-width:290px;padding:8px 11px;color:#dcdcdc;font-size:11.5px;line-height:1.45;pointer-events:none;opacity:0;transform:translateY(2px);transition:opacity .12s,transform .12s}
+  #tip{z-index:100;max-width:290px;padding:8px 11px;color:#d8dbe0;font-size:11.5px;line-height:1.45;pointer-events:none;opacity:0;transform:translateY(2px);transition:opacity .12s,transform .12s}
   #tip.on{opacity:1;transform:none}
-  #tip b{display:block;margin-bottom:4px;font-family:var(--mono);font-size:10px;font-weight:600;letter-spacing:.24em;color:#fff}
-  .ctx{z-index:90;min-width:190px;padding:4px 0}
-  .ctxhead{display:flex;align-items:center;gap:8px;padding:5px 10px 7px;margin-bottom:3px;border-bottom:1px solid #232323;border-left:2px solid var(--c,#777);font-weight:600;color:#f0f0f0;max-width:300px}
+  #tip b{display:block;margin-bottom:3px;font-size:12px;font-weight:600;color:#fff}
+  .ctx{z-index:90;min-width:190px;padding:4px}
+  .ctxhead{display:flex;align-items:center;gap:8px;padding:5px 8px 7px;margin-bottom:3px;border-bottom:1px solid #22262c;font-weight:600;color:#f0f0f0;max-width:300px}
+  .ctxhead::before{content:"";width:7px;height:7px;border-radius:2px;background:var(--c,#777);flex:none}
   .ctxhead .ctxname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .ctxhead .tag{font-family:var(--mono);font-size:9px;letter-spacing:.16em;color:var(--c,#aaa)}
-  .ctxitem{display:flex;justify-content:space-between;align-items:center;width:100%;height:26px;padding:0 12px;border:0;border-radius:0;background:none;text-align:left;color:#e2e2e2}
-  .ctxitem:hover{background:#202020;box-shadow:inset 2px 0 0 #e9e9e9}
-  .ctxitem kbd{font-family:var(--mono);font-size:9.5px;color:#8a8a8a;letter-spacing:.1em}
-  .ctxitem.danger{color:#ff8b8b}.ctxitem.danger:hover{background:#2a1616;box-shadow:inset 2px 0 0 #ff6b6b}
-  .ctxsep{height:1px;margin:4px 10px;background:repeating-linear-gradient(90deg,#3a3a3a 0 3px,transparent 3px 6px)}
-  @media (prefers-reduced-motion:reduce){.empty::before{animation:none}}
+  .ctxhead .tag{font-family:var(--mono);font-size:9.5px;color:var(--c,#aaa)}
+  .ctxitem{display:flex;justify-content:space-between;align-items:center;width:100%;height:26px;padding:0 8px;border:0;border-radius:2px;background:none;text-align:left;color:#e2e4e8}
+  .ctxitem:hover{background:#1d2128}
+  .ctxitem kbd{font-family:var(--mono);font-size:10px;color:#7d848e}
+  .ctxitem.danger{color:#ff8b8b}.ctxitem.danger:hover{background:#2a1719}
+  .ctxsep{height:1px;margin:4px 6px;background:#22262c}
+  .empty{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;padding:18px 14px;line-height:1.5}
 
   /* ---------- node editor ---------- */
   #page-nodes{flex:1;flex-direction:column;min-height:0;position:relative;background:#0c0c0c}
@@ -451,6 +435,74 @@
   .ne-mgrid button{border:0;background:none;text-align:left;height:24px;padding:0 8px;color:#e2e2e2;font-size:12px}
   .ne-mgrid button:hover{background:#222}
   .ne-empty{margin:auto;color:var(--dim);text-align:center;padding:40px}
+  /* ---------- theme: graphite with one signal colour ---------- */
+  :root{--gap:#07080a;--pane:#0e1013;--head:#0e1013;--field:#090a0c;--raise:#14171b;--hover:#1b1f25;--line:#1c2026;
+    --text:#e4e6ea;--dim:#a0a6af;--faint:#737a84;--acc:#ededed;--acc2:#8a8f96;--accbg:rgba(255,255,255,.05);--on:#24272c;--fill:#34383e;--sel:var(--acc)}
+  html,body{background:var(--gap)}
+  /* headings in plain type; mono only for tags and numbers */
+  .ph,#viewpane .ph .tab,.ghead,#setup h3,.wiztitle,.roomhead,.roomrows .sub,.roomadd span,.sethead .seg button,.ph .seg.vm button,.roomtools .seg button,.roomtools .toggle,
+  #mousemode.mm button,#lookmode.mm button,.ne-title,.ne-mcat,.wizbody h2{font-family:"Segoe UI",system-ui,sans-serif;text-transform:none;letter-spacing:.01em}
+  .ph{font-size:12px;font-weight:600;color:#cfd3d9;height:32px}
+  .ph .dim{font-size:11px;font-weight:400;color:var(--faint)}
+  .ghead{font-size:11px;font-weight:600;letter-spacing:.02em;color:var(--dim)}
+  #setup h3{font-size:12.5px;font-weight:600;color:#dfe2e6;padding-left:10px}
+  .wizbody h2{font-size:18px;font-weight:600}
+  .brand{letter-spacing:.28em;font-family:var(--mono);font-size:11px}
+  #top{background:#0b0c0f;height:38px;gap:8px}
+  /* tabs: the active one gets the signal colour */
+  #viewpane .ph .tab{font-size:12px;font-weight:500;color:#8f96a0;padding:0 12px}
+  #viewpane .ph .tab.on{color:#fff;box-shadow:inset 0 -2px 0 var(--acc)}
+  /* controls */
+  button{border-radius:2px;border-color:#2c3036;height:24px}
+  button:hover{background:var(--hover);border-color:#3b424c}
+  button.primary,#updbtn.upd{background:var(--acc);border-color:var(--acc);color:#0b0c0e;border-radius:2px;font-weight:600}
+  button.primary:hover,#updbtn.upd:hover{background:#fff;border-color:#fff;color:#000}
+  select,input[type=number],input[type=text],.field,textarea{border-radius:2px}
+  select:focus,input:focus,.field:focus,textarea:focus{outline:1px solid var(--acc2);outline-offset:-1px}
+  .field .fill{background:var(--fill)}
+  .field:hover .fill{background:#41464d}
+  .seg button{border-radius:0;color:#8f96a0}
+  .seg button+button{margin-left:-1px}
+  .seg button:first-child{border-radius:2px 0 0 2px}.seg button:last-child{border-radius:0 2px 2px 0}
+  .seg button:hover{color:#e4e6ea}
+  .seg button.on,.toggle.on{background:var(--on);border-color:#6d737b;color:#fff;position:relative;z-index:1}
+  #mousemode.mm button,#lookmode.mm button{font-size:11.5px;font-weight:500;height:24px;min-width:72px}
+  #mousemode.mm button[data-m=arrange].on{background:#33270f;border-color:#8a6a24;color:#f3d48f}
+  /* lists */
+  .item,.layer{border-bottom:1px solid #15181c}
+  .item:hover,.layer:hover{background:#13161a}
+  .layer.on{background:var(--accbg);box-shadow:inset 2px 0 0 var(--acc)}
+  .pill{font-family:"Segoe UI",system-ui,sans-serif;font-size:11.5px;letter-spacing:0}
+  .pill.ok::before{background:#3ddc84;box-shadow:0 0 0 3px rgba(61,220,132,.15)}
+  /* previews: a plain frame */
+  #pvbox,.roomview{outline:1px solid #1c2026}
+  ::-webkit-scrollbar-thumb{background:#22272e}::-webkit-scrollbar-thumb:hover{background:#2f353e}
+  .psub,.psub2,.foldhead,#cueloop,#cbfolders .fh,#setup section.sethead .seg.setmode button,.roomtools .seg button,.roomtools .toggle,.roomadd span,.roomrows .sub{
+    font-family:"Segoe UI",system-ui,sans-serif;text-transform:none;letter-spacing:.01em}
+  .psub,.psub2{font-size:11.5px;font-weight:600;color:var(--dim);border-top-color:#1c2026}
+  .foldhead{font-size:12px;font-weight:600}
+  #cbfolders .fh{font-size:11px;font-weight:600}
+  #setup section.sethead .seg.setmode button,.ph .seg.vm button{font-size:11px;height:22px}
+  .roomtools .seg button,.roomtools .toggle{font-size:11px}
+  .roomrows .sub,.roomadd span{font-size:10.5px;font-weight:600;border-bottom-color:#1c2026}
+  .ophead{background:#13161a !important}
+  /* node editor */
+  #page-nodes,.ne-area{background-color:#090a0c}
+  .ne-area{background-image:radial-gradient(#1e232a 1px,transparent 1px)}
+  .ne-node{background:#111317;border-color:#262a30;border-radius:3px;overflow:visible}
+  .ne-node.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc),0 8px 22px rgba(0,0,0,.5)}
+  .ne-head{border-left:0;border-radius:3px 3px 0 0;font-weight:600}
+  .ne-head::before{content:"";width:8px;height:8px;border-radius:2px;background:var(--nc,#666);margin-right:8px;flex:none}
+  .ne-head>span:first-of-type{flex:1}
+  .ne-body{border-radius:0 0 3px 3px;overflow:hidden}
+  .ne-links path{stroke:#5d6773;stroke-width:1.8}
+  .ne-links path.temp{stroke:var(--acc)}
+  .ne-port{background:#090a0c;border-color:#7d8794}
+  .ne-port:hover{border-color:#fff;background:#2a2d32}
+  .cat-out{--nc:#e4e6ea}
+  .ne-mcat{font-size:11px;font-weight:600;color:var(--faint)}
+  .ne-mgrid button{border-radius:2px}
+  .ne-mgrid button:hover{background:#1d2128}
 </style>
 </head>
 <body>
@@ -471,7 +523,7 @@
   <div id="outnote"></div>
   <div id="body">
     <section class="pane" id="libpane">
-      <div class="ph glyph">Library<button class="fold" id="libfold" title="Fold the library away">«</button></div>
+      <div class="ph">Library<button class="fold" id="libfold" title="Fold the library away">«</button></div>
       <div class="lt"><input id="search" type="text" placeholder="Search"><button id="addbtn" class="primary" title="Add content to the library">+ Add</button><button id="refresh" title="Scan the content folder again">↻</button></div>
       <div id="addmenu" class="menu" hidden>
         <button id="addfiles">Files from this computer…<small>Pictures, videos, 360, 3D models, web pages</small></button>
@@ -524,11 +576,11 @@
       <div id="page-setup" class="scroll" style="display:none"><div id="setup"></div></div>
     </section>
     <section class="pane" id="rightpane">
-      <div class="ph glyph"><span class="ptl">Layers</span><span class="sp"></span><span class="dim">top is in front</span><button class="fold" id="sidefold" title="Fold this side away">»</button></div>
+      <div class="ph"><span class="ptl">Layers</span><span class="sp"></span><span class="dim">top is in front</span><button class="fold" id="sidefold" title="Fold this side away">»</button></div>
       <div id="layers" class="scroll"></div>
-      <div class="ph glyph" id="cuehead">Cues<span class="sp"></span><button id="cueloop" class="mini" title="LOOP|After the last cue, go back to the first. Applies to Go, the arrows, a clicker and timed cues.">Loop</button><button id="cueprev" class="mini" title="Back (clicker / Page Up)">◀</button><button id="cuego" class="mini go" title="Go to the selected cue">GO</button><button id="cuenext" class="mini" title="Next (clicker / Page Down)">▶</button></div>
+      <div class="ph" id="cuehead">Cues<span class="sp"></span><button id="cueloop" class="mini" title="LOOP|After the last cue, go back to the first. Applies to Go, the arrows, a clicker and timed cues.">Loop</button><button id="cueprev" class="mini" title="Back (clicker / Page Up)">◀</button><button id="cuego" class="mini go" title="Go to the selected cue">GO</button><button id="cuenext" class="mini" title="Next (clicker / Page Down)">▶</button></div>
       <div id="cues" class="scroll"></div>
-      <div class="ph glyph">Parameters</div>
+      <div class="ph">Parameters</div>
       <div id="props" class="scroll"></div>
     </section>
   </div>
