@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<title>Cube Engine remote</title>
+<title>Engine³ remote</title>
 <style>
   :root{--bg:#030304;--pane:#08090b;--line:#16181c;--field:#050607;--text:#cdd0d4;--dim:#8b9098;--faint:#60656c;--mono:"Cascadia Mono",Consolas,monospace}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -59,14 +59,15 @@
   h2 .k{font-weight:400;color:var(--faint)}
   .swatches{display:flex;gap:6px}.swatches button{min-height:30px;flex:1;padding:0}
   input[type=range]{accent-color:#a9acb0}
+  .brand sup{font-size:9px;letter-spacing:0;line-height:0;position:relative;top:-.5em;margin-left:-.28em;vertical-align:baseline}
   [hidden]{display:none !important}
 </style>
 </head>
 <body>
-<header><span class="brand">CUBE ENGINE</span><span id="status" class="pill">Connecting…</span><button id="canvasbtn" hidden></button></header>
+<header><span class="brand">ENGINE<sup>3</sup></span><span id="status" class="pill">Connecting…</span><button id="canvasbtn" hidden></button></header>
 <nav><button data-p="show" class="on">Show</button><button data-p="add">Add</button><button data-p="layers">Layers</button><button data-p="pad">Trackpad</button></nav>
 <main>
-  <div id="gone" class="off" hidden>Lost touch with Cube Engine. Trying again…</div>
+  <div id="gone" class="off" hidden>Lost touch with Engine³. Trying again…</div>
   <section class="page" id="p-show">
     <div><div class="big"><button id="back">◀ Back</button><button id="next" class="primary">Next ▶</button></div><div class="where" id="where"></div></div>
     <div id="stepsbox" hidden><h2>Cues</h2><div class="steps" id="steps"></div></div>

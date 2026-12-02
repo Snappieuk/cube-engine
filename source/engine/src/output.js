@@ -34,7 +34,7 @@ let cfg = mergeConfig({});
 const $ = (id) => document.getElementById(id);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const EYE = new THREE.Vector3();
-if (FOLLOW) document.title = `Cube Engine – ${ROLE[0].toUpperCase() + ROLE.slice(1)}`;
+if (FOLLOW) document.title = `Engine³ – ${ROLE[0].toUpperCase() + ROLE.slice(1)}`;
 if (PREVIEW) document.body.classList.add('preview');
 
 // ============================================================ renderer
@@ -1049,7 +1049,7 @@ function panoPageAuto(d) {
 async function createPanoPage(d, r) {
   if (!(SHELL && MASTER) && !(await hostHere(r))) {
     if (PREVIEW_SHELL) { await previewRelay(d, r, 'Starting the 360 page'); return; }
-    throw new Error('360 web pages need the Cube Engine desktop app.');
+    throw new Error('360 web pages need the Engine³ desktop app.');
   }
   let url = d.url || location.origin + contentUrl(d.src);
   // Igloo mode, and a cube camera sharp enough for the detail chosen (unless the address already sets them)
@@ -1340,7 +1340,7 @@ function forwardKey(frame, e, type) {
 async function createLive(d, r) {
   const relayed = PREVIEW_SHELL && !(await hostHere(r));
   if (relayed || (d.type === 'screen' && !(SHELL && MASTER) && !PREVIEW_SHELL)) {
-    if (!relayed) throw new Error('Screen capture needs the Cube Engine desktop app.');
+    if (!relayed) throw new Error('Screen capture needs the Engine³ desktop app.');
     await previewRelay(d, r, d.type === 'screen' ? 'Starting the screen capture' : 'Starting the camera');
     return;
   }
@@ -1416,6 +1416,46 @@ const previewBorn = performance.now();
 // The canvas says when it closes. Until then a busy canvas that is slow to report still counts as open, so the
 // preview never starts a second copy of a game or video alongside it.
 const canvasOpen = () => canvasSeen > 0 && performance.now() - canvasSeen < 10000;
+// ---- the mirror: while the canvas window is open, the preview shows the canvas window itself (captured by the control
+// panel), cut back into its surfaces and turned the right way up. Then every kind of content looks the same here as on the screens.
+let canvasLayout = null, mirrorTex = null;
+const mirrorMat = new THREE.ShaderMaterial({
+  uniforms: { uTex: { value: null }, uRect: { value: new THREE.Vector4(0, 0, 1, 1) }, uQ0: { value: new THREE.Vector2() }, uQ1: { value: new THREE.Vector2() }, uQ2: { value: new THREE.Vector2() }, uQ3: { value: new THREE.Vector2() } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+  fragmentShader: `uniform sampler2D uTex; uniform vec4 uRect; uniform vec2 uQ0, uQ1, uQ2, uQ3; varying vec2 vUv;
+    void main(){ vec2 p = vec2(vUv.x, 1.0 - vUv.y);
+      vec2 q = mix(mix(uQ0, uQ1, p.x), mix(uQ3, uQ2, p.x), p.y);
+      vec2 w = uRect.xy + q * uRect.zw;
+      gl_FragColor = vec4(texture2D(uTex, vec2(w.x, 1.0 - w.y)).rgb, 1.0); }`,
+  depthTest: false, depthWrite: false,
+});
+const mirrorQuad = new FullScreenQuad(mirrorMat);
+function mirrorVideo() {
+  if (!PREVIEW_SHELL || !canvasOpen() || !canvasLayout) return null;
+  let v = null; try { v = window.parent.__canvasVideo; } catch (e) { return null; }
+  return v && v.readyState >= 2 && v.videoWidth ? v : null;
+}
+// where each corner of the upright surface ended up inside its region on the canvas, after the screen's turn and flip
+function mirrorCorners(n) {
+  const R = [[0, 0], [1, 0], [1, 1], [0, 1]];
+  let order = [0, 1, 2, 3];
+  if (cfg.flip && cfg.flip[n]) order = [order[1], order[0], order[3], order[2]];
+  const k = ((Math.round(((cfg.rot && cfg.rot[n]) || 0) / 90) % 4) + 4) % 4;
+  order = [0, 1, 2, 3].map((i) => order[(i + k) % 4]);
+  const Q = [];
+  order.forEach((s, i) => { Q[s] = R[i]; });
+  return Q;
+}
+function drawMirror(n, v) {
+  const L = canvasLayout.vis.get(n); if (!L) return false;
+  if (!mirrorTex || mirrorTex.image !== v) { if (mirrorTex) mirrorTex.dispose(); mirrorTex = new THREE.Texture(v); mirrorTex.minFilter = THREE.LinearFilter; mirrorTex.generateMipmaps = false; mirrorTex.colorSpace = THREE.NoColorSpace; }
+  mirrorTex.needsUpdate = true;
+  const [W, H] = canvasLayout.win, u = mirrorMat.uniforms, Q = mirrorCorners(n);
+  u.uTex.value = mirrorTex; u.uRect.value.set(L[0] / W, L[1] / H, L[2] / W, L[3] / H);
+  u.uQ0.value.fromArray(Q[0]); u.uQ1.value.fromArray(Q[1]); u.uQ2.value.fromArray(Q[2]); u.uQ3.value.fromArray(Q[3]);
+  mirrorQuad.render(renderer);
+  return true;
+}
 async function hostHere(r) {
   if (!PREVIEW_SHELL) return false;
   while (performance.now() - previewBorn < 1500 && !canvasOpen()) await new Promise((res) => setTimeout(res, 100));
@@ -1436,7 +1476,7 @@ async function createYouTube(d, r) {
   r.ytId = d.yt;
   if (!(SHELL && MASTER) && !(await hostHere(r))) {
     if (PREVIEW) { previewYouTube(d, r); return; }
-    throw new Error('YouTube needs the Cube Engine desktop app.');
+    throw new Error('YouTube needs the Engine³ desktop app.');
   }
   const id = encodeURIComponent(d.yt);
   const f = document.createElement('iframe');
@@ -1461,7 +1501,7 @@ async function createYouTube(d, r) {
     }
     if (performance.now() - t0 > 30000) {
       throw new Error(doc ? 'The YouTube video did not start. Check the link and the internet connection.'
-        : 'The engine could not reach the YouTube player. Restart the Cube Engine app.');
+        : 'The engine could not reach the YouTube player. Restart the Engine³ app.');
     }
     await new Promise((res) => setTimeout(res, 300));
   }
@@ -2436,6 +2476,7 @@ function postStatus() {
     hidden: document.visibilityState === 'hidden',
     render: renderer.getSize(new THREE.Vector2()).toArray(), fps: Math.round(fpsNow), perf: cfg.perf,
     gamepad: !!([...(navigator.getGamepads ? navigator.getGamepads() : [])].find((p) => p && p.connected)),
+    win: [innerWidth, innerHeight], vis: visible.map((v) => [v.name, v.rect.x, v.rect.y, v.rect.w, v.rect.h]),
   });
 }
 function setConfig(c) {
@@ -2547,7 +2588,7 @@ const commands = {
   rtcReply: (m) => { const e = MASTER && rtcPeers.get(m.peer); if (e) e.pc.setRemoteDescription({ type: 'answer', sdp: m.sdp }).catch(() => {}); },
   rtcBye: (m) => { const e = MASTER && rtcPeers.get(m.peer); if (e) { rtcPeers.delete(m.peer); try { e.pc.close(); } catch (err) { /* ignore */ } } },
   canvasBye: () => { if (PREVIEW) canvasSeen = 0; },
-  status: (m) => { if (PREVIEW) { if (m.role === 'span' || m.role === 'main' || m.role === 'wall') canvasSeen = performance.now(); previewStatus(m); } },
+  status: (m) => { if (PREVIEW) { if (m.role === 'span' || m.role === 'main' || m.role === 'wall') { canvasSeen = performance.now(); if (m.win && m.vis) canvasLayout = { win: m.win, vis: new Map(m.vis.map(([n, x, y, w, h]) => [n, [x, y, w, h]])) }; } previewStatus(m); } },
   cfg: (m) => { const wasLook = cfg.lookMode; const was = cfg.canvasMouse; setConfig(m.cfg);
     if (MASTER && !PREVIEW && wasLook && wasLook !== cfg.lookMode) { if (cfg.lookMode === 'drag' && document.pointerLockElement) document.exitPointerLock(); modeToast(cfg.lookMode === 'drag' ? 'DRAG TO LOOK AROUND' : 'CLICK TO LOCK THE MOUSE. ESC TO UNLOCK'); } if (MASTER && !PREVIEW && was && was !== cfg.canvasMouse) modeToast(cfg.canvasMouse === 'arrange' ? 'ARRANGE: drag to move, scroll to resize' : 'INTERACT: clicks go to the content'); },
   state: (m) => setLayers(m.layers || []),
@@ -2686,7 +2727,7 @@ function drawOverlay() {
     octx.textAlign = 'center'; octx.textBaseline = 'middle';
     const big = Math.min(wall.h * 0.16, wall.w * 0.06);
     octx.fillStyle = '#e6ecfa'; octx.font = `700 ${big}px "Segoe UI", system-ui, sans-serif`;
-    octx.fillText('Cube Engine', wall.x + wall.w / 2, wall.y + wall.h * 0.4);
+    octx.fillText('Engine³', wall.x + wall.w / 2, wall.y + wall.h * 0.4);
     octx.fillStyle = '#8fa3cc'; octx.font = `500 ${big * 0.36}px "Segoe UI", system-ui, sans-serif`;
     octx.fillText('Ready. Add something to the canvas in the control panel.', wall.x + wall.w / 2, wall.y + wall.h * 0.58);
   }
@@ -2936,20 +2977,24 @@ function frame(now) {
   }
   // a playing video needs a new picture only when it has a new frame (usually 30 a second), not on every refresh
   if (videoPlaying && (videoFresh || now - lastVideoDraw > 100)) animating = true;
-  // while the canvas window is open the preview is only a guide: 15 pictures a second is plenty
-  if (PREVIEW && canvasOpen() && now - lastPvDraw < 66) { animating = false; if (dirty) dirtyLater = true; dirty = false; }
+  // the mirror of the canvas window changes every frame of the capture
+  const mirroring = PREVIEW && !mapping.on && !!mirrorVideo();
+  if (mirroring) animating = true;
+  // while the canvas window is open the preview is only a guide: 15 pictures a second is plenty (30 when mirroring)
+  if (PREVIEW && canvasOpen() && now - lastPvDraw < (mirroring ? 33 : 66)) { animating = false; if (dirty) dirtyLater = true; dirty = false; }
   else if (dirtyLater) { dirty = true; dirtyLater = false; }
 
   // ---- a cube build: the master shows the build's iframe, the others show its live feed
-  const showFeed = cubeShowing && !MASTER && cubeFeedFor(PREVIEW ? rigNames(cfg) : [ROLE]);
+  const showFeed = cubeShowing && !mirroring && !MASTER && cubeFeedFor(PREVIEW ? rigNames(cfg) : [ROLE]);
   if (!showFeed) feedVideos.forEach((v) => { v.style.display = 'none'; });
   if (MASTER) { $('stage').style.visibility = cubeShowing ? 'hidden' : 'visible'; $('world').style.visibility = cubeShowing ? 'visible' : 'hidden'; }
   else $('stage').style.visibility = showFeed ? 'hidden' : 'visible';
+  if (PREVIEW) for (const r of rt.values()) if (r.iframe) r.iframe.style.visibility = mirroring ? 'hidden' : '';   // the mirror already shows pages
 
   const okey = JSON.stringify([testOn, defs.some((d) => d.visible !== false), innerWidth, innerHeight, cfg.room, cfg.rig, cfg.rot, cfg.flip, cfg.map, cfg.sub, mapping.on, mapping.tool, mapping.focus, mapping.key, mapping.wizard]);
   if (okey !== overlayKey) { overlayKey = okey; drawOverlay(); }
 
-  if (cubeShowing || (!animating && !dirty)) { tick(dt); return; }
+  if ((cubeShowing && !mirroring) || (!animating && !dirty)) { tick(dt); return; }
   dirty = false; videoFresh = false; lastVideoDraw = now; lastPvDraw = now;
 
   // ---- prepare the 3D scene
@@ -3007,6 +3052,8 @@ function frame(now) {
     renderer.setViewport(r.x, glY, r.w, r.h); renderer.setScissor(r.x, glY, r.w, r.h);
     renderer.clear();
     const cutIt = () => { if (complexSurface(n) || rigOf(cfg).geo[n].cut) { setSurfaceUniforms(cutMat.uniforms, n, i, c); cutQuad.render(renderer); } };
+    const mv = PREVIEW && !mapping.on ? mirrorVideo() : null;
+    if (mv && drawMirror(n, mv)) { cutIt(); return; }
     if (testOn || empty) {
       setSurfaceUniforms(baseMat.uniforms, n, i, c);
       baseMat.uniforms.uMode.value = testOn ? 4 : 0; baseMat.uniforms.uEye.value.copy(EYE);

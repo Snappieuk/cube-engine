@@ -31,7 +31,7 @@ export async function makeTemplate(room, row) {
   p.defineLayout({ name: 'CUBE', width: SW, height: SH });
   p.layout = 'CUBE';
   p.title = 'Cube slides template';
-  p.author = 'Cube Engine';
+  p.author = 'Engine³';
   const bg = { color: C.bg };
   const label = (text, x, y, w, opts = {}) => ({ text, options: { x, y, w, h: 0.3, fontFace: FONT_B, fontSize: fs(10), color: C.dim, charSpacing: 3, ...opts } });
 
@@ -109,7 +109,7 @@ export async function makeTemplate(room, row) {
   rings(s, SW / 2, hC * 0.5, [hC * 0.42, hC * 0.3, hC * 0.18, 0.12], 1);
   rings(s, SW / 2, yF + hF * 0.5, [hF * 0.36, hF * 0.22], 9);
   edge(s, yW); edge(s, yF);
-  s.addText(...Object.values(label('CUBE ENGINE', m, yW + hW * 0.16, 4)));
+  s.addText(...Object.values(label('ENGINE³', m, yW + hW * 0.16, 4)));
   rule(s, m, yW + hW * 0.27);
   s.addText('Presentation title', { placeholder: 'title' });
   s.addText('Subtitle, speaker or date', { placeholder: 'body' });
@@ -188,7 +188,7 @@ async function makeRowTemplate(row) {
   p.defineLayout({ name: 'ROW', width: SW, height: SH });
   p.layout = 'ROW';
   p.title = 'Screens slides template';
-  p.author = 'Cube Engine';
+  p.author = 'Engine³';
   const bg = { color: C.bg };
   const box = (sc) => ({ x: sc.canvas[0] * SW, y: sc.canvas[1] * SH, w: sc.canvas[2] * SW, h: sc.canvas[3] * SH });
   const main = row.screens.find((x) => x.name === row.master) || row.screens[0];
@@ -228,7 +228,7 @@ async function makeRowTemplate(row) {
   // title
   s = p.addSlide({ masterName: 'Screens - Title' });
   for (const sc of sides) grid(s, box(sc));
-  s.addText('CUBE ENGINE', { x: M.x + m, y: M.y + M.h * 0.18, w: 4, h: 0.3, fontFace: FONT_B, fontSize: fs(10), color: C.dim, charSpacing: 3 });
+  s.addText('ENGINE³', { x: M.x + m, y: M.y + M.h * 0.18, w: 4, h: 0.3, fontFace: FONT_B, fontSize: fs(10), color: C.dim, charSpacing: 3 });
   rule(s, M.x + m, M.y + M.h * 0.27);
   s.addText('Presentation title', { placeholder: 'title' });
   s.addText('Subtitle, speaker or date', { placeholder: 'body' });

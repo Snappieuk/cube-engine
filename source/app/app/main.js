@@ -1,4 +1,4 @@
-// Cube Engine desktop app (Electron).
+// Engine³ (formerly Cube Engine) desktop app (Electron). The data folder keeps its old name so nothing moves.
 // - Built-in server for the engine pages, content library, config and sessions (no Python needed).
 // - Control window on the main display.
 // - Canvas window: one borderless window spanning the three cube displays, like Igloo Core Engine's canvas.
@@ -141,7 +141,7 @@ function createControl() {
   const p = displays().find((d) => d.isPrimary);
   controlWin = new BrowserWindow({
     width: 1440, height: 900, x: p ? p.left + 40 : undefined, y: p ? p.top + 30 : undefined,
-    backgroundColor: '#0d0d0d', title: 'Cube Engine', autoHideMenuBar: true, show: false, icon: path.join(__dirname, 'icon.png'),
+    backgroundColor: '#0d0d0d', title: 'Engine³', autoHideMenuBar: true, show: false, icon: path.join(__dirname, 'icon.png'),
     // our own grey title bar: the page draws it, Windows draws the minimise, maximise and close buttons in matching colours
     titleBarStyle: 'hidden', titleBarOverlay: { color: '#0e0e0e', symbolColor: '#cdcdcd', height: 34 },
     // the preview inside the control panel runs YouTube and 360 pages from other sites while the canvas is closed
@@ -167,7 +167,7 @@ function openCanvas(quiet) {
   canvasWin = new BrowserWindow({
     x: b.x, y: b.y, width: b.width, height: b.height,
     frame: b.framed, resizable: b.framed, movable: b.framed, enableLargerThanScreen: true, hasShadow: false, roundedCorners: false,
-    backgroundColor: '#000000', skipTaskbar: !b.framed && !b.coversMain, alwaysOnTop: !b.framed && !b.coversMain, show: false, title: 'Cube Engine – Canvas', autoHideMenuBar: true,
+    backgroundColor: '#000000', skipTaskbar: !b.framed && !b.coversMain, alwaysOnTop: !b.framed && !b.coversMain, show: false, title: 'Engine³ – Canvas', autoHideMenuBar: true,
     webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required', webSecurity: false },
   });
   canvasWin.removeMenu();
@@ -286,7 +286,7 @@ ipcMain.handle('shell:openContentFolder', () => shell.openPath(path.join(DATA, '
 // windows and screens that can be shown on the cube (not the engine's own windows)
 ipcMain.handle('shell:sources', async () => {
   const list = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 320, height: 180 }, fetchWindowIcons: false });
-  return list.filter((x) => !/^Cube Engine/.test(x.name)).map((x) => ({ id: x.id, name: x.name, screen: x.id.startsWith('screen:'), thumb: x.thumbnail.isEmpty() ? '' : x.thumbnail.toDataURL() }));
+  return list.filter((x) => !/^(Cube Engine|Engine³)/.test(x.name)).map((x) => ({ id: x.id, name: x.name, screen: x.id.startsWith('screen:'), thumb: x.thumbnail.isEmpty() ? '' : x.thumbnail.toDataURL() }));
 });
 ipcMain.handle('shell:showItem', (_e, rel) => {
   const base = path.resolve(DATA, 'content');

@@ -1473,7 +1473,7 @@ function renderSetup() {
         h('select', { onchange: (e) => { if (e.target.value !== '') { cfg.screens[role] = screenInfo(list[+e.target.value]); pushCfg(); renderSetup(); } } }, opts), partSelect(role)));
     }
     sec.append(check('Open on start', !!cfg.autoOpen, (v) => { cfg.autoOpen = v; pushCfg(); }),
-      h('p', { class: 'hint' }, SHELL ? 'Opens the canvas window when Cube Engine starts.' : 'Opens the cube windows when the engine starts.'));
+      h('p', { class: 'hint' }, SHELL ? 'Opens the canvas window when Engine³ starts.' : 'Opens the cube windows when the engine starts.'));
     if (!SHELL) sec.append(h('p', { class: 'hint' }, 'On a permanent cube PC, merge chrome-policies.reg once (as administrator). Chrome then lets the engine open all three windows fullscreen without any clicks.'));
     sec.append(diag);
   } else sec.append(diag, cropTable());
@@ -1666,30 +1666,36 @@ if (!SHELL) document.querySelector('#viewmode button[data-v="live"]').remove();
 const live = { on: false, stream: null, src: null, bounds: null, timer: 0, down: false, last: null };
 function liveNote(html) { $('livenote').innerHTML = ''; if (html) $('livenote').append(...html); }
 async function liveConnect() {
-  if (!live.on) return;
+  if (!SHELL) return;
   let st = null; try { st = await window.cubeShell.canvasState(); } catch (e) { /* not ready */ }
   live.bounds = st && st.bounds;
   if (!st || !st.open) {
-    if (live.stream) { live.stream.getTracks().forEach((t) => t.stop()); live.stream = null; live.src = null; $('livevid').srcObject = null; }
+    if (live.stream) { live.stream.getTracks().forEach((t) => t.stop()); live.stream = null; live.src = null; $('livevid').srcObject = null; mirrorVid.srcObject = null; }
     liveNote(['The canvas window is closed.', h('br'), h('button', { onclick: () => $('openout').click() }, 'Open canvas')]);
     return;
   }
   let id = null; try { id = await window.cubeShell.canvasSource(); } catch (e) { /* older app */ }
   if (!id) { liveNote(['Update the app to see the canvas here.']); return; }
-  if (id === live.src && live.stream && live.stream.active) { liveNote(null); return; }
+  if (id === live.src && live.stream && live.stream.active) { liveNote(null); if ($('livevid').srcObject !== live.stream) $('livevid').srcObject = live.stream; return; }
   if (live.stream) live.stream.getTracks().forEach((t) => t.stop());
   try {
     live.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: id, maxWidth: 3840, maxHeight: 2160, maxFrameRate: 30 } } });
-    live.src = id; $('livevid').srcObject = live.stream; liveNote(null);
+    live.src = id; liveNote(null);
+    $('livevid').srcObject = live.stream;
+    mirrorVid.srcObject = live.stream; mirrorVid.play().catch(() => {});
   } catch (e) { live.stream = null; live.src = null; liveNote(['The canvas window could not be shown here.']); }
 }
+// the same capture feeds the preview, which shows it in place of its own copy of the content
+const mirrorVid = document.createElement('video');
+mirrorVid.muted = true; mirrorVid.playsInline = true; mirrorVid.autoplay = true;
+window.__canvasVideo = mirrorVid;
 function liveView(on) {
   live.on = on;
   $('pvlive').hidden = !on;
-  clearInterval(live.timer);
-  if (on) { liveConnect(); live.timer = setInterval(liveConnect, 2000); setTimeout(() => $('pvlive').focus(), 50); }
-  else if (live.stream) { live.stream.getTracks().forEach((t) => t.stop()); live.stream = null; live.src = null; $('livevid').srcObject = null; }
+  if (on) { liveConnect(); setTimeout(() => $('pvlive').focus(), 50); }
 }
+// the capture runs whenever the canvas window is open, so the preview can mirror it
+if (SHELL) setInterval(liveConnect, 2000);
 // a point on the video, in the canvas window's own pixels
 function livePoint(e) {
   const v = $('livevid'), r = v.getBoundingClientRect(), vw = v.videoWidth, vh = v.videoHeight, b = live.bounds;

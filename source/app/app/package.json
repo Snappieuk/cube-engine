@@ -1,7 +1,7 @@
 {
   "name": "cube-engine",
   "productName": "Cube Engine",
-  "version": "1.1.7",
+  "version": "1.1.8",
   "description": "Plays content on the half-cube LED room: one canvas across the ceiling, wall and floor.",
   "main": "main.js",
   "author": "Harry Smith",
