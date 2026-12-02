@@ -2426,22 +2426,46 @@ $('addyt').addEventListener('click', async () => {
   addItem({ id: 'yt:' + yt, name: 'YouTube ' + yt, kind: 'youtube', yt, url: link });
   saveLink(link, 'YouTube ' + yt);
 });
-$('gettpl').addEventListener('click', async () => {
+// PowerPoint templates. The two half-cube ones use the H9's shapes (a 32:9 wall, 16:9 ceiling and floor),
+// whatever is set up now. The third follows the screens in Setup.
+const H9_WALL = [3840, 1080], H9_CEIL = [1920, 1080];
+function screensFor(c) {
+  const rg = rigOf(c), dims = canvasDims(c);
+  return { W: dims.W, T: dims.T, master: rigMaster(c), screens: rg.names.map((n) => ({ name: n, label: surfLabel(c, n), canvas: rg.geo[n].canvas })) };
+}
+async function saveTemplate(which) {
   $('addmenu').hidden = true;
   impStatus('Making the template…');
   try {
     const { makeTemplate } = await loadMod('/engine/pptxtemplate.js');
-    const rg = rigOf(cfg);
-    // every layout but the old one-wall half-cube: one slide over the whole canvas, each screen marked out
-    const dims = canvasDims(cfg);
-    const blob = await makeTemplate(cfg.room, rg.kind === 'halfcube' ? null : { W: dims.W, T: dims.T, master: rigMaster(cfg), screens: rg.names.map((n) => ({ name: n, label: surfLabel(cfg, n), canvas: rg.geo[n].canvas })) });
+    let blob, name;
+    if (which === 'one') {
+      blob = await makeTemplate({ W: 8, H: +(8 * H9_WALL[1] / H9_WALL[0]).toFixed(4), D: +(8 * H9_CEIL[1] / H9_CEIL[0]).toFixed(4) }, null);
+      name = 'Cube slides template - one back wall.pptx';
+    } else if (which === 'wrap') {
+      const t = halfCubeTemplate(H9_WALL, H9_CEIL, false, 1);
+      const c = mergeConfig({ ...cfg, rig: { ...cfg.rig, kind: 'custom', surfs: t.surfs, master: t.master, basic: 'halfcube', wallOuts: 1 }, eye: t.eye, screens: {}, sub: {}, map: {} });
+      blob = await makeTemplate(null, screensFor(c));
+      name = 'Cube slides template - wrap-around.pptx';
+    } else {
+      const rg = rigOf(cfg);
+      blob = await makeTemplate(cfg.room, rg.kind === 'halfcube' ? null : screensFor(cfg));
+      name = 'Slides template - my screens.pptx';
+    }
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = 'Cube slides template.pptx';
+    a.href = URL.createObjectURL(blob); a.download = name;
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-    impStatus('Template saved. It matches the screens in Setup. Add the finished file with "+ Add" > "PowerPoint or PDF".');
+    impStatus('Template saved. When the slides are done, add the file with "+ Add" > "PowerPoint or PDF".');
   } catch (e) { impStatus('Could not make the template: ' + (e.message || e), true); }
-});
+}
+$('gettpl-wrap').addEventListener('click', () => saveTemplate('wrap'));
+$('gettpl-one').addEventListener('click', () => saveTemplate('one'));
+$('gettpl').addEventListener('click', () => saveTemplate('mine'));
+// the "my screens" template only when the screens are not one of the two cubes
+function renderTplMenu() { const b = cfg.rig && cfg.rig.basic; $('gettpl').hidden = b === 'halfcube' || b === 'onewall'; }
+$('addbtn').addEventListener('click', renderTplMenu, true);
+$('cbadd').addEventListener('click', renderTplMenu, true);
 // drag files from Explorer onto the control panel
 let dragDepth = 0;
 const hasFiles = (e) => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
