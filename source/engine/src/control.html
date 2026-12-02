@@ -41,7 +41,7 @@
   .pane{background:var(--pane);display:flex;flex-direction:column;min-height:0}
   .ph{display:flex;align-items:center;gap:6px;height:24px;padding:0 8px;background:var(--head);border-bottom:1px solid var(--gap);
       font-size:10px;font-weight:600;letter-spacing:1.2px;text-transform:uppercase;color:#9a9a9a;flex:none}
-  .ph .dim{letter-spacing:.3px;text-transform:none;font-weight:400;color:var(--faint)}
+  .ph .dim{letter-spacing:.3px;text-transform:none;font-weight:400;color:var(--dim)}
   .scroll{overflow:auto;min-height:0}
   .scroll::-webkit-scrollbar{width:8px}
   .scroll::-webkit-scrollbar-thumb{background:#3a3a3a}
@@ -53,7 +53,7 @@
   .menu{position:absolute;left:6px;right:6px;top:66px;z-index:20;background:#2c2c2c;border:1px solid #484848;box-shadow:0 6px 18px rgba(0,0,0,.5);padding:3px 0}
   .menu button{display:block;width:100%;height:auto;white-space:normal;text-align:left;background:none;border:0;border-radius:0;padding:6px 10px;color:#ddd}
   .menu button:hover{background:#3a3a3a}
-  .menu small{display:block;color:#8a8a8a;font-size:11px;margin-top:1px}
+  .menu small{display:block;color:#b0b0b0;font-size:11px;margin-top:1px}
   .menu hr{border:0;border-top:1px solid #444;margin:3px 0}
   #impstat{padding:6px 8px;font-size:12px;color:#cfcfcf;background:#1f2a1f;border-bottom:1px solid var(--gap)}
   #impstat.err{background:#3a1f1f}
@@ -66,7 +66,7 @@
   .ghead{display:flex;align-items:center;gap:5px;width:100%;height:auto;background:none;border:0;border-radius:0;padding:8px 8px 3px 6px;color:var(--faint);font-size:10px;letter-spacing:1px;text-transform:uppercase;font-weight:600;text-align:left;cursor:pointer}
   .ghead:hover{color:var(--text);background:none}
   .ghead .tw{width:9px;color:var(--dim)}
-  .ghead .gn{margin-left:auto;color:#4a4a4a;letter-spacing:0}
+  .ghead .gn{margin-left:auto;color:#8a8a8a;letter-spacing:0}
   .ghead.shut{padding-bottom:6px}
   #libpane .ph .fold{margin-left:auto;height:18px;padding:0 6px;background:none;border:0;color:var(--dim)}
   #libpane .ph .fold:hover{color:var(--text)}
@@ -275,7 +275,7 @@
   input[type=range]{flex:1;height:20px;appearance:none;background:transparent;margin:0}
   input[type=range]::-webkit-slider-runnable-track{height:4px;background:#121212;border:1px solid #0a0a0a}
   input[type=range]::-webkit-slider-thumb{appearance:none;width:8px;height:14px;margin-top:-6px;background:#9aa7b4;border:1px solid #000;border-radius:1px}
-  .hint{color:var(--faint);font-size:11px;margin:6px 8px 6px 104px;line-height:1.45}
+  .hint{color:var(--dim);font-size:11px;margin:6px 8px 6px 104px;line-height:1.45}
   .hint.ok{color:var(--chop)} .hint.err{color:#e06c6c}
   #props > .hint:first-child{margin-left:8px}
 
@@ -309,12 +309,12 @@
 
   /* ---------- theme: dark, flat, hairlines, spaced monospace headings ---------- */
   :root{--gap:#090909;--pane:#131313;--head:#131313;--field:#0c0c0c;--raise:#191919;--hover:#232323;
-    --text:#cdcdcd;--dim:#767676;--faint:#4a4a4a;--on:#2e2e2e;--fill:#383838;--line:#232323;
+    --text:#ebebeb;--dim:#b0b0b0;--faint:#8a8a8a;--on:#2e2e2e;--fill:#383838;--line:#232323;
     --mono:"Cascadia Mono","Consolas","DejaVu Sans Mono",ui-monospace,monospace}
   html,body{font-family:"Segoe UI",system-ui,sans-serif;font-weight:400}
   .ph,#viewpane .ph .tab,.ghead,#setup h3,.wiztitle,.brand,.roomhead,.roomrows .sub,.roomadd span,.sethead .seg button,.ph .seg.vm button,.roomtools .seg button,.roomtools .toggle{
-    font-family:var(--mono);text-transform:uppercase;letter-spacing:.22em;font-weight:400}
-  .ph{background:var(--head);border-bottom:1px solid var(--line);color:#9a9a9a;font-size:10px;height:28px}
+    font-family:var(--mono);text-transform:uppercase;letter-spacing:.22em;font-weight:600}
+  .ph{background:var(--head);border-bottom:1px solid var(--line);color:#d2d2d2;font-size:10px;height:28px}
   #top{background:#0e0e0e;border-bottom:1px solid var(--line);height:34px}
   .brand{display:flex;align-items:center;gap:10px;color:#e8e8e8;font-size:11px;letter-spacing:.32em}
   .logo{width:13px;height:13px;perspective:60px;flex:none}
@@ -325,7 +325,7 @@
   .logo b:nth-child(5){transform:rotateX(90deg) translateZ(6.5px)}.logo b:nth-child(6){transform:rotateX(-90deg) translateZ(6.5px)}
   @keyframes cubespin{from{transform:rotateX(-24deg) rotateY(0)}to{transform:rotateX(-24deg) rotateY(360deg)}}
   /* buttons: thin outlines; the main actions are white pills */
-  button{background:transparent;border:1px solid #2c2c2c;border-radius:2px;transition:border-color .15s,background .15s,color .15s}
+  button{background:transparent;border:1px solid #3c3c3c;color:var(--text);border-radius:2px;transition:border-color .15s,background .15s,color .15s}
   button:hover{background:var(--hover);border-color:#555}
   button:disabled{opacity:.4;cursor:default}
   button.primary{background:#e9e9e9;border-color:#e9e9e9;color:#111;border-radius:999px;padding:2px 14px;font-weight:600}
@@ -337,10 +337,10 @@
   .field .fill{background:var(--fill)}
   .field:hover .fill{background:#454545}
   /* tabs and section headings */
-  #viewpane .ph .tab{color:#6c6c6c;font-size:10px;background:none;border:0}
-  #viewpane .ph .tab:hover{color:#bdbdbd}
+  #viewpane .ph .tab{color:#a6a6a6;font-size:10px;background:none;border:0}
+  #viewpane .ph .tab:hover{color:#ededed}
   #viewpane .ph .tab.on{color:#f0f0f0;box-shadow:inset 0 -1px 0 #f0f0f0;background:none}
-  #setup h3{background:none;border-bottom:1px solid var(--line);color:#8f8f8f;font-size:10px;padding-left:8px}
+  #setup h3{background:none;border-bottom:1px solid var(--line);color:#cfcfcf;font-size:10px;padding-left:8px}
   #setup section{border-bottom:0}
   .ghead{font-size:9.5px;letter-spacing:.24em}
   /* lists: hairline rows, the family colour as a thin edge */
@@ -348,7 +348,7 @@
   .item:hover,.layer:hover{background:#1a1a1a}
   .layer.on{background:#1e1e1e;box-shadow:inset 0 0 0 1px #6a6a6a}
   .pill{font-family:var(--mono);font-size:10px;letter-spacing:.08em}
-  .brand .ver{color:#5c5c5c;font-size:9px;letter-spacing:.12em;margin-left:2px;cursor:help}
+  .brand .ver{color:#9a9a9a;font-size:9px;letter-spacing:.12em;margin-left:2px;cursor:help}
   #mousemode.mm{flex:none;margin-right:4px}
   #mousemode.mm button{height:22px;padding:0 12px;min-width:70px;font-family:var(--mono);font-size:10px;letter-spacing:.18em;text-transform:uppercase}
   #mousemode.mm button[data-m=arrange].on{background:#3a3222;border-color:#b58a2e;color:#f1d9a0}

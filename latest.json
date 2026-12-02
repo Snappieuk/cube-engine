@@ -1,10 +1,10 @@
 {
   "engine": {
-    "version": "1.1.7",
-    "file": "engine/1.1.7.tar.gz",
-    "sha256": "67d5e6565fb3aa0a6426bcd1e2d01c9f0fcfafccebf55f6d0c565fe7a3e349f2",
+    "version": "1.1.8",
+    "file": "engine/1.1.8.tar.gz",
+    "sha256": "9d1d1a054b868619e6f1ac049ec101a2e1baa738639e3e66f7f7fecc0fd98084",
     "minShell": "1.1.0",
-    "size": 1516348
+    "size": 1516357
   },
   "shell": {
     "version": "1.1.2",
@@ -12,6 +12,6 @@
     "sha256": "7d7b210c6c94fc3197f118f52df68177d2b6557ed154f86a98901bb8fe42ac23",
     "size": 17107
   },
-  "published": "2026-12-01T22:33:49.069Z",
-  "notes": "Faster: 360 content is drawn straight onto each screen (no 3D scene or cube texture), the canvas redraws at the video's frame rate, pictures are only drawn on screens they touch, and the preview and 3D views do less work. FPS-style mouse look on 360 content and games. Keys reach games properly."
+  "published": "2026-12-02T09:31:51.680Z",
+  "notes": "Higher contrast text, easier to read in bright rooms."
 }
