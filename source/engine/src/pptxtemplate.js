@@ -195,7 +195,7 @@ async function makeRowTemplate(row) {
   const M = box(main), m = Math.min(0.4, M.h * 0.08, M.w * 0.04);
   FS = Math.min(M.h / 4.2, M.w / 7.5);
   const sides = row.screens.filter((x) => x !== main);
-  const notes = 'The slide covers every screen, side by side. The main screen carries the main text. Use the side screens for pictures, numbers and supporting points. The gaps between screens are not shown, so keep text inside one screen.';
+  const notes = 'The slide covers every screen, laid out flat the way the canvas is. The main screen carries the main text. Use the other screens for pictures, numbers and supporting points. Text that crosses from one screen onto the next will bend round the corner, so keep text inside one screen.';
   const grid = (s, b, step = 0.5) => {
     for (let x = b.x + step; x < b.x + b.w; x += step) s.addShape(p.ShapeType.line, { x, y: b.y, w: 0, h: b.h, line: { color: C.grid, width: 0.75 } });
     for (let y = b.y + step; y < b.y + b.h; y += step) s.addShape(p.ShapeType.line, { x: b.x, y, w: b.w, h: 0, line: { color: C.grid, width: 0.75 } });

@@ -203,7 +203,7 @@ const flatMat = new THREE.ShaderMaterial({
       vec3 col = tex3(cropUV(uv));
       float a = 1.0;
       if(uKey.w > 0.5){   // chroma key: see through the chosen colour
-        a = smoothstep(uKeyT.x, uKeyT.x + uKeyT.y, distance(cbcr(col), cbcr(uKey.rgb)));
+        a = smoothstep(uKeyT.x, uKeyT.x + uKeyT.y, dot(uKey.rgb, vec3(0.299, 0.587, 0.114)) < 0.08 ? length(col - uKey.rgb) : distance(cbcr(col), cbcr(uKey.rgb)));   // a black key goes by brightness
         float l = dot(col, vec3(0.299, 0.587, 0.114));
         col = mix(vec3(l), col, a);       // take the colour cast off the edges
       }
@@ -406,6 +406,60 @@ const skyDirectMat = new THREE.ShaderMaterial({
   depthTest: false, depthWrite: false,
 });
 const skyDirectQuad = new FullScreenQuad(skyDirectMat);
+// a see-through 360 layer over the one below it: a chroma key and opacity, with its own values
+const skyOverMat = new THREE.ShaderMaterial({
+  uniforms: { ...THREE.UniformsUtils.clone(skyMat.uniforms), ...surfUniforms(), uEye: { value: new THREE.Vector3() },
+    uKey: { value: new THREE.Vector4(0, 1, 0, 0) }, uKeyT: { value: new THREE.Vector2(0.12, 0.08) }, uAlpha: { value: 1 } },
+  vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.0,1.0); }`,
+  fragmentShader: /* glsl */`
+  precision highp float;
+  uniform sampler2D uTex; uniform int uMode; uniform float uYaw, uPitch, uOpacity, uHf, uVf, uAlpha;
+  uniform int uProj, uStereo, uSrcRot; uniform vec2 uPad; uniform float uZoom;
+  uniform vec3 uEye; uniform vec4 uKey; uniform vec2 uKeyT;
+  varying vec2 vUv;
+  ${UNFOLD}
+  ${SKYFN}
+  vec2 cbcr(vec3 c){ return vec2(-0.169 * c.r - 0.331 * c.g + 0.5 * c.b, 0.5 * c.r - 0.419 * c.g - 0.081 * c.b); }
+  void main(){
+    vec2 st = stOf(vUv);
+    if(!stInside(st)) discard;
+    vec3 col = skyColor(normalize(posOf(st) - uEye)).rgb;
+    float a = 1.0;
+    if(uKey.w > 0.5){
+      a = smoothstep(uKeyT.x, uKeyT.x + uKeyT.y, dot(uKey.rgb, vec3(0.299, 0.587, 0.114)) < 0.08 ? length(col - uKey.rgb) : distance(cbcr(col), cbcr(uKey.rgb)));   // a black key goes by brightness
+      float l = dot(col, vec3(0.299, 0.587, 0.114));
+      col = mix(vec3(l), col, a);
+    }
+    gl_FragColor = vec4(adjust(col), a * uAlpha);
+  }`,
+  depthTest: false, depthWrite: false, transparent: true,
+});
+const skyOverQuad = new FullScreenQuad(skyOverMat);
+function setSkyUniforms(U, p) {
+    U.uMode.value = 1; U.uTex.value = texOf(p.r);
+  U.uAdj.value.fromArray(adjOf(p.d));
+  U.uZoom.value = fovK(p.d);
+  U.uYaw.value = (p.d.yaw || 0) * Math.PI / 180; U.uPitch.value = (p.d.pitch || 0) * Math.PI / 180;
+  const pr = resolveProj(p.d, p.r.aspect, p.r.yt && p.r.yt.proj);
+  const ptex = texOf(p.r), pimg = ptex && ptex.image;
+  const pw = pimg && (pimg.videoWidth || pimg.width), ph = pimg && (pimg.videoHeight || pimg.height);
+  // the 2 pixel margin, measured in the cubemap's own (unturned) frame
+  const ew = pw ? (pr.stereo === 'sbs' ? pw / 2 : pw) : 0, eh = ph ? (pr.stereo === 'tb' ? ph / 2 : ph) : 0;
+  const odd = pr.rot % 2 === 1;
+  U.uPad.value.set(ew ? 2 / (odd ? eh : ew) : 0, eh ? 2 / (odd ? ew : eh) : 0);
+  U.uSrcRot.value = pr.rot;
+  const cov = pr.proj === 'eac' || p.d.type === 'youtube' ? [360, 180] : panoCoverage(pr.eyeAspect);   // YouTube 360 is always the full sphere
+  U.uHf.value = (p.d.hfov || cov[0]) * Math.PI / 180; U.uVf.value = (p.d.vfov || cov[1]) * Math.PI / 180;
+  U.uProj.value = pr.proj === 'eac' ? 1 : 0; U.uStereo.value = { mono: 0, tb: 1, sbs: 2 }[pr.stereo] || 0;
+}
+const blendOf = (d) => (d.type === 'visual' && d.visual && d.visual.blend) || 'normal';
+const seeThrough = (d) => !!((d.key && d.key.on) || (d.opacity ?? 1) < 0.999 || blendOf(d) !== 'normal');
+// Add and Screen: black disappears and the bright parts light up what is underneath
+function setBlend(mat, mode) {
+  if (mode === 'add') { mat.blending = THREE.AdditiveBlending; }
+  else if (mode === 'screen') { mat.blending = THREE.CustomBlending; mat.blendEquation = THREE.AddEquation; mat.blendSrc = THREE.OneMinusDstColorFactor; mat.blendDst = THREE.OneFactor; }
+  else mat.blending = THREE.NormalBlending;
+}
 const sky = new THREE.Mesh(new THREE.SphereGeometry(800, 64, 32), skyMat);
 sky.renderOrder = -100;
 skyGroup.add(sky);
@@ -738,6 +792,12 @@ function soundLevel() {
     sound.level += (rms - sound.level) * (rms > sound.level ? 0.5 : 0.08);   // quick to rise, slow to fall
   }
   return sound.level;
+}
+// a drag across a visual box, from canvas point a to b, as the new pan of its pattern
+function visualPan(d, a, b) {
+  const { W, T } = canvasDims(cfg), r = d.rect || [0, 0, 1, 1];
+  const asp = (r[2] * W) / Math.max(1e-6, r[3] * T), o = d.visual || {}, p = o.pan || [0, 0];
+  return [p[0] + (b[0] - a[0]) / r[2] * asp, p[1] - (b[1] - a[1]) / r[3]];
 }
 const visualFps = () => (PREVIEW && canvasOpen() ? 10 : 30);
 function srcKey(d) { return [d.type === 'visual' ? 'vis-' + ((d.visual || {}).fill || 'room') : '', pageMode(d), directMode(d) ? 'direct' : '', d.type === 'auto' || d.type === 'pano' || d.type === 'flat' ? 'media' : d.type, d.src, d.url, (d.files || []).join('|'), d.media, d.yt, d.type === 'web' ? (d.as === 'pano' ? 'pano' + (d.res || '') : 'flat') : ''].join('#'); }
@@ -1927,7 +1987,8 @@ if ((MASTER && !PREVIEW) || PREVIEW_SHELL) {
     const pg = !f && !arranging() && frontPage();
     // a 360 page: a click goes to the page, a drag turns the view. The press is held back until it is clear which.
     if (pg) { const q = pagePointAt(e.clientX, e.clientY, pg.d, pg.r); if (q) cvDrag = { mode: 'page', id: pg.d.id, q, x: e.clientX, y: e.clientY, button: e.button, moved: false }; return; }
-    if (f) cvDrag = { mode: 'move', id: f.id, cp, rect: f.rect.slice(), x: e.clientX, y: e.clientY, moved: false, button: e.button };
+    if (f && f.type === 'visual' && !arranging()) cvDrag = { mode: 'pan', id: f.id, cp, x: e.clientX, y: e.clientY, moved: false };   // drag moves the pattern
+    else if (f) cvDrag = { mode: 'move', id: f.id, cp, rect: f.rect.slice(), x: e.clientX, y: e.clientY, moved: false, button: e.button };
     else { const t = turnTarget(); if (t) cvDrag = { mode: 'turn', id: t.id, x: e.clientX, y: e.clientY, moved: false }; }
     if (cvDrag) { try { document.body.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } }
   });
@@ -1945,7 +2006,12 @@ if ((MASTER && !PREVIEW) || PREVIEW_SHELL) {
     const dist = Math.hypot(e.clientX - cvDrag.x, e.clientY - cvDrag.y);
     if (dist > 4) cvDrag.moved = true;
     if (!cvDrag.moved || (canvasLocked() && cvDrag.mode === 'move')) return;
-    if (cvDrag.mode === 'move') {
+    if (cvDrag.mode === 'pan') {
+      const cp = canvasPoint(e.clientX, e.clientY); if (!cp) return;
+      const d = defs.find((z) => z.id === cvDrag.id); if (!d) return;
+      sendEdit(d.id, { visual: { ...d.visual, pan: visualPan(d, cvDrag.cp, cp) } });
+      cvDrag.cp = cp;
+    } else if (cvDrag.mode === 'move') {
       const cp = canvasPoint(e.clientX, e.clientY); if (!cp) return;
       const [x, y, w, h] = cvDrag.rect;
       const nx = clamp(x + cp[0] - cvDrag.cp[0], -w * 0.9, 1 - w * 0.1), ny = clamp(y + cp[1] - cvDrag.cp[1], -h * 0.9, 1 - h * 0.1);
@@ -1969,7 +2035,7 @@ if ((MASTER && !PREVIEW) || PREVIEW_SHELL) {
       return;
     }
     const d = defs.find((z) => z.id === g.id);
-    if (g.moved) { if (d && !(canvasLocked() && g.mode === 'move')) sendEdit(g.id, g.mode === 'move' ? { rect: d.rect } : { yaw: d.yaw, pitch: d.pitch }, true); return; }
+    if (g.moved) { if (d && !(canvasLocked() && g.mode === 'move')) sendEdit(g.id, g.mode === 'move' ? { rect: d.rect } : g.mode === 'pan' ? { visual: d.visual } : { yaw: d.yaw, pitch: d.pitch }, true); return; }
     // a click, not a drag
     if (g.mode === 'move' && d) {
       const r = rt.get(d.id);
@@ -1986,6 +2052,11 @@ if ((MASTER && !PREVIEW) || PREVIEW_SHELL) {
     const f = flatUnder(cp);
     const pg = !f && !arranging() && frontPage();
     if (pg) { const q = pagePointAt(e.clientX, e.clientY, pg.d, pg.r); if (q) forwardToFrame(pg.r.page.frame, { type: 'wheel', ...q, deltaY: e.deltaY }); return; }
+    if (f && f.type === 'visual' && !arranging()) {   // scroll zooms the pattern
+      const o = f.visual || {};
+      sendEdit(f.id, { visual: { ...o, scale: clamp((o.scale ?? 50) + (e.deltaY > 0 ? 3 : -3), 1, 100) } }, true);
+      return;
+    }
     if (f && canvasLocked()) return;
     if (f) {
       // resize around the pointer
@@ -2773,6 +2844,7 @@ function frame(now) {
 
   // ---- what is showing
   let pano = null, model = null, videoPlaying = false, visNew = false;
+  const panos = [];
   for (const d of defs) {
     const r = rt.get(d.id);
     if (!r || d.visible === false || !r.loaded) continue;
@@ -2785,11 +2857,18 @@ function frame(now) {
         if (err !== (r.visErr || '')) { r.visErr = err; r.error = err; if (MASTER) postStatus(); }
       }
     }
-    if (r.kind === 'pano' && texOf(r)) pano = { d, r };
+    if (r.kind === 'pano' && texOf(r)) { panos.push({ d, r }); pano = { d, r }; }
     if (r.kind === 'model') model = { d, r };
     if (r.video && !r.video.paused) { videoPlaying = true; hookVideo(r.video); }
   }
   for (const d of defs) { const r = rt.get(d.id); if (r && r.page && r.page.cull) updateCull(d, r, !!pano && pano.r === r && !testOn); }
+  // see-through 360 layers on top are drawn over the first solid one below them
+  let overs = [];
+  if (panos.length > 1) {
+    let b = panos.length - 1;
+    while (b > 0 && seeThrough(panos[b].d)) b--;
+    overs = panos.slice(b + 1); pano = panos[b];
+  } else if (panos.length === 1 && seeThrough(panos[0].d)) { overs = panos.slice(); pano = null; }
   const cube = activeCube();
   const cubeShowing = cube && !testOn;
   let animating = visNew;
@@ -2822,21 +2901,7 @@ function frame(now) {
   const has3D = !!(pano || model);
   const mo = model ? modelOpts(model.d) : null;
   if (pano) {
-    skyMat.uniforms.uMode.value = 1; skyMat.uniforms.uTex.value = texOf(pano.r);
-    skyMat.uniforms.uAdj.value.fromArray(adjOf(pano.d));
-    skyMat.uniforms.uZoom.value = fovK(pano.d);
-    skyMat.uniforms.uYaw.value = (pano.d.yaw || 0) * Math.PI / 180; skyMat.uniforms.uPitch.value = (pano.d.pitch || 0) * Math.PI / 180;
-    const pr = resolveProj(pano.d, pano.r.aspect, pano.r.yt && pano.r.yt.proj);
-    const ptex = texOf(pano.r), pimg = ptex && ptex.image;
-    const pw = pimg && (pimg.videoWidth || pimg.width), ph = pimg && (pimg.videoHeight || pimg.height);
-    // the 2 pixel margin, measured in the cubemap's own (unturned) frame
-    const ew = pw ? (pr.stereo === 'sbs' ? pw / 2 : pw) : 0, eh = ph ? (pr.stereo === 'tb' ? ph / 2 : ph) : 0;
-    const odd = pr.rot % 2 === 1;
-    skyMat.uniforms.uPad.value.set(ew ? 2 / (odd ? eh : ew) : 0, eh ? 2 / (odd ? ew : eh) : 0);
-    skyMat.uniforms.uSrcRot.value = pr.rot;
-    const cov = pr.proj === 'eac' || pano.d.type === 'youtube' ? [360, 180] : panoCoverage(pr.eyeAspect);   // YouTube 360 is always the full sphere
-    skyMat.uniforms.uHf.value = (pano.d.hfov || cov[0]) * Math.PI / 180; skyMat.uniforms.uVf.value = (pano.d.vfov || cov[1]) * Math.PI / 180;
-    skyMat.uniforms.uProj.value = pr.proj === 'eac' ? 1 : 0; skyMat.uniforms.uStereo.value = { mono: 0, tb: 1, sbs: 2 }[pr.stereo] || 0;
+    setSkyUniforms(skyMat.uniforms, pano);
   } else skyMat.uniforms.uMode.value = mo && mo.light === 'outdoor' ? 3 : 2;
   if (mo) {
     renderer.toneMappingExposure = mo.exposure;
@@ -2909,12 +2974,23 @@ function frame(now) {
       u.uRect.value.fromArray(lr.yt && lr.yt.ad ? presets(cfg).main.rect : d.rect || [0, 0, 1, 1]);
       u.uFit.value = { fit: 0, fill: 1, stretch: 2 }[d.fit] || 0;
       u.uGlow.value = d.glow ? 1 : 0; u.uOpacity.value = (d.opacity ?? 1); u.uSwap.value = lr.swap ? 1 : 0;
+      const bl = blendOf(d);
+      if (bl !== 'normal') setBlend(flatMat, bl);
       flatQuad.render(renderer);
+      if (bl !== 'normal') setBlend(flatMat, 'normal');
     };
     flatsBelow.forEach(drawFlat);
-    if (pano && !model) {
-      setSurfaceUniforms(skyDirectMat.uniforms, n, i, c); skyDirectMat.uniforms.uEye.value.copy(EYE);
-      skyDirectQuad.render(renderer);
+    if ((pano || overs.length) && !model) {
+      if (pano) { setSurfaceUniforms(skyDirectMat.uniforms, n, i, c); skyDirectMat.uniforms.uEye.value.copy(EYE); skyDirectQuad.render(renderer); }
+      for (const o of overs) {
+        const u = skyOverMat.uniforms;
+        setSkyUniforms(u, o); setSurfaceUniforms(u, n, i, c); u.uEye.value.copy(EYE);
+        const ky = o.d.key || {};
+        u.uKey.value.set(...hexRgb(ky.color), ky.on ? 1 : 0); u.uKeyT.value.set((ky.sim ?? 12) / 100, (ky.smooth ?? 8) / 100);
+        u.uAlpha.value = o.d.opacity ?? 1;
+        setBlend(skyOverMat, blendOf(o.d));
+        skyOverQuad.render(renderer);
+      }
     } else if (has3D && complexSurface(n)) {
       updateCube(fpsFrame);
       setSurfaceUniforms(cubeMat.uniforms, n, i, c); cubeMat.uniforms.uEye.value.copy(EYE);

@@ -17,7 +17,7 @@ uniform float uTime, uScale, uIntensity, uAspect, uLevel;
 uniform float uKaleido, uWarp, uAngle, uPixel, uSteps, uHue, uTrail;
 uniform int uMirror, uStyle, uRoom;
 uniform vec3 uC1, uC2, uC3;
-uniform vec2 uRes;
+uniform vec2 uRes, uPan;
 uniform sampler2D uPrev;
 varying vec2 vUv;
 const float PI = 3.14159265;
@@ -65,7 +65,7 @@ void main(){
     if(uWarp > 0.0) P = normalize(P + uWarp * 0.6 * (vec3(fbm(P * 2.0 + t * 0.15), fbm(P * 2.0 + 7.3 - t * 0.12), fbm(P * 2.0 + 3.1 + t * 0.1)) - 0.5));
     y = P.y;
   } else {
-    vec2 q = (uv - 0.5) * vec2(uAspect, 1.0);
+    vec2 q = (uv - 0.5) * vec2(uAspect, 1.0) - uPan;
     q = rot(uAngle) * q;
     if(uKaleido >= 2.0){ float sg = 2.0 * PI / uKaleido, a = atan(q.y, q.x), r = length(q); a = abs(mod(a + sg * 0.5, sg) - sg * 0.5); q = r * vec2(cos(a), sin(a)); }
     if(uMirror == 1 || uMirror == 3) q.x = abs(q.x);
@@ -156,7 +156,7 @@ export function createVisual() {
     uKaleido: { value: 0 }, uWarp: { value: 0 }, uAngle: { value: 0 }, uPixel: { value: 0 }, uSteps: { value: 0 }, uHue: { value: 0 }, uTrail: { value: 0 },
     uMirror: { value: 0 }, uStyle: { value: 0 }, uRoom: { value: 1 },
     uC1: { value: new THREE.Vector3() }, uC2: { value: new THREE.Vector3() }, uC3: { value: new THREE.Vector3() },
-    uRes: { value: new THREE.Vector2(1, 1) }, uPrev: { value: null },
+    uRes: { value: new THREE.Vector2(1, 1) }, uPan: { value: new THREE.Vector2() }, uPrev: { value: null },
   };
   const quad = new FullScreenQuad(null);
   const v = { quad, targets: [], cur: 0, sizeKey: '', t: 0, angle: 0, hue: 0, last: 0, mats: new Map(), good: null, error: '' };
@@ -204,6 +204,7 @@ export function createVisual() {
     u.uScale.value = 0.3 + ((o.scale ?? 50) / 100) * 3.2;
     u.uIntensity.value = (o.intensity ?? 60) / 100;
     u.uAspect.value = w / h; u.uRes.value.set(w, h);
+    u.uPan.value.set((o.pan && o.pan[0]) || 0, (o.pan && o.pan[1]) || 0);
     u.uC1.value.copy(rgb(o.c1)); u.uC2.value.copy(rgb(o.c2)); u.uC3.value.copy(rgb(o.c3));
     u.uStyle.value = Math.max(0, VISUAL_STYLES.indexOf(o.style || 'flow'));
     u.uRoom.value = o.fill === 'box' ? 0 : 1;

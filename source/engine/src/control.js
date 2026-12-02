@@ -797,7 +797,12 @@ function renderVisualProps(box, l, kind) {
     colourRow('Highlight', o.c3 || '#f0a860', (c, re) => set({ c3: c }, re)),
     slider('Speed', 0, 200, 1, o.speed ?? 50, (v) => set({ speed: v }), '%'),
     slider('Scale', 1, 100, 1, o.scale ?? 50, (v) => set({ scale: v }), '%'),
-    slider('Brightness', 0, 100, 1, o.intensity ?? 60, (v) => set({ intensity: v }), '%'));
+    slider('Brightness', 0, 100, 1, o.intensity ?? 60, (v) => set({ intensity: v }), '%'),
+    seg('Blend', [['normal', 'Normal'], ['add', 'Add'], ['screen', 'Screen']], o.blend || 'normal', (v) => set({ blend: v === 'normal' ? undefined : v }, true)),
+    h('p', { class: 'hint' }, 'Add and Screen drop the dark parts and let the bright parts light up whatever is underneath.'));
+  box.append(h('p', { class: 'hint' }, o.fill === 'box'
+    ? 'In Interact, drag on it to move the pattern and scroll to zoom. In Arrange, drag to move the box.'
+    : 'Drag on the canvas to turn it. Use Opacity or Chroma key below to let a 360 layer underneath show through.'));
   if (o.style === 'custom') {
     const ta = h('textarea', { class: 'code', spellcheck: 'false', rows: 14 });
     ta.value = o.code || VISUAL_TEMPLATE;
@@ -876,17 +881,18 @@ function renderAdjust(box, l, kind) {
     slider('Contrast', -50, 100, 1, a.c || 0, (v) => setA({ c: v })),
     slider('Saturation', -100, 100, 1, a.s || 0, (v) => setA({ s: v })),
     slider('Hue', -180, 180, 1, a.h || 0, (v) => setA({ h: v }), '°'));
-  if (kind === 'flat') {
+  if (kind === 'pano') box.append(slider('Opacity', 0, 100, 1, Math.round((l.opacity ?? 1) * 100), (v) => updateLayer(l.id, { opacity: v / 100 }), '%'));
+  if (kind === 'flat' || kind === 'pano') {
     const c = l.crop || [0, 0, 0, 0];
     const setC = (i, v) => { const n = (l.crop || [0, 0, 0, 0]).slice(); n[i] = v; updateLayer(l.id, { crop: n }); };
-    box.append(slider('Crop left', 0, 45, 1, c[0], (v) => setC(0, v), '%'), slider('Crop top', 0, 45, 1, c[1], (v) => setC(1, v), '%'),
+    if (kind === 'flat') box.append(slider('Crop left', 0, 45, 1, c[0], (v) => setC(0, v), '%'), slider('Crop top', 0, 45, 1, c[1], (v) => setC(1, v), '%'),
       slider('Crop right', 0, 45, 1, c[2], (v) => setC(2, v), '%'), slider('Crop bottom', 0, 45, 1, c[3], (v) => setC(3, v), '%'));
     const k = l.key || {};
     const setK = (patch, re) => updateLayer(l.id, { key: { ...l.key, ...patch } }, re);
     box.append(check('Chroma key', !!k.on, (v) => setK({ on: v }, true)));
     if (k.on) box.append(colourRow('Key colour', k.color || '#00ff00', (cc, re) => setK({ color: cc }, re)),
       slider('Similarity', 1, 50, 1, k.sim ?? 12, (v) => setK({ sim: v }), '%'), slider('Smoothness', 0, 40, 1, k.smooth ?? 8, (v) => setK({ smooth: v }), '%'),
-      h('p', { class: 'hint' }, 'Makes one colour see-through, for a green or blue screen. Put the layer above a 360 or another picture.'));
+      h('p', { class: 'hint' }, kind === 'pano' ? 'Makes one colour see-through, so a 360 layer underneath shows through. A black key colour goes by brightness instead, which suits dark backgrounds.' : 'Makes one colour see-through, for a green or blue screen. Put the layer above a 360 or another picture.'));
   }
   box.append(h('div', { class: 'transport' }, h('button', { onclick: () => updateLayer(l.id, { adj: null, crop: null, key: null }, true) }, 'Reset adjustments')));
 }
@@ -1131,6 +1137,12 @@ function pvDown(e) {
   const hit = boxy(s) && inside(s) ? s : [...layers].reverse().find((l) => l.visible !== false && inside(l));
   // Interact: pressing on a web page or game uses it (drag a map, scroll a page), like on the canvas window.
   // Arrange is for moving it.
+  if (hit && hit.type === 'visual' && cfg.canvasMouse !== 'arrange') {   // Interact: drag moves the visual's pattern
+    if (hit.id !== sel) { sel = hit.id; renderLayers(); renderProps(); }
+    pvClick = null;
+    drag = { mode: 'pan', id: hit.id, u0: u, v0: v };
+    pvCapture(e); return;
+  }
   if (hit && kindOf(hit) === 'web' && cfg.canvasMouse !== 'arrange') {
     if (hit.id !== sel) { sel = hit.id; renderLayers(); renderProps(); }
     pvClick = null;
@@ -1162,6 +1174,14 @@ function pvMove(e) {
   if (pvClick && Math.hypot(e.clientX - pvClick.x, e.clientY - pvClick.y) > 4) pvClick = null;
   if (!drag) return;
   if (drag.mode === 'page') { vpointer('move', { cuv: pvUV(e), button: drag.button }); return; }
+  if (drag.mode === 'pan') {
+    const l = layers.find((x) => x.id === drag.id); if (!l) return;
+    const [u, v] = pvUV(e), { W, T } = canvasDims(cfg), r = l.rect || [0, 0, 1, 1];
+    const asp = (r[2] * W) / Math.max(1e-6, r[3] * T), p = (l.visual && l.visual.pan) || [0, 0];
+    l.visual = { ...l.visual, pan: [p[0] + (u - drag.u0) / r[2] * asp, p[1] - (v - drag.v0) / r[3]] };
+    drag.u0 = u; drag.v0 = v;
+    pushLayers(false); return;
+  }
   const l = layers.find((x) => x.id === drag.id);
   if (!l) return;
   const rect = pvRect(e);
@@ -1208,6 +1228,7 @@ pv.addEventListener('wheel', (e) => {
   if (cfg.canvasMouse !== 'arrange') {
     const [u, v] = pvUV(e), l = layerAtUV(u, v);
     if (l && kindOf(l) === 'web') { e.preventDefault(); chan.postMessage({ t: 'vpointer', to: outputOpen() ? 'canvas' : 'preview', type: 'wheel', cu: u, cv: v, deltaY: e.deltaY }); return; }
+    if (l && l.type === 'visual' && kindOf(l) === 'flat') { e.preventDefault(); updateLayer(l.id, { visual: { ...l.visual, scale: clamp(((l.visual || {}).scale ?? 50) + (e.deltaY > 0 ? 3 : -3), 1, 100) } }); return; }
   }
   const s = selLayer() || [...layers].reverse().find((l) => kindOf(l) === 'model');
   if (!s || kindOf(s) !== 'model') return;
@@ -2391,7 +2412,7 @@ $('addweb').addEventListener('click', async () => {
 });
 if (!SHELL) { $('addyt').style.display = 'none'; $('addscreen').style.display = 'none'; }
 $('addtext').addEventListener('click', () => { $('addmenu').hidden = true; addLayerDirect(layerFromItem({ kind: 'text', name: 'Text', value: 'Title' }, cfg)); });
-$('addvisual').addEventListener('click', () => { $('addmenu').hidden = true; const l = layerFromItem({ kind: 'visual', name: 'Visual' }, cfg); layers.unshift(l); sel = l.id; pushLayers(); });
+$('addvisual').addEventListener('click', () => { $('addmenu').hidden = true; const l = layerFromItem({ kind: 'visual', name: 'Visual' }, cfg); layers.push(l); sel = l.id; pushLayers(); });
 $('addcolour').addEventListener('click', () => { $('addmenu').hidden = true; const l = layerFromItem({ kind: 'colour', name: 'Colour' }, cfg); layers.unshift(l); sel = l.id; pushLayers(); });
 $('addcam').addEventListener('click', pickCamera);
 $('addscreen').addEventListener('click', () => pickScreen(null));
@@ -2411,12 +2432,14 @@ $('gettpl').addEventListener('click', async () => {
   try {
     const { makeTemplate } = await loadMod('/engine/pptxtemplate.js');
     const rg = rigOf(cfg);
-    const blob = await makeTemplate(cfg.room, rg.kind === 'row' ? { W: rg.W, T: rg.T, master: rg.master, screens: rg.names.map((n) => ({ name: n, label: surfLabel(cfg, n), canvas: rg.geo[n].canvas })) } : null);
+    // every layout but the old one-wall half-cube: one slide over the whole canvas, each screen marked out
+    const dims = canvasDims(cfg);
+    const blob = await makeTemplate(cfg.room, rg.kind === 'halfcube' ? null : { W: dims.W, T: dims.T, master: rigMaster(cfg), screens: rg.names.map((n) => ({ name: n, label: surfLabel(cfg, n), canvas: rg.geo[n].canvas })) });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = 'Cube slides template.pptx';
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-    impStatus('Template saved. It matches the room size in Setup. Add the finished file with "+ Add" > "PowerPoint or PDF".');
+    impStatus('Template saved. It matches the screens in Setup. Add the finished file with "+ Add" > "PowerPoint or PDF".');
   } catch (e) { impStatus('Could not make the template: ' + (e.message || e), true); }
 });
 // drag files from Explorer onto the control panel

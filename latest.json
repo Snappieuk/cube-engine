@@ -1,10 +1,10 @@
 {
   "engine": {
-    "version": "1.1.21",
-    "file": "engine/1.1.21.tar.gz",
-    "sha256": "95717db17105a2c885940e75cf031823cb6cfb9cf278489698016080c529a6c1",
+    "version": "1.1.22",
+    "file": "engine/1.1.22.tar.gz",
+    "sha256": "f9762e1f56293af14cfb8cc2af7b269b43c7f692d1b25eae79ae9c129104be6c",
     "minShell": "1.1.0",
-    "size": 1532995
+    "size": 1534100
   },
   "shell": {
     "version": "1.1.3",
@@ -12,6 +12,6 @@
     "sha256": "8128832a58f2de98f4cc754799ec3ef0cd9e99c46fbd716c914af9f6a3f2a199",
     "size": 32470
   },
-  "published": "2026-12-02T11:27:46.121Z",
-  "notes": "Capture mouse can be turned off per layer"
+  "published": "2026-12-02T11:35:07.847Z",
+  "notes": "Blend and keying for visuals, interactive visual boxes, slide template for every layout"
 }
