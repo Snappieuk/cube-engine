@@ -249,6 +249,7 @@ uniform float uTime, uAspect, uLevel;
 uniform int uRoom;
 uniform vec2 uRes;
 uniform sampler2D uIn0, uIn1, uPrev;
+uniform vec3 uC1, uC2, uC3;   // the layer's three colours, so code written for the simple style also works here
 varying vec2 vUv;
 const float PI = 3.14159265;
 float h31(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -261,6 +262,7 @@ float vnoise(vec3 x){
 float fbm(vec3 p){ float a = 0.5, s = 0.0; for(int i = 0; i < 4; i++){ s += a * vnoise(p); p = p * 2.03 + vec3(1.7, 9.2, 3.1); a *= 0.5; } return s / 0.9375; }
 float fbmN(vec3 p, int n){ float a = 0.5, s = 0.0, tot = 0.0; for(int i = 0; i < 8; i++){ if(i >= n) break; s += a * vnoise(p); tot += a; p = p * 2.03 + vec3(1.7, 9.2, 3.1); a *= 0.5; } return s / tot; }
 vec3 pal3(vec3 a, vec3 b, vec3 c, float t){ t = clamp(t, 0.0, 1.0); return t < 0.5 ? mix(a, b, t * 2.0) : mix(b, c, t * 2.0 - 1.0); }
+vec3 pal(float t){ return pal3(uC1, uC2, uC3, t); }
 mat2 rot(float a){ float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
 vec3 hueShift(vec3 c, float a){ const vec3 k = vec3(0.57735); float ca = cos(a); return c * ca + cross(k, c) * sin(a) + k * dot(k, c) * (1.0 - ca); }
 float lum(vec4 c){ return dot(c.rgb, vec3(0.299, 0.587, 0.114)); }
@@ -342,7 +344,7 @@ export function createGraphRunner() {
     const key = type === 'code' ? 'code:' + code : type;
     if (G.mats.has(key)) return G.mats.get(key);
     const op = OPS[type];
-    const uniforms = { uTime: { value: 0 }, uAspect: { value: 1 }, uLevel: { value: 0 }, uRoom: { value: 1 }, uRes: { value: new THREE.Vector2(1, 1) }, uIn0: { value: BLACK }, uIn1: { value: BLACK }, uPrev: { value: BLACK } };
+    const uniforms = { uTime: { value: 0 }, uAspect: { value: 1 }, uLevel: { value: 0 }, uRoom: { value: 1 }, uRes: { value: new THREE.Vector2(1, 1) }, uIn0: { value: BLACK }, uIn1: { value: BLACK }, uPrev: { value: BLACK }, uC1: { value: new THREE.Vector3() }, uC2: { value: new THREE.Vector3() }, uC3: { value: new THREE.Vector3() } };
     for (const p of op.params || []) if (p.type !== 'code') uniforms['u_' + p.k] = { value: p.type === 'col' ? hexV(p.def) : p.type === 'seg' ? 0 : p.def };
     const mat = new THREE.ShaderMaterial({ uniforms, vertexShader: vert, fragmentShader: opFragment(type, code), depthTest: false, depthWrite: false });
     let err = '';
@@ -568,6 +570,7 @@ export function createGraphRunner() {
         const ins = [0, 1].map((k) => { const a = k < op.ins.length ? inputOf(n, k) : null; return a ? top(a) : null; });
         const u = m.mat.uniforms;
         u.uTime.value = t; u.uAspect.value = w / h; u.uLevel.value = level || 0; u.uRoom.value = room ? 1 : 0; u.uRes.value.set(w, h);
+        if (u.uC1) { u.uC1.value.copy(hexV(o.c1 || '#0a1428')); u.uC2.value.copy(hexV(o.c2 || '#2a6db0')); u.uC3.value.copy(hexV(o.c3 || '#f0a860')); }
         if (!m.err) for (const p of op.params || []) {
           if (p.type === 'code') continue;
           const v = P(n, p.k);
@@ -630,32 +633,52 @@ export function createGraphRunner() {
     wire: new THREE.MeshBasicMaterial({ color: 0xd0d0d0, wireframe: true }), key: new THREE.DirectionalLight(0xffffff, 2.6), amb: new THREE.AmbientLight(0xffffff, 0.6) };
   pv.scene.background = new THREE.Color(0x101010); pv.scene.add(pv.mesh, pv.key, pv.amb);
   let bigRT = null;
-  G.thumbs = (renderer, tw, th, bw, bh) => {
+  // every picture is drawn into one atlas and read back in a single readPixels, which keeps big thumbnails cheap.
+  // only: the ids the editor can see (others are skipped)
+  G.thumbs = (renderer, tw, th, bw, bh, only) => {
     G.cookAllUntil = performance.now() + 1500;
-    if (!thumbRT || thumbRT.width !== tw || thumbRT.height !== th) { if (thumbRT) thumbRT.dispose(); thumbRT = new THREE.WebGLRenderTarget(tw, th, { depthBuffer: true }); }
-    const out = {}, chops = {}, keep = renderer.getRenderTarget();
-    const read = (id) => { const data = new Uint8Array(tw * th * 4); renderer.readRenderTargetPixels(thumbRT, 0, 0, tw, th, data); out[id] = { w: tw, h: th, data }; };
-    for (const [id, e] of G.rts) {
-      copyMat.uniforms.uT.value = e[e.cur].texture; G.quad.material = copyMat;
-      renderer.setRenderTarget(thumbRT); G.quad.render(renderer); read(id);
-    }
-    const spin = performance.now() / 1000 * 0.5;
+    const want = (id) => G.nodes.has(id) && (!only || only.includes(id));
+    const chops = {}, list = [];
+    for (const [id] of G.rts) if (want(id)) list.push({ id, kind: 'top' });
     for (const n of G.nodes.values()) {
+      if (!want(n.id)) continue;
       const f = OPS[n.type] ? OPS[n.type].fam : '';
+      if (f === 'CHOP') { const st = G.chops.get(n.id); if (st) chops[n.id] = { v: st.last || 0, hist: st.hist.slice() }; continue; }
       let geo = null, m = null;
       if (f === 'SOP') { const e = G.sops.get(n.id); geo = e && e.geo; m = pv.wire; }
       else if (f === 'MAT') { geo = pv.ball; m = G.mat3.get(n.id); }
       else if (n.type === 'geo') { const me = G.meshes.get(n.id); if (me && me.geometry) { geo = me.geometry; m = me.material; } }
-      if (f === 'CHOP') { const st = G.chops.get(n.id); if (st) chops[n.id] = { v: st.last || 0, hist: st.hist.slice() }; continue; }
-      if (!geo || !m || m.err) continue;
-      if (!geo.boundingSphere) geo.computeBoundingSphere();
-      const bs = geo.boundingSphere, r = Math.max(0.01, bs.radius);
-      pv.mesh.geometry = geo; pv.mesh.material = m;
-      pv.mesh.position.copy(bs.center).multiplyScalar(-1); pv.mesh.rotation.set(0, 0, 0);
-      const d = r / Math.sin(17.5 * RAD) * 1.05;
-      pv.cam.aspect = tw / th; pv.cam.position.set(Math.sin(spin) * d * 0.85, d * 0.35, Math.cos(spin) * d * 0.85); pv.cam.lookAt(0, 0, 0); pv.cam.updateProjectionMatrix();
-      pv.key.position.copy(pv.cam.position).add(new THREE.Vector3(r, r * 2, 0));
-      renderer.setRenderTarget(thumbRT); renderer.render(pv.scene, pv.cam); read(n.id);
+      if (geo && m && !m.err) list.push({ id: n.id, kind: '3d', geo, m });
+    }
+    const out = {}, keep = renderer.getRenderTarget();
+    if (list.length) {
+      const cols = Math.max(1, Math.min(list.length, Math.floor(4096 / tw))), rows = Math.ceil(list.length / cols);
+      const W = cols * tw, H = rows * th;
+      if (!thumbRT || thumbRT.width !== W || thumbRT.height !== H) { if (thumbRT) thumbRT.dispose(); thumbRT = new THREE.WebGLRenderTarget(W, H, { depthBuffer: true }); }
+      renderer.setRenderTarget(thumbRT); renderer.setClearColor(0x000000, 1); renderer.clear();
+      const spin = performance.now() / 1000 * 0.5;
+      list.forEach((it, i) => {
+        const x = (i % cols) * tw, y = Math.floor(i / cols) * th;
+        thumbRT.viewport.set(x, y, tw, th); thumbRT.scissor.set(x, y, tw, th); thumbRT.scissorTest = true;
+        renderer.setRenderTarget(thumbRT);
+        if (it.kind === 'top') { const e = G.rts.get(it.id); copyMat.uniforms.uT.value = e[e.cur].texture; G.quad.material = copyMat; G.quad.render(renderer); return; }
+        const geo = it.geo; if (!geo.boundingSphere) geo.computeBoundingSphere();
+        const bs = geo.boundingSphere, r = Math.max(0.01, bs.radius);
+        pv.mesh.geometry = geo; pv.mesh.material = it.m;
+        pv.mesh.position.copy(bs.center).multiplyScalar(-1); pv.mesh.rotation.set(0, 0, 0);
+        const d = r / Math.sin(17.5 * RAD) * 1.05;
+        pv.cam.aspect = tw / th; pv.cam.position.set(Math.sin(spin) * d * 0.85, d * 0.35, Math.cos(spin) * d * 0.85); pv.cam.lookAt(0, 0, 0); pv.cam.updateProjectionMatrix();
+        pv.key.position.copy(pv.cam.position).add(new THREE.Vector3(r, r * 2, 0));
+        renderer.render(pv.scene, pv.cam);
+      });
+      thumbRT.scissorTest = false; thumbRT.viewport.set(0, 0, W, H);
+      const all = new Uint8Array(W * H * 4);
+      renderer.readRenderTargetPixels(thumbRT, 0, 0, W, H, all);
+      list.forEach((it, i) => {
+        const x = (i % cols) * tw, y = Math.floor(i / cols) * th, data = new Uint8Array(tw * th * 4);
+        for (let r = 0; r < th; r++) data.set(all.subarray(((y + r) * W + x) * 4, ((y + r) * W + x + tw) * 4), r * tw * 4);
+        out[it.id] = { w: tw, h: th, data };
+      });
     }
     pv.mesh.geometry = pv.ball; pv.mesh.material = pv.wire;
     // a bigger picture of what Out shows, for the viewer in the editor

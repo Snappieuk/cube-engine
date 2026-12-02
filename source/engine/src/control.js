@@ -655,6 +655,7 @@ function renderProps(force) {
   const box = $('props');
   box.innerHTML = '';
   const l = selLayer();
+  $('tab-nodes').hidden = !(l && l.type === 'visual');
   if (!l) { box.append(h('p', { class: 'hint' }, 'Select a layer to change it.')); return; }
   const st = lstat(l.id);
   const kind = kindOf(l);
@@ -894,7 +895,7 @@ function openNodes() {
     select: (id) => { nodeSel = id; renderProps(); },
     selected: () => nodeSel,
     ask: (text, ok) => ask(text, ok ? { ok } : { ok: 'OK', noCancel: true }),
-    thumbs: async (bw, bh) => { try { const w = $('pvframe').contentWindow; return w.__visThumbs ? w.__visThumbs(nodeEdFor, 128, 64, bw, bh) : null; } catch (e) { return null; } },
+    thumbs: async (bw, bh, ids, tw, th) => { try { const w = $('pvframe').contentWindow; return w.__visThumbs ? w.__visThumbs(nodeEdFor, tw || 128, th || 64, bw, bh, ids) : null; } catch (e) { return null; } },
   });
 }
 function closeNodes() { if (nodeEd) { nodeEd.destroy(); nodeEd = null; nodeEdFor = null; } }
@@ -2362,8 +2363,8 @@ function renderHeader() {
 }
 function showTab(name) {
   $('app').dataset.tab = name;
-  // the node editor belongs to a visual layer: it opens in place of the canvas, under the Canvas tab
-  for (const t of ['canvas', 'content', 'setup']) $('tab-' + t).classList.toggle('on', t === name || (t === 'canvas' && name === 'nodes'));
+  // the node editor belongs to a visual layer: its tab only shows while a visual layer is selected
+  for (const t of ['canvas', 'nodes', 'content', 'setup']) $('tab-' + t).classList.toggle('on', t === name);
   for (const t of ['canvas', 'content', 'setup', 'nodes']) $('page-' + t).style.display = t === name ? (t === 'setup' ? '' : 'flex') : 'none';
   if (name === 'nodes') openNodes(); else closeNodes();
   if (name === 'setup') renderSetup();
@@ -2657,6 +2658,7 @@ $('sidefold').addEventListener('click', () => setSideFold(!$('app').classList.co
 try { if (localStorage.getItem('cubeSideFold')) setSideFold(true); } catch (e) { /* ignore */ }
 $('search').addEventListener('input', (e) => { filter = e.target.value; renderLibrary(); });
 $('tab-canvas').addEventListener('click', () => showTab('canvas'));
+$('tab-nodes').addEventListener('click', () => { const l = selLayer(); if (l && l.type === 'visual') editInNodes(l); });
 $('tab-setup').addEventListener('click', () => showTab('setup'));
 $('tab-content').addEventListener('click', () => showTab('content'));
 $('clear').addEventListener('click', async () => { if (!layers.length || await ask('Remove every layer from the canvas?', { ok: 'Clear canvas' })) { layers = []; sel = null; sessionName = ''; pushLayers(); } });

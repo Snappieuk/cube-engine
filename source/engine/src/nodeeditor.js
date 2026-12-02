@@ -56,6 +56,77 @@ const EXAMPLES = [
     ],
     links: [[0, 1, 0], [2, 3, 0], [3, 4, 0], [4, 1, 'scale']], out: 1,
   })],
+  ['Kaleidoscope tunnel', 'Noise folded into a spinning kaleidoscope, with long trails', () => ({
+    nodes: [
+      { type: 'noise', x: 0, y: 0, params: { scale: 3, speed: 0.6, c1: '#05030f', c2: '#ff4fd8' } },
+      { type: 'kaleido', x: 230, y: 0, params: { segments: 8, spin: 0.2 } },
+      { type: 'feedback', x: 460, y: 0, params: { amount: 0.9, zoom: 0.02 } },
+    ],
+    links: [[0, 1, 0], [1, 2, 0]], out: 2,
+  })],
+  ['Aurora over stars', 'Two pictures added together', () => ({
+    nodes: [
+      { type: 'stars', x: 0, y: 0, params: {} },
+      { type: 'aurora', x: 0, y: 170, params: {} },
+      { type: 'mix', x: 230, y: 60, params: { mode: 1, amount: 1 } },
+    ],
+    links: [[0, 2, 0], [1, 2, 1]], out: 2,
+  })],
+  ['Spiral of boxes', 'One box moved out from the middle and copied round in a rising spiral, drawn as wireframe', () => ({
+    nodes: [
+      { type: 'box', x: 0, y: 0, params: { sx: 0.4, sy: 0.4, sz: 0.4 } },
+      { type: 'xformsop', x: 230, y: 0, params: { tx: 1.3 } },
+      { type: 'copy', x: 460, y: 0, params: { n: 40, ty: 0.08, ry: 20, tx: 0, tz: 0, s: 1 } },
+      { type: 'constmat', x: 460, y: 170, params: { col: '#5fe0ff', wire: 1 } },
+      { type: 'geo', x: 690, y: 0, params: { ty: -1.6, spiny: 30 } },
+      { type: 'cam', x: 690, y: 200, params: { tz: 4.5, ty: 0.5 } },
+      { type: 'render', x: 920, y: 0, params: {} },
+    ],
+    links: [[0, 1, 0], [1, 2, 0], [2, 4, 0], [3, 4, 1], [4, 6, 0], [5, 6, 3]], out: 6,
+  })],
+  ['Wireframe planet', 'A wireframe ball in front of stars', () => ({
+    nodes: [
+      { type: 'sphere', x: 0, y: 0, params: { rows: 24, cols: 48 } },
+      { type: 'constmat', x: 0, y: 170, params: { col: '#9ad0ff', wire: 1 } },
+      { type: 'geo', x: 230, y: 0, params: { spiny: 15 } },
+      { type: 'cam', x: 230, y: 200, params: { tz: 3.2 } },
+      { type: 'render', x: 460, y: 0, params: {} },
+      { type: 'stars', x: 460, y: 200, params: {} },
+      { type: 'mix', x: 700, y: 60, params: { mode: 3, amount: 1 } },
+    ],
+    links: [[0, 2, 0], [1, 2, 1], [2, 4, 0], [3, 4, 3], [5, 6, 0], [4, 6, 1]], out: 6,
+  })],
+  ['Follow the mouse', 'A circle that follows the mouse on the canvas, leaving trails', () => ({
+    nodes: [
+      { type: 'shapes', x: 0, y: 0, params: { shape: 4, count: 3, width: 0.1 } },
+      { type: 'transform', x: 230, y: 0, params: { scale: 2 } },
+      { type: 'mousein', x: 0, y: 190, params: { axis: 0, range: 1 } },
+      { type: 'mousein', x: 0, y: 340, params: { axis: 1, range: 1 } },
+      { type: 'feedback', x: 460, y: 0, params: { amount: 0.92 } },
+    ],
+    links: [[0, 1, 0], [2, 1, 'x'], [3, 1, 'y'], [1, 4, 0]], out: 4,
+  })],
+  ['Glitch', 'Cells broken into blocks and pushed around by fast noise', () => ({
+    nodes: [
+      { type: 'cells', x: 0, y: 0, params: {} },
+      { type: 'pixelate', x: 230, y: 0, params: { size: 80 } },
+      { type: 'noise', x: 230, y: 170, params: { scale: 6, speed: 2 } },
+      { type: 'displace', x: 460, y: 0, params: { amount: 0.15 } },
+      { type: 'edges', x: 690, y: 0, params: { keep: 1, strength: 3 } },
+    ],
+    links: [[0, 1, 0], [1, 3, 0], [2, 3, 1], [3, 4, 0]], out: 4,
+  })],
+  ['Custom surface', 'A twisted ring coloured by a few lines of shader code', () => ({
+    nodes: [
+      { type: 'torus', x: 0, y: 0, params: { rows: 32, cols: 96 } },
+      { type: 'twist', x: 230, y: 0, params: { angle: 270, axis: 0 } },
+      { type: 'glslmat', x: 230, y: 170, params: {} },
+      { type: 'geo', x: 460, y: 0, params: { spiny: 20, spinx: 10 } },
+      { type: 'cam', x: 460, y: 200, params: { tz: 3.5 } },
+      { type: 'render', x: 700, y: 0, params: {} },
+    ],
+    links: [[0, 1, 0], [1, 3, 0], [2, 3, 1], [3, 5, 0], [4, 5, 3]], out: 5,
+  })],
 ];
 
 // host: the element to fill. api: { graph(), save(graph, final), select(id), selected(), thumbs() -> Promise<{thumbs, chops, errors}>, name() }
@@ -68,7 +139,7 @@ export function createNodeEditor(host, api) {
   world.append(svg);
   area.append(world);
   const title = h('span', { class: 'ne-title' });
-  const bar = h('div', { class: 'ne-bar' }, h('button', { onclick: () => api.back && api.back(), title: 'Back to the canvas' }, '← Canvas'), title, h('span', { class: 'sp' }),
+  const bar = h('div', { class: 'ne-bar' }, title, h('span', { class: 'sp' }),
     h('button', { onclick: () => exportFile(), title: 'Save this network as a file, to keep or use in another visual' }, 'Save to file'),
     h('button', { onclick: () => picker.click(), title: 'Open a network saved with Save to file' }, 'Open file'),
     h('button', { onclick: (e) => { const r = e.target.getBoundingClientRect(); openExamples(r.left, r.bottom + 4); } }, 'Examples'),
@@ -78,27 +149,34 @@ export function createNodeEditor(host, api) {
   const marquee = h('div', { class: 'ne-marquee', hidden: true });
   const picker = h('input', { type: 'file', accept: '.json,.cubenodes', hidden: true });
   picker.addEventListener('change', () => { const f = picker.files[0]; picker.value = ''; if (f) importFile(f); });
+  // a panel on the right, beside the network: what the canvas shows, and how the editor works
   const help = h('div', { class: 'ne-help' },
-    h('b', {}, 'How the node editor works'),
+    h('div', { class: 'ne-shead' }, h('span', {}, 'How it works'), h('button', { class: 'mini', onclick: () => { help.hidden = true; try { localStorage.setItem('cubeNodesHelp', '1'); } catch (e) { /* fine */ } } }, 'Hide')),
     h('ol', {},
       h('li', {}, 'Each box makes something or changes it. Purple boxes are pictures, green are numbers, blue are 3D shapes.'),
       h('li', {}, 'Drag from the dot on the right of a box to the dot on the left of another to connect them. Things flow from left to right.'),
       h('li', {}, 'Whatever is connected to Out is what shows on the canvas.'),
       h('li', {}, 'To make something move, connect a green box such as Wave to another box and pick the setting it should change.'),
       h('li', {}, 'Right-click or press Tab on empty space to add a box. Click a box to change its settings on the right.')),
-    h('p', {}, 'Examples adds finished networks you can pull apart.'),
-    h('button', { onclick: () => { help.hidden = true; try { localStorage.setItem('cubeNodesHelp', '1'); } catch (e) { /* fine */ } } }, 'Got it'));
+    h('p', {}, 'Examples adds finished networks you can pull apart.'));
   try { help.hidden = localStorage.getItem('cubeNodesHelp') === '1'; } catch (e) { /* show it */ }
-  bar.insertBefore(h('button', { onclick: () => { help.hidden = !help.hidden; }, title: 'How the node editor works' }, 'Help'), bar.children[3]);
-  area.append(marquee);
-  // what the canvas shows, kept in view while editing
+  bar.insertBefore(h('button', { onclick: () => { help.hidden = !help.hidden; try { localStorage.setItem('cubeNodesHelp', help.hidden ? '1' : ''); } catch (e) { /* fine */ } }, title: 'Show or hide how the node editor works' }, 'Help'), bar.children[2]);
+  area.append(marquee, tip);
   const viewCv = h('canvas', { width: 480, height: 240 });
   const viewNote = h('div', { class: 'ne-vnote', hidden: true }, 'Nothing is connected to Out yet');
-  const view = h('div', { class: 'ne-view' }, viewNote, h('div', { class: 'ne-vhead' }, h('span', {}, 'On the canvas'), h('button', { class: 'mini', title: 'Hide or show the picture', onclick: () => { view.classList.toggle('small'); try { localStorage.setItem('cubeNodesView', view.classList.contains('small') ? 's' : ''); } catch (e) { /* fine */ } } }, '–')), viewCv);
-  try { if (localStorage.getItem('cubeNodesView') === 's') view.classList.add('small'); } catch (e) { /* fine */ }
-  view.addEventListener('pointerdown', (e) => e.stopPropagation());
-  area.append(view);
-  host.append(bar, area, tip, help, picker);
+  const view = h('div', { class: 'ne-view' }, h('div', { class: 'ne-shead' }, h('span', {}, 'On the canvas')), h('div', { class: 'ne-vpic' }, viewCv, viewNote));
+  const side = h('div', { class: 'ne-side' }, view, help);
+  const split = h('div', { class: 'ne-split', title: 'Drag to make the picture bigger or smaller' });
+  const setSideW = (w) => { const max = host.clientWidth > 500 ? host.clientWidth - 300 : 1200; side.style.width = Math.round(Math.max(200, Math.min(max, w))) + 'px'; };
+  try { setSideW(+localStorage.getItem('cubeNodesSideW') || 360); } catch (e) { setSideW(360); }
+  split.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); split.setPointerCapture(e.pointerId);
+    const x0 = e.clientX, w0 = side.offsetWidth;
+    const mv = (ev) => setSideW(w0 + x0 - ev.clientX);
+    const up = () => { split.removeEventListener('pointermove', mv); split.removeEventListener('pointerup', up); try { localStorage.setItem('cubeNodesSideW', side.offsetWidth); } catch (err) { /* fine */ } };
+    split.addEventListener('pointermove', mv); split.addEventListener('pointerup', up);
+  });
+  host.append(bar, h('div', { class: 'ne-main' }, area, split, side), picker);
 
   const G = () => api.graph() || { nodes: [], links: [], next: 1 };
   const save = (final) => api.save(G(), final);
@@ -167,11 +245,12 @@ export function createNodeEditor(host, api) {
     const pad = (hi - lo) * 0.15; lo -= pad; hi += pad;
     const y = (v) => H - (v - lo) / (hi - lo) * H;
     if (lo < 0 && hi > 0) { c.strokeStyle = '#25332a'; c.lineWidth = 1; c.beginPath(); c.moveTo(0, y(0)); c.lineTo(W, y(0)); c.stroke(); }
-    c.strokeStyle = '#6fd08a'; c.lineWidth = 1.5; c.beginPath();
+    const k = W / 128;
+    c.strokeStyle = '#6fd08a'; c.lineWidth = 1.5 * k; c.beginPath();
     hs.forEach((v, i) => { const x = W - (hs.length - 1 - i) * (W / 119); if (i) c.lineTo(x, y(v)); else c.moveTo(x, y(v)); });
     c.stroke();
-    c.fillStyle = '#d8f0de'; c.font = '600 13px Consolas, monospace'; c.textAlign = 'right';
-    c.fillText(ch.v.toFixed(Math.abs(ch.v) >= 100 ? 1 : 3), W - 5, 15);
+    c.fillStyle = '#d8f0de'; c.font = `600 ${Math.round(13 * k)}px Consolas, monospace`; c.textAlign = 'right';
+    c.fillText(ch.v.toFixed(Math.abs(ch.v) >= 100 ? 1 : 3), W - 5 * k, 15 * k);
   }
 
   // ---- adding operators
@@ -467,11 +546,17 @@ export function createNodeEditor(host, api) {
     if (busy || !host.isConnected || host.offsetParent === null) return;
     busy = true;
     try {
-      const big = !view.classList.contains('small');
-      const res = await api.thumbs(big ? 480 : 0, big ? 240 : 0);
+      const big = true;
+      const vw = Math.min(1024, Math.round(view.offsetWidth * Math.min(2, devicePixelRatio || 1)) & ~1);
+      // thumbnails at the size they are shown, for the boxes that are on screen
+      const dpr = Math.min(2, devicePixelRatio || 1), tw = Math.max(96, Math.min(384, Math.round(NW * E.zoom * dpr / 32) * 32)), th = tw / 2;
+      const ar = area.getBoundingClientRect(), seen = [];
+      for (const [id, b] of E.boxes) { const r = b.box.getBoundingClientRect(); if (r.right > ar.left && r.left < ar.right && r.bottom > ar.top && r.top < ar.bottom) seen.push(id); }
+      const res = await api.thumbs(big ? vw : 0, big ? vw / 2 : 0, seen, tw, th);
       { const g = G(), outs = g.nodes.filter((n) => n.type === 'out'); viewNote.hidden = outs.some((o) => g.links.some((l) => l.to === o.id && !l.param)); }
       if (res && res.big) {
-        const t = res.big, ctx = viewCv.getContext('2d'), img = ctx.createImageData(t.w, t.h);
+        const t = res.big; if (viewCv.width !== t.w) { viewCv.width = t.w; viewCv.height = t.h; }
+        const ctx = viewCv.getContext('2d'), img = ctx.createImageData(t.w, t.h);
         for (let y = 0; y < t.h; y++) img.data.set(t.data.subarray((t.h - 1 - y) * t.w * 4, (t.h - y) * t.w * 4), y * t.w * 4);
         ctx.putImageData(img, 0, 0);
       }
@@ -479,7 +564,7 @@ export function createNodeEditor(host, api) {
         const err = res.errors && res.errors[id];
         b.box.classList.toggle('err', !!err); b.box.title = err || '';
         const ch = res.chops && res.chops[id];
-        if (ch) { drawChop(b.cv, ch); continue; }
+        if (ch) { if (b.cv.width !== tw) { b.cv.width = tw; b.cv.height = Math.round(tw * b.cv.clientHeight / Math.max(1, b.cv.clientWidth)); } drawChop(b.cv, ch); continue; }
         const t = res.thumbs[id];
         if (!t) continue;
         if (b.cv.width !== t.w || b.cv.height !== t.h) { b.cv.width = t.w; b.cv.height = t.h; }

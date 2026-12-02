@@ -1,10 +1,10 @@
 {
   "engine": {
-    "version": "1.1.35",
-    "file": "engine/1.1.35.tar.gz",
-    "sha256": "fb038bc1cc2146290651cf3d2bb773c4e2d0f83a5e348d36065dace8816056e1",
+    "version": "1.1.36",
+    "file": "engine/1.1.36.tar.gz",
+    "sha256": "16e697b61a4f319537604849e37eea6e11e856ce9b8fb8ba706be211e6a85f2c",
     "minShell": "1.1.0",
-    "size": 1635564
+    "size": 1637780
   },
   "shell": {
     "version": "1.1.4",
@@ -12,6 +12,6 @@
     "sha256": "ed582ab3d3b848909ec95692e49fb1f3a456becab50dc35991bafb5bae6d89c8",
     "size": 33004
   },
-  "published": "2026-12-02T12:59:33.825Z",
-  "notes": "Several Out boxes, laid on top of each other. Custom surface material written in code. 'Your own code' style is back for simple visuals. Pixelate goes much finer."
+  "published": "2026-12-02T13:13:05.292Z",
+  "notes": "Boxed tabs again and a steady layout, Nodes tab only with a visual layer selected, docked canvas viewer and help, seven more examples, sharper node pictures, faint metal shading."
 }
