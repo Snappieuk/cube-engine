@@ -2,7 +2,9 @@
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
 
-contextBridge.exposeInMainWorld('cubeShell', {
+// Frames of the control window get this file too (the preview is one), but only the app's own pages get the bridge.
+const own = process.isMainFrame || (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && location.pathname === '/output');
+if (own) contextBridge.exposeInMainWorld('cubeShell', {
   isShell: true,
   displays: () => ipcRenderer.invoke('shell:displays'),
   openCanvas: () => ipcRenderer.invoke('shell:openCanvas'),

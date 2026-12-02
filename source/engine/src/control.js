@@ -1,12 +1,13 @@
-// Cube Engine control panel (v3): library, merged-canvas editor with live preview, layers, sessions and setup.
+// Engine³ control panel: library, canvas editor with live preview, layers, sessions, node editor and settings.
 import { createNodeEditor } from './nodeeditor.js';
 import { OPS, FAMS, nodeName, graphFromVisual, MAT_CODE, CODE_START } from './ops.js';
-import { SURFS, LAYOUTS, TILED, contentUrl, newId, mergeConfig, eyeOf, stackLayout, surfacePx, autoAssign, screenInfo, matchScreen, cornersFor,
-  canvasDims, presets, bands, layerFromItem, TYPE_LABEL, MODEL_DEFAULTS, PERF, panoCoverage, youtubeId, resolveProj,
-  RIGS, rigOf, rigNames, rigMaster, surfLabel, presetKeys, tiledFractions, rigToSurfs, surfAxes, surfBand, halfCubeTemplate, groupSubs, VISUAL_TEMPLATE, inStep } from './shared.js';
+import { LAYOUTS, contentUrl, newId, mergeConfig, eyeOf, surfacePx, autoAssign, screenInfo, matchScreen,
+  canvasDims, presets, layerFromItem, MODEL_DEFAULTS, PERF, panoCoverage, youtubeId, resolveProj,
+  rigOf, rigNames, rigMaster, surfLabel, presetKeys, tiledFractions, rigToSurfs, surfAxes, surfBand, halfCubeTemplate, groupSubs, inStep, MODEL_EXT } from './shared.js';
 
 const chan = new BroadcastChannel('cube-engine');
-const SHELL = !!(window.cubeShell && window.cubeShell.isShell);   // running inside the Cube Engine desktop app
+// Engine³ runs inside its desktop app. Opened anywhere else (a browser on this PC), the panel says so and stops.
+const SHELL = !!(window.cubeShell && window.cubeShell.isShell);
 let shellInfo = null;
 const $ = (id) => document.getElementById(id);
 const h = (tag, attrs = {}, ...kids) => {
@@ -20,7 +21,6 @@ const h = (tag, attrs = {}, ...kids) => {
   return el;
 };
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
-const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const fmt = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
 // ------------------------------------------------------------ state
@@ -28,7 +28,6 @@ let cfg = mergeConfig({});
 let library = [];
 let status = null;           // latest status from the wall window
 let lastSeen = 0;
-const mirrors = {};
 let layers = [];             // index 0 = back, last = front
 let sel = null;              // selected layer id
 let filter = '';
@@ -36,7 +35,7 @@ let sessionName = '';
 const GROUPS = [['3d', '3D models'], ['360', '360° videos and images'], ['youtube', 'YouTube'], ['flat', 'Flat videos and images'], ['slides', 'Slides'],
   ['web', 'Web pages'], ['cube', 'Cube builds'], ['', 'Other']];
 const selLayer = () => layers.find((l) => l.id === sel) || null;
-let pstatus = {};   // what the preview has loaded, used while the cube windows are closed
+let pstatus = {};   // what the preview has loaded, used while the canvas window is closed
 const lstat = (id) => (outputOpen() && status && status.layers && status.layers[id]) || pstatus[id] || {};
 const outputOpen = () => status && lastSeen > 0 && Date.now() - lastSeen < 8000;   // a busy canvas may report late
 const kindOf = (l) => (l.type === 'auto' ? lstat(l.id).kind || 'auto'
@@ -53,6 +52,7 @@ function saveConfig() {
   clearTimeout(saveTimer);
   $('saved').textContent = 'Saving…';
   saveTimer = setTimeout(async () => {
+  if (!SHELL) { document.body.innerHTML = '<p style="font:14px Segoe UI,sans-serif;color:#aaa;padding:40px">Open Engine³ from its desktop app. Phones and tablets on the network can use the remote at /remote.</p>'; return; }
     try {
       cfg.canvas = { layers, cues };
       await fetch('/api/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cfg) });
@@ -68,9 +68,8 @@ async function saveNow() {
 // the desktop app re-creates its canvas window when the layout, displays or performance change
 let reopenT = null;
 function reopenCanvasSoon() {
-  if (!SHELL) return;
   clearTimeout(reopenT);
-  reopenT = setTimeout(async () => { const st = await window.cubeShell.canvasState(); if (st.open) { await saveNow(); (window.cubeShell.refreshCanvas || window.cubeShell.openCanvas)(); } }, 600);
+  reopenT = setTimeout(async () => { const st = await window.cubeShell.canvasState(); if (st.open) { await saveNow(); window.cubeShell.refreshCanvas(); } }, 600);
 }
 // ------------------------------------------------------------ undo
 // Two separate histories, so undoing never mixes them: the canvas content (layers), and the screen layout
@@ -81,7 +80,6 @@ const snapOf = {
   content: () => JSON.stringify(layers),
   layout: () => JSON.stringify({ rig: cfg.rig, eye: cfg.eye, sub: cfg.sub, map: cfg.map, rot: cfg.rot, flip: cfg.flip, screens: cfg.screens }),
 };
-function snapState() { return snapOf.content() + snapOf.layout(); }
 function undoBaseline() { for (const k of ['content', 'layout']) undo[k].last = snapOf[k](); }
 function noteChange() {
   if (undo.busy) return;
@@ -183,87 +181,25 @@ function updateLayer(id, patch, rerender = false) {
   pushLayers(rerender);
 }
 
-// ------------------------------------------------------------ cube windows
+// ------------------------------------------------------------ the canvas window
 let detected = null;
-async function screenDetails() {
-  if (SHELL) { const list = await window.cubeShell.displays(); detected = list; return { screens: list }; }
-  if (!('getScreenDetails' in window)) return null;
-  try { const sd = await window.getScreenDetails(); detected = sd.screens; return sd; } catch (e) { return null; }
-}
-function featFor(scr, i) {
-  if (scr) return `popup,left=${scr.availLeft},top=${scr.availTop},width=${scr.availWidth},height=${scr.availHeight}`;
-  return `popup,width=960,height=540,left=${60 + i * 40},top=${60 + i * 40}`;
-}
-function openRole(role, sd, i = 0) {
-  const scr = sd && matchScreen(sd.screens, cfg.screens[role]);
-  const aa = (PERF[cfg.perf] || PERF.balanced).aa ? 1 : 0;
-  const url = `/output?role=${cfg.layout === 'tiled' ? 'main' : role}&aa=${aa}${role === rigMaster(cfg) ? '&master=1' : ''}`;
-  const w = window.open(url, 'cube-' + role, featFor(scr, i));
-  if (w) { window.__cubeWins = window.__cubeWins || {}; window.__cubeWins[role] = w; }
-  return w;
-}
+async function screenDetails() { const list = await window.cubeShell.displays(); detected = list; return { screens: list }; }
 async function openOutput() {
-  if (SHELL) {
-    const sd = await screenDetails();
-    let note = '';
-    if (cfg.layout === 'span' && !rigNames(cfg).every((s) => matchScreen(sd.screens, cfg.screens[s]))) {
-      const a = autoAssign(sd.screens, cfg);
-      if (a) { cfg.screens = a; chan.postMessage({ t: 'cfg', cfg: { ...cfg, canvas: { layers } } }); note = 'Displays were assigned automatically. Check them in Settings. '; }
-      else note = `Fewer than ${rigNames(cfg).length} displays were found, so the canvas opened as a normal window. Assign the displays in Settings. `;
-    }
-    await saveNow();
-    await window.cubeShell.openCanvas();
-    $('outnote').textContent = note;
-    if ($('page-setup').style.display !== 'none') renderSetup();
-    return;
-  }
   const sd = await screenDetails();
   let note = '';
-  if (sd && cfg.layout === 'three' && !rigNames(cfg).every((s) => matchScreen(sd.screens, cfg.screens[s]))) {
+  if (cfg.layout === 'span' && !rigNames(cfg).every((s) => matchScreen(sd.screens, cfg.screens[s]))) {
     const a = autoAssign(sd.screens, cfg);
-    if (a) { cfg.screens = a; pushCfg(); note = 'Displays were assigned automatically. Check them in Settings. '; }
-    else note = 'Not enough extra displays were found, so the windows opened on this screen. ';
+    if (a) { cfg.screens = a; chan.postMessage({ t: 'cfg', cfg: { ...cfg, canvas: { layers } } }); note = 'Displays were assigned automatically. Check them in Settings. '; }
+    else note = `Fewer than ${rigNames(cfg).length} displays were found, so the canvas opened as a normal window. Assign the displays in Settings. `;
   }
-  if (!sd) note = 'This browser could not list the displays. Drag each window onto its display. ';
-  const roles = cfg.layout === 'tiled' ? [rigMaster(cfg)] : [rigMaster(cfg), ...rigNames(cfg).filter((n) => n !== rigMaster(cfg))];
-  const blocked = [];
-  roles.forEach((r, i) => { if (!openRole(r, sd, i)) blocked.push(r); });
-  const box = $('outnote');
-  box.innerHTML = '';
-  if (blocked.length) {
-    box.append(note + 'Chrome blocked some windows. Open the rest here: ',
-      ...blocked.map((r) => h('button', { class: 'mini', onclick: async (e) => { if (openRole(r, await screenDetails())) e.target.remove(); } }, `Open ${r} window`)));
-  } else box.append(note + 'If a cube window is not fullscreen, click its "Click here to go fullscreen" button once.');
-}
-// Chrome only lets a window go fullscreen straight after a click in that window. Each click here is handed
-// to the next cube window that is not fullscreen yet (fullscreen capability delegation). With chrome-policies.reg
-// merged, the broadcast below makes every window go fullscreen at once.
-function isFull(role) {
-  if (role === rigMaster(cfg)) return !!(status && status.fullscreen && outputOpen());
-  const m = mirrors[role]; return !!(m && Date.now() - m.t < 2000 && m.fullscreen);
-}
-function fullscreenAll() {
-  chan.postMessage({ t: 'fullscreen' });
-  const roles = cfg.layout === 'tiled' ? [rigMaster(cfg)] : [rigMaster(cfg), ...rigNames(cfg).filter((n) => n !== rigMaster(cfg))];
-  const wins = window.__cubeWins || {};
-  const next = roles.find((r) => !isFull(r) && wins[r] && !wins[r].closed);
-  if (!next) { $('outnote').textContent = roles.every(isFull) ? 'All cube windows are fullscreen.' : 'Open the cube windows first.'; return; }
-  try { wins[next].postMessage({ t: 'goFullscreen' }, { targetOrigin: location.origin, delegate: 'fullscreen' }); }
-  catch (e) { wins[next].postMessage({ t: 'goFullscreen' }, location.origin); }
-  setTimeout(() => {
-    const left = roles.filter((r) => !isFull(r) && r !== next);
-    $('outnote').textContent = left.length ? `Press "Fullscreen all" again for the ${left.join(' and ')} window${left.length > 1 ? 's' : ''}. Merging chrome-policies.reg makes this one click.` : 'All cube windows are fullscreen.';
-    renderHeader();
-  }, 700);
+  await saveNow();
+  await window.cubeShell.openCanvas();
+  $('outnote').textContent = note;
+  if ($('page-setup').style.display !== 'none') renderSetup();
 }
 // the canvas is gone: say so straight away, so the status and the preview do not wait to notice
 function canvasGone() { lastSeen = 0; chan.postMessage({ t: 'canvasBye' }); renderHeader(); }
-function closeOutputs() {
-  if (SHELL) { window.cubeShell.closeCanvas(); canvasGone(); return; }
-  chan.postMessage({ t: 'closeOutputs' });
-  for (const w of Object.values(window.__cubeWins || {})) { try { w.close(); } catch (e) { /* ignore */ } }
-  window.__cubeWins = {};
-}
+function closeOutputs() { window.cubeShell.closeCanvas(); canvasGone(); }
 
 // ------------------------------------------------------------ library
 async function loadLibrary() {
@@ -274,7 +210,6 @@ function groupOf(it) { const f = (it.folder || '').toLowerCase(); return GROUPS.
 const BADGE = { model: ['3D', 'b-model'], pano: ['360', 'b-pano'], flat: ['FLAT', 'b-flat'], slides: ['SLIDES', 'b-slides'], web: ['WEB', 'b-web'], web360: ['360 PAGE', 'b-pano'], youtube: ['YOUTUBE', 'b-pano'], cube: ['BUILD', 'b-cube'], auto: ['MEDIA', 'b-flat'] };
 const TYPE_BADGE = { visual: ['VISUAL', 'b-visual'], web360: ['360 PAGE', 'b-pano'], text: ['TEXT', 'b-text'], colour: ['COLOUR', 'b-colour'], camera: ['CAMERA', 'b-live'], screen: ['SCREEN', 'b-live'], youtube: ['YOUTUBE', 'b-pano'] };
 const famOf = (k, media, type) => (TYPE_BADGE[type] || (k === 'flat' && media === 'slides' ? BADGE.slides : BADGE[k] || BADGE.auto));
-let libShut = new Set();
 // sections start closed: this remembers the ones opened
 let libOpen = new Set();
 try { libOpen = new Set(JSON.parse(localStorage.getItem('cubeLibOpen') || '[]')); } catch (e) { /* ignore */ }
@@ -306,7 +241,6 @@ function renderLibrary() {
 
 // ------------------------------------------------------------ content browser
 let cbFolder = 'all', cbSel = null, cbQuery = '';
-const FOLDER_OF = { model: '3d', pano: '360', youtube: 'youtube', flat: 'flat', slides: 'slides', web: 'web', cube: 'cube' };
 const MOVE_TO = [['360', '360°'], ['flat', 'Flat'], ['slides', 'Slides'], ['3d', '3D models'], ['web', 'Web pages'], ['cube', 'Cube builds']];
 const fmtSize = (b) => (!b ? '' : b < 1024 * 1024 ? Math.max(1, Math.round(b / 1024)) + ' KB' : b < 1024 ** 3 ? (b / 1024 / 1024).toFixed(b < 10 * 1024 * 1024 ? 1 : 0) + ' MB' : (b / 1024 ** 3).toFixed(1) + ' GB');
 const fmtDate = (t) => (t ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
@@ -378,7 +312,6 @@ function renderBrowser() {
   const count = (k) => (k === 'all' ? library.length : library.filter((it) => groupOf(it) === k).length);
   for (const [k, title] of [['all', 'All content'], ...GROUPS]) {
     if (k === '' && !count('')) continue;
-    if (k === 'youtube' && !SHELL && !count(k)) continue;
     nav.append(h('button', { class: cbFolder === k ? 'on' : '', onclick: () => { cbFolder = k; renderBrowser(); } }, title, h('span', { class: 'n' }, String(count(k)))));
   }
   const grid = $('cbgrid');
@@ -443,13 +376,13 @@ function renderCbInfo() {
       h('button', { onclick: () => addItem(it) }, 'Add as layer'),
       h('button', { onclick: () => renameItem(it) }, 'Rename'),
       moveSel,
-      SHELL ? h('button', { onclick: () => window.cubeShell.showItem(it.id) }, 'Show in folder') : null,
+      h('button', { onclick: () => window.cubeShell.showItem(it.id) }, 'Show in folder'),
       h('button', { onclick: () => deleteItem(it) }, 'Delete'))));
 }
 $('cbsearch').addEventListener('input', (e) => { cbQuery = e.target.value; renderBrowser(); });
 $('cbsort').addEventListener('change', renderBrowser);
 $('cbadd').addEventListener('click', (e) => { e.stopPropagation(); $('addmenu').hidden = !$('addmenu').hidden; });
-$('cbopen').addEventListener('click', () => { if (SHELL) window.cubeShell.openContentFolder(); else impStatus('The content folder is the "content" folder next to start-engine.bat.'); });
+$('cbopen').addEventListener('click', () => window.cubeShell.openContentFolder());
 function showItem(it) {
   const l = layerFromItem(it, cfg);
   if (stepsOn() && stepCount() > 1) {   // replace only what is on this step
@@ -465,15 +398,18 @@ function showItem(it) {
   pushLayers();
   hintIfClosed();
 }
+// every way of adding content (library, add menu, links, uploads, the remote) comes here
 function addItem(it) {
   const l = stepNew(layerFromItem(it, cfg));
   if (l.type === 'cube') layers = layers.filter((x) => x.type !== 'cube');
-  if (l.type === 'pano' || l.type === 'youtube' || l.as === 'pano') layers.unshift(l); else layers.push(l);
+  // things that fill the room go underneath, everything else on top
+  if (l.type === 'pano' || l.type === 'youtube' || l.type === 'colour' || l.as === 'pano') layers.unshift(l); else layers.push(l);
   sel = l.id;
   pushLayers();
   hintIfClosed();
+  return l;
 }
-function hintIfClosed() { if (!outputOpen()) $('outnote').textContent = 'The cube windows are not open. Press "Open cube windows".'; }
+function hintIfClosed() { if (!outputOpen()) $('outnote').textContent = 'The canvas window is closed. Press Open canvas to show it on the screens.'; }
 
 // ------------------------------------------------------------ layers list
 function moveLayer(id, dir) {
@@ -528,7 +464,7 @@ async function moveItem(it, folder) {
   try { const j = await contentAction('move', { id: it.id, folder }); relinkLayers(it.id, j.id); if (cbSel === it.id) cbSel = j.id; await loadLibrary(); } catch (e) { impStatus(e.message, true); }
 }
 async function deleteItem(it) {
-  if (!await ask(SHELL ? `Move "${it.name}" to the Recycle Bin?` : `Move "${it.name}" to the "Deleted content" folder?`, { ok: 'Delete' })) return;
+  if (!await ask(`Move "${it.name}" to the Recycle Bin?`, { ok: 'Delete' })) return;
   try {
     await contentAction('delete', { id: it.id });
     const before = layers.length;
@@ -553,7 +489,7 @@ function openItemMenu(x, y, it) {
     null,
     ['Rename', () => { renameItem(it); }],
     ['Move to…', moveTo],
-    SHELL && !it.url ? ['Show in folder', () => window.cubeShell.showItem(it.id)] : null,
+    !it.url ? ['Show in folder', () => window.cubeShell.showItem(it.id)] : null,
     null,
     ['Delete', () => { deleteItem(it); }, '', true],
   ].filter((v, k, a) => v !== null || (k > 0 && a[k - 1] !== null)));
@@ -674,7 +610,7 @@ function renderProps(force) {
   }
   if (stepsOn()) box.append(stepsRow(l));
   if (kind === 'pano' || kind === 'model') box.append(captureRow(l));
-  if (l.type === 'web' && SHELL) renderPageProps(box, l, st);
+  if (l.type === 'web') renderPageProps(box, l, st);
 
   if (l.type === 'auto' || ((l.type === 'pano' || l.type === 'flat') && l.media !== 'slides')) {
     box.append(seg('Show as', [['pano', '360°'], ['flat', 'Flat']], kind, (v) => updateLayer(l.id, { type: v, rect: l.rect || presets(cfg).main.rect.slice() }, true)));
@@ -719,32 +655,29 @@ function renderProps(force) {
       h('span', { class: 'muted' }, st.slides ? `Slide ${st.slide + 1} of ${st.slides}` : ''),
       h('button', { onclick: () => cmd(l.id, 'slide', { delta: 1 }) }, 'Next ▶')));
   }
-  if ((kind === 'flat' || kind === 'web') && l.type !== 'visual') {
+  // where a flat layer sits, the same rows for every kind of layer
+  if (kind === 'flat' || kind === 'web') {
     const P = presets(cfg);
-    const keys = kind === 'web' && !SHELL ? ['main'] : presetKeys(cfg);
     box.append(h('div', { class: 'row' }, h('label', {}, 'Place on'),
-      h('div', { class: 'chips' }, keys.map((k) => h('button', { onclick: () => updateLayer(l.id, { rect: P[k].rect.slice() }, true) }, P[k].label)))));
-    if (kind === 'flat') {
-      box.append(seg('Size', [['fit', 'Fit'], ['fill', 'Fill'], ['stretch', 'Stretch']], l.fit || 'fit', (v) => updateLayer(l.id, { fit: v }, true)));
-      box.append(check('Glow', !!l.glow, (v) => updateLayer(l.id, { glow: v })));
-      box.append(slider('Opacity', 0, 100, 1, Math.round((l.opacity ?? 1) * 100), (v) => updateLayer(l.id, { opacity: v / 100 }), '%'));
+      h('div', { class: 'chips' }, presetKeys(cfg).map((k) => h('button', { onclick: () => updateLayer(l.id, { rect: P[k].rect.slice() }, true) }, P[k].label)))));
+    if (kind === 'flat' && !['text', 'colour', 'visual'].includes(l.type)) {
+      box.append(seg('Size', [['fit', 'Fit'], ['fill', 'Fill'], ['stretch', 'Stretch']], l.fit || 'fit', (v) => updateLayer(l.id, { fit: v }, true)),
+        check('Glow', !!l.glow, (v) => updateLayer(l.id, { glow: v })));
     }
-    if (kind === 'web' && SHELL && st.direct) {
+    if (!st.direct) box.append(slider('Opacity', 0, 100, 1, Math.round((l.opacity ?? 1) * 100), (v) => updateLayer(l.id, { opacity: v / 100 }), '%'));
+    if (kind === 'web' && st.direct) {
       box.append(h('div', { class: 'transport' }, h('button', { onclick: () => cmd(l.id, 'reload') }, '⟳ Reload page')));
-    } else if (kind === 'web' && SHELL) {
+    } else if (kind === 'web') {
       const urlIn = h('input', { type: 'text', value: l.url || '', class: 'urlin' });
-      urlIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { window.cubeShell.webNav(l.id, 'load', urlIn.value); } });
+      urlIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') cmd(l.id, 'nav', { action: 'load', url: urlIn.value }); });
       box.append(h('div', { class: 'row' }, h('label', {}, 'Address'), urlIn),
         h('div', { class: 'transport' },
-          h('button', { onclick: () => window.cubeShell.webNav(l.id, 'back') }, '◀ Back'),
-          h('button', { onclick: () => window.cubeShell.webNav(l.id, 'forward') }, 'Forward ▶'),
-          h('button', { onclick: () => window.cubeShell.webNav(l.id, 'reload') }, '⟳ Reload')),
+          h('button', { onclick: () => cmd(l.id, 'nav', { action: 'back' }) }, '◀ Back'),
+          h('button', { onclick: () => cmd(l.id, 'nav', { action: 'forward' }) }, 'Forward ▶'),
+          h('button', { onclick: () => cmd(l.id, 'reload') }, '⟳ Reload')),
         slider('Zoom', 25, 400, 5, l.zoom || 100, (v) => updateLayer(l.id, { zoom: v }), '%'),
-        slider('Opacity', 0, 100, 1, Math.round((l.opacity ?? 1) * 100), (v) => updateLayer(l.id, { opacity: v / 100 }), '%'),
         h('p', { class: 'hint' }, 'Raise the zoom to make the page\'s text bigger.'));
-    } else box.append(h('p', { class: 'hint' }, kind === 'web'
-      ? 'Web pages show on the wall only. Drag the box in the preview to move or resize it. Some websites refuse to be shown inside another page.'
-      : 'Drag the box in the preview to move it, or drag a corner to resize. It can fold across the corners onto the floor or ceiling.'));
+    } else box.append(h('p', { class: 'hint' }, 'Drag the box in the preview to move it, or drag a corner to resize. It can fold across the corners onto the floor or ceiling.'));
   }
   if (kind === 'pano') {
     const prj = resolveProj(l, st.aspect || 2);
@@ -765,7 +698,7 @@ function renderProps(force) {
   }
   if (l.type === 'text') renderTextProps(box, l);
   if (l.type === 'colour') renderColourProps(box, l);
-  if (l.type === 'visual') renderVisualProps(box, l, kind);
+  if (l.type === 'visual') renderVisualProps(box, l);
   if (l.type === 'camera' || l.type === 'screen') renderLiveProps(box, l);
   if (kind === 'model') renderModelProps(box, l, st);
   if (['flat', 'pano', 'web'].includes(kind) && l.type !== 'colour' && !st.direct) renderAdjust(box, l, kind);   // a page shown direct is drawn by the browser, so colour changes don't reach it
@@ -792,9 +725,7 @@ function renderTextProps(box, l) {
     h('p', { class: 'hint' }, 'Size 0% makes the words as big as the box allows.'),
     check('Bold', t.bold !== false, (v) => set({ bold: v })),
     colourRow('Colour', t.color || '#e6e6e6', (c, re) => set({ color: c }, re)),
-    check('Panel', !!t.panel, (v) => set({ panel: v })),
-    slider('Opacity', 0, 100, 1, Math.round((l.opacity ?? 1) * 100), (v) => updateLayer(l.id, { opacity: v / 100 }), '%'),
-    h('p', { class: 'hint' }, 'Drag the box in the preview to place the text. It can go on any surface.'));
+    check('Panel', !!t.panel, (v) => set({ panel: v })));
 }
 function renderColourProps(box, l) {
   const o = l.colour || {};
@@ -802,21 +733,16 @@ function renderColourProps(box, l) {
   box.append(head('Colour'), seg('Fill', [['solid', 'Solid'], ['gradient', 'Gradient']], o.mode || 'solid', (v) => set({ mode: v }, true)),
     colourRow(o.mode === 'gradient' ? 'From' : 'Colour', o.c1 || '#1a2a44', (c, re) => set({ c1: c }, re)));
   if (o.mode === 'gradient') box.append(colourRow('To', o.c2 || '#000000', (c, re) => set({ c2: c }, re)), slider('Direction', 0, 360, 5, o.angle ?? 180, (v) => set({ angle: v }), '°'));
-  const P = presets(cfg);
-  box.append(h('div', { class: 'row' }, h('label', {}, 'Place on'),
-    h('div', { class: 'chips' }, presetKeys(cfg).map((k) => h('button', { onclick: () => updateLayer(l.id, { rect: P[k].rect.slice() }, true) }, P[k].label)))),
-  slider('Opacity', 0, 100, 1, Math.round((l.opacity ?? 1) * 100), (v) => updateLayer(l.id, { opacity: v / 100 }), '%'),
-  h('p', { class: 'hint' }, 'A colour wash behind or over other layers. Lower the opacity to tint what is underneath.'));
+  box.append(h('p', { class: 'hint' }, 'A colour wash behind or over other layers. Lower the opacity to tint what is underneath.'));
 }
 const VIS_STYLES = [['flow', 'Flow'], ['aurora', 'Aurora'], ['cells', 'Cells'], ['contours', 'Contours'], ['lattice', 'Lattice'], ['stars', 'Stars'], ['custom', 'Your own code']];
 const VIS_PALETTES = [
   ['Ocean', '#0a1428', '#2a6db0', '#f0a860'], ['Ember', '#160805', '#a8341c', '#ffc35a'], ['Neon', '#0a0418', '#7b2ff7', '#18e0d0'],
   ['Forest', '#06120a', '#2f7d4a', '#d9e8a0'], ['Mono', '#050505', '#5a5a5a', '#f2f2f2'], ['Candy', '#1a0820', '#e0508a', '#7fd4ff'],
 ];
-function renderVisualProps(box, l, kind) {
+function renderVisualProps(box, l) {
   const o = l.visual || {};
   const set = (patch, re) => updateLayer(l.id, { visual: { ...l.visual, ...patch } }, re);
-  const colour = (label, key, def) => { const inp = h('input', { type: 'color', value: o[key] || def }); inp.addEventListener('input', () => set({ [key]: inp.value })); return h('label', {}, label, inp); };
   box.append(head('Visual'));
   if (o.graph) {
     box.append(h('div', { class: 'transport' }, h('button', { onclick: () => editInNodes(l) }, 'Open node editor'),
@@ -830,11 +756,11 @@ function renderVisualProps(box, l, kind) {
       h('div', { class: 'row' }, h('label', {}, ''), pick('Background', 'c1', '#0a1428'), pick('Main', 'c2', '#2a6db0'), pick('Highlight', 'c3', '#f0a860')),
       ...(o.style === 'custom' ? [] : [slider('Scale', 1, 100, 1, o.scale ?? 50, (v) => set({ scale: v }), '%')]));
     if (o.style === 'custom') {   // the whole look written as a shader
-      const ta = h('textarea', { class: 'code', spellcheck: 'false', rows: 14 }); ta.value = o.code || VISUAL_TEMPLATE;
+      const ta = h('textarea', { class: 'code', spellcheck: 'false', rows: 14 }); ta.value = o.code || CODE_START;
       const apply = () => set({ code: ta.value }, true);
       ta.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); apply(); } if (e.key === 'Tab') { e.preventDefault(); ta.setRangeText('  ', ta.selectionStart, ta.selectionEnd, 'end'); } });
       const err = lstat(l.id).error;
-      box.append(ta, h('div', { class: 'transport' }, h('button', { onclick: apply }, 'Apply'), h('span', { class: 'muted' }, 'Ctrl+Enter'), h('button', { onclick: () => { ta.value = VISUAL_TEMPLATE; apply(); } }, 'Start again')),
+      box.append(ta, h('div', { class: 'transport' }, h('button', { onclick: apply }, 'Apply'), h('span', { class: 'muted' }, 'Ctrl+Enter'), h('button', { onclick: () => { ta.value = CODE_START; apply(); } }, 'Start again')),
         ...(err ? [h('p', { class: 'hint err' }, err)] : []),
         h('p', { class: 'hint' }, 'Write art(p, uv, t) returning a colour. Shadertoy shaders with mainImage also work. The node editor has a Shader code box too, for mixing code with other boxes.'));
     }
@@ -850,12 +776,6 @@ function renderVisualProps(box, l, kind) {
     slider('Speed', 0, 200, 1, o.speed ?? 50, (v) => set({ speed: v }), '%'),
     slider('Brightness', 0, 100, 1, o.intensity ?? 60, (v) => set({ intensity: v }), '%'),
     seg('Blend', [['normal', 'Normal'], ['add', 'Add'], ['screen', 'Screen']], o.blend || 'normal', (v) => set({ blend: v === 'normal' ? undefined : v }, true)));
-  if (kind === 'flat') {
-    const P = presets(cfg);
-    box.append(h('div', { class: 'row' }, h('label', {}, 'Place on'),
-      h('div', { class: 'chips' }, presetKeys(cfg).map((k) => h('button', { onclick: () => updateLayer(l.id, { rect: P[k].rect.slice() }, true) }, P[k].label)))),
-    slider('Opacity', 0, 100, 1, Math.round((l.opacity ?? 1) * 100), (v) => updateLayer(l.id, { opacity: v / 100 }), '%'));
-  }
 }
 // whether clicking this layer on the canvas locks the mouse, and whether the dot shows while it does
 function captureRow(l) {
@@ -887,7 +807,7 @@ function openNodes() {
     host.innerHTML = '';
     const vis = layers.find((x) => x.type === 'visual');
     host.append(h('div', { class: 'ne-empty' }, h('p', {}, 'The node editor makes a visual layer out of boxes connected together.'),
-      h('button', { onclick: () => { if (vis) editInNodes(vis); else { const nl = stepNew(layerFromItem({ kind: 'visual', name: 'Visual' }, cfg)); layers.push(nl); sel = nl.id; pushLayers(); editInNodes(nl); } } }, vis ? 'Edit ' + (vis.name || 'the visual') + ' in the node editor' : 'Add a visual layer and start')));
+      h('button', { onclick: () => { if (vis) editInNodes(vis); else editInNodes(addItem({ kind: 'visual', name: 'Visual' })); } }, vis ? 'Edit ' + (vis.name || 'the visual') + ' in the node editor' : 'Add a visual layer and start')));
     return;
   }
   if (nodeSel && !l.visual.graph.nodes.some((x) => x.id === nodeSel)) nodeSel = null;
@@ -1022,7 +942,7 @@ async function pickScreen(existingId) {
   const v = await pickDialog('Pick a window or screen to show on the cube:', list.map((x) => ({ label: x.name, sub: x.screen ? 'Whole screen' : 'Window', thumb: x.thumb, value: x })));
   if (!v) return;
   if (existingId) updateLayer(existingId, { source: v.id, name: v.name }, true);
-  else addLayerDirect(stepNew(layerFromItem({ kind: 'screen', name: v.name, source: v.id }, cfg)));
+  else addItem({ kind: 'screen', name: v.name, source: v.id });
 }
 async function pickCamera() {
   $('addmenu').hidden = true;
@@ -1030,9 +950,8 @@ async function pickCamera() {
   if (!cams.length) { await ask('No camera or capture card was found. Plug it in, then try again.', { ok: 'OK', noCancel: true }); return; }
   const v = cams.length === 1 ? cams[0] : await pickDialog('Pick a camera or capture card:', cams.map((c, i) => ({ label: c.label || 'Camera ' + (i + 1), icon: 'CAM', value: c })));
   if (!v) return;
-  addLayerDirect(stepNew(layerFromItem({ kind: 'camera', name: v.label || 'Camera', device: v.deviceId, deviceLabel: v.label || null }, cfg)));
+  addItem({ kind: 'camera', name: v.label || 'Camera', device: v.deviceId, deviceLabel: v.label || null });
 }
-function addLayerDirect(l) { layers.push(l); sel = l.id; pushLayers(); hintIfClosed(); }
 
 // ------------------------------------------------------------ cues: numbered steps through the show
 // Each layer picks the steps it shows in (none picked: every step). The canvas always shows the current step, so
@@ -1184,11 +1103,6 @@ function drawPreview() {
     if (!(k === 'flat' || k === 'web') || !l.rect) continue;
     const [u, v, w, hh] = l.rect;
     const on = l.id === sel;
-    if (k === 'web' && l.visible !== false) {     // web pages only show on the real wall, so mark where
-      pctx.fillStyle = 'rgba(240,168,200,0.18)'; pctx.fillRect(u * Wp, v * Hp, w * Wp, hh * Hp);
-      pctx.fillStyle = 'rgba(255,220,235,0.9)'; pctx.font = `600 ${11 * dpr}px system-ui`; pctx.textAlign = 'center'; pctx.textBaseline = 'middle';
-      pctx.fillText('Web page: ' + l.name, (u + w / 2) * Wp, (v + hh / 2) * Hp);
-    }
     pctx.strokeStyle = on ? '#c9a866' : 'rgba(170,175,185,0.5)'; pctx.lineWidth = (on ? 2 : 1) * dpr;
     pctx.setLineDash(l.visible === false ? [4 * dpr, 4 * dpr] : []);
     pctx.strokeRect(u * Wp, v * Hp, w * Wp, hh * Hp);
@@ -1272,14 +1186,6 @@ function pvMove(e) {
   if (pvClick && Math.hypot(e.clientX - pvClick.x, e.clientY - pvClick.y) > 4) pvClick = null;
   if (!drag) return;
   if (drag.mode === 'page') { vpointer('move', { cuv: pvUV(e), button: drag.button }); return; }
-  if (drag.mode === 'pan') {
-    const l = layers.find((x) => x.id === drag.id); if (!l) return;
-    const [u, v] = pvUV(e), { W, T } = canvasDims(cfg), r = l.rect || [0, 0, 1, 1];
-    const asp = (r[2] * W) / Math.max(1e-6, r[3] * T), p = (l.visual && l.visual.pan) || [0, 0];
-    l.visual = { ...l.visual, pan: [p[0] + (u - drag.u0) / r[2] * asp, p[1] - (v - drag.v0) / r[3]] };
-    drag.u0 = u; drag.v0 = v;
-    pushLayers(false); return;
-  }
   const l = layers.find((x) => x.id === drag.id);
   if (!l) return;
   const rect = pvRect(e);
@@ -1369,7 +1275,7 @@ pv.addEventListener('blur', () => { held.clear(); sendNav(); });
 setInterval(() => { if (held.size) sendNav(); }, 200);
 
 // ------------------------------------------------------------ in-page dialog
-// (browser confirm/prompt boxes make Chrome leave fullscreen on the cube windows, so they are never used)
+// (the browser's own confirm and prompt boxes stop the page, so they are never used)
 function ask(text, { input = null, ok = 'OK', noCancel = false } = {}) {
   return new Promise((resolve) => {
     const inp = input !== null ? h('input', { type: 'text', value: input, class: 'dlginput' }) : null;
@@ -1425,21 +1331,16 @@ async function deleteSession() {
 }
 
 // ------------------------------------------------------------ setup tab
-function numInput(value, onchange, step = 0.05) {
-  const i = h('input', { type: 'number', step, value });
-  i.addEventListener('change', () => { if (isFinite(+i.value) && i.value !== '') onchange(+i.value); });
-  return i;
-}
 function renderSetup() {
   const box = $('setup');
   box.innerHTML = '';
   const layoutSel = h('select', { onchange: (e) => { cfg.layout = e.target.value; pushCfg(); renderSetup(); } },
-    Object.entries(LAYOUTS).filter(([k, l]) => (SHELL ? k !== 'three' : !l.shell)).map(([k, l]) => h('option', { value: k, selected: cfg.layout === k }, l.label)));
+    Object.entries(LAYOUTS).map(([k, l]) => h('option', { value: k, selected: cfg.layout === k }, l.label)));
   const diag = h('canvas', { width: 480, height: 300, class: 'diag' });
   box.append(renderRigSetup());
   const sec = h('section', {}, h('h3', {}, 'Output'), h('div', { class: 'row' }, h('label', {}, 'Layout'), layoutSel));
-  if (cfg.layout === 'three' || cfg.layout === 'span') {
-    sec.append(h('p', { class: 'hint' }, cfg.layout === 'span' ? 'One borderless canvas window covers all the displays, like Igloo Core Engine. Tell the engine which display is which.' : 'Each screen is its own display in Windows. The engine opens one fullscreen window on each. The main window draws everything and the others show a live copy of their part.'));
+  if (cfg.layout === 'span') {
+    sec.append(h('p', { class: 'hint' }, 'One borderless canvas window covers all the displays, like Igloo Core Engine. Tell the engine which display is which.'));
     const list = detected || [];
     sec.append(h('div', { class: 'row' }, h('label', {}, 'Displays'),
       h('button', { onclick: async () => { await screenDetails(); renderSetup(); } }, list.length ? 'Detect again' : 'Detect displays'),
@@ -1448,7 +1349,7 @@ function renderSetup() {
       sec.append(h('table', { class: 'crop' }, h('tr', {}, ['Display', 'Size', 'Position', ''].map((t) => h('th', {}, t))),
         list.map((d, i) => h('tr', {}, h('td', {}, dispName(d, i)), h('td', {}, `${Math.round(d.width * d.devicePixelRatio)}×${Math.round(d.height * d.devicePixelRatio)}`),
           h('td', {}, `${d.left}, ${d.top}`), h('td', {}, d.isPrimary ? 'main display' : '')))));
-    } else sec.append(h('p', { class: 'hint' }, 'Press Detect displays. Chrome will ask for permission to manage windows on all your displays. Choose Allow.'));
+    } else sec.append(h('p', { class: 'hint' }, 'Press Detect displays.'));
     const shareGroups = new Set();
     for (const role of rigNames(cfg)) {
       const sx = cfg.rig.kind === 'custom' && cfg.rig.surfs.find((q) => q.n === role);
@@ -1473,16 +1374,15 @@ function renderSetup() {
         h('select', { onchange: (e) => { if (e.target.value !== '') { cfg.screens[role] = screenInfo(list[+e.target.value]); pushCfg(); renderSetup(); } } }, opts), partSelect(role)));
     }
     sec.append(check('Open on start', !!cfg.autoOpen, (v) => { cfg.autoOpen = v; pushCfg(); }),
-      h('p', { class: 'hint' }, SHELL ? 'Opens the canvas window when Engine³ starts.' : 'Opens the cube windows when the engine starts.'));
-    if (!SHELL) sec.append(h('p', { class: 'hint' }, 'On a permanent cube PC, merge chrome-policies.reg once (as administrator). Chrome then lets the engine open all three windows fullscreen without any clicks.'));
+      h('p', { class: 'hint' }, 'Opens the canvas window when Engine³ starts.'));
     sec.append(diag);
   } else sec.append(diag, cropTable());
   sec.append(h('div', { class: 'row' }, h('label', {}, 'Performance'),
     h('select', { onchange: (e) => { cfg.perf = e.target.value; pushCfg(); renderSetup(); } },
       Object.entries(PERF).map(([k, p]) => h('option', { value: k, selected: cfg.perf === k }, p.label)))));
   const P = PERF[cfg.perf] || PERF.balanced;
-  sec.append(h('p', { class: 'hint' }, (cfg.layout === 'span' ? `Drawn at ${Math.round(P.wall * 100)}% of full resolution. ` : `${surfLabel(cfg, rigMaster(cfg))} drawn at ${Math.round(P.wall * 100)}% of its resolution, the other screens at ${Math.round(P.side * 100)}%. `)
-    + `${P.shadow ? 'Shadows on' : 'Shadows off'}, smoothing ${P.aa ? 'on' : 'off'}.` + (SHELL ? ' The canvas window reopens to apply changes.' : ' Smoothing changes take effect when the cube windows are opened again.')
+  sec.append(h('p', { class: 'hint' }, `Drawn at ${Math.round(P.wall * 100)}% of full resolution. `
+    + `${P.shadow ? 'Shadows on' : 'Shadows off'}, smoothing ${P.aa ? 'on' : 'off'}. The canvas window reopens to apply changes.`
     + (status && status.render ? ` The main window is drawing ${status.render[0]}×${status.render[1]} at ${status.fps} fps.` : '')));
   sec.append(h('div', { class: 'row' }, h('label', {}, 'YouTube quality'),
     h('select', { onchange: (e) => { cfg.ytQuality = e.target.value; pushCfg(); } },
@@ -1491,7 +1391,7 @@ function renderSetup() {
   box.append(sec);
   drawDiagram(diag);
   box.append(renderMapping());
-  if (SHELL) renderShellSetup(box);
+  renderShellSetup(box);
   const orient = h('div', {});
   for (const u of displayUnits()) {
     const s = u.names[0], all = (f) => { for (const n of u.names) f(n); fixGroups(); pushCfg(); };
@@ -1511,7 +1411,7 @@ function renderSetup() {
   box.append(h('section', {}, h('h3', {}, 'Cues'),
     seg('Cues panel', [['off', 'Hidden'], ['on', 'Shown']], cfg.showCues ? 'on' : 'off', (v) => { cfg.showCues = v === 'on'; saveConfig(); applyCuesShown(); renderSetup(); pushLayers(); renderCues(); }),
     h('p', { class: 'hint' }, 'Cues save the canvas as it is so you can step through a running order with Go or a presentation clicker. Show the panel if you want to use them.')));
-  if (SHELL && window.cubeShell.onUpdate) { const ub = h('div', { id: 'updbox' }); fillUpdates(ub); box.append(h('section', {}, h('h3', {}, 'Updates'), ub)); }
+  if (window.cubeShell.onUpdate) { const ub = h('div', { id: 'updbox' }); fillUpdates(ub); box.append(h('section', {}, h('h3', {}, 'Updates'), ub)); }
 }
 // ------------------------------------------------------------ display setup: the room model
 // Every screen is a surface in 3D: flat or curved, placed, turned and sized freely. Templates only give a starting point.
@@ -1634,7 +1534,6 @@ function contentApi() {
   };
 }
 async function setView(v) {
-  if (v === 'live' && !SHELL) v = 'flat';
   view3d.on = v === '3d';
   document.querySelectorAll('#viewmode button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
   liveView(v === 'live');
@@ -1658,7 +1557,6 @@ async function setView(v) {
   }
 }
 document.querySelectorAll('#viewmode button').forEach((b) => b.addEventListener('click', () => setView(b.dataset.v)));
-if (!SHELL) document.querySelector('#viewmode button[data-v="live"]').remove();
 
 // ------------------------------------------------------------ Live: the canvas window itself, mirrored here
 // For a desk that faces away from the cube: this shows what is really on the screens, and the mouse and keyboard
@@ -1666,7 +1564,6 @@ if (!SHELL) document.querySelector('#viewmode button[data-v="live"]').remove();
 const live = { on: false, stream: null, src: null, bounds: null, timer: 0, down: false, last: null };
 function liveNote(html) { $('livenote').innerHTML = ''; if (html) $('livenote').append(...html); }
 async function liveConnect() {
-  if (!SHELL) return;
   let st = null; try { st = await window.cubeShell.canvasState(); } catch (e) { /* not ready */ }
   live.bounds = st && st.bounds;
   if (!st || !st.open) {
@@ -1695,7 +1592,7 @@ function liveView(on) {
   if (on) { liveConnect(); setTimeout(() => $('pvlive').focus(), 50); }
 }
 // the capture runs whenever the canvas window is open, so the preview can mirror it
-if (SHELL) setInterval(liveConnect, 2000);
+setInterval(liveConnect, 2000);
 // a point on the video, in the canvas window's own pixels
 function livePoint(e) {
   const v = $('livevid'), r = v.getBoundingClientRect(), vw = v.videoWidth, vh = v.videoHeight, b = live.bounds;
@@ -2234,7 +2131,7 @@ function updAction() {
   if (upd.engineReady) return { label: 'Reload to update', run: () => window.cubeShell.applyEngineUpdate() };
   return null;
 }
-if (SHELL && window.cubeShell.onUpdate) {
+if (window.cubeShell.onUpdate) {
   window.cubeShell.onUpdate((st) => { upd = st; renderUpdateBtn(); const box = $('updbox'); if (box) fillUpdates(box); });
   window.cubeShell.updateState().then((st) => { upd = st; renderUpdateBtn(); });
 }
@@ -2283,7 +2180,7 @@ function renderShellSetup(box) {
   sec.append(check('Start with Windows', !!info.autoStart, async (v) => { shellInfo.autoStart = await window.cubeShell.setAutoStart(v); }));
   sec.append(check('Network remote', !!cfg.lan, (v) => { cfg.lan = v; pushCfg(); renderSetup(); }),
     h('p', { class: 'hint' }, 'Lets a phone, tablet or laptop on the same network work a simple remote: next and back, cues, showing and hiding layers, and opening sessions. Editing stays on this PC.'));
-  if (!!cfg.lan !== !!info.lan) sec.append(h('div', { class: 'row' }, h('label', {}, ''), h('button', { onclick: async () => { await saveNow(); window.cubeShell.restart(); } }, 'Restart Cube Engine to apply')));
+  if (!!cfg.lan !== !!info.lan) sec.append(h('div', { class: 'row' }, h('label', {}, ''), h('button', { onclick: async () => { await saveNow(); window.cubeShell.restart(); } }, 'Restart Engine³ to apply')));
   else if (info.lan && info.lanUrls && info.lanUrls.length) sec.append(h('p', { class: 'hint' }, 'On the other device, open ' + info.lanUrls.map((u) => u.replace(/\/control$/, '/remote')).join('  or  ')));
   sec.append(h('div', { class: 'row' }, h('label', {}, 'Content'), h('button', { onclick: () => window.cubeShell.openContentFolder() }, 'Open the content folder')));
   if (info.dataDir) sec.append(h('p', { class: 'hint' }, `Content, sessions and settings are kept in ${info.dataDir}`));
@@ -2291,25 +2188,13 @@ function renderShellSetup(box) {
 }
 function drawDiagram(cv) {
   const ctx = cv.getContext('2d');
-  ctx.fillStyle = '#0b0f1a'; ctx.fillRect(0, 0, cv.width, cv.height);
   ctx.fillStyle = '#141414'; ctx.fillRect(0, 0, cv.width, cv.height);
   const PAL = ['#3e5a72', '#2f6b4a', '#7a5a2a', '#5a3e72', '#2a6b6b', '#6b2a3e'];
   const names = rigNames(cfg);
   const col = Object.fromEntries(names.map((n, i) => [n, PAL[i % PAL.length]]));
-  let rects;
   if (cfg.layout === 'span') { drawDisplayMap(cv, ctx); return; }
-  if (false) {
-    // where the displays sit on the Windows desktop
-    const sc = names.map((n) => cfg.screens[n]);
-    const x0 = Math.min(...sc.map((d) => d.left)), y0 = Math.min(...sc.map((d) => d.top));
-    const x1 = Math.max(...sc.map((d) => d.left + d.width)), y1 = Math.max(...sc.map((d) => d.top + d.height));
-    const k = Math.min((cv.width - 8) / (x1 - x0), (cv.height - 8) / (y1 - y0));
-    rects = Object.fromEntries(names.map((n) => { const d = cfg.screens[n]; return [n, [4 + (d.left - x0) * k, 4 + (d.top - y0) * k, d.width * k, d.height * k, `${surfacePx(cfg, n).join('×')}`]]; }));
-  } else if (cfg.layout === 'three' || cfg.layout === 'span') {
-    const L = stackLayout(cfg);
-    const k = Math.min(cv.width / L.Wc, cv.height / L.Hc);
-    rects = Object.fromEntries(names.map((s) => { const r = L.regions[s]; return [s, [r.x * k, r.y * k, r.w * k, r.h * k, `${surfacePx(cfg, s).join('×')}`]]; }));
-  } else { const F = tiledFractions(cfg); rects = Object.fromEntries(names.map((s) => { const f = F[s]; return [s, [f[0] * cv.width, f[1] * cv.width * 9 / 16, f[2] * cv.width, f[3] * cv.width * 9 / 16, '']]; })); }
+  const F = tiledFractions(cfg);
+  const rects = Object.fromEntries(names.map((s) => { const f = F[s]; return [s, [f[0] * cv.width, f[1] * cv.width * 9 / 16, f[2] * cv.width, f[3] * cv.width * 9 / 16, '']]; }));
   for (const s of names) {
     const [x, y, w, hh, label] = rects[s];
     ctx.fillStyle = col[s]; ctx.fillRect(x + 2, y + 2, w - 4, hh - 4);
@@ -2395,7 +2280,7 @@ function remoteState() {
 // the remote's trackpad: a pointer that moves around the canvas
 const rc = { u: 0.5, v: 0.5, buttons: 0 };
 function rcSend(type, button = 0, deltaY = 0) { chan.postMessage({ t: 'vpointer', to: outputOpen() ? 'canvas' : 'preview', type, cu: rc.u, cv: rc.v, button, buttons: rc.buttons, deltaY, remote: true }); }
-if (SHELL && window.EventSource) {
+{
   const es = new EventSource('/api/remote/events?role=control');
   es.onmessage = (e) => {
     let m; try { m = JSON.parse(e.data); } catch (err) { return; }
@@ -2408,9 +2293,9 @@ if (SHELL && window.EventSource) {
     else if (m.c === 'close') $('closeout').click();
     else if (m.c === 'session' && typeof m.name === 'string') openSession(m.name);
     else if (m.c === 'add') { const go = () => { const it = library.find((x) => x.id === m.id); if (it) addItem(it); }; if (library.some((x) => x.id === m.id)) go(); else loadLibrary().then(go); }
-    else if (m.c === 'addText') addLayerDirect(stepNew(layerFromItem({ kind: 'text', name: String(m.value || 'Text').slice(0, 40), value: String(m.value || 'Text').slice(0, 2000) }, cfg)));
-    else if (m.c === 'addVisual') { const l = stepNew(layerFromItem({ kind: 'visual', name: 'Visual' }, cfg)); layers.push(l); sel = l.id; pushLayers(); }
-    else if (m.c === 'addColour') { const l = stepNew(layerFromItem({ kind: 'colour', name: 'Colour' }, cfg)); layers.unshift(l); sel = l.id; pushLayers(); }
+    else if (m.c === 'addText') addItem({ kind: 'text', name: String(m.value || 'Text').slice(0, 40), value: String(m.value || 'Text').slice(0, 2000) });
+    else if (m.c === 'addVisual') addItem({ kind: 'visual', name: 'Visual' });
+    else if (m.c === 'addColour') addItem({ kind: 'colour', name: 'Colour' });
     else if (m.c === 'del' && layers.some((l) => l.id === m.id)) removeLayer(m.id);
     else if (m.c === 'dup') layerAction(m.id, 'dup');
     else if (m.c === 'order') { const i = layers.findIndex((l) => l.id === m.id), j = i + (m.dir > 0 ? 1 : -1); if (i >= 0 && j >= 0 && j < layers.length) { [layers[i], layers[j]] = [layers[j], layers[i]]; pushLayers(); renderLayers(); } }
@@ -2447,7 +2332,7 @@ if (SHELL && window.EventSource) {
 
 // ------------------------------------------------------------ header, tabs, messages
 let shellHidden = false;
-if (SHELL) setInterval(async () => { try { const st = await window.cubeShell.canvasState(); if (!st.open && lastSeen) canvasGone(); const hid = !!(st.open && st.visible === false); if (hid !== shellHidden) { shellHidden = hid; renderHeader(); } } catch (e) { /* ignore */ } }, 1000);
+setInterval(async () => { try { const st = await window.cubeShell.canvasState(); if (!st.open && lastSeen) canvasGone(); const hid = !!(st.open && st.visible === false); if (hid !== shellHidden) { shellHidden = hid; renderHeader(); } } catch (e) { /* ignore */ } }, 1000);
 // mouse modes only change how clicks are handled: tell the windows straight away, without refreshing the canvas
 function pushModes() { chan.postMessage({ t: 'cfg', cfg: { ...cfg, canvas: { layers } } }); saveConfig(); }
 function setLookMode(m) { cfg.lookMode = m === 'drag' ? 'drag' : 'capture'; pushModes(); renderHeader(); }
@@ -2460,23 +2345,10 @@ function renderHeader() {
   document.querySelectorAll('#mousemode button').forEach((b) => b.classList.toggle('on', b.dataset.m === (cfg.canvasMouse === 'arrange' ? 'arrange' : 'interact')));
   const ok = outputOpen();
   const pill = $('outstatus');
-  if (!ok) { pill.className = 'pill off'; pill.textContent = SHELL ? 'Canvas closed' : 'Cube windows not open'; }
-  else if (SHELL) { pill.className = 'pill ok'; pill.textContent = status.hidden || shellHidden ? 'Canvas hidden. Open canvas shows it' : `Canvas window open, ${status.outRes[0]}×${status.outRes[1]}, ${status.fps} fps`; }
-  else if (cfg.layout === 'tiled') { pill.className = 'pill ok'; pill.textContent = `Output, ${status.outRes[0]}×${status.outRes[1]}, ${status.fps} fps${status.fullscreen ? '' : ', not fullscreen'}`; }
-  else {
-    const M = rigMaster(cfg), others = rigNames(cfg).filter((n) => n !== M);
-    const part = (role) => {
-      if (role === M) return `${surfLabel(cfg, role)} ${status.fullscreen ? '✓' : '(not fullscreen)'}`;
-      const m = mirrors[role];
-      if (!m || Date.now() - m.t > 2000) return `${surfLabel(cfg, role)} ✗`;
-      return `${surfLabel(cfg, role)} ${m.connected ? (m.fullscreen ? '✓' : '(not fullscreen)') : '(no picture)'}`;
-    };
-    const all = others.every((r) => mirrors[r] && Date.now() - mirrors[r].t < 2000 && mirrors[r].connected);
-    pill.className = 'pill ' + (all ? 'ok' : 'warn');
-    pill.textContent = `${[M, ...others].map(part).join(', ')}, ${status.fps} fps`;
-  }
+  if (!ok) { pill.className = 'pill off'; pill.textContent = 'Canvas closed'; }
+  else { pill.className = 'pill ok'; pill.textContent = status.hidden || shellHidden ? 'Canvas hidden. Open canvas shows it' : `Canvas window open, ${status.outRes[0]}×${status.outRes[1]}, ${status.fps} fps`; }
   // one button: Open canvas when it is closed or hidden, Close canvas when it is showing
-  $('openout').hidden = ok && !(status.hidden || shellHidden) && SHELL;
+  $('openout').hidden = ok && !(status.hidden || shellHidden);
   $('closeout').hidden = !ok;
 }
 function showTab(name) {
@@ -2494,7 +2366,6 @@ chan.onmessage = (e) => {
   const m = e.data;
   if (!m) return;
   if (m.t === 'hello' && m.from !== 'control') { chan.postMessage({ t: 'cfg', cfg: { ...cfg, canvas: { layers } } }); chan.postMessage({ t: 'state', layers: shown() }); }
-  if (m.t === 'mirror') mirrors[m.role] = { t: Date.now(), fullscreen: m.fullscreen, connected: m.connected };
   if (m.t === 'pstatus') {
     // redraw only when something meaningful changes. The play position just moves the timeline.
     const key = JSON.stringify(Object.entries(m.layers || {}).map(([id, s2]) => [id, s2.loaded, s2.error, s2.kind, s2.playing, s2.slide, s2.muted, !!s2.size, s2.ad, s2.title]));
@@ -2555,8 +2426,6 @@ addEventListener('keydown', (e) => {
 
 $('openout').addEventListener('click', openOutput);
 $('closeout').addEventListener('click', closeOutputs);
-$('fsall').addEventListener('click', fullscreenAll);
-if (SHELL) { $('fsall').style.display = 'none'; $('openout').textContent = 'Open canvas'; $('closeout').textContent = 'Close canvas'; }
 document.querySelectorAll('#mousemode button').forEach((b) => b.addEventListener('click', () => setMouseMode(b.dataset.m)));
 document.querySelectorAll('#lookmode button').forEach((b) => b.addEventListener('click', () => setLookMode(b.dataset.l)));
 $('refresh').addEventListener('click', loadLibrary);
@@ -2564,7 +2433,6 @@ $('refresh').addEventListener('click', loadLibrary);
 const loadMod = (u) => import(u);   // pdf and template code loads only when needed
 const IMG_EXT = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp', '.avif'];
 const VID_EXT = ['.mp4', '.m4v', '.webm', '.mov', '.ogv'];
-const MODEL_EXTS = ['.glb', '.gltf', '.obj', '.fbx', '.stl', '.ply'];
 const PPT_EXT = ['.pptx', '.ppt', '.pptm', '.ppsx', '.pps', '.potx', '.odp', '.key'];
 const extOf = (n) => { const i = n.lastIndexOf('.'); return i < 0 ? '' : n.slice(i).toLowerCase(); };
 const baseOf = (n) => { const i = n.lastIndexOf('.'); return i < 0 ? n : n.slice(0, i); };
@@ -2639,7 +2507,7 @@ async function importFiles(list) {
         if (!modelDir) modelDir = (await upload('3d', baseOf(modelMain.name), '', '&dir=1')).folder;
         const j = await upload(modelDir, name, f, '&replace=1');
         if (f === modelMain) added.push(j.path);
-      } else if (MODEL_EXTS.includes(ext)) added.push((await upload('3d', name, f)).path);
+      } else if (MODEL_EXT.includes(ext)) added.push((await upload('3d', name, f)).path);
       else if (IMG_EXT.includes(ext) || VID_EXT.includes(ext)) {
         const a = await mediaAspect(f);
         if (!a && VID_EXT.includes(ext) && ext !== '.mp4') problems.push(`${name}: this video format may not play. H.264 MP4 is safest.`);
@@ -2687,13 +2555,12 @@ $('addweb').addEventListener('click', async () => {
   let name = url; try { const u = new URL(url); name = u.hostname.replace(/^www\./, '') + (u.pathname.length > 1 ? u.pathname.replace(/\/$/, '') : ''); } catch (e) { /* keep url */ }
   // the Igloo games (their launcher or GitHub Pages site) draw a 360 picture: add them as a 360 page
   const igloo = /igloo/i.test(url);
-  addItem({ id: url, name: igloo ? 'Igloo games' : name, kind: igloo && SHELL ? 'web360' : 'web', media: 'page', url });
+  addItem({ id: url, name: igloo ? 'Igloo games' : name, kind: igloo ? 'web360' : 'web', media: 'page', url });
   saveLink(url, igloo ? 'Igloo games' : name);
 });
-if (!SHELL) { $('addyt').style.display = 'none'; $('addscreen').style.display = 'none'; }
-$('addtext').addEventListener('click', () => { $('addmenu').hidden = true; addLayerDirect(stepNew(layerFromItem({ kind: 'text', name: 'Text', value: 'Title' }, cfg))); });
-$('addvisual').addEventListener('click', () => { $('addmenu').hidden = true; const l = stepNew(layerFromItem({ kind: 'visual', name: 'Visual' }, cfg)); layers.push(l); sel = l.id; pushLayers(); });
-$('addcolour').addEventListener('click', () => { $('addmenu').hidden = true; const l = stepNew(layerFromItem({ kind: 'colour', name: 'Colour' }, cfg)); layers.unshift(l); sel = l.id; pushLayers(); });
+$('addtext').addEventListener('click', () => { $('addmenu').hidden = true; addItem({ kind: 'text', name: 'Text', value: 'Title' }); });
+$('addvisual').addEventListener('click', () => { $('addmenu').hidden = true; addItem({ kind: 'visual', name: 'Visual' }); });
+$('addcolour').addEventListener('click', () => { $('addmenu').hidden = true; addItem({ kind: 'colour', name: 'Colour' }); });
 $('addcam').addEventListener('click', pickCamera);
 $('addscreen').addEventListener('click', () => pickScreen(null));
 $('addyt').addEventListener('click', async () => {
@@ -2753,7 +2620,7 @@ addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; e.preventDefaul
 addEventListener('dragover', (e) => { if (hasFiles(e)) e.preventDefault(); });
 addEventListener('dragleave', (e) => { if (!hasFiles(e)) return; if (--dragDepth <= 0) { dragDepth = 0; $('dropzone').hidden = true; } });
 addEventListener('drop', (e) => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth = 0; $('dropzone').hidden = true; importFiles(e.dataTransfer.files); });
-if (SHELL) document.body.classList.add('shell');
+document.body.classList.add('shell');
 // fold the library pane away for more room, and remember it
 function setLibFold(shut) {
   $('app').classList.toggle('libshut', shut);
@@ -2790,16 +2657,14 @@ addEventListener('resize', drawPreview);
   try { const r = await fetch('/api/config', { cache: 'no-store' }); const raw = await r.json(); cfg = mergeConfig(raw); migrateHalfCube(); layers = (cfg.canvas && cfg.canvas.layers) || []; cues = (cfg.canvas && cfg.canvas.cues) || []; } catch (e) { /* defaults */ }
   undoBaseline();
   // the window's own minimise, maximise and close buttons, in the top bar's colours
-  if (SHELL && window.cubeShell.setTitleBar) window.cubeShell.setTitleBar({ color: '#0a0b0d', symbolColor: '#b8bbbf', height: 38 });
+  if (window.cubeShell.setTitleBar) window.cubeShell.setTitleBar({ color: '#0a0b0d', symbolColor: '#b8bbbf', height: 38 });
   applyCuesShown(); renderCueLoop();
-  if (SHELL && window.cubeShell.updateOk) { window.cubeShell.updateOk(); window.cubeShell.setUpdateAuto(cfg.updateAuto !== false); }
+  if (window.cubeShell.updateOk) { window.cubeShell.updateOk(); window.cubeShell.setUpdateAuto(cfg.updateAuto !== false); }
   sel = layers.length ? layers[layers.length - 1].id : null;
-  if (SHELL) {
-    shellInfo = await window.cubeShell.info();
-    if (cfg.layout === 'three') cfg.layout = 'span';
-    window.cubeShell.onDisplaysChanged(async () => { await screenDetails(); if ($('page-setup').style.display !== 'none') renderSetup(); });
-    screenDetails();
-  } else if (cfg.layout === 'span') cfg.layout = 'three';
+  shellInfo = await window.cubeShell.info();
+  if (cfg.layout !== 'tiled') cfg.layout = 'span';
+  window.cubeShell.onDisplaysChanged(async () => { await screenDetails(); if ($('page-setup').style.display !== 'none') renderSetup(); });
+  screenDetails();
   await loadLibrary();
   loadSessions();
   seedExamples();
@@ -2811,6 +2676,6 @@ addEventListener('resize', drawPreview);
 })();
 window.__ctl = {
   get status() { return status; }, get cfg() { return cfg; }, get library() { return library; }, get layers() { return layers; },
-  get sel() { return sel; }, get mirrors() { return mirrors; },
+  get sel() { return sel; },
   openOutput, closeOutputs, showItem, addItem, openSession, updateLayer, get cues() { return cues; },
 };

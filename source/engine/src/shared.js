@@ -1,30 +1,29 @@
-// Shared config + geometry for the Cube Engine (control panel, wall output and mirror windows).
-export const SURFS = ['ceiling', 'wall', 'floor'];
+// Shared config and geometry for Engine³ (control panel, canvas window and preview).
+const SURFS = ['ceiling', 'wall', 'floor'];
 
 export const LAYOUTS = {
-  span: { label: 'One window across the displays (desktop app)', shell: true },
-  three: { label: 'One window per display' },
+  span: { label: 'One window across the displays' },
   tiled: { label: 'One output, tiled (the H9 crops it)' },
 };
 // fractions of one 16:9 output for the tiled layout
-export const TILED = { ceiling: [0, 0, 0.5, 0.5], floor: [0.5, 0, 0.5, 0.5], wall: [0, 0.5, 1, 0.5] };
+const TILED = { ceiling: [0, 0, 0.5, 0.5], floor: [0.5, 0, 0.5, 0.5], wall: [0, 0.5, 1, 0.5] };
 // pixel sizes used until the real displays are detected
-export const DEFAULT_PX = { ceiling: [2560, 1440], wall: [3840, 1080], floor: [2560, 1440] };
+const DEFAULT_PX = { ceiling: [2560, 1440], wall: [3840, 1080], floor: [2560, 1440] };
 
 // ------------------------------------------------------------ display rigs
 // A rig is the set of screens the engine draws on. The shape of each screen comes from its resolution,
 // so nothing needs measuring. The canvas is all the screens unfolded flat into one picture.
-export const RIGS = {
+const RIGS = {
   halfcube: { label: 'Half-cube room: ceiling, wall and floor' },
   row: { label: 'Screens side by side: monitors or a video wall' },
   curved: { label: 'Room with a curved or split wall: walls, floor and ceiling' },
   custom: { label: 'Custom: screens placed in 3D' },
 };
-export const SURF_NAME = /^[a-z][a-z0-9]{0,15}$/;
+const SURF_NAME = /^[a-z][a-z0-9]{0,15}$/;
 // one screen of a custom rig: centre x, y, z, turned by yaw (round), pitch (tilt), roll (degrees), w x h in scene units.
 // A curved screen bends round a vertical axis through 'bend' degrees (yaw only). 'trim' names a curved screen whose circle
 // this screen is cut to, like a floor under a curved wall.
-export const SURF_DEFAULT = { n: 's1', label: 'Screen', shape: 'flat', x: 0, y: 1.6, z: 0, yaw: 0, pitch: 0, roll: 0, w: 4, h: 2.25, bend: 90, trim: '' };
+const SURF_DEFAULT = { n: 's1', label: 'Screen', shape: 'flat', x: 0, y: 1.6, z: 0, yaw: 0, pitch: 0, roll: 0, w: 4, h: 2.25, bend: 90, trim: '' };
 function cleanSurf(x) {
   const o = { ...SURF_DEFAULT };
   if (!x || !SURF_NAME.test(x.n)) return null;
@@ -39,13 +38,13 @@ function cleanSurf(x) {
   if (x.canvas && Array.isArray(x.canvas) && x.canvas.length === 4 && x.canvas.every((v) => isFinite(+v))) o.canvas = x.canvas.map(Number);
   return o;
 }
-export const DEFAULTS = {
+const DEFAULTS = {
   rig: { kind: 'halfcube', count: 3, angle: 0, align: 'centre', dist: 1, scale: {}, walls: 2, arc: 120, floor: true, ceiling: true },
   sub: {},     // part of a display a screen uses: [x, y, w, h] fractions, for one output split between screens
   map: {},     // mapping: corner pins and visible outline for each screen, in its display area (0..1, y down)
   room: { W: 8.0, H: 2.25, D: 4.5 },
   eye: null,
-  layout: 'three',
+  layout: 'span',
   screens: {},
   perf: 'balanced',
   autoOpen: false,
@@ -62,7 +61,6 @@ export const PERF = {
   balanced: { label: 'Balanced', wall: 0.75, side: 0.85, aa: true, shadow: 1024, soft: false },
   fastest: { label: 'Fastest', wall: 0.5, side: 0.6, aa: false, shadow: 0, soft: false },
 };
-export const ITEM_DEFAULTS = { kind: 'auto', place: 'wall', fit: 'fit', surround: 'ambient', yaw: 0, pitch: 0, loop: true };
 
 export function mergeConfig(c) {
   c = c || {};
@@ -93,8 +91,8 @@ export function mergeConfig(c) {
     if (Array.isArray(r.surfs)) for (const x of r.surfs.slice(0, 16)) { const o = cleanSurf(x); if (o && !surfs.some((q) => q.n === o.n)) surfs.push(o); }
     out.rig = {
       surfs, master: SURF_NAME.test(r.master) ? r.master : '',
-      basic: ['halfcube', 'onewall', 'row', 'curved'].includes(r.basic) ? r.basic : '',
-      wallOuts: Math.min(6, Math.max(1, Math.round(+r.wallOuts || 1))),   // displays the half-cube's wrapped wall uses   // the Basic layout this came from ('' = changed in Advanced)
+      basic: ['halfcube', 'onewall', 'row', 'curved'].includes(r.basic) ? r.basic : '',   // the Basic layout this came from ('' = changed in Advanced)
+      wallOuts: Math.min(6, Math.max(1, Math.round(+r.wallOuts || 1))),   // displays the half-cube's wrapped wall uses
       kind: r.kind,
       count: Math.min(6, Math.max(1, Math.round(+r.count || 3))),
       angle: Math.min(60, Math.max(0, +r.angle || 0)),
@@ -379,7 +377,7 @@ export function groupSubs(cfg) {
   return out;
 }
 // a preset screen's geometry -> a custom screen
-export function geoToSurf(n, label, g) {
+function geoToSurf(n, label, g) {
   if (g.shape === 'cyl') {
     const c = g.cyl, A = c.a1 - c.a0, am = (c.a0 + c.a1) / 2;
     return { n, label, shape: 'curved', x: c.cx + c.R * Math.sin(am), y: c.y0 + c.h / 2, z: c.cz - c.R * Math.cos(am), yaw: -am / D2R, pitch: 0, roll: 0, w: c.R * A, h: c.h, bend: A / D2R, trim: '' };
@@ -559,7 +557,7 @@ export function cornersFor(name, cfg) {
 // URL parameters for interactive cube builds. They render at pr=1 into a canvas exactly the size of the layout.
 // Cube builds know one room: a back wall with a ceiling and floor reaching out from it. A half-cube made from the
 // template has those too (its side walls are extra), so builds play on its back wall, ceiling and floor.
-export function backWallNames(cfg) {
+function backWallNames(cfg) {
   const r = cfg.rig || {};
   if (r.kind === 'halfcube') return ['wall'];
   if (r.kind !== 'custom' || !Array.isArray(r.surfs)) return [];
@@ -568,7 +566,7 @@ export function backWallNames(cfg) {
   return r.surfs.filter((x) => x.n === 'wall' || x.side === 'wall' || /^wall\d+$/.test(x.n)).map((x) => x.n);
 }
 export function buildsFit(cfg) { return backWallNames(cfg).length > 0; }
-export function buildRoom(cfg) {
+function buildRoom(cfg) {
   const r = cfg.rig || {};
   if (r.kind !== 'custom') return cfg.room;
   const ceil = r.surfs.find((x) => x.n === 'ceiling'), back = r.surfs.filter((x) => backWallNames(cfg).includes(x.n));
@@ -606,7 +604,7 @@ export function buildParams(cfg, layout, pr = 1) {
 
 export function contentUrl(rel) { return '/content/' + rel.split('/').map(encodeURIComponent).join('/'); }
 
-export function screenKey(s) { return `${s.left},${s.top},${s.width}x${s.height}`; }
+function screenKey(s) { return `${s.left},${s.top},${s.width}x${s.height}`; }
 export function screenInfo(s) {
   return { key: screenKey(s), label: s.label || '', left: s.left, top: s.top, width: s.width, height: s.height, dpr: s.devicePixelRatio || 1, primary: !!s.isPrimary, num: s.num || 0 };
 }
@@ -715,22 +713,6 @@ export function drawSurfaceLabels(octx, n, r, cfg) {
   }
 }
 
-// Try to go fullscreen on the screen saved for this role (works without a click when Chrome policy allows it)
-export async function fullscreenOnRole(cfg, role) {
-  if (document.fullscreenElement) return true;
-  let screen;
-  try {
-    if ('getScreenDetails' in window && cfg.screens[role]) {
-      const sd = await window.getScreenDetails();
-      screen = matchScreen(sd.screens, cfg.screens[role]) || undefined;
-    }
-  } catch (e) { /* no permission */ }
-  try {
-    await document.documentElement.requestFullscreen(screen ? { screen, navigationUI: 'hide' } : { navigationUI: 'hide' });
-    return true;
-  } catch (e) { return false; }
-}
-
 // ------------------------------------------------------------ merged canvas (ICE-style)
 // The canvas is the room unfolded flat, in metres: X across (-W/2..W/2),
 // Y from the floor's open edge (-D) through the wall (0..H) to the ceiling's open edge (H+D).
@@ -742,19 +724,6 @@ export function canvasDims(cfg) {
   if (rg.kind === 'halfcube') { const { W, H, D } = cfg.room; return { W, H, D, T: 2 * D + H }; }
   const fl = rg.kind === 'curved' ? rg.geo.floor : rg.kind === 'custom' && rg.bottoms.length ? rg.geo[rg.bottoms[0]] : null;
   return { W: rg.W, T: rg.T, H: rg.geo[rg.master].canvas[3] * rg.T, D: fl ? fl.canvas[3] * rg.T : 0 };
-}
-// a point on a screen -> canvas units
-export function physToCanvas(surface, p, cfg) {
-  const g = rigOf(cfg).geo[surface];
-  if (!g) return [0.5, 0.5];
-  if (g.shape === 'cyl') {
-    const c = g.cyl, a = Math.atan2(p[0] - c.cx, c.cz - p[2]);
-    return surfaceCanvas(g, (a - c.a0) / (c.a1 - c.a0), (p[1] - c.y0) / c.h);
-  }
-  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-  const d = [p[0] - g.O[0], p[1] - g.O[1], p[2] - g.O[2]];
-  const s = dot(d, g.U) / dot(g.U, g.U), t = dot(d, g.V) / dot(g.V, g.V);
-  return [g.canvas[0] + s * g.canvas[2], g.canvas[1] + (1 - t) * g.canvas[3]];
 }
 // ready-made places on the canvas: the whole thing, each screen, and 'main' (the wall or the middle screen)
 export function presets(cfg) {
@@ -784,12 +753,6 @@ export function presetKeys(cfg) {
   if (rg.kind === 'custom') return ['whole', ...(rg.side.length > 1 ? ['walls'] : []), ...rg.names];
   return rg.kind === 'halfcube' ? ['whole', 'wall', 'wallfloor', 'floor', 'ceiling'] : ['whole', ...rg.names];
 }
-// surface bands in canvas units (default orientation of the unfold)
-export function bands(cfg) {
-  const rg = rigOf(cfg);
-  return Object.fromEntries(rg.names.map((n) => { const c = rg.geo[n].canvas; return [n, [c[1], c[1] + c[3]]]; }));
-}
-
 export const MODEL_DEFAULTS = {
   mode: 'showcase', size: 2.4, height: 1.3, distance: 3.2, autoRotate: true,
   scale: 1, speed: 1.6, light: 'studio', ground: true, exposure: 1,
@@ -820,7 +783,6 @@ export function layerFromItem(item, cfg) {
     default: return { ...base, type: 'auto', rect: P.main.rect.slice(), fit: 'fit', glow: false, loop: true, yaw: 0, pitch: 0 };
   }
 }
-export const TYPE_LABEL = { text: 'Text', colour: 'Colour', visual: 'Visual', camera: 'Camera', screen: 'Screen', youtube: 'YouTube', pano: '360°', flat: 'Flat', web: 'Web', cube: 'Cube build', model: '3D model', auto: 'Media' };
 
 // how much of the view a panorama covers, guessed from its shape (degrees across, degrees up/down)
 export function panoCoverage(aspect) {
@@ -858,18 +820,6 @@ export function youtubeId(url) {
   if (m) return m[1];
   return /^[A-Za-z0-9_-]{11}$/.test(String(url || '').trim()) ? String(url).trim() : null;
 }
-
-// the starting code for a Custom visual
-export const VISUAL_TEMPLATE = `// p: the direction (Whole room) or the position (A box)
-// uv: 0 to 1 across the picture, t: time in seconds
-// Your colours: uC1 background, uC2 main, uC3 highlight
-// Helpers: fbm(p), vnoise(p), pal(0..1), rot(angle)
-vec3 art(vec3 p, vec2 uv, float t) {
-  float n = fbm(p * 1.5 + vec3(0.0, 0.0, t * 0.2));
-  float rings = 0.5 + 0.5 * sin(n * 20.0 - t * 2.0);
-  return pal(n) + uC3 * pow(rings, 8.0) * 0.6;
-}
-`;
 
 // cues as steps: a layer shows in the steps listed in its 'steps', or in every step when it has none
 export function inStep(l, step) { return !Array.isArray(l.steps) || !l.steps.length || l.steps.includes(step); }

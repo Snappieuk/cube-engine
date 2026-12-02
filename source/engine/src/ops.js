@@ -275,12 +275,15 @@ vec3 surface(vec3 n, vec3 p, vec2 uv, float t) {
   return colour * (0.25 + 0.75 * lit(n)) + vec3(0.6, 0.8, 1.0) * rim(n, p);
 }
 `;
-export const CODE_START = `// Inputs: P (direction or position), uv (0 to 1), t (time).
-// Read the wired inputs with tex0(uv) and tex1(uv).
-// Helpers: fbm(p), vnoise(p), rot(angle), hueShift(colour, angle)
+export const CODE_START = `// P: the direction (Whole room) or the position (A box)
+// uv: 0 to 1 across the picture, t: time in seconds
+// The layer's colours: uC1 background, uC2 main, uC3 highlight
+// Wired inputs: tex0(uv) and tex1(uv)
+// Helpers: fbm(p), vnoise(p), pal(0 to 1), rot(angle), hueShift(colour, angle)
 vec3 art(vec3 P, vec2 uv, float t) {
-  float n = fbm(P * 2.0 + vec3(0.0, 0.0, t * 0.3));
-  return vec3(0.5 + 0.5 * sin(n * 12.0 + vec3(0.0, 2.0, 4.0) - t));
+  float n = fbm(P * 1.5 + vec3(0.0, 0.0, t * 0.2));
+  float rings = 0.5 + 0.5 * sin(n * 20.0 - t * 2.0);
+  return pal(n) + uC3 * pow(rings, 8.0) * 0.6;
 }
 `;
 

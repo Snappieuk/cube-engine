@@ -1,9 +1,8 @@
-// Cube Engine output window (v4). Every window draws only its own part, so nothing big is copied between windows.
-// role=wall    : the wall display. Owns sound, videos, navigation and cube builds. Sends small sync messages.
-// role=ceiling : the ceiling display. Draws the ceiling itself from the same layers.
-// role=floor   : the floor display. Draws the floor itself from the same layers.
-// role=main    : tiled mode. One window draws all three surfaces (the H9 crops it).
-// role=preview : the small live preview inside the control panel (ceiling, wall and floor unfolded).
+// Engine³ renderer. The same page runs in two places:
+// role=span / main : the canvas window across the displays (main = tiled, one picture the H9 crops). It owns sound,
+//                    video, web pages and cube builds, and reports its state to the control panel.
+// role=preview     : the preview inside the control panel. While the canvas window is open it shows a capture of that
+//                    window, so the preview is exactly what the screens show. While it is closed it plays everything itself.
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { createVisual, setVisualMouse } from './visual.js';
@@ -17,24 +16,24 @@ import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { SURFS, mergeConfig, eyeOf, cornersFor, buildParams, contentUrl, stackLayout, tiledLayout,
-  drawSurfaceLabels, fullscreenOnRole, canvasDims, bands, MODEL_DEFAULTS, PERF, panoCoverage, physToCanvas, resolveProj, presets,
+import { mergeConfig, eyeOf, cornersFor, buildParams, contentUrl, stackLayout, tiledLayout,
+  drawSurfaceLabels, canvasDims, MODEL_DEFAULTS, PERF, panoCoverage, resolveProj, presets,
   rigOf, rigNames, rigMaster, surfacePx, surfacePos, buildsFit, withBackWall, surfaceCanvas, stAxes, stAt, pinsOf, surfLabel } from './shared.js';
 
 const chan = new BroadcastChannel('cube-engine');
 const Q = new URLSearchParams(location.search);
-const ROLE = /^[a-z][a-z0-9]{0,15}$/.test(Q.get('role') || '') ? Q.get('role') : 'main';
-// the window that runs everything: the wall (or the middle screen) window, the single tiled output, or the desktop app's canvas
-const MASTER = ROLE === 'wall' || ROLE === 'main' || ROLE === 'span' || Q.get('master') === '1';
-const SHELL = !!(window.cubeShell && window.cubeShell.isShell) && !PREVIEW_ROLE();
-function PREVIEW_ROLE() { return Q.get('role') === 'preview'; }
-const FOLLOW = !MASTER && ROLE !== 'preview';
+// Two kinds of window run this page: the canvas window the desktop app opens across the displays ('span', or
+// 'main' when everything is tiled into one output), and the preview inside the control panel ('preview').
+const ROLE = ['span', 'main', 'preview'].includes(Q.get('role')) ? Q.get('role') : 'main';
 const PREVIEW = ROLE === 'preview';
+const MASTER = !PREVIEW;   // the canvas window
+const SHELL = MASTER && !!(window.cubeShell && window.cubeShell.isShell);
+// web pages are drawn off-screen by the app and arrive as pictures, in the canvas and in the preview alike
+const WEB = !!(window.cubeShell && window.cubeShell.webCreate);
 let cfg = mergeConfig({});
 const $ = (id) => document.getElementById(id);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const EYE = new THREE.Vector3();
-if (FOLLOW) document.title = `Engine³ – ${ROLE[0].toUpperCase() + ROLE.slice(1)}`;
 if (PREVIEW) document.body.classList.add('preview');
 
 // ============================================================ renderer
@@ -562,7 +561,7 @@ function cornersOf(n) { return cornersFor(n, PREVIEW ? NOROT() : cfg); }
 function computeLayout() {
   const P = PERF[cfg.perf] || PERF.balanced;
   const dpr = devicePixelRatio;
-  scale = PREVIEW ? 1 : FOLLOW ? P.side : P.wall;
+  scale = PREVIEW ? 1 : P.wall;
   const Wc = Math.max(16, Math.round(innerWidth * dpr * scale)), Hc = Math.max(16, Math.round(innerHeight * dpr * scale));
   if (ROLE === 'main') {
     regions = tiledLayout(Wc, Hc, cfg).regions;
@@ -584,16 +583,12 @@ function computeLayout() {
       regions = tiledLayout(Wc, Hc, cfg).regions;
       visible = rigNames(cfg).map((n) => { const r = regions[n]; return { name: n, rect: { x: r.x / Wc * innerWidth, y: r.y / Hc * innerHeight, w: r.w / Wc * innerWidth, h: r.h / Hc * innerHeight } }; });
     }
-  } else if (PREVIEW) {
-    const b = bands(cfg);
+  } else {
     regions = {};
     // the canvas, unfolded, fills the preview
     const rg = rigOf(cfg);
     for (const n of rg.names) { const c = rg.geo[n].canvas; regions[n] = { x: Math.round(c[0] * Wc), y: Math.round(c[1] * Hc), w: Math.round(c[2] * Wc), h: Math.round(c[3] * Hc) }; }
     visible = [];
-  } else {
-    regions = { [ROLE]: { x: 0, y: 0, w: Wc, h: Hc } };
-    visible = [{ name: ROLE, rect: { x: 0, y: 0, w: innerWidth, h: innerHeight } }];
   }
   const size = renderer.getSize(new THREE.Vector2());
   if (size.x !== Wc || size.y !== Hc) renderer.setSize(Wc, Hc, false);
@@ -614,20 +609,16 @@ function ptrRegions() {
 }
 function wallRect() { const v = visible.find((x) => x.name === rigMaster(cfg)); return v ? v.rect : { x: 0, y: 0, w: innerWidth, h: innerHeight }; }
 
-// cube builds draw one canvas covering all three surfaces. Only the master window hosts them.
+// Cube builds draw one canvas covering the back wall, floor and ceiling. The canvas window shows it where the
+// screens are. The preview, while it plays everything itself, runs it hidden in a stacked layout and shows each part.
 let BL = null, view = { sx: 1, sy: 1, tx: 0, ty: 0 };
 function computeBuildLayout() {
-  if (!MASTER) return;
-  if (ROLE === 'span') {
+  if (PREVIEW) { BL = stackLayout(cfg); view = { sx: 1, sy: 1, tx: 0, ty: 0 }; }
+  else if (ROLE === 'span') {
     const regionsCss = {};
     for (const v of visible) regionsCss[v.name] = { x: Math.round(v.rect.x), y: Math.round(v.rect.y), w: Math.round(v.rect.w), h: Math.round(v.rect.h) };
     BL = { Wc: innerWidth, Hc: innerHeight, regions: withBackWall(cfg, regionsCss) };
     view = { sx: 1, sy: 1, tx: 0, ty: 0 };
-  } else if (ROLE !== 'main') {
-    BL = stackLayout(cfg);
-    const w = BL.regions[rigMaster(cfg)];
-    const sx = innerWidth / w.w, sy = innerHeight / w.h;
-    view = { sx, sy, tx: -w.x * sx, ty: -w.y * sy };
   } else {
     const dpr = devicePixelRatio;
     BL = tiledLayout(Math.round(innerWidth * dpr), Math.round(innerHeight * dpr), cfg);
@@ -640,7 +631,7 @@ function computeBuildLayout() {
 let defs = [];
 const rt = new Map();
 let testOn = false;
-let fade = 0, fadeTarget = 1;
+let fade = 0;
 let muted = false;
 let dirty = true;
 const nav = { pos: new THREE.Vector3(), yaw: 0, v: { fwd: 0, strafe: 0, turn: 0, rise: 0 }, vt: 0, owner: null };
@@ -656,17 +647,15 @@ async function fadeTo(to, ms, gen) {
   for (;;) {
     if (gen !== cueGen) return false;
     const k = Math.min(1, (performance.now() - t0) / Math.max(1, ms));
-    fade = fadeTarget = from + (to - from) * (k * k * (3 - 2 * k));
-    dirty = true; sendSync(false);
+    fade = from + (to - from) * (k * k * (3 - 2 * k));
+    dirty = true;
     if (k >= 1) return true;
     await sleep(16);
   }
 }
-// each slide deck in a cue goes to the slide the cue was saved on
-function cueSlides(at) { for (const d of defs) { const r = rt.get(d.id); if (r && r.slides && r.loaded) gotoSlide(r, at === 'end' ? r.slides.files.length - 1 : d.slide | 0); } }
 async function startCue(m) {
   const gen = ++cueGen;
-  if (m.trans !== 'fade') { setLayers(m.layers || []); fade = fadeTarget = 1; dirty = true; sendSync(true); return; }
+  if (m.trans !== 'fade') { setLayers(m.layers || []); fade = 1; dirty = true; return; }
   const half = Math.max(50, (m.dur || 0.8) * 500);
   if (!(await fadeTo(0, half * fade, gen))) return;
   setLayers(m.layers || []);
@@ -740,7 +729,6 @@ function pageUrl(d) {
   if (pageMode(d) === 'game') url = /[?&]mode=/.test(url) ? url.replace(/([?&]mode=)[^&#]*/, '$1desktop') : url + (url.includes('?') ? '&' : '?') + 'mode=desktop';
   return url;
 }
-const directUrl = pageUrl;
 // where the page goes in this window: the box round every part of the screens it covers
 function directBox(d) {
   const rect = directRect(d), rg = rigOf(cfg), e = 1e-4;
@@ -772,10 +760,9 @@ function hookDirectFrame(f) {
     win.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape' || e.shiftKey || win.document.pointerLockElement) return;
       e.preventDefault(); e.stopImmediatePropagation();
-      if (SHELL && window.cubeShell.hideCanvas) window.cubeShell.hideCanvas();
-      else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      if (SHELL) window.cubeShell.hideCanvas();
     }, true);
-    if (MASTER && !PREVIEW && !arranging() && frontDirect() === f) try { win.focus(); } catch (e) { /* ignore */ }
+    if (MASTER && !arranging() && frontDirect() === f) try { win.focus(); } catch (e) { /* ignore */ }
   });
 }
 // The size of a visual's picture. Whole room: a 360 picture as sharp as the screens, of which only the part on
@@ -804,7 +791,7 @@ function soundLevel() {
       const ac = new AudioContext(), an = ac.createAnalyser();
       an.fftSize = 1024; ac.createMediaStreamSource(st).connect(an);
       sound.an = an; sound.buf = new Float32Array(an.fftSize);
-    }).catch(() => { toast('Visuals cannot hear any sound: no microphone or line-in was found.', 5000); });
+    }).catch(() => { toast('Visuals cannot hear any sound: no microphone or line-in was found', 5000); });
   }
   if (sound.an) {
     sound.an.getFloatTimeDomainData(sound.buf);
@@ -814,72 +801,43 @@ function soundLevel() {
   }
   return sound.level;
 }
-// a drag across a visual box, from canvas point a to b, as the new pan of its pattern
-function visualPan(d, a, b) {
-  const { W, T } = canvasDims(cfg), r = d.rect || [0, 0, 1, 1];
-  const asp = (r[2] * W) / Math.max(1e-6, r[3] * T), o = d.visual || {}, p = o.pan || [0, 0];
-  return [p[0] + (b[0] - a[0]) / r[2] * asp, p[1] - (b[1] - a[1]) / r[3]];
-}
 const visualFps = () => (PREVIEW && canvasOpen() ? 10 : 30);
 function srcKey(d) { return [d.type === 'visual' ? 'vis-' + ((d.visual || {}).fill || 'room') : '', pageMode(d), directMode(d) ? 'direct' : '', d.type === 'auto' || d.type === 'pano' || d.type === 'flat' ? 'media' : d.type, d.src, d.url, (d.files || []).join('|'), d.media, d.yt, d.type === 'web' ? (d.as === 'pano' ? 'pano' + (d.res || '') : 'flat') : ''].join('#'); }
-function toast(msg, ms = 4000) {
+// a short message in the middle of the main screen (canvas only)
+function toast(msg, ms = 2500) {
   if (PREVIEW) return;
-  const t = $('toast'); t.textContent = msg; t.style.display = 'block';
-  clearTimeout(toast._h); toast._h = setTimeout(() => { t.style.display = 'none'; }, ms);
+  const el = $('toast');
+  const v = visible.find((x) => x.name === rigMaster(cfg)) || visible[0];
+  if (v) { el.style.left = (v.rect.x + v.rect.w / 2) + 'px'; el.style.top = (v.rect.y + v.rect.h * 0.82) + 'px'; }
+  el.textContent = msg; el.classList.add('on');
+  clearTimeout(toast._h); toast._h = setTimeout(() => el.classList.remove('on'), ms);
 }
 function disposeRt(r) {
   if (!r) return;
   r.dead = true;
   if (r.live) { r.live.getTracks().forEach((t) => t.stop()); r.live = null; }
   if (r.vis) { r.vis.dispose(); r.vis = null; }
-  if (r.page) { clearInterval(r.page.poll); if (r.page.frame) r.page.frame.remove(); if (r.relayStream) r.relayStream.getTracks().forEach((t) => t.stop()); r.page = null; }
+  if (r.page) { clearInterval(r.page.poll); if (r.page.frame) r.page.frame.remove(); if (r.pageStream) r.pageStream.getTracks().forEach((t) => t.stop()); r.page = null; }
   if (r.yt) {
     clearInterval(r.yt.poll);
     if (r.yt.frame) { r.yt.frame.remove(); r.video = null; }
-    if (r.yt.pc) { try { r.yt.pc.close(); } catch (e) { /* ignore */ } chan.postMessage({ t: 'rtcBye', peer: r.yt.peer }); }
     if (r.video && r.video.srcObject) r.video.srcObject = null;
   }
   if (r.video) { r.video.pause(); if (r.video.srcObject) r.video.srcObject = null; else { r.video.removeAttribute('src'); r.video.load(); } }
   if (r.tex) r.tex.dispose();
   if (r.slides) r.slides.texs.forEach((t) => t && t.dispose && t.dispose());
   if (r.iframe) r.iframe.remove();
-  if (r.web && SHELL) { window.cubeShell.webDestroy(r.id); r.web = null; }
+  if (r.web) { window.cubeShell.webDestroy(r.id); r.web = null; }
   if (r.pivot) { r.pivot.parent && r.pivot.parent.remove(r.pivot); r.pivot.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
   dirty = true;
 }
-// the master window, from a cube window (opened by the control panel) or the preview (inside it)
-let masterWin = null;
-function findMaster() {
-  if (MASTER) return window;
-  try { if (masterWin && !masterWin.closed && masterWin.__cube) return masterWin; } catch (e) { masterWin = null; }
-  const host = PREVIEW ? window.parent : window.opener;
-  try { const w = host && host.__cubeWins && (host.__cubeWins.master || host.__cubeWins.wall); if (w && !w.closed && w.__cube) { masterWin = w; return w; } } catch (e) { /* ignore */ }
-  return null;
-}
-// a follower takes the master's video frames instead of decoding the file again, so all surfaces stay in sync
-async function followerVideo(d, r) {
-  const v = document.createElement('video');
-  v.muted = true; v.playsInline = true; v.autoplay = true;
-  const t0 = performance.now();
-  while (!r.dead && performance.now() - t0 < 8000) {
-    const m = findMaster();
-    let s = null;
-    try { s = m && m.__cube.videoStream(d.id); } catch (e) { s = null; }
-    if (s) { v.srcObject = s; break; }
-    await new Promise((res) => setTimeout(res, 300));
-  }
-  if (!v.srcObject) { v.src = contentUrl(d.src); v.loop = true; }   // no master: play our own silent copy
-  await new Promise((res, rej) => {
-    if (v.readyState >= 2 && v.videoWidth) { res(); return; }
-    v.addEventListener('loadeddata', res, { once: true });
-    v.addEventListener('error', () => rej(new Error('This video could not be played.')), { once: true });
-  });
-  v.play().catch(() => {});
-  return v;
-}
+// One rule for every kind of content: the canvas window plays it. The preview plays it only while the canvas window
+// is closed. While the canvas is open the preview shows the canvas window itself (see the mirror), so it loads nothing.
 async function createRt(d) {
   const r = { id: d.id, key: srcKey(d), kind: d.type, loaded: false, error: '', aspect: 16 / 9, spin: { yaw: 0, pitch: 0, zoom: 0, auto: 0 } };
   rt.set(d.id, r);
+  if (PREVIEW && !(await previewPlays(r))) { r.loaded = true; r.kind = 'none'; dirty = true; return; }
+  if (r.dead) return;
   try {
     if (d.type === 'youtube') {
       await createYouTube(d, r);
@@ -899,15 +857,14 @@ async function createRt(d) {
       if (r.dead) return;
     } else if (d.type === 'web' && directMode(d)) {
       r.direct = true; r.kind = 'flat';
-      if (MASTER && !PREVIEW) r.iframe = makeFrame(directUrl(d), 'web');
-      else if (PREVIEW_SHELL && await hostHere(r)) { if (r.dead) return; r.iframe = makeFrame(directUrl(d), 'web'); }
-      if (r.iframe) { r.iframe.classList.add('direct'); hookDirectFrame(r.iframe); }
+      r.iframe = makeFrame(pageUrl(d), 'web'); r.iframe.classList.add('direct'); hookDirectFrame(r.iframe);
       r.loaded = true; placeFrames();
     } else if (d.type === 'web' && pageMode(d) === '360') {
       await createPanoPage(d, r);
       if (r.dead) return;
-    } else if (d.type === 'web' && SHELL && MASTER) {
-      // desktop app: the page is rendered off-screen and its pixels arrive as frames, so it can go anywhere on the canvas
+    } else if (d.type === 'web') {
+      // the page is rendered off-screen by the app and its pixels arrive as frames, so it can go anywhere on the canvas
+      if (!WEB) throw new Error('Web pages need the Engine³ desktop app.');
       const [pw, ph] = webPageSize(d);
       r.web = { w: pw, h: ph, url: pageUrl(d), zoom: d.zoom || 100 };
       r.tex = makeWebTexture(pw, ph);
@@ -916,10 +873,10 @@ async function createRt(d) {
       r.loaded = true;
     } else if (d.type === 'cube' && !buildsFit(cfg)) {
       throw new Error('Cube builds were made for the older one-wall layout and do not run on this setup yet.');
-    } else if (d.type === 'cube' || d.type === 'web') {
-      if (MASTER) r.iframe = makeFrame(d.type === 'cube' ? cubeSrc(d) : pageUrl(d), d.type);
-      else if (d.type === 'web' && PREVIEW_SHELL && await hostHere(r)) { if (r.dead) return; r.iframe = makeFrame(pageUrl(d), 'web'); placeFrames(); }
-      r.loaded = true;
+    } else if (d.type === 'cube') {
+      // a cube build is one hidden frame covering every surface
+      r.iframe = makeFrame(cubeSrc(d), 'cube');
+      r.loaded = true; placeFrames();
     } else if (d.type === 'model') {
       const { obj, animations } = await loadModel(d.src);
       if (r.dead) return;
@@ -937,20 +894,14 @@ async function createRt(d) {
       r.kind = 'flat'; r.loaded = true;
       preloadSlide(r, i0 + 1); preloadSlide(r, i0 - 1);
     } else if (d.media === 'video') {
-      let v;
-      if (MASTER) {
-        v = document.createElement('video');
-        v.src = contentUrl(d.src); v.loop = d.loop !== false; v.playsInline = true; v.preload = 'auto'; v.volume = cfg.volume; v.muted = muted || !!d.muted;
-        await new Promise((res, rej) => {
-          v.addEventListener('loadeddata', res, { once: true });
-          v.addEventListener('error', () => rej(new Error('This video format could not be played. Try H.264 MP4.')), { once: true });
-        });
-        if (r.dead) { v.removeAttribute('src'); return; }
-        try { await v.play(); } catch (e) { v.muted = true; try { await v.play(); toast('Sound is muted by the browser. Click the wall window once to allow sound.'); } catch (e2) { /* ignore */ } }
-      } else {
-        v = await followerVideo(d, r);
-        if (r.dead) { v.srcObject = null; return; }
-      }
+      const v = document.createElement('video');
+      v.src = contentUrl(d.src); v.loop = d.loop !== false; v.playsInline = true; v.preload = 'auto'; v.volume = cfg.volume; v.muted = muted || !!d.muted;
+      await new Promise((res, rej) => {
+        v.addEventListener('loadeddata', res, { once: true });
+        v.addEventListener('error', () => rej(new Error('This video format could not be played. Try H.264 MP4.')), { once: true });
+      });
+      if (r.dead) { v.removeAttribute('src'); return; }
+      try { await v.play(); } catch (e) { v.muted = true; try { await v.play(); } catch (e2) { /* ignore */ } }
       r.video = v; r.aspect = v.videoWidth / v.videoHeight;
       r.tex = prepTex(new THREE.VideoTexture(v));
       r.tex.generateMipmaps = false; r.tex.minFilter = THREE.LinearFilter;   // mipmapping a 4K video every frame is expensive
@@ -964,7 +915,7 @@ async function createRt(d) {
     if (d.type === 'pano' || d.type === 'flat') r.kind = d.type;
     if (d.type === 'youtube') r.kind = d.as === 'flat' ? 'flat' : 'pano';
     if (d.type === 'camera' || d.type === 'screen') r.kind = d.as === 'pano' ? 'pano' : 'flat';
-    if (r.kind === 'model' && MASTER && modelOpts(d).mode === 'walk') resetWalk(d, r);
+    if (r.kind === 'model' && modelOpts(d).mode === 'walk') resetWalk(d, r);
   } catch (e) {
     r.error = (e && e.message) || 'Could not load this item';
     toast(`${d.name}: ${r.error}`, 6000);
@@ -1047,10 +998,6 @@ function panoPageAuto(d) {
   return [W, W / 2, cube];
 }
 async function createPanoPage(d, r) {
-  if (!(SHELL && MASTER) && !(await hostHere(r))) {
-    if (PREVIEW_SHELL) { await previewRelay(d, r, 'Starting the 360 page'); return; }
-    throw new Error('360 web pages need the Engine³ desktop app.');
-  }
   let url = d.url || location.origin + contentUrl(d.src);
   // Igloo mode, and a cube camera sharp enough for the detail chosen (unless the address already sets them)
   const [W, H, cubeRes] = d.res === 'max' ? [7680, 3840, 2048] : d.res === 'high' ? [4096, 2048, 2048] : d.res === 'low' ? [2048, 1024, 1024] : d.res === 'std' ? [3072, 1536, 1536] : panoPageAuto(d);
@@ -1082,7 +1029,7 @@ async function createPanoPage(d, r) {
     if (k && k !== r.page.canvas) usePageCanvas(r, k);
     try { if (f.contentWindow.__cubeCull !== r.page.cull) { r.page.cull.key = ''; hookGL(f.contentWindow, r.page.cull); } } catch (e) { /* ignore */ }   // reloaded
   }, 1000);
-  r.kind = 'pano'; r.relay = true; r.loaded = true;
+  r.kind = 'pano'; r.loaded = true;
 }
 // ---- only draw what the screens show
 // A 360 game draws a whole 360 picture (and its bloom) even where no screen is looking. The page is on our own
@@ -1239,8 +1186,8 @@ function panoPpd(d) {
 function usePageCanvas(r, c) {
   r.page.canvas = c;
   r.aspect = c.width / c.height;
-  if (r.relayStream) r.relayStream.getTracks().forEach((t) => t.stop());
-  r.relayStream = null;
+  if (r.pageStream) r.pageStream.getTracks().forEach((t) => t.stop());
+  r.pageStream = null;
   // A page on our own address: copy each finished frame straight from its canvas into the engine's texture, on the
   // graphics card, the moment the game has drawn it (before the browser clears it). No video capture is involved.
   let hooked = false; try { hooked = r.page.frame.contentWindow.__cubeCull === r.page.cull; } catch (e) { hooked = false; }
@@ -1258,17 +1205,16 @@ function usePageCanvas(r, c) {
   }
   // another address: the picture comes through a capture stream instead
   if (r.page.cull) r.page.cull.onFrame = null;
-  try { r.relayStream = c.captureStream(); } catch (e) { r.relayStream = null; }
-  if (!r.relayStream) return;
+  try { r.pageStream = c.captureStream(); } catch (e) { r.pageStream = null; }
+  if (!r.pageStream) return;
   const v = r.video || document.createElement('video');
   v.muted = true; v.playsInline = true; v.autoplay = true;
-  v.srcObject = r.relayStream; v.play().catch(() => {});
+  v.srcObject = r.pageStream; v.play().catch(() => {});
   if (r.video !== v) {
     r.video = v;
     if (r.tex) r.tex.dispose();
     r.tex = prepTex(new THREE.VideoTexture(v)); r.tex.generateMipmaps = false; r.tex.minFilter = THREE.LinearFilter;
   }
-  for (const [, e] of rtcPeers) if (e.id === r.id && r.relayStream) { const tr = r.relayStream.getVideoTracks()[0]; const snd = e.pc.getSenders()[0]; if (tr && snd) { e.track = tr; snd.replaceTrack(tr).catch(() => {}); } }
 }
 // the 360 page in front, if it is the 3D item showing
 function frontPage() {
@@ -1335,31 +1281,15 @@ function forwardKey(frame, e, type) {
 }
 
 // ============================================================ camera and screen layers
-// A camera or capture card is opened by the canvas window. In the desktop app the preview gets the picture over the
-// same local link as YouTube, so a capture card is never opened twice. The browser version opens it in each window.
+// A camera, capture card or captured window is opened by whichever window is playing the content, so never twice.
 async function createLive(d, r) {
-  const relayed = PREVIEW_SHELL && !(await hostHere(r));
-  if (relayed || (d.type === 'screen' && !(SHELL && MASTER) && !PREVIEW_SHELL)) {
-    if (!relayed) throw new Error('Screen capture needs the Engine³ desktop app.');
-    await previewRelay(d, r, d.type === 'screen' ? 'Starting the screen capture' : 'Starting the camera');
-    return;
-  }
   let stream;
   try {
     if (d.type === 'screen') {
       stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: d.source, maxWidth: 3840, maxHeight: 2160, maxFrameRate: 30 } } });
     } else {
       const v = { width: { ideal: 3840 }, height: { ideal: 2160 }, frameRate: { ideal: 30 } };
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: d.device ? { ...v, deviceId: { exact: d.device } } : v });
-      } catch (e) {
-        // camera ids differ between windows in a browser: find the same camera by its name instead
-        if (!d.deviceLabel) throw e;
-        const tmp = await navigator.mediaDevices.getUserMedia({ video: true }); tmp.getTracks().forEach((t) => t.stop());
-        const cam = (await navigator.mediaDevices.enumerateDevices()).find((x) => x.kind === 'videoinput' && x.label === d.deviceLabel);
-        if (!cam) throw e;
-        stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...v, deviceId: { exact: cam.deviceId } } });
-      }
+      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: d.device ? { ...v, deviceId: { exact: d.device } } : v });
     }
   } catch (e) {
     throw new Error(d.type === 'screen' ? 'That window or screen could not be captured. It may have been closed. Pick it again.'
@@ -1370,7 +1300,7 @@ async function createLive(d, r) {
   v.muted = true; v.playsInline = true; v.srcObject = stream;
   await new Promise((res) => { v.onloadeddata = res; setTimeout(res, 5000); });
   v.play().catch(() => {});
-  r.video = v; r.live = stream; r.relay = true;
+  r.video = v; r.live = stream;
   const upd = () => { if (v.videoWidth) { r.aspect = v.videoWidth / v.videoHeight; dirty = true; } };
   upd(); v.addEventListener('resize', upd);
   r.tex = prepTex(new THREE.VideoTexture(v)); r.tex.generateMipmaps = false; r.tex.minFilter = THREE.LinearFilter;
@@ -1382,35 +1312,7 @@ async function createLive(d, r) {
 // Like Igloo's YouTube player: the normal YouTube embed plays in a hidden frame behind the canvas, adverts included,
 // and the engine draws the frames of its video onto the cube with the right 360 projection.
 // The desktop app turns off the cross-origin wall for the canvas window so the engine can reach that video.
-function ytPlaceholder(text, flat) {
-  if (flat) {
-    const c = document.createElement('canvas'); c.width = 1280; c.height = 720;
-    const g = c.getContext('2d');
-    g.fillStyle = '#141414'; g.fillRect(0, 0, 1280, 720);
-    g.strokeStyle = '#2c2c2c'; g.lineWidth = 4; g.strokeRect(2, 2, 1276, 716);
-    g.fillStyle = '#9a9a9a'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    let px = 46; g.font = `600 ${px}px Segoe UI, sans-serif`;
-    while (px > 12 && g.measureText(text).width > 1180) { px -= 2; g.font = `600 ${px}px Segoe UI, sans-serif`; }
-    g.fillText(text, 640, 360);
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-    return t;
-  }
-  const c = document.createElement('canvas'); c.width = 2048; c.height = 1024;
-  const g = c.getContext('2d');
-  g.fillStyle = '#14161a'; g.fillRect(0, 0, 2048, 1024);
-  g.strokeStyle = '#2a2e36'; g.lineWidth = 2;
-  for (let x = 0; x <= 2048; x += 64) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 1024); g.stroke(); }
-  for (let y = 0; y <= 1024; y += 64) { g.beginPath(); g.moveTo(0, y); g.lineTo(2048, y); g.stroke(); }
-  g.fillStyle = '#c8ccd4'; g.textAlign = 'center';
-  let px = 44; g.font = `600 ${px}px Segoe UI, sans-serif`;
-  while (px > 12 && g.measureText(text).width > 440) { px -= 2; g.font = `600 ${px}px Segoe UI, sans-serif`; }
-  for (let k = 0; k < 4; k++) g.fillText(text, 256 + k * 512, 520);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-// ---- in the desktop app the preview runs YouTube, 360 pages, cameras and screens itself while the canvas window
-// is closed. When the canvas opens it takes the canvas's picture instead, so nothing runs twice.
-const PREVIEW_SHELL = PREVIEW && (() => { try { return !!(window.parent && window.parent.cubeShell); } catch (e) { return false; } })();
+// ---- is the canvas window open? The preview hears its status messages, and a goodbye when it closes.
 let canvasSeen = 0;
 const previewBorn = performance.now();
 // The canvas says when it closes. Until then a busy canvas that is slow to report still counts as open, so the
@@ -1430,10 +1332,14 @@ const mirrorMat = new THREE.ShaderMaterial({
   depthTest: false, depthWrite: false,
 });
 const mirrorQuad = new FullScreenQuad(mirrorMat);
+// the control panel captures the canvas window; the preview plays the same stream in its own video element
+const mirrorEl = PREVIEW ? Object.assign(document.createElement('video'), { muted: true, autoplay: true, playsInline: true }) : null;
 function mirrorVideo() {
-  if (!PREVIEW_SHELL || !canvasOpen() || !canvasLayout) return null;
-  let v = null; try { v = window.parent.__canvasVideo; } catch (e) { return null; }
-  return v && v.readyState >= 2 && v.videoWidth ? v : null;
+  if (!PREVIEW || !canvasOpen() || !canvasLayout) return null;
+  let src = null; try { src = window.parent.__canvasVideo && window.parent.__canvasVideo.srcObject; } catch (e) { return null; }
+  if (!src) return null;
+  if (mirrorEl.srcObject !== src) { mirrorEl.srcObject = src; mirrorEl.play().catch(() => {}); }
+  return mirrorEl.readyState >= 2 && mirrorEl.videoWidth ? mirrorEl : null;
 }
 // where each corner of the upright surface ended up inside its region on the canvas, after the screen's turn and flip
 function mirrorCorners(n) {
@@ -1448,36 +1354,33 @@ function mirrorCorners(n) {
 }
 function drawMirror(n, v) {
   const L = canvasLayout.vis.get(n); if (!L) return false;
-  if (!mirrorTex || mirrorTex.image !== v) { if (mirrorTex) mirrorTex.dispose(); mirrorTex = new THREE.Texture(v); mirrorTex.minFilter = THREE.LinearFilter; mirrorTex.generateMipmaps = false; mirrorTex.colorSpace = THREE.NoColorSpace; }
-  mirrorTex.needsUpdate = true;
+  if (!mirrorTex) { mirrorTex = new THREE.VideoTexture(v); mirrorTex.minFilter = THREE.LinearFilter; mirrorTex.generateMipmaps = false; mirrorTex.colorSpace = THREE.NoColorSpace; }
   const [W, H] = canvasLayout.win, u = mirrorMat.uniforms, Q = mirrorCorners(n);
   u.uTex.value = mirrorTex; u.uRect.value.set(L[0] / W, L[1] / H, L[2] / W, L[3] / H);
   u.uQ0.value.fromArray(Q[0]); u.uQ1.value.fromArray(Q[1]); u.uQ2.value.fromArray(Q[2]); u.uQ3.value.fromArray(Q[3]);
   mirrorQuad.render(renderer);
   return true;
 }
-async function hostHere(r) {
-  if (!PREVIEW_SHELL) return false;
+// The preview plays content only while the canvas window is closed. Just after it starts it waits a moment to hear
+// from an open canvas, so it never starts a second copy of a game or video alongside it.
+async function previewPlays(r) {
   while (performance.now() - previewBorn < 1500 && !canvasOpen()) await new Promise((res) => setTimeout(res, 100));
-  r.hostedHere = !canvasOpen();
-  return r.hostedHere;
+  r.previewPlays = !canvasOpen();
+  return r.previewPlays;
 }
-if (PREVIEW_SHELL) {
+// when the canvas opens or closes, the preview drops or loads its own copy of everything
+if (PREVIEW) {
   setInterval(() => {
     const open = canvasOpen();
     for (const d of defs) {
       const r = rt.get(d.id);
-      if (!r || r.hostedHere === undefined || r.dead) continue;
-      if (r.hostedHere === open) { disposeRt(r); rt.delete(d.id); createRt(d); }   // the canvas opened or closed
+      if (!r || r.previewPlays === undefined || r.dead) continue;
+      if (r.previewPlays === open) { disposeRt(r); rt.delete(d.id); createRt(d); }
     }
   }, 1000);
 }
 async function createYouTube(d, r) {
   r.ytId = d.yt;
-  if (!(SHELL && MASTER) && !(await hostHere(r))) {
-    if (PREVIEW) { previewYouTube(d, r); return; }
-    throw new Error('YouTube needs the Engine³ desktop app.');
-  }
   const id = encodeURIComponent(d.yt);
   const f = document.createElement('iframe');
   f.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture';
@@ -1529,120 +1432,10 @@ function ytUse(r, v) {
   if (r.tex) r.tex.dispose();
   const d = defs.find((x) => rt.get(x.id) === r);
   r.video = v; v.volume = cfg.volume; if (muted || r.userMuted || (d && d.muted)) v.muted = true;
-  // the player loads new media into the same element between the advert and the video: send the preview the new picture
-  const resend = () => { if (r.video !== v) return; for (const [, e] of rtcPeers) if (e.id === r.id) rtcTrack(e, r); };
-  v.addEventListener('loadeddata', resend); v.addEventListener('playing', resend);
   r.aspect = v.videoWidth / Math.max(1, v.videoHeight);
   r.tex = prepTex(new THREE.VideoTexture(v));
   r.tex.generateMipmaps = false; r.tex.minFilter = THREE.LinearFilter;
-  r.vstream = null;
-  for (const [, e] of rtcPeers) if (e.id === r.id) rtcTrack(e, r);
 }
-// ---- live picture in the control panel's preview
-// The YouTube video only plays in the canvas window. That window sends its picture to the preview with WebRTC,
-// on this PC only, so the preview shows the real video, adverts included, in step with the cube.
-const rtcPeers = new Map();
-const iceDone = (pc) => new Promise((res) => {
-  if (pc.iceGatheringState === 'complete') { res(); return; }
-  const t = setTimeout(res, 2500);
-  pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); res(); } });
-});
-function rtcTrack(e, r) {
-  let track = null;
-  try { track = r.video.captureStream().getVideoTracks()[0]; } catch (err) { track = null; }
-  const snd = e.pc.getSenders()[0];
-  if (track && snd) { e.track = track; snd.replaceTrack(track).catch(() => {}); }
-}
-async function rtcOffer(m) {
-  const r = rt.get(m.id);
-  if (!r || !(r.yt || r.relay) || !(r.video || r.relayStream || (r.page && r.page.canvas))) return;
-  let stream;
-  // the preview's copy of a 360 page is taken at 10 frames a second, only while the preview asks for it
-  try { stream = r.relayStream || (r.page && r.page.canvas && !r.video ? (r.relayStream = r.page.canvas.captureStream(10)) : r.video.captureStream()); } catch (e) { return; }
-  const track = stream.getVideoTracks()[0];
-  if (!track) return;
-  const old = rtcPeers.get(m.peer); if (old) old.pc.close();
-  const pc = new RTCPeerConnection({ iceServers: [] });
-  const sender = pc.addTrack(track, stream);
-  const e = { pc, id: m.id, track };
-  rtcPeers.set(m.peer, e);
-  pc.addEventListener('connectionstatechange', () => { if (['failed', 'closed'].includes(pc.connectionState)) { rtcPeers.delete(m.peer); try { pc.close(); } catch (err) { /* ignore */ } } });
-  await pc.setLocalDescription(await pc.createOffer());
-  await iceDone(pc);
-  // the control panel's preview is a small guide: about 1280 across at 15 a second, so encoding it costs little
-  try {
-    const w = (track.getSettings && track.getSettings().width) || (r.video && r.video.videoWidth) || 1280;
-    const prm = sender.getParameters();
-    prm.encodings = [{ ...(prm.encodings && prm.encodings[0]), maxBitrate: 2500000, maxFramerate: 15, scaleResolutionDownBy: Math.max(1, w / 1280) }];
-    await sender.setParameters(prm);
-  } catch (err) { /* ignore */ }
-  chan.postMessage({ t: 'rtcOffer', peer: m.peer, id: m.id, sdp: pc.localDescription.sdp });
-}
-function previewYouTube(d, r) { return previewRelay(d, r, 'Starting YouTube'); }
-async function previewRelay(d, r, waiting) {
-  if (PREVIEW_SHELL && r.hostedHere === undefined) r.hostedHere = false;
-  r.yt = { frame: null, ad: false, proj: null, peer: 'p' + Math.random().toString(36).slice(2), pc: null, preview: true, waiting };
-  r.yt.flat = d.as !== 'pano';
-  r.tex = ytPlaceholder(waiting, r.yt.flat);
-  r.aspect = r.yt.flat ? 16 / 9 : 2; r.kind = d.as === 'flat' ? 'flat' : 'pano'; r.loaded = true;
-  dirty = true;
-  // ask the canvas window for the picture, and ask again if the canvas is reopened
-  while (!r.dead) {
-    const pc = r.yt.pc;
-    const live = pc && ['new', 'connecting', 'connected'].includes(pc.connectionState) && (pc.connectionState !== 'new' || performance.now() - r.yt.asked < 4000);
-    if (!live) { r.yt.asked = performance.now(); chan.postMessage({ t: 'rtcWant', id: d.id, peer: r.yt.peer }); }
-    await new Promise((res) => setTimeout(res, 3000));
-  }
-}
-async function rtcAnswer(m) {
-  const r = [...rt.values()].find((x) => x.yt && x.yt.peer === m.peer);
-  if (!r || r.dead) return;
-  if (r.yt.pc) { try { r.yt.pc.close(); } catch (e) { /* ignore */ } }
-  const pc = new RTCPeerConnection({ iceServers: [] });
-  r.yt.pc = pc;
-  pc.addEventListener('track', (e) => {
-    const v = document.createElement('video');
-    v.muted = true; v.playsInline = true; v.autoplay = true;
-    v.srcObject = e.streams[0] || new MediaStream([e.track]);
-    const use = () => {
-      if (r.dead || !v.videoWidth) return;
-      r.aspect = v.videoWidth / v.videoHeight;
-      if (r.video !== v) {
-        if (r.tex) r.tex.dispose();
-        r.video = v;
-        r.tex = prepTex(new THREE.VideoTexture(v)); r.tex.generateMipmaps = false; r.tex.minFilter = THREE.LinearFilter;
-      }
-      dirty = true;
-    };
-    v.addEventListener('loadeddata', use); v.addEventListener('resize', use);
-    v.play().catch(() => {});
-  });
-  pc.addEventListener('connectionstatechange', () => {
-    if (['failed', 'closed', 'disconnected'].includes(pc.connectionState) && r.yt.pc === pc && !r.dead) {
-      if (r.tex) r.tex.dispose();
-      r.video = null; r.tex = ytPlaceholder(r.yt.waiting, r.yt.flat); r.aspect = r.yt.flat ? 16 / 9 : 2; dirty = true;
-    }
-  });
-  await pc.setRemoteDescription({ type: 'offer', sdp: m.sdp });
-  await pc.setLocalDescription(await pc.createAnswer());
-  await iceDone(pc);
-  chan.postMessage({ t: 'rtcReply', peer: m.peer, sdp: pc.localDescription.sdp });
-}
-// the preview follows the canvas: adverts flat on the wall, and the projection the canvas found in the picture
-function previewStatus(m) {
-  if (!m.layers) return;
-  for (const [id, st] of Object.entries(m.layers)) {
-    const r = rt.get(id), d = defs.find((x) => x.id === id);
-    if (!r || !r.yt || !r.yt.preview || !d || d.type !== 'youtube') continue;
-    const ad = !!st.ad, proj = st.proj || null;
-    if (ad !== r.yt.ad || JSON.stringify(proj) !== JSON.stringify(r.yt.proj)) {
-      r.yt.ad = ad; r.yt.proj = proj;
-      r.kind = ad || d.as === 'flat' ? 'flat' : 'pano';
-      dirty = true;
-    }
-  }
-}
-
 // YouTube streams most 360 videos as a cubemap in a 16:9 frame, but some as a stretched equirectangular picture.
 // The frame shape cannot tell them apart, so look at the picture: a cubemap has hard seams between its two rows of faces.
 const detCanvas = document.createElement('canvas'); detCanvas.width = 192; detCanvas.height = 108;
@@ -1714,8 +1507,6 @@ function ytPoll(id) {
   const changed = ad !== r.yt.ad || Math.abs(asp - r.aspect) > 0.01 || title !== r.yt.title;
   if ((ad !== r.yt.ad && !ad) || (!ad && (r.yt.qn = (r.yt.qn || 0) + 1) % 6 === 0)) ytQuality(r);
   r.yt.ad = ad; r.aspect = asp; r.yt.title = title;
-  // the player swaps the stream between the advert and the video, which ends what the preview was getting
-  for (const [, e] of rtcPeers) if (e.id === id && r.video && (!e.track || e.track.readyState === 'ended')) rtcTrack(e, r);
   if (!ad && r.video && !r.video.paused) {
     const pj = ytDetect(r);
     if (pj && JSON.stringify(pj) !== JSON.stringify(r.yt.proj)) { r.yt.proj = pj; dirty = true; postStatus(); }
@@ -1738,7 +1529,7 @@ async function gotoSlide(r, i) {
   r.aspect = s.texs[i].image.width / s.texs[i].image.height;
   preloadSlide(r, i + 1); preloadSlide(r, i - 1);
   dirty = true;
-  if (MASTER) { postStatus(); sendSync(true); }
+  if (MASTER) postStatus();
 }
 function texOf(r) {
   if (!r || !r.loaded) return null;
@@ -1753,7 +1544,7 @@ function setLayers(newDefs) {
     const r = rt.get(d.id);
     if (!r || r.key !== srcKey(d)) { if (r) disposeRt(r); createRt(d); }
     else {
-      if (r.video && MASTER && !r.yt) r.video.loop = d.loop !== false;
+      if (r.video && !r.yt) r.video.loop = d.loop !== false;
       if ((d.type === 'pano' || d.type === 'flat') && r.loaded && !r.slides) r.kind = d.type;
       if ((d.type === 'text' || d.type === 'colour') && r.loaded && r.genKey !== genKey(d)) drawGenerated(d, r);
       if ((d.type === 'camera' || d.type === 'screen') && r.loaded) r.kind = d.as === 'pano' ? 'pano' : 'flat';
@@ -1805,7 +1596,7 @@ function makeWebTexture(w, h) {
   t.needsUpdate = true;
   return t;
 }
-if (SHELL && MASTER) {
+if (WEB) {
   // each frame is acknowledged once used, so the app only sends the next one then (nothing queues up)
   const ack = (id) => { if (window.cubeShell.webAck) window.cubeShell.webAck(id); };
   window.cubeShell.onWebFrame((f) => {
@@ -1848,7 +1639,7 @@ function webHit(clientX, clientY) {
   return null;
 }
 let webFocus = null, webDown = null;
-if (SHELL && MASTER) {
+if (WEB) {
   const btn = (b) => (b === 2 ? 'right' : b === 1 ? 'middle' : 'left');
   addEventListener('pointerdown', (e) => {
     if (activeCube() || arranging()) return;
@@ -1951,7 +1742,7 @@ const captures = (d) => (d.type === 'visual' ? d.capture === true : d.capture !=
 function lookTarget() { if (arranging() || cfg.lookMode === 'drag' || fromAfar) return null; const t = turnTarget(); return t && captures(t) ? t : null; }
 function crosshair() { const R = wallRect(); return [R.x + R.w / 2, R.y + R.h / 2]; }
 function lockLook() { try { const p = document.body.requestPointerLock({ unadjustedMovement: true }); if (p && p.catch) p.catch(() => document.body.requestPointerLock()); } catch (e) { document.body.requestPointerLock(); } }
-if (MASTER && !PREVIEW) {
+if (MASTER) {
   document.addEventListener('pointerlockchange', () => {
     const on = document.pointerLockElement === document.body;
     if (on && !look.el) { look.el = document.createElement('div'); look.el.id = 'crosshair'; document.body.append(look.el); }
@@ -1966,7 +1757,7 @@ if (MASTER && !PREVIEW) {
       const a = atCross(); if (a) forwardToFrame(a.pg.r.page.frame, { type: 'down', ...a.q, button: e.button, buttons: 1 });
       return;
     }
-    if (!e.isTrusted || e.button !== 0 || activeCube() || e.target.closest('#fs') || mapping.on) return;   // clicks passed on from the control panel go straight through
+    if (!e.isTrusted || e.button !== 0 || activeCube() || mapping.on) return;   // clicks passed on from the control panel go straight through
     const cp = canvasPoint(e.clientX, e.clientY);
     if (!cp || flatUnder(cp) || (SHELL && webHit(e.clientX, e.clientY)) || !lookTarget()) return;
     e.stopImmediatePropagation(); e.preventDefault();
@@ -2021,7 +1812,7 @@ function openCmenu(x, y, d) {
   const rc = cmenu.getBoundingClientRect();
   cmenu.style.left = Math.min(x, innerWidth - rc.width - 4) + 'px'; cmenu.style.top = Math.min(y, innerHeight - rc.height - 4) + 'px';
 }
-if (MASTER && !PREVIEW) {
+if (MASTER) {
   addEventListener('pointerdown', (e) => {
     if (cmenu && !cmenu.contains(e.target)) { closeCmenu(); if (e.button !== 2) { e.stopImmediatePropagation(); e.preventDefault(); } }
     cmenuDown = e.button === 2 ? { x: e.clientX, y: e.clientY } : null;
@@ -2034,10 +1825,10 @@ if (MASTER && !PREVIEW) {
   });
   addEventListener('keydown', (e) => { if (cmenu && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closeCmenu(); } }, true);
 }
-if ((MASTER && !PREVIEW) || PREVIEW_SHELL) {
+{
   addEventListener('contextmenu', (e) => e.preventDefault());
   addEventListener('pointerdown', (e) => {
-    if (activeCube() || e.target.closest('#fs')) return;
+    if (activeCube()) return;
     if (e.button === 2) {
       // right-drag: turn the view. The game or page is never told, so it carries on as it was made.
       const t = canvasPoint(e.clientX, e.clientY) && turnTarget();
@@ -2068,12 +1859,7 @@ if ((MASTER && !PREVIEW) || PREVIEW_SHELL) {
     const dist = Math.hypot(e.clientX - cvDrag.x, e.clientY - cvDrag.y);
     if (dist > 4) cvDrag.moved = true;
     if (!cvDrag.moved || (canvasLocked() && cvDrag.mode === 'move' && !isVisBox(cvDrag.id))) return;
-    if (cvDrag.mode === 'pan') {
-      const cp = canvasPoint(e.clientX, e.clientY); if (!cp) return;
-      const d = defs.find((z) => z.id === cvDrag.id); if (!d) return;
-      sendEdit(d.id, { visual: { ...d.visual, pan: visualPan(d, cvDrag.cp, cp) } });
-      cvDrag.cp = cp;
-    } else if (cvDrag.mode === 'move') {
+    if (cvDrag.mode === 'move') {
       const cp = canvasPoint(e.clientX, e.clientY); if (!cp) return;
       const [x, y, w, h] = cvDrag.rect;
       const nx = clamp(x + cp[0] - cvDrag.cp[0], -w * 0.9, 1 - w * 0.1), ny = clamp(y + cp[1] - cvDrag.cp[1], -h * 0.9, 1 - h * 0.1);
@@ -2097,7 +1883,7 @@ if ((MASTER && !PREVIEW) || PREVIEW_SHELL) {
       return;
     }
     const d = defs.find((z) => z.id === g.id);
-    if (g.moved) { if (d && !(canvasLocked() && g.mode === 'move')) sendEdit(g.id, g.mode === 'move' ? { rect: d.rect } : g.mode === 'pan' ? { visual: d.visual } : { yaw: d.yaw, pitch: d.pitch }, true); return; }
+    if (g.moved) { if (d && !(canvasLocked() && g.mode === 'move')) sendEdit(g.id, g.mode === 'move' ? { rect: d.rect } : { yaw: d.yaw, pitch: d.pitch }, true); return; }
     // a click, not a drag
     if (g.mode === 'move' && d) {
       const r = rt.get(d.id);
@@ -2160,17 +1946,6 @@ function setStats(on) {
     el.textContent = lines.join('\n');
   };
   show(); statsT = setInterval(show, 500);
-}
-// a short message in the middle of the main screen
-let mtoastT = null;
-function modeToast(text) {
-  if (PREVIEW) return;
-  let el = document.getElementById('mtoast');
-  if (!el) { el = document.createElement('div'); el.id = 'mtoast'; document.body.append(el); }
-  const v = visible.find((x) => x.name === rigMaster(cfg)) || visible[0];
-  if (v) { el.style.left = (v.rect.x + v.rect.w / 2) + 'px'; el.style.top = (v.rect.y + v.rect.h * 0.82) + 'px'; }
-  el.textContent = text; el.classList.add('on');
-  clearTimeout(mtoastT); mtoastT = setTimeout(() => el.classList.remove('on'), 1800);
 }
 // hide the mouse pointer on the cube when it has not moved for a few seconds
 let cursorT = null;
@@ -2272,38 +2047,6 @@ function readGamepad() {
 }
 function topModel() { for (let i = defs.length - 1; i >= 0; i--) if (defs[i].type === 'model' && defs[i].visible !== false) return defs[i]; return null; }
 
-// ============================================================ sync: the master shares small state with the other windows
-let lastSync = '';
-function syncState() {
-  const spins = {}, slides = {}, anim = {};
-  for (const d of defs) {
-    const r = rt.get(d.id);
-    if (!r) continue;
-    if (r.kind === 'model') spins[d.id] = [r.spin.yaw, r.spin.pitch, r.spin.zoom, r.spin.auto].map((x) => +x.toFixed(5));
-    if (r.slides) slides[d.id] = r.slides.index;
-    if (r.mixer) anim[d.id] = +r.mixer.time.toFixed(4);
-  }
-  return { t: 'sync', fade: +fade.toFixed(3), test: testOn, nav: { p: nav.pos.toArray().map((x) => +x.toFixed(4)), yaw: +nav.yaw.toFixed(5), owner: nav.owner }, spins, slides, anim };
-}
-function sendSync(force) {
-  if (!MASTER) return;
-  const s = syncState();
-  const key = JSON.stringify(s);
-  if (!force && key === lastSync) return;
-  lastSync = key;
-  chan.postMessage(s);
-}
-function applySync(s) {
-  if (MASTER) return;
-  fade = fadeTarget = s.fade;
-  if (testOn !== s.test) { testOn = s.test; }
-  nav.pos.fromArray(s.nav.p); nav.yaw = s.nav.yaw; nav.owner = s.nav.owner;
-  for (const [id, v] of Object.entries(s.spins || {})) { const r = rt.get(id); if (r) [r.spin.yaw, r.spin.pitch, r.spin.zoom, r.spin.auto] = v; }
-  for (const [id, i] of Object.entries(s.slides || {})) { const r = rt.get(id); if (r && r.slides && r.slides.index !== i) gotoSlide(r, i); }
-  for (const [id, t] of Object.entries(s.anim || {})) { const r = rt.get(id); if (r && r.mixer) r.mixer.setTime(t); }
-  dirty = true;
-}
-
 // ============================================================ frames (web pages and cube builds, master only)
 let buildStream = null, feedId = 1, lastSource = null;
 function cubeSrc(d) { const base = d.url || contentUrl(d.src); return base + (base.includes('?') ? '&' : '?') + buildParams(cfg, BL, ROLE === 'span' ? devicePixelRatio : 1); }
@@ -2319,39 +2062,15 @@ function makeFrame(src, kind) {
 }
 function activeCube() { for (let i = defs.length - 1; i >= 0; i--) if (defs[i].type === 'cube' && defs[i].visible !== false) return defs[i]; return null; }
 function placeFrames() {
-  if (PREVIEW_SHELL) {
-    defs.forEach((d, i) => {
-      const r = rt.get(d.id);
-      if (!r || !r.iframe || d.type !== 'web') return;
-      if (r.direct) { placeDirect(d, r, i); return; }
-      const [u, v, w, h] = d.rect || [0, 0.4, 1, 0.2];
-      const [pw, ph] = webPageSize(d);
-      const bw = w * innerWidth, bh = h * innerHeight;
-      Object.assign(r.iframe.style, { left: u * innerWidth + 'px', top: v * innerHeight + 'px', width: pw + 'px', height: ph + 'px',
-        transform: `scale(${bw / pw}, ${bh / ph})`, transformOrigin: '0 0', zIndex: String(2 + i), display: d.visible === false || testOn ? 'none' : 'block' });
-    });
-    return;
-  }
-  if (!MASTER) return;
-  const mc = rigOf(cfg).geo[rigMaster(cfg)].canvas;
-  const wb = [mc[1], mc[1] + mc[3]];
-  const wr = wallRect();
   const cube = activeCube();
   defs.forEach((d, i) => {
     const r = rt.get(d.id);
     if (!r || !r.iframe) return;
     if (r.direct) { placeDirect(d, r, i); return; }
-    const f = r.iframe;
-    f.style.zIndex = String(2 + i);
-    if (d.type === 'cube') {
-      Object.assign(f.style, { left: '0px', top: '0px', width: BL.Wc + 'px', height: BL.Hc + 'px', display: cube && cube.id === d.id && !testOn ? 'block' : 'none' });
-    } else {
-      const [u, v, w, h] = d.rect || [0, wb[0], 1, wb[1] - wb[0]];
-      const v0 = clamp(v, wb[0], wb[1]), v1 = clamp(v + h, wb[0], wb[1]);
-      const x = wr.x + u * wr.w, y = wr.y + (v0 - wb[0]) / (wb[1] - wb[0]) * wr.h;
-      const ww = w * wr.w, hh = (v1 - v0) / (wb[1] - wb[0]) * wr.h;
-      Object.assign(f.style, { left: x + 'px', top: y + 'px', width: Math.max(0, ww) + 'px', height: Math.max(0, hh) + 'px',
-        display: d.visible === false || hh < 2 || (cube && !testOn) || testOn ? 'none' : 'block' });
+    // a cube build: one frame covering every surface, shown in the canvas window (the preview shows a feed of it)
+    if (d.type === 'cube' && MASTER) {
+      r.iframe.style.zIndex = String(2 + i);
+      Object.assign(r.iframe.style, { left: '0px', top: '0px', width: BL.Wc + 'px', height: BL.Hc + 'px', display: cube && cube.id === d.id && !testOn ? 'block' : 'none' });
     }
   });
 }
@@ -2377,7 +2096,7 @@ function buildCanvas() {
   }
   return best;
 }
-// live feed of a cube build's canvas for the ceiling and floor windows (only used while a build is showing)
+// the preview's view of a cube build it runs itself: a live feed of the build's canvas, cut into its surfaces
 function getFeed() {
   const bc = testOn ? null : buildCanvas();
   if (!bc) return { id: 'none', stream: null };
@@ -2385,28 +2104,12 @@ function getFeed() {
   if (buildStream !== lastSource) { lastSource = buildStream; feedId++; }
   return { id: feedId + ':' + JSON.stringify([BL.Wc, BL.Hc, BL.regions]), stream: buildStream, Wc: BL.Wc, Hc: BL.Hc, regions: BL.regions };
 }
-function videoStream(id) {
-  const r = rt.get(id);
-  if (!r || !r.video) return null;
-  if (!r.vstream) { try { r.vstream = r.video.captureStream(); } catch (e) { return null; } }
-  return r.vstream;
-}
-if (MASTER) {
-  window.__cube = { getFeed, videoStream, role: ROLE };
-  setInterval(() => {
-    try { if (window.opener && !window.opener.closed) { window.opener.__cubeWins = window.opener.__cubeWins || {}; window.opener.__cubeWins.master = window; } } catch (e) { /* ignore */ }
-  }, 1000);
-}
 // a click or drag into an embedded page, at a point in its own coordinates
-function framePointer(frame, m) { forwardPointer(m, frame); }
-function forwardPointer(m, frame) {
-  const cube = !frame && activeCube();
-  const r = frame ? { iframe: frame } : cube && rt.get(cube.id);
-  if (!r || !r.iframe) return;
-  let doc; try { doc = r.iframe.contentDocument; } catch (e) { return; }
+function framePointer(frame, m) {
+  let doc; try { doc = frame.contentDocument; } catch (e) { return; }
   if (!doc) return;
   const target = doc.elementFromPoint(m.x, m.y) || doc.body;
-  const win = r.iframe.contentWindow;
+  const win = frame.contentWindow;
   const base = { bubbles: true, cancelable: true, composed: true, clientX: m.x, clientY: m.y, screenX: m.x, screenY: m.y, button: 0, buttons: m.buttons || 0, view: win };
   const P = win.PointerEvent || PointerEvent, M = win.MouseEvent || MouseEvent;
   const pe = (type) => new P(type, { ...base, pointerId: 1, pointerType: 'mouse', isPrimary: true });
@@ -2416,43 +2119,30 @@ function forwardPointer(m, frame) {
   else if (m.type === 'wheel') target.dispatchEvent(new (win.WheelEvent || WheelEvent)('wheel', { ...base, deltaY: m.deltaY || 0 }));
 }
 
-// ============================================================ followers + preview: show a cube build's live feed
 const feedVideos = [];
-let feed = null, feedKey = null;
 function cubeFeedFor(names) {
-  const m = findMaster();
-  let f = null;
-  try { f = m && m.__cube.getFeed(); } catch (e) { f = null; }
-  if (!f || !f.stream) { feed = null; feedKey = null; feedVideos.forEach((v) => { v.style.display = 'none'; }); return false; }
-  feed = f;
+  const f = getFeed();
+  if (!f.stream) { feedVideos.forEach((v) => { v.style.display = 'none'; }); return false; }
   names.forEach((n, i) => {
     let v = feedVideos[i];
     if (!v) { v = document.createElement('video'); v.muted = true; v.autoplay = true; v.playsInline = true; v.className = 'feed'; $('feeds').appendChild(v); feedVideos[i] = v; }
     if (v.srcObject !== f.stream) { v.srcObject = f.stream; v.play().catch(() => {}); }
     const src = f.regions[n];
-    const dst = PREVIEW ? (() => { const c = rigOf(cfg).geo[n].canvas; return { x: c[0] * innerWidth, y: c[1] * innerHeight, w: c[2] * innerWidth, h: c[3] * innerHeight }; })() : { x: 0, y: 0, w: innerWidth, h: innerHeight };
+    const c = rigOf(cfg).geo[n].canvas, dst = { x: c[0] * innerWidth, y: c[1] * innerHeight, w: c[2] * innerWidth, h: c[3] * innerHeight };
     const sx = dst.w / src.w, sy = dst.h / src.h;
     Object.assign(v.style, { display: 'block', width: f.Wc * sx + 'px', height: f.Hc * sy + 'px', left: dst.x - src.x * sx + 'px', top: dst.y - src.y * sy + 'px',
       clipPath: `inset(${src.y * sy}px ${(f.Wc - src.x - src.w) * sx}px ${(f.Hc - src.y - src.h) * sy}px ${src.x * sx}px)` });
   });
   return true;
 }
-let followDown = false;
-function sendPtr(type, e) {
-  if (!FOLLOW || !feed) return;
-  const r = feed.regions[ROLE];
-  chan.postMessage({ t: 'ptr', type, x: r.x + e.clientX / innerWidth * r.w, y: r.y + e.clientY / innerHeight * r.h, buttons: e.buttons || 0, deltaY: e.deltaY || 0, from: ROLE });
-}
-if (FOLLOW) {
-  addEventListener('pointerdown', (e) => { if (e.target.closest('#fs')) return; followDown = true; sendPtr('down', e); });
-  addEventListener('pointermove', (e) => sendPtr('move', e));
-  addEventListener('pointerup', (e) => { if (e.target.closest('#fs')) return; if (followDown) sendPtr('up', e); followDown = false; });
-  addEventListener('wheel', (e) => sendPtr('wheel', e), { passive: true });
-}
-
 // ============================================================ status + commands
 let fpsNow = 0;
 function ytDuration(r) { if (!r.yt) return 0; try { const p = ytPlayer(r); const t = p && p.getDuration && p.getDuration(); return isFinite(t) && t > 0 && !r.yt.ad ? t : 0; } catch (e) { return 0; } }
+// Space: pause or play every video that is showing
+function togglePlay() {
+  for (const r of rt.values()) if (r.video) { if (r.video.paused) r.video.play().catch(() => {}); else r.video.pause(); }
+  if (MASTER) postStatus();
+}
 let statusAt = 0;
 function postStatus() {
   if (!MASTER) return;
@@ -2471,7 +2161,7 @@ function postStatus() {
     };
   }
   chan.postMessage({
-    t: 'status', role: ROLE, layers, test: testOn, fullscreen: !!document.fullscreenElement,
+    t: 'status', role: ROLE, layers, test: testOn,
     outRes: [Math.round(innerWidth * devicePixelRatio), Math.round(innerHeight * devicePixelRatio)],
     hidden: document.visibilityState === 'hidden',
     render: renderer.getSize(new THREE.Vector2()).toArray(), fps: Math.round(fpsNow), perf: cfg.perf,
@@ -2488,12 +2178,12 @@ function setConfig(c) {
   if (MASTER && before !== geo()) for (const d of defs) { const r = rt.get(d.id); if (d.type === 'cube' && r && r.iframe) r.iframe.src = cubeSrc(d); }
   for (const d of defs) { const r = rt.get(d.id); if (r && d.type === 'web' && r.key !== srcKey(d)) { disposeRt(r); rt.delete(d.id); createRt(d); } }
   placeFrames();
-  positionFsButton();
   setStats(cfg.showStats);
   dirty = true;
 }
 // the window playing the content: the canvas, or the preview while the canvas is closed
-function hosting() { return (MASTER && !PREVIEW) || (PREVIEW_SHELL && !canvasOpen()); }
+// does this window play the content right now? The canvas window always, the preview only while the canvas is closed
+function hosting() { return MASTER || !canvasOpen(); }
 function layerCmd(m) {
   const r = rt.get(m.id);
   if (!r) return;
@@ -2512,7 +2202,8 @@ function layerCmd(m) {
     case 'seek': if (v && isFinite(m.time)) v.currentTime = Math.max(0, m.time); break;
     case 'restart': if (v) { v.currentTime = 0; v.play().catch(() => {}); } break;
     case 'mute': r.userMuted = !!m.on; if (v) v.muted = !!m.on; break;
-    case 'reload': if (r.direct && r.iframe) { try { r.iframe.contentWindow.location.reload(); } catch (e) { r.iframe.src = r.iframe.src; } } else if (r.page && r.page.frame) { try { r.page.frame.contentWindow.location.reload(); } catch (e) { r.page.frame.src = r.page.frame.src; } } break;
+    case 'nav': if (r.web) window.cubeShell.webNav(r.id, m.action, m.url); break;
+    case 'reload': if (r.web) window.cubeShell.webNav(r.id, 'reload'); else if (r.direct && r.iframe) { try { r.iframe.contentWindow.location.reload(); } catch (e) { r.iframe.src = r.iframe.src; } } else if (r.page && r.page.frame) { try { r.page.frame.contentWindow.location.reload(); } catch (e) { r.page.frame.src = r.page.frame.src; } } break;
     case 'slide': if (r.slides) gotoSlide(r, m.index !== undefined ? m.index : r.slides.index + (m.delta || 0)); break;
     default: break;
   }
@@ -2525,24 +2216,23 @@ let fromAfar = false;
 function pointAt(m, p) { fromAfar = true; try { pointAt1(m, p); } finally { fromAfar = false; } }
 function pointAt1(m, p) {
   const btns = m.buttons !== undefined ? m.buttons : m.type === 'up' ? 0 : 1;
-  {
-      // an embedded web page under the point takes it directly
-      for (let i = defs.length - 1; i >= 0; i--) {
-        const d = defs[i], r = rt.get(d.id);
-        if (!r || !r.iframe || d.type !== 'web' || d.visible === false) continue;
-        const b = r.iframe.getBoundingClientRect(), [pw, ph] = PREVIEW && !r.direct ? webPageSize(d) : [b.width, b.height];
-        if (p[0] < b.left || p[0] > b.right || p[1] < b.top || p[1] > b.bottom) continue;
-        framePointer(r.iframe, { type: m.type, x: (p[0] - b.left) * pw / b.width, y: (p[1] - b.top) * ph / b.height, buttons: btns, deltaY: m.deltaY });
-        return;
-      }
-    }
-    const target = document.elementFromPoint(p[0], p[1]) || document.body;
-    const base = { bubbles: true, cancelable: true, clientX: p[0], clientY: p[1], screenX: p[0], screenY: p[1], button: m.button || 0, buttons: btns, movementX: +m.mx || 0, movementY: +m.my || 0 };
-    const pe = (type) => new PointerEvent(type, { ...base, pointerId: 77, pointerType: 'mouse', isPrimary: true });
-    if (m.type === 'down') target.dispatchEvent(pe('pointerdown'));
-    else if (m.type === 'move') target.dispatchEvent(pe('pointermove'));
-    else if (m.type === 'up') { target.dispatchEvent(pe('pointerup')); target.dispatchEvent(new MouseEvent((m.button | 0) === 2 ? 'contextmenu' : 'click', base)); }
-    else if (m.type === 'wheel') target.dispatchEvent(new WheelEvent('wheel', { ...base, deltaY: m.deltaY || 0 }));
+  // a page shown directly in a frame takes the point itself
+  for (let i = defs.length - 1; i >= 0; i--) {
+    const d = defs[i], r = rt.get(d.id);
+    if (!r || !r.direct || !r.iframe || d.visible === false) continue;
+    const b = r.iframe.getBoundingClientRect();
+    if (p[0] < b.left || p[0] > b.right || p[1] < b.top || p[1] > b.bottom) continue;
+    framePointer(r.iframe, { type: m.type, x: p[0] - b.left, y: p[1] - b.top, buttons: btns, deltaY: m.deltaY });
+    return;
+  }
+  // everything else (web pages drawn on the canvas included) hears it as a pointer event on this window
+  const target = document.elementFromPoint(p[0], p[1]) || document.body;
+  const base = { bubbles: true, cancelable: true, clientX: p[0], clientY: p[1], screenX: p[0], screenY: p[1], button: m.button || 0, buttons: btns, movementX: +m.mx || 0, movementY: +m.my || 0 };
+  const pe = (type) => new PointerEvent(type, { ...base, pointerId: 77, pointerType: 'mouse', isPrimary: true });
+  if (m.type === 'down') target.dispatchEvent(pe('pointerdown'));
+  else if (m.type === 'move') target.dispatchEvent(pe('pointermove'));
+  else if (m.type === 'up') { target.dispatchEvent(pe('pointerup')); target.dispatchEvent(new MouseEvent((m.button | 0) === 2 ? 'contextmenu' : 'click', base)); }
+  else if (m.type === 'wheel') target.dispatchEvent(new WheelEvent('wheel', { ...base, deltaY: m.deltaY || 0 }));
 }
 // where the network remote's pointer is, shown as a ring so people can follow it
 let rcurEl = null, rcurT = null;
@@ -2552,21 +2242,20 @@ function remoteCursor(p) {
   clearTimeout(rcurT); rcurT = setTimeout(() => { if (rcurEl) rcurEl.style.opacity = '0'; }, 3000);
 }
 const commands = {
-  rtcWant: (m) => { if (MASTER && SHELL) rtcOffer(m); },
   cue: (m) => startCue(m),
   // a press, drag or release from the control panel's 3D view, at a canvas point: played here as if on the screens
   vpointer: (m) => {
     // to the canvas window when it is open, else to the preview, which is then playing everything itself
-    if (m.to === 'preview' ? !PREVIEW_SHELL : (!MASTER || PREVIEW)) return;
+    if (m.to === 'preview' ? !PREVIEW : !MASTER) return;
     const p = clientOfCanvas(m.cu, m.cv); if (!p) return;
     if (m.remote) remoteCursor(p);
     pointAt(m, p);
   },
   // the Live view in the control panel: a point in this window's own pixels
-  cpointer: (m) => { if (!MASTER || PREVIEW) return; pointAt(m, [+m.x || 0, +m.y || 0]); },
+  cpointer: (m) => { if (!MASTER) return; pointAt(m, [+m.x || 0, +m.y || 0]); },
   // keys from the network remote, played here as if typed on this PC
   rkey: (m) => {
-    if (m.to === 'preview' ? !PREVIEW_SHELL : (!MASTER || PREVIEW)) return;
+    if (m.to === 'preview' ? !PREVIEW : !MASTER) return;
     const type = m.type === 'up' ? 'keyup' : 'keydown';
     const kc = { ' ': 32, Enter: 13, Backspace: 8, Escape: 27, Tab: 9, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 }[m.key] || (m.key.length === 1 ? m.key.toUpperCase().charCodeAt(0) : 0);
     const ev = { key: m.key, code: m.code || '', keyCode: kc, location: 0, repeat: false };
@@ -2575,7 +2264,7 @@ const commands = {
     if (PREVIEW || m.key === 'Escape') {   // the preview ignores the keyboard, and Esc from a remote must not close the canvas
       if (fp) { forwardKey(fp.r.page.frame, ev, type); return; }
       if (type === 'keyup') return;
-      if (m.key === ' ') { for (const r of rt.values()) if (r.video) { if (r.video.paused) r.video.play().catch(() => {}); else r.video.pause(); } if (MASTER) postStatus(); return; }
+      if (m.key === ' ') { togglePlay(); return; }
       if (['ArrowRight', 'ArrowLeft', 'PageDown', 'PageUp'].includes(m.key)) chan.postMessage({ t: 'canvasKey', dir: m.key === 'ArrowRight' || m.key === 'PageDown' ? 1 : -1 });
       return;
     }
@@ -2584,19 +2273,15 @@ const commands = {
     dispatchEvent(k);
   },
   mapMode: (m) => { mapping.on = !!m.on; mapping.tool = m.tool === 'mask' ? 'mask' : 'pins'; mapping.focus = Array.isArray(m.focus) ? m.focus : m.focus ? [m.focus] : null; mapping.key = m.key || (mapping.focus && mapping.focus[0]); mapping.label = m.label || ''; mapping.wizard = !!m.wizard; if (mapping.on) { clearTimeout(cursorT); document.body.style.cursor = mapping.wizard ? 'default' : 'crosshair'; } testOn = mapping.on ? true : !!m.test; overlayKey = ''; dirty = true; if (MASTER) postStatus(); },
-  rtcOffer: (m) => { if (PREVIEW) rtcAnswer(m); },
-  rtcReply: (m) => { const e = MASTER && rtcPeers.get(m.peer); if (e) e.pc.setRemoteDescription({ type: 'answer', sdp: m.sdp }).catch(() => {}); },
-  rtcBye: (m) => { const e = MASTER && rtcPeers.get(m.peer); if (e) { rtcPeers.delete(m.peer); try { e.pc.close(); } catch (err) { /* ignore */ } } },
   canvasBye: () => { if (PREVIEW) canvasSeen = 0; },
-  status: (m) => { if (PREVIEW) { if (m.role === 'span' || m.role === 'main' || m.role === 'wall') { canvasSeen = performance.now(); if (m.win && m.vis) canvasLayout = { win: m.win, vis: new Map(m.vis.map(([n, x, y, w, h]) => [n, [x, y, w, h]])) }; } previewStatus(m); } },
+  status: (m) => { if (PREVIEW) { if (m.role === 'span' || m.role === 'main') { canvasSeen = performance.now(); if (m.win && m.vis) canvasLayout = { win: m.win, vis: new Map(m.vis.map(([n, x, y, w, h]) => [n, [x, y, w, h]])) }; } } },
   cfg: (m) => { const wasLook = cfg.lookMode; const was = cfg.canvasMouse; setConfig(m.cfg);
-    if (MASTER && !PREVIEW && wasLook && wasLook !== cfg.lookMode) { if (cfg.lookMode === 'drag' && document.pointerLockElement) document.exitPointerLock(); modeToast(cfg.lookMode === 'drag' ? 'DRAG TO LOOK AROUND' : 'CLICK TO LOCK THE MOUSE. ESC TO UNLOCK'); } if (MASTER && !PREVIEW && was && was !== cfg.canvasMouse) modeToast(cfg.canvasMouse === 'arrange' ? 'ARRANGE: drag to move, scroll to resize' : 'INTERACT: clicks go to the content'); },
+    if (MASTER && wasLook && wasLook !== cfg.lookMode) { if (cfg.lookMode === 'drag' && document.pointerLockElement) document.exitPointerLock(); toast(cfg.lookMode === 'drag' ? 'Drag to look around' : 'Click to lock the mouse, Esc to unlock it'); } if (MASTER && was && was !== cfg.canvasMouse) toast(cfg.canvasMouse === 'arrange' ? 'Arrange: drag to move, scroll to resize' : 'Interact: clicks go to the content'); },
   state: (m) => setLayers(m.layers || []),
-  sync: (m) => applySync(m),
   layerCmd: (m) => { if (hosting()) layerCmd(m); },
-  nav: (m) => { if (!MASTER) return; nav.v = { fwd: 0, strafe: 0, turn: 0, rise: 0, ...(m.v || {}) }; nav.vt = performance.now(); if (m.id) nav.owner = m.id; },
+  nav: (m) => { if (!hosting()) return; nav.v = { fwd: 0, strafe: 0, turn: 0, rise: 0, ...(m.v || {}) }; nav.vt = performance.now(); if (m.id) nav.owner = m.id; },
   spin: (m) => {
-    if (!MASTER) return;
+    if (!hosting()) return;
     const r = rt.get(m.id); if (!r) return;
     const d = defs.find((x) => x.id === m.id);
     if (d && modelOpts(d).mode === 'walk') { nav.yaw += (m.dyaw || 0); nav.owner = m.id; dirty = true; return; }
@@ -2604,26 +2289,21 @@ const commands = {
     dirty = true;
   },
   resetView: (m) => {
-    if (!MASTER) return;
+    if (!hosting()) return;
     const r = rt.get(m.id); const d = defs.find((x) => x.id === m.id);
     if (!r || !d) return;
     r.spin = { yaw: 0, pitch: 0, zoom: 0, auto: 0 };
     if (r.loaded && modelOpts(d).mode === 'walk') resetWalk(d, r);
     dirty = true;
   },
-  walkStart: (m) => { if (!MASTER) return; const r = rt.get(m.id); const d = defs.find((x) => x.id === m.id); if (r && d && r.loaded) resetWalk(d, r); },
+  walkStart: (m) => { if (!hosting()) return; const r = rt.get(m.id); const d = defs.find((x) => x.id === m.id); if (r && d && r.loaded) resetWalk(d, r); },
   volume: (m) => { cfg.volume = m.v; if (hosting()) for (const r of rt.values()) if (r.video) r.video.volume = m.v; },
-  test: (m) => { if (!MASTER) return; testOn = !!m.on; placeFrames(); postStatus(); sendSync(true); dirty = true; },
-  hello: () => { postStatus(); sendSync(true); },
-  ptr: (m) => { if (MASTER) forwardPointer(m); },
-  fullscreen: () => { if (!PREVIEW) goFullscreen(); },
-  closeOutputs: () => { if (!PREVIEW) window.close(); },
+  test: (m) => { testOn = !!m.on; placeFrames(); if (MASTER) postStatus(); dirty = true; },
+  hello: () => postStatus(),
 };
 chan.onmessage = (e) => { const m = e.data; if (m && commands[m.t]) commands[m.t](m); };
-// "Fullscreen all": the control panel hands its click over to this window (fullscreen capability delegation)
-addEventListener('message', (e) => { if (e.origin === location.origin && e.data && e.data.t === 'goFullscreen') goFullscreen(); });
 
-// ============================================================ keyboard (on the cube windows) + fullscreen
+// ============================================================ keyboard (on the canvas window)
 const keys = new Set();
 const KEYMAP = { ArrowLeft: 'Left', ArrowRight: 'Right', ArrowUp: 'Up', ArrowDown: 'Down', ' ': 'Space', Enter: 'Enter', Backspace: 'Backspace', Tab: 'Tab', Escape: 'Escape', Delete: 'Delete', Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown' };
 // the web page with the keyboard: the one clicked last, or the front layer if that is a web page
@@ -2634,7 +2314,7 @@ function keyWeb() {
 }
 function webKey(e, type) {
   const webFocus = keyWeb();
-  if (!(SHELL && MASTER && webFocus) || arranging()) return false;
+  if (!(WEB && webFocus) || arranging()) return false;
   const code = KEYMAP[e.key] || (e.key.length === 1 ? e.key : null);
   if (!code) return true;
   const mods = []; if (e.shiftKey) mods.push('shift'); if (e.ctrlKey) mods.push('control'); if (e.altKey) mods.push('alt');
@@ -2651,8 +2331,7 @@ addEventListener('keydown', (e) => {
     e.preventDefault(); e.stopImmediatePropagation();
     if (document.pointerLockElement) { document.exitPointerLock(); return; }
     if (mapping.on) { chan.postMessage({ t: 'mapEsc' }); return; }
-    if (SHELL && window.cubeShell.hideCanvas) window.cubeShell.hideCanvas();
-    else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    if (SHELL) window.cubeShell.hideCanvas();
     return;
   }
   // Ctrl+L: capture the mouse on 360 content (FPS style), or drag to look. Never sent to games.
@@ -2667,17 +2346,16 @@ addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && ['z', 'y'].includes(e.key.toLowerCase()) && MASTER && !(SHELL && webFocus && !arranging())) {
     e.preventDefault(); chan.postMessage({ t: 'undo', dir: e.key.toLowerCase() === 'y' || e.shiftKey ? 1 : -1 }); return;
   }
-  const dp = MASTER && !PREVIEW && !arranging() && frontDirect();
+  const dp = MASTER && !arranging() && frontDirect();
   if (dp) { forwardKey(dp, e, 'keydown'); try { dp.contentWindow.focus(); } catch (err) { /* ignore */ } if (!['F11', 'F5'].includes(e.key)) e.preventDefault(); return; }
   if (webKey(e, 'keyDown')) return;
-  const fp = MASTER && !PREVIEW && !arranging() && frontPage();
+  const fp = MASTER && !arranging() && frontPage();
   if (fp) { forwardKey(fp.r.page.frame, e, 'keydown'); if (!['F11', 'F5'].includes(e.key)) e.preventDefault(); return; }
   const k = e.key.toLowerCase();
-  if (k === 'f') { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else goFullscreen(); return; }
   if (!MASTER) return;
   if (k === 'm') { chan.postMessage({ t: 'mouseMode', mode: arranging() ? 'interact' : 'arrange' }); return; }
-  if (k === 't') { testOn = !testOn; placeFrames(); postStatus(); sendSync(true); dirty = true; return; }
-  if (k === ' ') { e.preventDefault(); for (const r of rt.values()) if (r.video) { if (r.video.paused) r.video.play().catch(() => {}); else r.video.pause(); } return; }
+  if (k === 't') { testOn = !testOn; placeFrames(); postStatus(); dirty = true; return; }
+  if (k === ' ') { e.preventDefault(); togglePlay(); return; }
   if (['pagedown', 'pageup', 'arrowright', 'arrowleft'].includes(k) && !(topModel() && modelOpts(topModel()).mode === 'walk')) {
     e.preventDefault(); chan.postMessage({ t: 'canvasKey', dir: k === 'pagedown' || k === 'arrowright' ? 1 : -1 }); return;
   }
@@ -2692,19 +2370,7 @@ function keyNav() {
     turn: (has('arrowleft', 'q') ? 1 : 0) - (has('arrowright', 'e') ? 1 : 0), rise: (has('r') ? 1 : 0) - (has('c') ? 1 : 0) };
   if (!Object.values(nav.v).some((x) => x)) nav.vt = 0;
 }
-async function goFullscreen() {
-  if (PREVIEW || ROLE === 'span' || SHELL) { $('fs').style.display = 'none'; return true; }
-  const ok = await fullscreenOnRole(cfg, ROLE === 'main' ? rigMaster(cfg) : ROLE);
-  $('fs').style.display = ok || document.fullscreenElement ? 'none' : 'block';
-  return ok;
-}
-function positionFsButton() { if (PREVIEW) return; const r = wallRect(); Object.assign($('fs').style, { left: r.x + r.w / 2 + 'px', top: r.y + r.h * 0.84 + 'px' }); }
-if (!PREVIEW) {
-  $('fs').addEventListener('click', () => { unlockAudio(); goFullscreen(); });
-  document.addEventListener('pointerdown', unlockAudio);
-  document.addEventListener('fullscreenchange', () => { $('fs').style.display = document.fullscreenElement ? 'none' : 'block'; postStatus(); });
-} else $('fs').style.display = 'none';
-if (ROLE === 'span' || SHELL) $('fs').style.display = 'none';
+if (MASTER) document.addEventListener('pointerdown', unlockAudio);
 // the first click lets the browser play sound: unmute what was muted only for autoplay, never what the user muted
 function unlockAudio() {
   if (!MASTER || muted) return;
@@ -2816,7 +2482,7 @@ function mapHit(x, y) {
   return null;
 }
 function mapSave(n) { chan.postMessage({ t: 'mapEdit', name: n, map: JSON.parse(JSON.stringify(cfg.map[n] || {})) }); }
-if (MASTER && !PREVIEW) {
+if (MASTER) {
   const cap = { capture: true };
   addEventListener('pointerdown', (e) => {
     if (!mapping.on) return;
@@ -2949,7 +2615,7 @@ function frame(now) {
     if (r.vis && !testOn) {
       const [w, h] = visualSize(d);
       const o = d.visual || {}, room = o.fill !== 'box';
-      if (r.vis.update(renderer, o, w, h, now, visualFps(), room ? panoBand(d) : null, ((o.fx && o.fx.react) || (o.graph && o.graph.nodes && o.graph.nodes.some((n) => n.type === 'audioin' || (n.params && n.params.sound > 0)))) ? soundLevel() : 0)) {
+      if (r.vis.update(renderer, o, w, h, now, visualFps(), room ? panoBand(d) : null, (o.graph && o.graph.nodes && o.graph.nodes.some((n) => n.type === 'audioin' || (n.params && n.params.sound > 0))) ? soundLevel() : 0)) {
         r.tex = r.vis.tex(); r.aspect = w / h; visNew = true;
         const err = r.vis.error ? 'Custom code: ' + r.vis.error : '';
         if (err !== (r.visErr || '')) { r.visErr = err; r.error = err; if (MASTER) postStatus(); }
@@ -2973,7 +2639,6 @@ function frame(now) {
   if (MASTER) {
     if (fade < 0.999) animating = true;   // keep drawing while a cue fades (the fade itself is timed in startCue)
     if (stepMaster(dt)) animating = true;
-    if (animating || dirty) sendSync(false);
   }
   // a playing video needs a new picture only when it has a new frame (usually 30 a second), not on every refresh
   if (videoPlaying && (videoFresh || now - lastVideoDraw > 100)) animating = true;
@@ -2984,12 +2649,11 @@ function frame(now) {
   if (PREVIEW && canvasOpen() && now - lastPvDraw < (mirroring ? 33 : 66)) { animating = false; if (dirty) dirtyLater = true; dirty = false; }
   else if (dirtyLater) { dirty = true; dirtyLater = false; }
 
-  // ---- a cube build: the master shows the build's iframe, the others show its live feed
-  const showFeed = cubeShowing && !mirroring && !MASTER && cubeFeedFor(PREVIEW ? rigNames(cfg) : [ROLE]);
+  // ---- a cube build: the canvas window shows the build's frame, the preview (playing it itself) a live feed of it
+  const showFeed = cubeShowing && !mirroring && PREVIEW && cubeFeedFor(rigNames(cfg));
   if (!showFeed) feedVideos.forEach((v) => { v.style.display = 'none'; });
   if (MASTER) { $('stage').style.visibility = cubeShowing ? 'hidden' : 'visible'; $('world').style.visibility = cubeShowing ? 'visible' : 'hidden'; }
   else $('stage').style.visibility = showFeed ? 'hidden' : 'visible';
-  if (PREVIEW) for (const r of rt.values()) if (r.iframe) r.iframe.style.visibility = mirroring ? 'hidden' : '';   // the mirror already shows pages
 
   const okey = JSON.stringify([testOn, defs.some((d) => d.visible !== false), innerWidth, innerHeight, cfg.room, cfg.rig, cfg.rot, cfg.flip, cfg.map, cfg.sub, mapping.on, mapping.tool, mapping.focus, mapping.key, mapping.wizard]);
   if (okey !== overlayKey) { overlayKey = okey; drawOverlay(); }
@@ -3122,7 +2786,6 @@ function tick(dt) {
   if (statusAcc > 0.25) {
     statusAcc = 0;
     if (MASTER) postStatus();
-    if (FOLLOW && ++beat % 2 === 0) chan.postMessage({ t: 'mirror', role: ROLE, fullscreen: !!document.fullscreenElement, connected: true, fps: Math.round(fpsNow) });
     if (PREVIEW && ++beat % 2 === 0) {
       const layers = {};
       // while the canvas is closed the preview plays everything, so it also reports playback
@@ -3139,7 +2802,7 @@ function tick(dt) {
   }
 }
 
-function resize() { computeLayout(); placeFrames(); positionFsButton(); overlayKey = ''; dirty = true; }
+function resize() { computeLayout(); placeFrames(); overlayKey = ''; dirty = true; }
 addEventListener('resize', resize);
 
 (async () => {
@@ -3148,15 +2811,14 @@ addEventListener('resize', resize);
     try { const r = await fetch('/api/config', { cache: 'no-store' }); const c = await r.json(); if (c.canvas && Array.isArray(c.canvas.layers)) setLayers(c.canvas.layers); } catch (e) { /* ignore */ }
   }
   resize();
-  fade = fadeTarget = MASTER ? 0 : 1;
+  fade = MASTER ? 0 : 1;
   if (MASTER) fadeTo(1, 600, cueGen);   // the canvas fades in when it opens
   requestAnimationFrame(frame);
   chan.postMessage({ t: 'hello', from: MASTER ? 'output' : ROLE });
   if (MASTER) postStatus();
   // a hidden canvas window stops drawing, but keeps saying it is there, so the preview does not start a second copy
-  if (MASTER && !PREVIEW) setInterval(() => { if (performance.now() - statusAt > 900) postStatus(); }, 1000);
-  if (MASTER && !PREVIEW) addEventListener('pagehide', () => chan.postMessage({ t: 'canvasBye' }));
-  if (!PREVIEW && await goFullscreen()) $('fs').style.display = 'none';
+  if (MASTER) setInterval(() => { if (performance.now() - statusAt > 900) postStatus(); }, 1000);
+  if (MASTER) addEventListener('pagehide', () => chan.postMessage({ t: 'canvasBye' }));
 })();
 
 window.__visThumbs = (id, tw = 128, th = 64, bw = 0, bh = 0, only = null) => { const r = rt.get(id); if (!(r && r.vis && r.vis.graph)) return null; const x = r.vis.graph.thumbs(renderer, tw, th, bw, bh, only); return { thumbs: x.thumbs, chops: x.chops, big: x.big, errors: r.vis.graph.errors }; };
@@ -3170,5 +2832,5 @@ window.__out = {
       layers: defs.map((d) => { const r = rt.get(d.id) || {}; return { id: d.id, type: d.type, kind: r.kind, loaded: !!r.loaded, error: r.error, spin: r.spin, slide: r.slides ? r.slides.index : null, stream: !!(r.video && r.video.srcObject), web: r.web ? [r.web.w, r.web.h] : undefined, rect: d.rect, yaw: d.yaw, muted: r.video ? r.video.muted : null }; }) };
   },
   get frames() { return fpsN; },
-  probe(cu, cv) { return { previewShell: PREVIEW_SHELL, master: MASTER, preview: PREVIEW, at: clientOfCanvas(cu, cv), visible: visible.map((v) => v.name) }; },
+  probe(cu, cv) { return { master: MASTER, preview: PREVIEW, at: clientOfCanvas(cu, cv), visible: visible.map((v) => v.name) }; },
 };

@@ -1,17 +1,17 @@
 {
   "engine": {
-    "version": "1.2.0",
-    "file": "engine/1.2.0.tar.gz",
-    "sha256": "c588df9786e7927b3ad42b57b0a72ed4853cc1441121f105212f21a164c607d5",
+    "version": "1.2.1",
+    "file": "engine/1.2.1.tar.gz",
+    "sha256": "cfe295e2711eca80c620f4b674536205210d23f9e2efcffe0b26a9d0f53a3bdb",
     "minShell": "1.1.0",
-    "size": 1646252
+    "size": 1639179
   },
   "shell": {
-    "version": "1.1.8",
-    "file": "shell/1.1.8.tar.gz",
-    "sha256": "347205ace9bc67720ea1f565e8084381b5b02c55917c85f576c63f579ec1b2ed",
-    "size": 34241
+    "version": "1.1.9",
+    "file": "shell/1.1.9.tar.gz",
+    "sha256": "c784760c874ac854f610952e84fde03f711ed296d27ebac9e9c4fb10c498622f",
+    "size": 34707
   },
-  "published": "2026-12-02T16:46:32.183Z",
-  "notes": "Cube Engine is now Engine³. While the canvas is open, the preview shows the canvas window itself, so every kind of content looks the same in the preview as on the screens."
+  "published": "2026-12-02T17:06:28.432Z",
+  "notes": "Engine 1.2.1 / app 1.1.9: cleanup. One renderer for visuals, one path for web pages in canvas and preview, one add-layer path, preview mirror fixed, dead code removed."
 }

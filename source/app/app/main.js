@@ -144,8 +144,10 @@ function createControl() {
     backgroundColor: '#0d0d0d', title: 'Engine³', autoHideMenuBar: true, show: false, icon: path.join(__dirname, 'icon.png'),
     // our own grey title bar: the page draws it, Windows draws the minimise, maximise and close buttons in matching colours
     titleBarStyle: 'hidden', titleBarOverlay: { color: '#0e0e0e', symbolColor: '#cdcdcd', height: 34 },
-    // the preview inside the control panel runs YouTube and 360 pages from other sites while the canvas is closed
-    webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, backgroundThrottling: false, webSecurity: false, autoplayPolicy: 'no-user-gesture-required' },
+    // the preview inside the control panel runs YouTube and 360 pages from other sites while the canvas is closed.
+    // It is a frame of this window and draws web pages the same way the canvas does, so the bridge reaches frames too
+    // (the bridge itself only opens for the app's own pages).
+    webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegrationInSubFrames: true, backgroundThrottling: false, webSecurity: false, autoplayPolicy: 'no-user-gesture-required' },
   });
   controlWin.removeMenu();
   controlWin.loadURL(`http://localhost:${srv.port}/control?shell=1${process.env.CUBE_YT_BASE ? '&ytbase=' + encodeURIComponent(process.env.CUBE_YT_BASE) : ''}`);   // ytbase: testing only
@@ -184,7 +186,7 @@ function openCanvas(quiet) {
       canvasWin.on('blur', () => { if (canvasWin && !canvasWin.isDestroyed()) canvasWin.setAlwaysOnTop(false); });
     }
   }
-  canvasWin.on('closed', () => { canvasWin = null; canvasKey = ''; destroyAllWeb(); });
+  canvasWin.on('closed', () => { canvasWin = null; canvasKey = ''; sweepWeb(); });
   return canvasState();
 }
 // a window across displays with different scaling can come out the wrong size the first time:
@@ -211,30 +213,37 @@ function refreshCanvasBounds() {
 }
 
 // ------------------------------------------------------------ web page layers (rendered off-screen, drawn on the canvas)
-const webs = new Map();   // id -> { win, w, h }
+// The canvas window and the preview each ask for their own pages; a page belongs to the frame that made it and its
+// pictures go back to that frame only.
+const webs = new Map();   // owner:id -> { win, w, h, owner }
+const frameKey = (f) => f.processId + '.' + f.routingId;
+const alive = (f) => { try { return !!f && !f.detached && !(f.isDestroyed && f.isDestroyed()); } catch (e) { return false; } };
+const webOf = (ev, id) => webs.get(frameKey(ev.senderFrame) + ':' + id);
 // pages are drawn at the pixel size they cover on the displays, up to 10240 x 5120 (about 20 million pixels)
 function webSize(width, height) {
   let w = Math.max(160, Math.round(width)), h = Math.max(120, Math.round(height));
   const f = Math.min(1, 10240 / w, 5120 / h, Math.sqrt(2.0e7 / (w * h)));
   return [Math.round(w * f), Math.round(h * f)];
 }
-function createWeb({ id, url, width, height, zoom }) {
-  destroyWeb(id);
+function createWeb(owner, { id, url, width, height, zoom }) {
+  const key = frameKey(owner) + ':' + id;
+  destroyWeb(key);
   const [w, h] = webSize(width, height);
   const win = new BrowserWindow({
     show: false, width: w, height: h, useContentSize: true, frame: false, enableLargerThanScreen: true,
     webPreferences: { offscreen: true, backgroundThrottling: false, contextIsolation: true, sandbox: true, autoplayPolicy: 'no-user-gesture-required' },
   });
-  const entry = { win, w, h, full: true, zoom: zoom || 1 };
+  const entry = { win, w, h, full: true, zoom: zoom || 1, owner };
   win.webContents.on('did-finish-load', () => { try { win.webContents.setZoomFactor(entry.zoom); } catch (e) { /* ignore */ } });
-  webs.set(id, entry);
+  webs.set(key, entry);
   win.webContents.setFrameRate(30);
   win.webContents.setWindowOpenHandler(({ url: u }) => { win.loadURL(u); return { action: 'deny' }; });
   // Flow control: one frame in flight at a time. Repaints while the canvas is busy are merged into one pending
   // area, and the newest picture of it is sent once the canvas says it has used the last one.
   entry.busy = false; entry.pend = null; entry.img = null; entry.sentAt = 0;
   entry.flush = () => {
-    if (!canvasWin || canvasWin.isDestroyed() || !entry.pend || !entry.img) return;
+    if (!alive(owner)) { destroyWeb(key); return; }
+    if (!entry.pend || !entry.img) return;
     const size = entry.img.getSize();
     let r = entry.full ? { x: 0, y: 0, width: size.width, height: size.height } : entry.pend;
     r = { x: Math.max(0, r.x), y: Math.max(0, r.y), width: Math.min(r.width, size.width - Math.max(0, r.x)), height: Math.min(r.height, size.height - Math.max(0, r.y)) };
@@ -243,10 +252,10 @@ function createWeb({ id, url, width, height, zoom }) {
     entry.full = false;
     const part = (r.x === 0 && r.y === 0 && r.width === size.width && r.height === size.height) ? entry.img : entry.img.crop(r);
     entry.busy = true; entry.sentAt = Date.now();
-    canvasWin.webContents.send('web:frame', { id, W: size.width, H: size.height, x: r.x, y: r.y, w: r.width, h: r.height, data: part.toBitmap() });
+    owner.send('web:frame', { id, W: size.width, H: size.height, x: r.x, y: r.y, w: r.width, h: r.height, data: part.toBitmap() });
   };
   win.webContents.on('paint', (_e, dirty, image) => {
-    if (!canvasWin || canvasWin.isDestroyed()) return;
+    if (!alive(owner)) { destroyWeb(key); return; }
     entry.img = image;
     const p = entry.pend;
     entry.pend = !p ? { ...dirty } : (() => { const x0 = Math.min(p.x, dirty.x), y0 = Math.min(p.y, dirty.y); return { x: x0, y: y0, width: Math.max(p.x + p.width, dirty.x + dirty.width) - x0, height: Math.max(p.y + p.height, dirty.y + dirty.height) - y0 }; })();
@@ -257,9 +266,11 @@ function createWeb({ id, url, width, height, zoom }) {
   win.loadURL(url).catch(() => {});
   return { ok: true, width: w, height: h };
 }
-ipcMain.on('web:ack', (_e, id) => { const e = webs.get(id); if (e) { e.busy = false; if (e.pend) e.flush(); } });
-function destroyWeb(id) { const e = webs.get(id); if (e) { try { e.win.destroy(); } catch (err) { /* gone */ } webs.delete(id); } }
-function destroyAllWeb() { for (const id of [...webs.keys()]) destroyWeb(id); }
+ipcMain.on('web:ack', (ev, id) => { const e = webOf(ev, id); if (e) { e.busy = false; if (e.pend) e.flush(); } });
+function destroyWeb(key) { const e = webs.get(key); if (e) { try { e.win.destroy(); } catch (err) { /* gone */ } webs.delete(key); } }
+// pages whose frame has gone (the canvas closed, the preview reloaded) are closed too
+function sweepWeb() { for (const [k, e] of [...webs]) if (!alive(e.owner)) destroyWeb(k); }
+setInterval(sweepWeb, 5000);
 
 // ------------------------------------------------------------ IPC
 ipcMain.handle('shell:displays', () => displays());
@@ -294,23 +305,23 @@ ipcMain.handle('shell:showItem', (_e, rel) => {
   if (full.startsWith(base + path.sep) && fs.existsSync(full)) shell.showItemInFolder(full); else shell.openPath(base);
 });
 ipcMain.handle('shell:restart', () => { app.relaunch(); app.exit(0); });
-ipcMain.handle('web:create', (_e, o) => createWeb(o));
-ipcMain.handle('web:destroy', (_e, id) => destroyWeb(id));
-ipcMain.handle('web:resize', (_e, { id, width, height }) => {
-  const e = webs.get(id); if (!e) return null;
+ipcMain.handle('web:create', (ev, o) => createWeb(ev.senderFrame, o));
+ipcMain.handle('web:destroy', (ev, id) => destroyWeb(frameKey(ev.senderFrame) + ':' + id));
+ipcMain.handle('web:resize', (ev, { id, width, height }) => {
+  const e = webOf(ev, id); if (!e) return null;
   [e.w, e.h] = webSize(width, height);
   e.win.setContentSize(e.w, e.h); e.full = true; e.win.webContents.invalidate();
   return { width: e.w, height: e.h };
 });
-ipcMain.handle('web:zoom', (_e, { id, zoom }) => {
-  const e = webs.get(id); if (!e) return false;
+ipcMain.handle('web:zoom', (ev, { id, zoom }) => {
+  const e = webOf(ev, id); if (!e) return false;
   e.zoom = Math.max(0.25, Math.min(5, +zoom || 1));
   try { e.win.webContents.setZoomFactor(e.zoom); } catch (err) { /* ignore */ }
   e.full = true; e.win.webContents.invalidate();
   return true;
 });
-ipcMain.handle('web:nav', (_e, { id, action, url }) => {
-  const e = webs.get(id); if (!e) return false;
+ipcMain.handle('web:nav', (ev, { id, action, url }) => {
+  const e = webOf(ev, id); if (!e) return false;
   const wc = e.win.webContents;
   if (action === 'back' && wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack();
   else if (action === 'forward' && wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward();
@@ -318,14 +329,14 @@ ipcMain.handle('web:nav', (_e, { id, action, url }) => {
   else if (action === 'load' && url) wc.loadURL(url).catch(() => {});
   return true;
 });
-ipcMain.on('web:input', (_e, { id, ev }) => {
-  const e = webs.get(id); if (!e) return;
+ipcMain.on('web:input', (msg, { id, ev }) => {
+  const e = webOf(msg, id); if (!e) return;
   try {
     if (ev.type === 'mouseDown') e.win.webContents.focus();
     e.win.webContents.sendInputEvent(ev);
   } catch (err) { /* bad event */ }
 });
-ipcMain.on('web:invalidate', (_e, id) => { const e = webs.get(id); if (e) { e.full = true; e.win.webContents.invalidate(); } });
+ipcMain.on('web:invalidate', (ev, id) => { const e = webOf(ev, id); if (e) { e.full = true; e.win.webContents.invalidate(); } });
 
 // ------------------------------------------------------------ start
 app.whenReady().then(async () => {
