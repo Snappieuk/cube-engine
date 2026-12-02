@@ -2092,13 +2092,13 @@ if ((MASTER && !PREVIEW) || PREVIEW_SHELL) {
 let statsT = null;
 function setStats(on) {
   let el = document.getElementById('stats');
-  if (!on || PREVIEW || !MASTER) { if (statsT) { clearInterval(statsT); statsT = null; } if (el) el.remove(); return; }
+  if (!on || !(MASTER || PREVIEW)) { if (statsT) { clearInterval(statsT); statsT = null; } if (el) el.remove(); return; }
   if (statsT) return;
   el = document.createElement('div'); el.id = 'stats'; document.body.append(el);
   const show = () => {
     const v0 = visible.find((x) => x.name === rigMaster(cfg)) || visible[0];
-    if (v0) { el.style.left = (v0.rect.x + 12) + 'px'; el.style.top = (v0.rect.y + 12) + 'px'; }
-    const lines = [`CANVAS  ${fpsNow.toFixed(0)} fps  ${renderer.getSize(new THREE.Vector2()).toArray().join('x')}`];
+    if (PREVIEW) { el.style.left = '8px'; el.style.top = '8px'; } else if (v0) { el.style.left = (v0.rect.x + 12) + 'px'; el.style.top = (v0.rect.y + 12) + 'px'; }
+    const lines = [`${PREVIEW ? 'PREVIEW' : 'CANVAS'}  ${fpsNow.toFixed(0)} fps  ${renderer.getSize(new THREE.Vector2()).toArray().join('x')}`];
     for (const d of defs) {
       const r = rt.get(d.id); if (!r || !r.video) continue;
       const v = r.video, q = v.getVideoPlaybackQuality ? v.getVideoPlaybackQuality() : null;
@@ -2476,6 +2476,13 @@ function layerCmd(m) {
   dirty = true;
   postStatus();
 }
+// where the network remote's pointer is, shown as a ring so people can follow it
+let rcurEl = null, rcurT = null;
+function remoteCursor(p) {
+  if (!rcurEl) { rcurEl = document.createElement('div'); rcurEl.id = 'rcursor'; rcurEl.style.cssText = 'position:fixed;z-index:60;width:22px;height:22px;margin:-11px 0 0 -11px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 2px rgba(0,0,0,.6);pointer-events:none;transition:opacity .3s'; document.body.append(rcurEl); }
+  rcurEl.style.left = p[0] + 'px'; rcurEl.style.top = p[1] + 'px'; rcurEl.style.opacity = '1';
+  clearTimeout(rcurT); rcurT = setTimeout(() => { if (rcurEl) rcurEl.style.opacity = '0'; }, 3000);
+}
 const commands = {
   rtcWant: (m) => { if (MASTER && SHELL) rtcOffer(m); },
   cue: (m) => startCue(m),
@@ -2484,6 +2491,8 @@ const commands = {
     // to the canvas window when it is open, else to the preview, which is then playing everything itself
     if (m.to === 'preview' ? !PREVIEW_SHELL : (!MASTER || PREVIEW)) return;
     const p = clientOfCanvas(m.cu, m.cv); if (!p) return;
+    if (m.remote) remoteCursor(p);
+    const btns = m.buttons !== undefined ? m.buttons : m.type === 'up' ? 0 : 1;
     {
       // an embedded web page under the point takes it directly
       for (let i = defs.length - 1; i >= 0; i--) {
@@ -2491,17 +2500,22 @@ const commands = {
         if (!r || !r.iframe || d.type !== 'web' || d.visible === false) continue;
         const b = r.iframe.getBoundingClientRect(), [pw, ph] = PREVIEW && !r.direct ? webPageSize(d) : [b.width, b.height];
         if (p[0] < b.left || p[0] > b.right || p[1] < b.top || p[1] > b.bottom) continue;
-        framePointer(r.iframe, { type: m.type, x: (p[0] - b.left) * pw / b.width, y: (p[1] - b.top) * ph / b.height, buttons: m.type === 'up' ? 0 : 1, deltaY: m.deltaY });
+        framePointer(r.iframe, { type: m.type, x: (p[0] - b.left) * pw / b.width, y: (p[1] - b.top) * ph / b.height, buttons: btns, deltaY: m.deltaY });
         return;
       }
     }
     const target = document.elementFromPoint(p[0], p[1]) || document.body;
-    const base = { bubbles: true, cancelable: true, clientX: p[0], clientY: p[1], screenX: p[0], screenY: p[1], button: m.button || 0, buttons: m.type === 'up' ? 0 : 1 };
+    const base = { bubbles: true, cancelable: true, clientX: p[0], clientY: p[1], screenX: p[0], screenY: p[1], button: m.button || 0, buttons: btns };
     const pe = (type) => new PointerEvent(type, { ...base, pointerId: 77, pointerType: 'mouse', isPrimary: true });
     if (m.type === 'down') target.dispatchEvent(pe('pointerdown'));
     else if (m.type === 'move') target.dispatchEvent(pe('pointermove'));
     else if (m.type === 'up') { target.dispatchEvent(pe('pointerup')); target.dispatchEvent(new MouseEvent('click', base)); }
     else if (m.type === 'wheel') target.dispatchEvent(new WheelEvent('wheel', { ...base, deltaY: m.deltaY || 0 }));
+  },
+  // keys from the network remote, played here as if typed on this PC
+  rkey: (m) => {
+    if (m.to === 'preview' ? !PREVIEW_SHELL : (!MASTER || PREVIEW)) return;
+    dispatchEvent(new KeyboardEvent(m.type === 'up' ? 'keyup' : 'keydown', { key: m.key, code: m.code || '', bubbles: true, cancelable: true }));
   },
   mapMode: (m) => { mapping.on = !!m.on; mapping.tool = m.tool === 'mask' ? 'mask' : 'pins'; mapping.focus = Array.isArray(m.focus) ? m.focus : m.focus ? [m.focus] : null; mapping.key = m.key || (mapping.focus && mapping.focus[0]); mapping.label = m.label || ''; mapping.wizard = !!m.wizard; if (mapping.on) { clearTimeout(cursorT); document.body.style.cursor = mapping.wizard ? 'default' : 'crosshair'; } testOn = mapping.on ? true : !!m.test; overlayKey = ''; dirty = true; if (MASTER) postStatus(); },
   rtcOffer: (m) => { if (PREVIEW) rtcAnswer(m); },

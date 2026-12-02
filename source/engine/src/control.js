@@ -2310,6 +2310,9 @@ function remoteState() {
     fetch('/api/remote/send?to=remote', { method: 'POST', body }).catch(() => {});
   }, 250);
 }
+// the remote's trackpad: a pointer that moves around the canvas
+const rc = { u: 0.5, v: 0.5, buttons: 0 };
+function rcSend(type, button = 0, deltaY = 0) { chan.postMessage({ t: 'vpointer', to: outputOpen() ? 'canvas' : 'preview', type, cu: rc.u, cv: rc.v, button, buttons: rc.buttons, deltaY, remote: true }); }
 if (SHELL && window.EventSource) {
   const es = new EventSource('/api/remote/events?role=control');
   es.onmessage = (e) => {
@@ -2322,6 +2325,10 @@ if (SHELL && window.EventSource) {
     else if (m.c === 'open') $('openout').click();
     else if (m.c === 'close') $('closeout').click();
     else if (m.c === 'session' && typeof m.name === 'string') openSession(m.name);
+    else if (m.c === 'ptr') { rc.u = clamp(rc.u + (+m.dx || 0) / 1500, 0, 1); const { W, T } = canvasDims(cfg); rc.v = clamp(rc.v + (+m.dy || 0) / (1500 * T / W), 0, 1); rcSend('move'); return; }
+    else if (m.c === 'btn') { const b = m.b | 0; if (m.down) { rc.buttons |= (b === 2 ? 2 : 1); rcSend('down', b); } else { rc.buttons &= ~(b === 2 ? 2 : 1); rcSend('up', b); } return; }
+    else if (m.c === 'wheel') { rcSend('wheel', 0, +m.dy || 0); return; }
+    else if (m.c === 'key' && typeof m.key === 'string') { chan.postMessage({ t: 'rkey', to: outputOpen() ? 'canvas' : 'preview', type: m.up ? 'up' : 'down', key: m.key.slice(0, 20), code: String(m.code || '').slice(0, 20) }); return; }
     remoteState();
   };
   setInterval(remoteState, 1500);

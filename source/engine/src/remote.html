@@ -2,57 +2,85 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Cube Engine remote</title>
 <style>
-  :root{--bg:#07080a;--pane:#0e1013;--line:#1c2026;--field:#090a0c;--text:#e4e6ea;--dim:#a0a6af;--faint:#737a84}
+  :root{--bg:#07080a;--pane:#0e1013;--line:#1c2026;--field:#090a0c;--text:#e4e6ea;--dim:#a0a6af;--faint:#737a84;--mono:"Cascadia Mono",Consolas,monospace}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 "Segoe UI",system-ui,sans-serif}
-  header{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:10px;padding:12px 14px;background:#0b0c0f;border-bottom:1px solid var(--line)}
-  .brand{font:600 12px "Cascadia Mono",Consolas,monospace;letter-spacing:.28em}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:15px/1.4 "Segoe UI",system-ui,sans-serif;overscroll-behavior:none}
+  body{display:flex;flex-direction:column}
+  header{display:flex;align-items:center;gap:10px;padding:10px 12px;background:linear-gradient(#131519,#0b0c0f);border-bottom:1px solid var(--line)}
+  .brand{font:600 12px var(--mono);letter-spacing:.28em;white-space:nowrap}
   .pill{display:flex;align-items:center;gap:7px;color:var(--dim);font-size:13px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .pill::before{content:"";width:8px;height:8px;border-radius:50%;background:#a84040;flex:none}
   .pill.ok::before{background:#3ddc84}
-  button{font:inherit;color:var(--text);background:transparent;border:1px solid #2c3036;border-radius:2px;min-height:40px;padding:0 14px;cursor:pointer}
-  button:active{background:#1b1f25}
-  button.primary{background:#ededed;border-color:#ededed;color:#0b0c0e;font-weight:600}
-  main{padding:14px;max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+  button{font:inherit;color:var(--text);background:linear-gradient(#1a1d22,#121418);border:1px solid #2c3036;border-radius:2px;min-height:40px;padding:0 14px;cursor:pointer;box-shadow:inset 0 1px 0 rgba(255,255,255,.04);touch-action:manipulation}
+  button:active,button.held{background:linear-gradient(#2c3036,#1f2227);border-color:#6d737b}
+  button.primary{background:linear-gradient(#f5f5f5,#d6d7d9);border-color:#e0e0e0;color:#0b0c0e;font-weight:600}
+  nav{display:flex;gap:2px;padding:6px 8px 0;background:linear-gradient(#0f1114,#0a0b0e);border-bottom:1px solid #2e333a}
+  nav button{flex:1;min-height:38px;border-bottom:0;border-radius:2px 2px 0 0;color:#8f96a0;position:relative;top:1px;box-shadow:none;background:linear-gradient(#171a1e,#101215)}
+  nav button.on{color:#fff;background:linear-gradient(#1b1e23,var(--pane));border-color:#2e333a;box-shadow:inset 0 2px 0 #e9e9e9}
+  main{flex:1;min-height:0;overflow:auto;background:var(--pane)}
+  .page{padding:12px;max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+  .page[hidden]{display:none}
   h2{margin:0 0 8px;font-size:13px;font-weight:600;color:var(--dim)}
   .big{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-  .big button{min-height:84px;font-size:20px;font-weight:600}
+  .big button{min-height:96px;font-size:20px;font-weight:600}
   .where{margin-top:8px;color:var(--faint);font-size:13px;text-align:center;min-height:18px}
   .steps{display:flex;flex-wrap:wrap;gap:6px}
   .steps button{min-width:52px}
-  .steps button.on{background:#24272c;border-color:#8a8f96}
+  .steps button.on{background:linear-gradient(#2c3036,#1f2227);border-color:#8a8f96}
   .list{display:flex;flex-direction:column;border-top:1px solid var(--line)}
   .item{display:flex;align-items:center;gap:10px;padding:8px 2px;border-bottom:1px solid #15181c}
   .item .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .item .k{font:11px "Cascadia Mono",Consolas,monospace;color:var(--faint)}
-  .seg{display:inline-flex}.seg button{min-height:34px;min-width:52px;border-radius:0;color:#8f96a0}
-  .seg button+button{margin-left:-1px}.seg button.on{background:#24272c;border-color:#6d737b;color:#fff}
-  select{width:100%;min-height:42px;font:inherit;color:var(--text);background:var(--field);border:1px solid var(--line);border-radius:2px;padding:0 10px}
-  .off{color:var(--faint);text-align:center;padding:40px 10px}
+  .item .k{font:11px var(--mono);color:var(--faint)}
+  .seg{display:inline-flex}.seg button{min-height:34px;min-width:52px;border-radius:0;color:#8f96a0;box-shadow:none}
+  .seg button+button{margin-left:-1px}.seg button.on{background:linear-gradient(#2c3036,#1f2227);border-color:#6d737b;color:#fff}
+  select,input[type=text]{width:100%;min-height:42px;font:inherit;color:var(--text);background:var(--field);border:1px solid var(--line);border-radius:2px;padding:0 10px}
+  .off{color:var(--faint);text-align:center;padding:30px 10px}
+  /* trackpad */
+  #padpage{flex:1}
+  #pad{position:relative;height:min(52vh,440px);background:linear-gradient(#121418,#0b0c0f);border:1px solid #2a2e34;border-radius:2px;touch-action:none;user-select:none;cursor:crosshair;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--faint);font-size:13px;padding:20px}
+  #pad.locked{border-color:#8a8f96;color:var(--dim)}
+  .row{display:flex;gap:6px}.row>*{flex:1}
+  .keys{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+  label.slide{display:flex;align-items:center;gap:10px;color:var(--dim);font-size:13px}
+  label.slide input{flex:1}
   [hidden]{display:none !important}
 </style>
 </head>
 <body>
 <header><span class="brand">CUBE ENGINE</span><span id="status" class="pill">Connecting…</span><button id="canvasbtn" hidden></button></header>
+<nav><button data-p="show" class="on">Show</button><button data-p="pad">Trackpad</button><button data-p="layers">Layers</button></nav>
 <main>
   <div id="gone" class="off" hidden>Lost touch with Cube Engine. Trying again…</div>
-  <section id="show">
-    <div class="big"><button id="back">◀ Back</button><button id="next" class="primary">Next ▶</button></div>
-    <div class="where" id="where"></div>
+  <section class="page" id="p-show">
+    <div><div class="big"><button id="back">◀ Back</button><button id="next" class="primary">Next ▶</button></div><div class="where" id="where"></div></div>
+    <div id="stepsbox" hidden><h2>Cues</h2><div class="steps" id="steps"></div></div>
+    <div><h2>Session</h2><select id="session"></select></div>
   </section>
-  <section id="stepsbox" hidden><h2>Cues</h2><div class="steps" id="steps"></div></section>
-  <section><h2>On the canvas</h2><div class="list" id="layers"></div></section>
-  <section><h2>Session</h2><select id="session"></select></section>
+  <section class="page" id="p-pad" hidden>
+    <div id="pad"><span id="padtxt"></span></div>
+    <div class="row"><button id="lclick">Click</button><button id="hold">Hold</button><button id="rclick">Right click</button></div>
+    <div><h2>Keys</h2>
+      <div class="keys"><button data-key="ArrowLeft" data-code="ArrowLeft">←</button><button data-key="ArrowUp" data-code="ArrowUp">↑</button><button data-key="ArrowDown" data-code="ArrowDown">↓</button><button data-key="ArrowRight" data-code="ArrowRight">→</button>
+        <button data-key=" " data-code="Space">Space</button><button data-key="Enter" data-code="Enter">Enter</button><button data-key="Backspace" data-code="Backspace">⌫</button><button data-key="Escape" data-code="Escape">Esc</button></div>
+    </div>
+    <input type="text" id="typer" placeholder="Type here to send letters" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <label class="slide">Pointer speed <input type="range" id="speed" min="0.5" max="5" step="0.1" value="2"></label>
+  </section>
+  <section class="page" id="p-layers" hidden><div><h2>On the canvas</h2><div class="list" id="layers"></div></div></section>
 </main>
 <script>
-// A simple remote for Cube Engine over the network. The desktop app's control panel does the work:
-// this page sends it commands and shows the state it sends back.
+// A remote for Cube Engine over the network. The desktop app's control panel does the work:
+// this page sends it commands and shows the state it sends back. The trackpad moves a pointer on the canvas.
 const $ = (id) => document.getElementById(id);
 let S = null;
-const send = (m) => fetch('/api/remote/send?to=control', { method: 'POST', body: JSON.stringify(m) }).catch(() => {});
+const send = (m) => fetch('/api/remote/send?to=control', { method: 'POST', body: JSON.stringify(m), keepalive: true }).catch(() => {});
+for (const b of document.querySelectorAll('nav button')) b.onclick = () => {
+  for (const x of document.querySelectorAll('nav button')) x.classList.toggle('on', x === b);
+  for (const p of document.querySelectorAll('.page')) p.hidden = p.id !== 'p-' + b.dataset.p;
+};
 $('back').onclick = () => send({ c: 'back' });
 $('next').onclick = () => send({ c: 'next' });
 $('canvasbtn').onclick = () => send({ c: S && S.open ? 'close' : 'open' });
@@ -71,12 +99,72 @@ function draw() {
   const sel = $('session');
   if (document.activeElement !== sel) sel.replaceChildren(el('option', { value: '', textContent: S.session || 'Choose a session…' }), ...S.sessions.filter((n) => n !== S.session).map((n) => el('option', { value: n, textContent: n })));
 }
-function connect() {
-  const es = new EventSource('/api/remote/events?role=remote');
-  es.onmessage = (e) => { try { S = JSON.parse(e.data); $('gone').hidden = true; draw(); } catch (err) { /* not for us */ } };
-  es.onerror = () => { $('gone').hidden = !S; };
+const es = new EventSource('/api/remote/events?role=remote');
+es.onmessage = (e) => { try { S = JSON.parse(e.data); $('gone').hidden = true; draw(); } catch (err) { /* not for us */ } };
+es.onerror = () => { $('gone').hidden = !S; };
+
+// ---- the trackpad. Movement is gathered and sent about 30 times a second.
+const pad = $('pad');
+let acc = { dx: 0, dy: 0, wheel: 0 };
+setInterval(() => {
+  if (acc.dx || acc.dy) { send({ c: 'ptr', dx: Math.round(acc.dx * 10) / 10, dy: Math.round(acc.dy * 10) / 10 }); acc.dx = acc.dy = 0; }
+  if (acc.wheel) { send({ c: 'wheel', dy: Math.round(acc.wheel) }); acc.wheel = 0; }
+}, 33);
+const speed = () => +$('speed').value;
+const click = (b) => { send({ c: 'btn', b, down: true }); setTimeout(() => send({ c: 'btn', b, down: false }), 40); };
+$('lclick').onclick = () => click(0);
+$('rclick').onclick = () => click(2);
+let held = false;
+$('hold').onclick = () => { held = !held; $('hold').classList.toggle('held', held); $('hold').textContent = held ? 'Let go' : 'Hold'; send({ c: 'btn', b: 0, down: held }); };
+const key = (k, code) => { send({ c: 'key', key: k, code }); setTimeout(() => send({ c: 'key', key: k, code, up: true }), 60); };
+for (const b of document.querySelectorAll('.keys button')) b.onclick = () => key(b.dataset.key, b.dataset.code);
+$('typer').addEventListener('input', (e) => { const t = e.target.value; e.target.value = ''; for (const ch of t) key(ch, ''); });
+$('typer').addEventListener('keydown', (e) => { if (['Enter', 'Backspace', 'Tab'].includes(e.key) && !e.target.value) { e.preventDefault(); key(e.key, e.key); } });
+
+// touch: one finger moves, a tap clicks, two fingers scroll or right-click
+const touches = new Map();
+let tap = null;
+pad.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'mouse') { if (!document.pointerLockElement) pad.requestPointerLock(); return; }
+  e.preventDefault(); pad.setPointerCapture(e.pointerId);
+  touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  tap = { t: performance.now(), n: touches.size, moved: 0 };
+});
+pad.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'mouse') return;
+  const p = touches.get(e.pointerId); if (!p) return;
+  const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+  if (tap) tap.moved += Math.abs(dx) + Math.abs(dy);
+  if (touches.size >= 2) acc.wheel += dy * 4 / touches.size;
+  else { acc.dx += dx * speed(); acc.dy += dy * speed(); }
+});
+const lift = (e) => {
+  if (e.pointerType === 'mouse') return;
+  touches.delete(e.pointerId);
+  if (!touches.size && tap) { if (performance.now() - tap.t < 280 && tap.moved < 12) click(tap.n >= 2 ? 2 : 0); tap = null; }
+};
+pad.addEventListener('pointerup', lift);
+pad.addEventListener('pointercancel', lift);
+
+// a laptop: once the pad has the mouse locked, the mouse and keyboard drive the canvas
+document.addEventListener('pointerlockchange', () => {
+  const on = document.pointerLockElement === pad;
+  pad.classList.toggle('locked', on);
+  padText();
+});
+function padText() {
+  $('padtxt').textContent = document.pointerLockElement === pad ? 'This mouse and keyboard now control the canvas. Press Esc to let go.'
+    : 'Move a finger here to move the pointer on the canvas. Tap to click, tap with two fingers to right-click, and drag two fingers up or down to scroll. On a laptop, click here to control the canvas with this mouse and keyboard.';
 }
-connect();
+padText();
+const locked = () => document.pointerLockElement === pad;
+document.addEventListener('mousemove', (e) => { if (locked()) { acc.dx += e.movementX * speed() * 0.5; acc.dy += e.movementY * speed() * 0.5; } });
+document.addEventListener('mousedown', (e) => { if (locked()) send({ c: 'btn', b: e.button, down: true }); });
+document.addEventListener('mouseup', (e) => { if (locked()) send({ c: 'btn', b: e.button, down: false }); });
+document.addEventListener('wheel', (e) => { if (locked()) { e.preventDefault(); acc.wheel += e.deltaY; } }, { passive: false });
+document.addEventListener('contextmenu', (e) => { if (locked()) e.preventDefault(); });
+document.addEventListener('keydown', (e) => { if (locked() && e.key !== 'Escape') { e.preventDefault(); send({ c: 'key', key: e.key, code: e.code }); } });
+document.addEventListener('keyup', (e) => { if (locked() && e.key !== 'Escape') { e.preventDefault(); send({ c: 'key', key: e.key, code: e.code, up: true }); } });
 </script>
 </body>
 </html>
