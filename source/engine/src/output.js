@@ -921,7 +921,7 @@ function panoPageAuto(d) {
   }
   ppd /= fovK(d);   // on a desk the picture is shown zoomed out, so each screen pixel covers more of it
   const strong = P.wall >= 1;
-  const W = clamp(Math.ceil(ppd * 360 / 512) * 512, 2048, strong ? 7680 : 4096);
+  const W = clamp(Math.ceil(ppd * 360 / 512) * 512, 2048, strong ? 7680 : 3072);
   const cube = clamp(Math.ceil(ppd * 90 / 256) * 256, 768, strong ? 2048 : 1536);
   return [W, W / 2, cube];
 }
@@ -952,9 +952,9 @@ async function createPanoPage(d, r) {
     if (!c) await new Promise((res) => setTimeout(res, 250));
   }
   if (r.dead) return;
-  usePageCanvas(r, c);
   r.page.cull = { on: true, none: false, rect: null, gen: 0, key: '' };
   try { hookGL(f.contentWindow, r.page.cull); } catch (e) { /* another address: drawn in full */ }
+  usePageCanvas(r, c);
   r.page.poll = setInterval(() => {   // the page may replace its canvas (a new level, a resize)
     let doc = null; try { doc = f.contentDocument; } catch (e) { return; }
     const k = doc && pageCanvas(doc);
@@ -973,7 +973,11 @@ function hookGL(win, cull) {
   if (!win.__cubeRaf) {   // counts the game's own frames, for the stats (key I)
     win.__cubeRaf = true;
     const raf = win.requestAnimationFrame.bind(win);
-    win.requestAnimationFrame = (cb) => raf((t) => { const c = win.__cubeCull; if (c) c.frames = (c.frames || 0) + 1; cb(t); });
+    win.requestAnimationFrame = (cb) => raf((t) => {
+      const c = win.__cubeCull; if (c) c.frames = (c.frames || 0) + 1;
+      cb(t);
+      if (c && c.onFrame) c.onFrame();   // the frame is complete and still in the canvas: the engine takes it now
+    });
   }
   for (const C of [win.WebGL2RenderingContext, win.WebGLRenderingContext]) {
     if (!C || C.prototype.__cubeHooked) continue;
@@ -1090,6 +1094,24 @@ function usePageCanvas(r, c) {
   r.page.canvas = c;
   r.aspect = c.width / c.height;
   if (r.relayStream) r.relayStream.getTracks().forEach((t) => t.stop());
+  r.relayStream = null;
+  // A page on our own address: copy each finished frame straight from its canvas into the engine's texture, on the
+  // graphics card, the moment the game has drawn it (before the browser clears it). No video capture is involved.
+  let hooked = false; try { hooked = r.page.frame.contentWindow.__cubeCull === r.page.cull; } catch (e) { hooked = false; }
+  if (hooked) {
+    if (r.video) { r.video.srcObject = null; r.video = null; }
+    if (r.tex) r.tex.dispose();
+    r.tex = prepTex(new THREE.Texture(c)); r.tex.generateMipmaps = false; r.tex.minFilter = THREE.LinearFilter;
+    r.page.cull.onFrame = () => {
+      if (r.dead || !r.tex || r.tex.image !== c || !c.width) return;
+      r.tex.needsUpdate = true;
+      try { renderer.initTexture(r.tex); } catch (e) { /* drawn on the next picture instead */ }
+      dirty = true;
+    };
+    return;
+  }
+  // another address: the picture comes through a capture stream instead
+  if (r.page.cull) r.page.cull.onFrame = null;
   try { r.relayStream = c.captureStream(); } catch (e) { r.relayStream = null; }
   if (!r.relayStream) return;
   const v = r.video || document.createElement('video');
@@ -1347,9 +1369,10 @@ function rtcTrack(e, r) {
 }
 async function rtcOffer(m) {
   const r = rt.get(m.id);
-  if (!r || !(r.yt || r.relay) || !(r.video || r.relayStream)) return;
+  if (!r || !(r.yt || r.relay) || !(r.video || r.relayStream || (r.page && r.page.canvas))) return;
   let stream;
-  try { stream = r.relayStream || r.video.captureStream(); } catch (e) { return; }
+  // the preview's copy of a 360 page is taken at 10 frames a second, only while the preview asks for it
+  try { stream = r.relayStream || (r.page && r.page.canvas && !r.video ? (r.relayStream = r.page.canvas.captureStream(10)) : r.video.captureStream()); } catch (e) { return; }
   const track = stream.getVideoTracks()[0];
   if (!track) return;
   const old = rtcPeers.get(m.peer); if (old) old.pc.close();

@@ -1,10 +1,10 @@
 {
   "engine": {
-    "version": "1.1.15",
-    "file": "engine/1.1.15.tar.gz",
-    "sha256": "9d822fbaee40a905a3d8a4e08efa4522d8275ee07eb3b128bada1465b44ca66e",
+    "version": "1.1.16",
+    "file": "engine/1.1.16.tar.gz",
+    "sha256": "9115d789a6bfbbf27eb0863be3983b118b41125c585b187a2e0acb7aa194652f",
     "minShell": "1.1.0",
-    "size": 1523207
+    "size": 1523361
   },
   "shell": {
     "version": "1.1.3",
@@ -12,6 +12,6 @@
     "sha256": "8128832a58f2de98f4cc754799ec3ef0cd9e99c46fbd716c914af9f6a3f2a199",
     "size": 32470
   },
-  "published": "2026-12-02T10:38:37.765Z",
-  "notes": "Fixed the room-through-a-room picture in 360 games, simpler Parameters"
+  "published": "2026-12-02T10:46:43.097Z",
+  "notes": "360 games: frames copied straight from the game on the graphics card, no video capture"
 }
