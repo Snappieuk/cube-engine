@@ -1089,7 +1089,7 @@ async function createPanoPage(d, r) {
 // drawn in full, because a game may turn its own camera and the engine cannot tell which of them it needs.
 function hookGL(win, cull) {
   win.__cubeCull = cull;
-  if (!win.__cubeRaf) {   // counts the game's own frames, for the stats (key I)
+  if (!win.__cubeRaf) {   // counts the game's own frames, for the performance stats
     win.__cubeRaf = true;
     const raf = win.requestAnimationFrame.bind(win);
     win.requestAnimationFrame = (cb) => raf((t) => {
@@ -2093,11 +2093,12 @@ if ((MASTER && !PREVIEW) || PREVIEW_SHELL) {
   }, { passive: true });
 }
 
-// I on the canvas: how fast it draws, and for each video how YouTube or the file is keeping up
+// Settings > Performance stats: how fast it draws, and for each video how YouTube or the file is keeping up
 let statsT = null;
-function toggleStats() {
+function setStats(on) {
   let el = document.getElementById('stats');
-  if (statsT) { clearInterval(statsT); statsT = null; if (el) el.remove(); return; }
+  if (!on || PREVIEW || !MASTER) { if (statsT) { clearInterval(statsT); statsT = null; } if (el) el.remove(); return; }
+  if (statsT) return;
   el = document.createElement('div'); el.id = 'stats'; document.body.append(el);
   const show = () => {
     const v0 = visible.find((x) => x.name === rigMaster(cfg)) || visible[0];
@@ -2450,6 +2451,7 @@ function setConfig(c) {
   for (const d of defs) { const r = rt.get(d.id); if (r && d.type === 'web' && r.key !== srcKey(d)) { disposeRt(r); rt.delete(d.id); createRt(d); } }
   placeFrames();
   positionFsButton();
+  setStats(cfg.showStats);
   dirty = true;
 }
 // the window playing the content: the canvas, or the preview while the canvas is closed
@@ -2599,7 +2601,6 @@ addEventListener('keydown', (e) => {
   if (k === 'f') { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else goFullscreen(); return; }
   if (!MASTER) return;
   if (k === 'm') { chan.postMessage({ t: 'mouseMode', mode: arranging() ? 'interact' : 'arrange' }); return; }
-  if (k === 'i') { toggleStats(); return; }
   if (k === 't') { testOn = !testOn; placeFrames(); postStatus(); sendSync(true); dirty = true; return; }
   if (k === ' ') { e.preventDefault(); for (const r of rt.values()) if (r.video) { if (r.video.paused) r.video.play().catch(() => {}); else r.video.pause(); } return; }
   if (['pagedown', 'pageup', 'arrowright', 'arrowleft'].includes(k) && !(topModel() && modelOpts(topModel()).mode === 'walk')) {

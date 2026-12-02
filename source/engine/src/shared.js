@@ -76,6 +76,7 @@ export function mergeConfig(c) {
   out.autoOpen = !!c.autoOpen;
   out.canvasMouse = c.canvasMouse === 'arrange' ? 'arrange' : 'interact';
   out.showCues = !!c.showCues;
+  out.showStats = !!c.showStats;
   out.cueLoop = !!c.cueLoop;
   out.cueSteps = Math.max(1, Math.min(99, c.cueSteps | 0 || 1));
   out.cueStep = Math.max(1, c.cueStep | 0 || 1);

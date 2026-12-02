@@ -208,8 +208,8 @@ async function openOutput() {
     let note = '';
     if (cfg.layout === 'span' && !rigNames(cfg).every((s) => matchScreen(sd.screens, cfg.screens[s]))) {
       const a = autoAssign(sd.screens, cfg);
-      if (a) { cfg.screens = a; chan.postMessage({ t: 'cfg', cfg: { ...cfg, canvas: { layers } } }); note = 'Displays were assigned automatically. Check them in the Setup tab. '; }
-      else note = `Fewer than ${rigNames(cfg).length} displays were found, so the canvas opened as a normal window. Assign the displays in the Setup tab. `;
+      if (a) { cfg.screens = a; chan.postMessage({ t: 'cfg', cfg: { ...cfg, canvas: { layers } } }); note = 'Displays were assigned automatically. Check them in Settings. '; }
+      else note = `Fewer than ${rigNames(cfg).length} displays were found, so the canvas opened as a normal window. Assign the displays in Settings. `;
     }
     await saveNow();
     await window.cubeShell.openCanvas();
@@ -221,7 +221,7 @@ async function openOutput() {
   let note = '';
   if (sd && cfg.layout === 'three' && !rigNames(cfg).every((s) => matchScreen(sd.screens, cfg.screens[s]))) {
     const a = autoAssign(sd.screens, cfg);
-    if (a) { cfg.screens = a; pushCfg(); note = 'Displays were assigned automatically. Check them in the Setup tab. '; }
+    if (a) { cfg.screens = a; pushCfg(); note = 'Displays were assigned automatically. Check them in Settings. '; }
     else note = 'Not enough extra displays were found, so the windows opened on this screen. ';
   }
   if (!sd) note = 'This browser could not list the displays. Drag each window onto its display. ';
@@ -628,10 +628,13 @@ function slider(label, min, max, step, value, oninput, suffix = '', digits = 0) 
   });
   return h('div', { class: 'row' }, h('label', {}, label), field);
 }
-function check(label, value, onchange) {
-  const b = h('button', { class: 'toggle' + (value ? ' on' : '') }, value ? 'On' : 'Off');
-  b.addEventListener('click', () => { value = !value; b.classList.toggle('on', value); b.textContent = value ? 'On' : 'Off'; onchange(value); });
-  return h('div', { class: 'row' }, h('label', {}, label), b);
+function check(label, value, onchange) {   // an On / Off pair, the same as every other switch in Parameters
+  const row = seg(label, [['on', 'On'], ['off', 'Off']], value ? 'on' : 'off', (v) => {
+    value = v === 'on';
+    row.querySelectorAll('.seg button').forEach((b, i) => b.classList.toggle('on', (i === 0) === value));
+    onchange(value);
+  });
+  return row;
 }
 function cmd(id, c, extra = {}) { chan.postMessage({ t: 'layerCmd', id, cmd: c, ...extra }); }
 // Parameters is rebuilt when something changes, but never under the mouse or while typing in it:
@@ -658,8 +661,7 @@ function renderProps(force) {
   const [ft, fc] = famOf(kind, l.media);
   box.append(h('div', { class: 'ophead ' + fc }, h('span', { class: 'tag' }, ft), h('span', { class: 'ptitle' }, l.name)));
   if (st.error) box.append(h('p', { class: 'hint err' }, st.error));
-  $('tab-nodes').hidden = l.type !== 'visual' && !nodesOpen();
-  if (nodesOpen() && nodeEd && nodeEdFor !== l.id && l.type === 'visual') openNodes();
+  if (nodesOpen() && nodeEdFor !== l.id && l.type === 'visual' && l.visual && l.visual.graph) openNodes();
   if (nodesOpen() && nodeSel && l.type === 'visual' && l.visual && l.visual.graph) {
     const n = l.visual.graph.nodes.find((x) => x.id === nodeSel);
     if (n) { box.innerHTML = ''; renderNodeProps(box, l, n); return; }
@@ -811,18 +813,18 @@ function renderVisualProps(box, l, kind) {
   const colour = (label, key, def) => { const inp = h('input', { type: 'color', value: o[key] || def }); inp.addEventListener('input', () => set({ [key]: inp.value })); return h('label', {}, label, inp); };
   box.append(head('Visual'));
   if (o.graph) {
-    box.append(h('div', { class: 'transport' }, h('button', { class: 'primary', onclick: () => editInNodes(l) }, 'Open node editor'),
+    box.append(h('div', { class: 'transport' }, h('button', { onclick: () => editInNodes(l) }, 'Open node editor'),
       h('button', { onclick: async () => { if (await ask('Go back to a simple style? The node graph is removed.', { ok: 'Use a style' })) { const v = { ...l.visual }; delete v.graph; updateLayer(l.id, { visual: v }, true); closeNodes(); showTab('canvas'); } } }, 'Use a simple style')),
       h('p', { class: 'hint' }, 'This visual is made from nodes. Its look is set in the node editor.'));
   } else {
-    box.append(h('div', { class: 'psub2' }, 'Style'),
-      h('div', { class: 'stylepick' }, VIS_STYLES.filter(([k]) => k !== 'custom').map(([k, name]) => h('button', { class: (o.style || 'flow') === k ? 'on' : '', onclick: () => set({ style: k }, true) }, name))),
-      h('div', { class: 'psub2' }, 'Colours'),
-      h('div', { class: 'palpick' }, VIS_PALETTES.map(([name, a, b, c]) => h('button', { title: name, onclick: () => set({ c1: a, c2: b, c3: c }, true) }, h('i', { style: `background:${a}` }), h('i', { style: `background:${b}` }), h('i', { style: `background:${c}` })))),
-      h('div', { class: 'trio' }, colour('Background', 'c1', '#0a1428'), colour('Main', 'c2', '#2a6db0'), colour('Highlight', 'c3', '#f0a860')),
+    const styleSel = h('select', { class: 'grow', onchange: (e) => set({ style: e.target.value }, true) }, VIS_STYLES.filter(([k]) => k !== 'custom').map(([k, name]) => h('option', { value: k, selected: (o.style || 'flow') === k }, name)));
+    const pick = (label, key, def) => { const inp = h('input', { type: 'color', class: 'cpick', value: o[key] || def, title: label }); inp.addEventListener('input', () => set({ [key]: inp.value })); return inp; };
+    box.append(h('div', { class: 'row' }, h('label', {}, 'Style'), styleSel),
+      h('div', { class: 'row' }, h('label', {}, 'Colours'), h('div', { class: 'palpick grow' }, VIS_PALETTES.map(([name, a, b, c]) => h('button', { title: name, onclick: () => set({ c1: a, c2: b, c3: c }, true) }, h('i', { style: `background:${a}` }), h('i', { style: `background:${b}` }), h('i', { style: `background:${c}` }))))),
+      h('div', { class: 'row' }, h('label', {}, ''), pick('Background', 'c1', '#0a1428'), pick('Main', 'c2', '#2a6db0'), pick('Highlight', 'c3', '#f0a860')),
       slider('Scale', 1, 100, 1, o.scale ?? 50, (v) => set({ scale: v }), '%'),
-      h('div', { class: 'transport' }, h('button', { class: 'primary', onclick: () => editInNodes(l) }, 'Open node editor')),
-      h('p', { class: 'hint' }, 'The node editor builds a look from operators wired together, starting from this style.'));
+      h('div', { class: 'transport' }, h('button', { onclick: () => editInNodes(l) }, 'Open node editor')),
+      h('p', { class: 'hint' }, 'Builds the look from boxes connected together, starting from this style.'));
   }
   box.append(seg('Fill', [['room', 'Whole room'], ['box', 'A box']], o.fill === 'box' ? 'box' : 'room', (v) => set({ fill: v }, true)),
     slider('Speed', 0, 200, 1, o.speed ?? 50, (v) => set({ speed: v }), '%'),
@@ -843,15 +845,32 @@ function captureRow(l) {
     h('p', { class: 'hint' }, on ? 'Clicking this layer locks the mouse so moving it turns the view. Esc unlocks it.' : 'Clicking this layer doesn\'t lock the mouse. Drag to turn the view instead.'));
 }
 // ---- the node editor, for the selected visual layer
-let nodeEd = null, nodeEdFor = null, nodeSel = null;
+let nodeEd = null, nodeEdFor = null, nodeSel = null, nodeLayer = null;
 const nodesOpen = () => $('page-nodes').style.display !== 'none';
-function editLayer() { const l = selLayer(); return l && l.type === 'visual' && l.visual && l.visual.graph ? l : null; }
+const hasGraph = (l) => l && l.type === 'visual' && l.visual && l.visual.graph;
+// the layer the node editor shows: the selected visual if it has a network, otherwise the one edited last,
+// otherwise the first visual with a network
+function editLayer() {
+  const l = selLayer();
+  if (hasGraph(l)) return (nodeLayer = l.id, l);
+  const last = layers.find((x) => x.id === nodeLayer && hasGraph(x)) || layers.find(hasGraph);
+  if (last) nodeLayer = last.id;
+  return last || null;
+}
 function openNodes() {
   const l = editLayer();
+  if (l && sel !== l.id) { sel = l.id; renderLayers(); renderProps(); }
   if (nodeEd && nodeEdFor === (l && l.id)) return;
   closeNodes();
   const host = $('page-nodes');
-  if (!l) { host.innerHTML = ''; host.append(h('div', { class: 'ne-empty' }, 'Select a visual layer, then press "Open node editor" in its Parameters.')); return; }
+  if (!l) {
+    host.innerHTML = '';
+    const vis = layers.find((x) => x.type === 'visual');
+    host.append(h('div', { class: 'ne-empty' }, h('p', {}, 'The node editor makes a visual layer out of boxes connected together.'),
+      h('button', { onclick: () => { if (vis) editInNodes(vis); else { const nl = stepNew(layerFromItem({ kind: 'visual', name: 'Visual' }, cfg)); layers.push(nl); sel = nl.id; pushLayers(); editInNodes(nl); } } }, vis ? 'Edit ' + (vis.name || 'the visual') + ' in the node editor' : 'Add a visual layer and start')));
+    return;
+  }
+  if (nodeSel && !l.visual.graph.nodes.some((x) => x.id === nodeSel)) nodeSel = null;
   nodeEdFor = l.id;
   nodeEd = createNodeEditor(host, {
     name: () => (layers.find((x) => x.id === nodeEdFor) || {}).name || '',
@@ -864,6 +883,7 @@ function openNodes() {
 }
 function closeNodes() { if (nodeEd) { nodeEd.destroy(); nodeEd = null; nodeEdFor = null; } }
 function editInNodes(l) {
+  nodeLayer = l.id; sel = l.id;
   if (!(l.visual && l.visual.graph)) updateLayer(l.id, { visual: { ...l.visual, graph: graphFromVisual(l.visual || {}) } });
   nodeSel = null; closeNodes(); showTab('nodes');
 }
@@ -877,7 +897,8 @@ function renderNodeProps(box, l, n) {
   const nm = h('input', { type: 'text', class: 'grow', value: nodeName(n), spellcheck: 'false' });
   nm.addEventListener('change', () => { const v = nm.value.trim().replace(/\s+/g, '_'); if (v && !g.nodes.some((x) => x !== n && nodeName(x) === v)) n.name = v; else nm.value = nodeName(n); saveG(); });
   nm.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') nm.blur(); });
-  box.append(h('div', { class: 'ophead', style: `--c:${fc}` }, h('span', { class: 'tag', style: `color:${fc}` }, op.fam), h('span', { class: 'ptitle' }, op.full)),
+  box.append(h('div', { class: 'ophead', style: `--c:${fc}` }, h('span', { class: 'tag', style: `color:${fc}` }, op.kind), h('span', { class: 'ptitle' }, op.name)),
+    op.desc ? h('p', { class: 'hint' }, op.desc) : null,
     h('div', { class: 'row' }, h('label', {}, 'Name'), nm),
     h('div', { class: 'transport' }, h('button', { onclick: () => { nodeSel = null; renderProps(); if (nodeEd) nodeEd.render(); } }, '← Layer settings')));
   const val = (p) => (n.params && n.params[p.k] !== undefined ? n.params[p.k] : p.def);
@@ -887,7 +908,7 @@ function renderNodeProps(box, l, n) {
     if (p.hidden || p.type === 'col') continue;
     const d = drivers.get(p.k);
     if (d) {
-      box.append(h('div', { class: 'row' }, h('label', {}, p.label), h('span', { class: 'driven grow', title: 'This setting follows the CHOP. Set the CHOP\'s range to suit, for example with a Math CHOP.' }, '← ' + nodeName(d)),
+      box.append(h('div', { class: 'row' }, h('label', {}, p.label), h('span', { class: 'driven grow', title: 'This setting follows that number box. Change the number box\'s Size and Middle to suit.' }, '← ' + nodeName(d)),
         h('button', { class: 'mini', onclick: () => { g.links = g.links.filter((x) => !(x.to === n.id && x.param === p.k)); saveG(); renderProps(); } }, 'Unlink')));
       continue;
     }
@@ -897,13 +918,13 @@ function renderNodeProps(box, l, n) {
       const ta = h('textarea', { class: 'code', spellcheck: 'false', rows: 16 }); ta.value = val(p) || '';
       const apply = () => setP('code', ta.value, true);
       ta.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); apply(); } if (e.key === 'Tab') { e.preventDefault(); ta.setRangeText('  ', ta.selectionStart, ta.selectionEnd, 'end'); } });
-      box.append(ta, h('div', { class: 'transport' }, h('button', { class: 'primary', onclick: apply }, 'Apply'), h('span', { class: 'muted' }, 'Ctrl+Enter')),
+      box.append(ta, h('div', { class: 'transport' }, h('button', { onclick: apply }, 'Apply'), h('span', { class: 'muted' }, 'Ctrl+Enter')),
         h('p', { class: 'hint' }, 'Write art(P, uv, t) returning a colour, or paste a Shadertoy shader. tex0(uv) and tex1(uv) read the wired inputs.'));
     }
   }
-  if (cols.length) box.append(h('div', { class: 'trio' }, cols.map((p) => { const inp = h('input', { type: 'color', value: val(p) }); inp.addEventListener('input', () => setP(p.k, inp.value)); return h('label', {}, p.label, inp); })));
-  const hint = { CHOP: 'Drag this CHOP\'s output onto another operator to choose a setting for it to drive.', SOP: 'Wire the shape into a Geometry COMP, then the Geometry COMP into a Render TOP.', MAT: 'Wire the material into the second input of a Geometry COMP. A TOP wired into it is used as a picture on the surface.', COMP: 'Geometry, Camera and Light COMPs go into the inputs of a Render TOP.' }[op.fam];
-  if (n.type === 'render') box.append(h('p', { class: 'hint' }, 'Auto draws the whole room around the camera on a 360 layer, and the camera\'s view in a box. Without a camera it looks at the middle from 5 units away. Without a light it uses one beside the camera.'));
+  for (const p of cols) { const inp = h('input', { type: 'color', class: 'cpick', value: val(p) }); inp.addEventListener('input', () => setP(p.k, inp.value)); box.append(h('div', { class: 'row' }, h('label', {}, p.label), inp)); }
+  const hint = { CHOP: 'To use this number, drag from the dot on the right of its box onto another box, then pick the setting it should change.', SOP: 'To see the shape, connect it to an Object, then the Object to a Render 3D, then Render 3D to Out.', MAT: 'Connect it to the second dot of an Object.' }[op.fam];
+  if (n.type === 'render') box.append(h('p', { class: 'hint' }, 'Auto shows the whole room around the camera when the layer fills the room, and the camera\'s view in a box. Without a camera it looks at the middle. Without a light it adds one by the camera.'));
   else if (hint) box.append(h('p', { class: 'hint' }, hint));
 }
 function renderLiveProps(box, l) {
@@ -1429,9 +1450,8 @@ function renderSetup() {
       sec.append(h('div', { class: 'row' }, h('label', {}, surfLabel(cfg, role) + ' display'),
         h('select', { onchange: (e) => { if (e.target.value !== '') { cfg.screens[role] = screenInfo(list[+e.target.value]); pushCfg(); renderSetup(); } } }, opts), partSelect(role)));
     }
-    sec.append(h('div', { class: 'row' }, h('label', {}, 'Start'),
-      h('input', { type: 'checkbox', checked: cfg.autoOpen, onchange: (e) => { cfg.autoOpen = e.target.checked; pushCfg(); } }),
-      h('label', { class: 'inline' }, SHELL ? 'Open the canvas window when Cube Engine starts' : 'Open the cube windows automatically when the engine starts')));
+    sec.append(check('Open on start', !!cfg.autoOpen, (v) => { cfg.autoOpen = v; pushCfg(); }),
+      h('p', { class: 'hint' }, SHELL ? 'Opens the canvas window when Cube Engine starts.' : 'Opens the cube windows when the engine starts.'));
     if (!SHELL) sec.append(h('p', { class: 'hint' }, 'On a permanent cube PC, merge chrome-policies.reg once (as administrator). Chrome then lets the engine open all three windows fullscreen without any clicks.'));
     sec.append(diag);
   } else sec.append(diag, cropTable());
@@ -1462,7 +1482,10 @@ function renderSetup() {
   box.append(h('section', {}, h('h3', {}, 'Screen orientation'),
     h('p', { class: 'hint' }, 'Turn on the test pattern. If a screen is upside down or mirrored, fix it here.'),
     h('button', { class: 'testbtn', onclick: toggleTest }, status && status.test ? 'Hide test pattern' : 'Show test pattern'), orient));
-  // updates last, at the bottom of Setup
+  box.append(h('section', {}, h('h3', {}, 'Canvas window'),
+    seg('Performance stats', [['off', 'Hidden'], ['on', 'Shown']], cfg.showStats ? 'on' : 'off', (v) => { cfg.showStats = v === 'on'; pushModes(); renderSetup(); }),
+    h('p', { class: 'hint' }, 'Shows the frame rate in the corner of the main screen, with how each video and game is keeping up. Useful when something stutters.')));
+  // updates last, at the bottom of Settings
   box.append(h('section', {}, h('h3', {}, 'Cues'),
     seg('Cues panel', [['off', 'Hidden'], ['on', 'Shown']], cfg.showCues ? 'on' : 'off', (v) => { cfg.showCues = v === 'on'; saveConfig(); applyCuesShown(); renderSetup(); pushLayers(); renderCues(); }),
     h('p', { class: 'hint' }, 'Cues save the canvas as it is so you can step through a running order with Go or a presentation clicker. Show the panel if you want to use them.')));
@@ -2125,7 +2148,7 @@ if (SHELL && window.cubeShell.onUpdate) {
   window.cubeShell.onUpdate((st) => { upd = st; renderUpdateBtn(); const box = $('updbox'); if (box) fillUpdates(box); });
   window.cubeShell.updateState().then((st) => { upd = st; renderUpdateBtn(); });
 }
-function renderVersion() { const v = $('verlbl'); if (v && upd) { v.textContent = upd.engine ? 'v' + upd.engine : ''; v.title = `App ${upd.shell}, engine ${upd.engine}. Updates are in Setup.`; } }
+function renderVersion() { const v = $('verlbl'); if (v && upd) { v.textContent = upd.engine ? 'v' + upd.engine : ''; v.title = `App ${upd.shell}, engine ${upd.engine}. Updates are in Settings.`; } }
 function renderUpdateBtn() {
   renderVersion();
   const b = $('updbtn'); if (!b) return;
@@ -2167,12 +2190,11 @@ function fillUpdates(box) {
 function renderShellSetup(box) {
   const sec = h('section', {}, h('h3', {}, 'Desktop app'));
   const info = shellInfo || {};
-  const auto = h('input', { type: 'checkbox', checked: !!info.autoStart, onchange: async (e) => { shellInfo.autoStart = await window.cubeShell.setAutoStart(e.target.checked); } });
-  sec.append(h('div', { class: 'row' }, h('label', {}, 'Windows'), auto, h('label', { class: 'inline' }, 'Start Cube Engine when Windows starts')));
-  const lan = h('input', { type: 'checkbox', checked: !!cfg.lan, onchange: (e) => { cfg.lan = e.target.checked; pushCfg(); renderSetup(); } });
-  sec.append(h('div', { class: 'row' }, h('label', {}, 'Other devices'), lan, h('label', { class: 'inline' }, 'Allow a tablet or laptop on the network to use this control panel')));
+  sec.append(check('Start with Windows', !!info.autoStart, async (v) => { shellInfo.autoStart = await window.cubeShell.setAutoStart(v); }));
+  sec.append(check('Network remote', !!cfg.lan, (v) => { cfg.lan = v; pushCfg(); renderSetup(); }),
+    h('p', { class: 'hint' }, 'Lets a phone, tablet or laptop on the same network work a simple remote: next and back, cues, showing and hiding layers, and opening sessions. Editing stays on this PC.'));
   if (!!cfg.lan !== !!info.lan) sec.append(h('div', { class: 'row' }, h('label', {}, ''), h('button', { onclick: async () => { await saveNow(); window.cubeShell.restart(); } }, 'Restart Cube Engine to apply')));
-  else if (info.lan && info.lanUrls && info.lanUrls.length) sec.append(h('p', { class: 'hint' }, 'Open this address on the other device: ' + info.lanUrls.join('  or  ')));
+  else if (info.lan && info.lanUrls && info.lanUrls.length) sec.append(h('p', { class: 'hint' }, 'On the other device, open ' + info.lanUrls.map((u) => u.replace(/\/control$/, '/remote')).join('  or  ')));
   sec.append(h('div', { class: 'row' }, h('label', {}, 'Content'), h('button', { onclick: () => window.cubeShell.openContentFolder() }, 'Open the content folder')));
   if (info.dataDir) sec.append(h('p', { class: 'hint' }, `Content, sessions and settings are kept in ${info.dataDir}`));
   box.append(sec);
@@ -2253,6 +2275,43 @@ function cropTable() {
 }
 function toggleTest() { chan.postMessage({ t: 'test', on: !(status && status.test) }); setTimeout(() => { if ($('page-setup').style.display !== 'none') renderSetup(); renderHeader(); }, 200); }
 
+// ------------------------------------------------------------ the network remote (/remote on a phone or tablet)
+// It sends commands through the desktop app's server, and this panel sends back what it needs to show.
+let remoteT = null;
+function remoteState() {
+  clearTimeout(remoteT);
+  remoteT = setTimeout(() => {
+    const sl = [...shown()].reverse().find((l) => l.media === 'slides' && l.visible !== false), st = sl && lstat(sl.id);
+    const state = {
+      open: !!outputOpen(), session: sessionName || '',
+      sessions: [...$('sessions').options].map((o) => o.value).filter(Boolean),
+      steps: stepsOn() && stepCount() > 1 ? { n: stepCount(), cur: curStep() } : null,
+      deck: sl && st && st.slides ? { name: sl.name, at: st.slide || 0, n: st.slides } : null,
+      layers: [...shown()].reverse().map((l) => ({ id: l.id, name: l.name || l.type, kind: l.type, on: l.visible !== false })),
+    };
+    const body = JSON.stringify(state);
+    if (body === remoteState.last) return;
+    remoteState.last = body;
+    fetch('/api/remote/send?to=remote', { method: 'POST', body }).catch(() => {});
+  }, 250);
+}
+if (SHELL && window.EventSource) {
+  const es = new EventSource('/api/remote/events?role=control');
+  es.onmessage = (e) => {
+    let m; try { m = JSON.parse(e.data); } catch (err) { return; }
+    if (m.c === 'hello') { remoteState.last = ''; remoteState(); }
+    else if (m.c === 'next') stepShow(1);
+    else if (m.c === 'back') stepShow(-1);
+    else if (m.c === 'step' && stepsOn()) goStep(+m.n || 1);
+    else if (m.c === 'vis' && layers.some((l) => l.id === m.id)) { updateLayer(m.id, { visible: !!m.on }, true); renderLayers(); }
+    else if (m.c === 'open') $('openout').click();
+    else if (m.c === 'close') $('closeout').click();
+    else if (m.c === 'session' && typeof m.name === 'string') openSession(m.name);
+    remoteState();
+  };
+  setInterval(remoteState, 1500);
+}
+
 // ------------------------------------------------------------ header, tabs, messages
 let shellHidden = false;
 if (SHELL) setInterval(async () => { try { const st = await window.cubeShell.canvasState(); if (!st.open && lastSeen) canvasGone(); const hid = !!(st.open && st.visible === false); if (hid !== shellHidden) { shellHidden = hid; renderHeader(); } } catch (e) { /* ignore */ } }, 1000);
@@ -2283,9 +2342,12 @@ function renderHeader() {
     pill.className = 'pill ' + (all ? 'ok' : 'warn');
     pill.textContent = `${[M, ...others].map(part).join(', ')}, ${status.fps} fps`;
   }
-  $('testtop').textContent = ok && status.test ? 'Hide test pattern' : 'Test pattern';
+  // one button: Open canvas when it is closed or hidden, Close canvas when it is showing
+  $('openout').hidden = ok && !(status.hidden || shellHidden) && SHELL;
+  $('closeout').hidden = !ok;
 }
 function showTab(name) {
+  $('app').dataset.tab = name;
   for (const t of ['canvas', 'content', 'setup', 'nodes']) { $('tab-' + t).classList.toggle('on', t === name); $('page-' + t).style.display = t === name ? (t === 'setup' ? '' : 'flex') : 'none'; }
   if (name === 'nodes') openNodes(); else closeNodes();
   if (name === 'setup') renderSetup();
@@ -2360,7 +2422,6 @@ $('openout').addEventListener('click', openOutput);
 $('closeout').addEventListener('click', closeOutputs);
 $('fsall').addEventListener('click', fullscreenAll);
 if (SHELL) { $('fsall').style.display = 'none'; $('openout').textContent = 'Open canvas'; $('closeout').textContent = 'Close canvas'; }
-$('testtop').addEventListener('click', toggleTest);
 document.querySelectorAll('#mousemode button').forEach((b) => b.addEventListener('click', () => setMouseMode(b.dataset.m)));
 document.querySelectorAll('#lookmode button').forEach((b) => b.addEventListener('click', () => setLookMode(b.dataset.l)));
 $('refresh').addEventListener('click', loadLibrary);
@@ -2511,7 +2572,7 @@ $('addyt').addEventListener('click', async () => {
   saveLink(link, 'YouTube ' + yt);
 });
 // PowerPoint templates. The two half-cube ones use the H9's shapes (a 32:9 wall, 16:9 ceiling and floor),
-// whatever is set up now. The third follows the screens in Setup.
+// whatever is set up now. The third follows the screens in Settings.
 const H9_WALL = [3840, 1080], H9_CEIL = [1920, 1080];
 function screensFor(c) {
   const rg = rigOf(c), dims = canvasDims(c);

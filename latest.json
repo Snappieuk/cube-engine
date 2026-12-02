@@ -1,17 +1,17 @@
 {
   "engine": {
-    "version": "1.1.31",
-    "file": "engine/1.1.31.tar.gz",
-    "sha256": "a5f4674b4bf07fa70927cae725bcfadc8995e114759e90b4a99bd4170ea7fbb5",
+    "version": "1.1.32",
+    "file": "engine/1.1.32.tar.gz",
+    "sha256": "6bf50f89a20abe3b54239faeb7df23cc2698812c28b9f272ea70f6964150224f",
     "minShell": "1.1.0",
-    "size": 1622800
+    "size": 1630985
   },
   "shell": {
-    "version": "1.1.3",
-    "file": "shell/1.1.3.tar.gz",
-    "sha256": "8128832a58f2de98f4cc754799ec3ef0cd9e99c46fbd716c914af9f6a3f2a199",
-    "size": 32470
+    "version": "1.1.4",
+    "file": "shell/1.1.4.tar.gz",
+    "sha256": "ed582ab3d3b848909ec95692e49fb1f3a456becab50dc35991bafb5bae6d89c8",
+    "size": 33004
   },
-  "published": "2026-12-02T12:34:21.743Z",
-  "notes": "Node editor is now a small TouchDesigner: TOPs, CHOPs, SOPs, MATs and COMPs with a Render TOP."
+  "published": "2026-12-02T12:41:42.580Z",
+  "notes": "Simpler node editor with plain names and a help card. Settings tab, toolbar only shows what the tab uses, performance stats setting, network remote for phones and tablets."
 }

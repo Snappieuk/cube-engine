@@ -229,13 +229,32 @@ function startServer({ engineDir: engineDirOpt, dataDir, port = 8765, host = '12
   fs.mkdirSync(sessionsDir, { recursive: true });
   const loadConfig = () => { try { return JSON.parse(fs.readFileSync(configFile, 'utf8')); } catch (e) { return {}; } };
 
+  // the network remote: commands go to the control panel, the state goes back to every remote
+  const remote = { clients: new Set(), state: null };
+  const relay = (role, body) => { for (const c of remote.clients) if (c.role === role) { try { c.res.write('data: ' + body.replace(/\n/g, ' ') + '\n\n'); } catch (e) { /* gone */ } } };
   const handler = async (req, res) => {
     try {
       const url = new URL(req.url, 'http://x');
       const p = url.pathname;
       if (req.method === 'GET' || req.method === 'HEAD') {
-        if (p === '/' || p === '/index.html') { res.writeHead(302, { Location: '/control' }); res.end(); return; }
+        // other devices on the network get the simple remote, this PC gets the full control panel
+        const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
+        if (p === '/' || p === '/index.html') { res.writeHead(302, { Location: local ? '/control' : '/remote' }); res.end(); return; }
+        if (p === '/control' && !local && fs.existsSync(path.join(ED(), 'remote.html'))) { res.writeHead(302, { Location: '/remote' }); res.end(); return; }
         if (p === '/control') return sendFile(req, res, path.join(ED(), 'control.html'), true);
+        if (p === '/remote') return sendFile(req, res, path.join(ED(), 'remote.html'), true);
+        if (p === '/api/remote/events') {   // Server-Sent Events: the control panel hears commands, remotes hear the state
+          const role = url.searchParams.get('role') === 'control' ? 'control' : 'remote';
+          res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+          res.write('retry: 2000\n\n');
+          const c = { role, res };
+          remote.clients.add(c);
+          if (role === 'remote' && remote.state) res.write('data: ' + remote.state + '\n\n');
+          if (role === 'remote') relay('control', JSON.stringify({ c: 'hello' }));
+          const ping = setInterval(() => { try { res.write(': ping\n\n'); } catch (e) { /* gone */ } }, 20000);
+          req.on('close', () => { clearInterval(ping); remote.clients.delete(c); });
+          return;
+        }
         if (p === '/output') return sendFile(req, res, path.join(ED(), 'output.html'), true);
         if (p.startsWith('/engine/')) return sendFile(req, res, safeJoin(ED(), p.slice(8)), true);
         if (p.startsWith('/content/')) return sendFile(req, res, safeJoin(contentDir, p.slice(9)), false);
@@ -257,6 +276,14 @@ function startServer({ engineDir: engineDirOpt, dataDir, port = 8765, host = '12
           return sendJson(res, JSON.parse(fs.readFileSync(f, 'utf8')));
         }
       } else if (req.method === 'POST') {
+        if (p === '/api/remote/send') {
+          const to = url.searchParams.get('to') === 'control' ? 'control' : 'remote';
+          const body = String(await readBody(req, 512 * 1024) || '{}');
+          JSON.parse(body);   // only JSON is passed on
+          if (to === 'remote') remote.state = body;
+          relay(to, body);
+          return sendJson(res, { ok: true });
+        }
         if (p === '/api/config') {
           const data = JSON.parse(await readBody(req) || '{}');
           if (typeof data !== 'object' || Array.isArray(data) || !data) return sendJson(res, { ok: false, error: 'config must be an object' }, 400);

@@ -23,7 +23,7 @@ const fits = (from, op) => op.ins.findIndex((t) => t === OPS[from.type].out);
 
 // a few ready-made networks
 const EXAMPLES = [
-  ['3D scene', 'A torus with noise on it, lit and rendered, with trails', () => ({
+  ['3D scene', 'A bumpy ring, lit and spinning, with trails', () => ({
     nodes: [
       { type: 'torus', x: 0, y: 0, params: { r: 1, thick: 0.35, rows: 24, cols: 64 } },
       { type: 'noisesop', x: 230, y: 0, params: { amp: 0.25, freq: 1.6, speed: 0.6 } },
@@ -36,7 +36,7 @@ const EXAMPLES = [
     ],
     links: [[0, 1, 0], [1, 3, 0], [2, 3, 1], [3, 6, 0], [4, 6, 3], [5, 6, 4], [6, 7, 0]], out: 7,
   })],
-  ['Driven by a CHOP', 'An LFO turning the colour and noise changing the kaleidoscope', () => ({
+  ['Driven by a CHOP', 'A Wave turning the colours, and Wander changing the kaleidoscope', () => ({
     nodes: [
       { type: 'flow', x: 0, y: 0, params: {} },
       { type: 'kaleido', x: 230, y: 0, params: { segments: 6, spin: 0 } },
@@ -46,7 +46,7 @@ const EXAMPLES = [
     ],
     links: [[0, 1, 0], [1, 2, 0], [3, 2, 'hue'], [4, 1, 'segments']], out: 2,
   })],
-  ['Audio', 'Sound level, smoothed with a Lag CHOP, scaling a pattern', () => ({
+  ['Audio', 'The sound level, smoothed, making a pattern grow and shrink', () => ({
     nodes: [
       { type: 'shapes', x: 0, y: 0, params: { shape: 0, count: 8 } },
       { type: 'transform', x: 230, y: 0, params: {} },
@@ -70,10 +70,22 @@ export function createNodeEditor(host, api) {
   const title = h('span', { class: 'ne-title' });
   const bar = h('div', { class: 'ne-bar' }, title, h('span', { class: 'sp' }),
     h('button', { onclick: (e) => { const r = e.target.getBoundingClientRect(); openExamples(r.left, r.bottom + 4); } }, 'Examples'),
-    h('button', { onclick: (e) => { const r = e.target.getBoundingClientRect(); const a = area.getBoundingClientRect(); openAdd(r.left, r.bottom + 4, null, toWorld(a.left + a.width / 2, a.top + a.height / 2)); } }, '+ Add operator'),
+    h('button', { onclick: (e) => { const r = e.target.getBoundingClientRect(); const a = area.getBoundingClientRect(); openAdd(r.left, r.bottom + 4, null, toWorld(a.left + a.width / 2, a.top + a.height / 2)); } }, '+ Add a box'),
     h('button', { onclick: () => fit(), title: 'Show every operator' }, 'Fit'));
-  const tip = h('div', { class: 'ne-tip' }, 'Tab or right-click adds an operator. Wire an output (right) to an input (left). Drop a CHOP wire on an operator to drive one of its settings.');
-  host.append(bar, area, tip);
+  const tip = h('div', { class: 'ne-tip' }, 'Right-click or press Tab to add a box. Drag from the dot on the right of a box to the dot on the left of another to connect them.');
+  const help = h('div', { class: 'ne-help' },
+    h('b', {}, 'How the node editor works'),
+    h('ol', {},
+      h('li', {}, 'Each box makes something or changes it. Purple boxes are pictures, green are numbers, blue are 3D shapes.'),
+      h('li', {}, 'Drag from the dot on the right of a box to the dot on the left of another to connect them. Things flow from left to right.'),
+      h('li', {}, 'Whatever is connected to Out is what shows on the canvas.'),
+      h('li', {}, 'To make something move, connect a green box such as Wave to another box and pick the setting it should change.'),
+      h('li', {}, 'Right-click or press Tab on empty space to add a box. Click a box to change its settings on the right.')),
+    h('p', {}, 'Examples adds finished networks you can pull apart.'),
+    h('button', { onclick: () => { help.hidden = true; try { localStorage.setItem('cubeNodesHelp', '1'); } catch (e) { /* fine */ } } }, 'Got it'));
+  try { help.hidden = localStorage.getItem('cubeNodesHelp') === '1'; } catch (e) { /* show it */ }
+  bar.insertBefore(h('button', { onclick: () => { help.hidden = !help.hidden; }, title: 'How the node editor works' }, 'Help'), bar.children[2]);
+  host.append(bar, area, tip, help);
 
   const G = () => api.graph() || { nodes: [], links: [], next: 1 };
   const save = (final) => api.save(G(), final);
@@ -101,10 +113,10 @@ export function createNodeEditor(host, api) {
       const op = OPS[n.type]; if (!op) continue;
       const bh = bodyH(op);
       const cv = h('canvas', { width: 128, height: Math.round(128 * bh / NW), class: 'ne-pic' });
-      const ins = op.ins.map((t, k) => h('span', { class: 'ne-port in', 'data-k': k, 'data-t': t, style: `top:${portY(op, k) - 7}px;--pc:${PORT[t][1]}`, title: (op.inNames ? op.inNames[k] : op.ins.length > 1 ? 'Input ' + (k + 1) : 'Input') + ' · ' + PORT[t][0] }));
-      const outp = op.out ? h('span', { class: 'ne-port out', style: `top:${HEAD + bh / 2 - 7}px;--pc:${PORT[op.out][1]}`, title: 'Output · ' + PORT[op.out][0] }) : null;
+      const ins = op.ins.map((t, k) => h('span', { class: 'ne-port in', 'data-k': k, 'data-t': t, style: `top:${portY(op, k) - 7}px;--pc:${PORT[t][1]}`, title: (op.inNames ? op.inNames[k] + ': ' : op.ins.length > 1 ? 'Input ' + (k + 1) + ': ' : 'Input: ') + PORT[t][0] }));
+      const outp = op.out ? h('span', { class: 'ne-port out', style: `top:${HEAD + bh / 2 - 7}px;--pc:${PORT[op.out][1]}`, title: 'Output: ' + PORT[op.out][0] + '. Drag from here to connect.' }) : null;
       const box = h('div', { class: `ne-node fam-${op.fam}` + (n.id === sel ? ' on' : ''), style: `left:${n.x}px;top:${n.y}px;width:${NW}px;--fc:${FAMC[op.fam]}`, 'data-id': n.id },
-        h('div', { class: 'ne-head' }, h('span', { class: 'ne-name' }, nodeName(n)), h('span', { class: 'ne-tag' }, n.type === 'out' ? 'canvas' : op.full)),
+        h('div', { class: 'ne-head' }, h('span', { class: 'ne-name' }, nodeName(n)), h('span', { class: 'ne-tag' }, n.type === 'out' ? 'canvas' : op.kind)),
         h('div', { class: 'ne-body', style: `height:${bh}px` }, cv), ...ins, outp);
       world.append(box);
       E.boxes.set(n.id, { box, cv, n, op });
@@ -182,18 +194,18 @@ export function createNodeEditor(host, api) {
     const fams = FAMS.filter(([f]) => Object.entries(OPS).some(([type, op]) => op.fam === f && ok(type, op)));
     if (!fams.length) return;
     let fam = from && fams.some(([f]) => f === OPS[from.type].fam) ? OPS[from.type].fam : fams[0][0];
-    const search = h('input', { type: 'text', class: 'ne-search', placeholder: 'Search operators' });
+    const search = h('input', { type: 'text', class: 'ne-search', placeholder: 'Search' });
     const tabs = h('div', { class: 'ne-ftabs' });
     const list = h('div', { class: 'ne-mlist' });
     const fill = () => {
       const q = search.value.trim().toLowerCase();
-      tabs.replaceChildren(...fams.map(([f, label, c]) => h('button', { class: f === fam && !q ? 'on' : '', style: `--fc:${c}`, title: label, onclick: () => { fam = f; search.value = ''; fill(); search.focus(); } }, f)));
+      tabs.replaceChildren(...fams.map(([f, label, c]) => h('button', { class: f === fam && !q ? 'on' : '', style: `--fc:${c}`, title: 'TouchDesigner calls these ' + f + 's', onclick: () => { fam = f; search.value = ''; fill(); search.focus(); } }, label)));
       list.replaceChildren();
       for (const [f] of (q ? fams : [[fam]])) for (const [cat, label] of OP_CATS) {
-        const ops = Object.entries(OPS).filter(([type, op]) => op.fam === f && op.cat === cat && ok(type, op) && (!q || op.full.toLowerCase().includes(q)));
+        const ops = Object.entries(OPS).filter(([type, op]) => op.fam === f && op.cat === cat && ok(type, op) && (!q || (op.name + ' ' + (op.desc || '') + ' ' + type).toLowerCase().includes(q)));
         if (!ops.length) continue;
         if (!q) list.append(h('div', { class: 'ne-mcat' }, label));
-        list.append(h('div', { class: 'ne-mgrid' }, ops.map(([type, op]) => h('button', { style: `--fc:${FAMC[op.fam]}`, onclick: () => { closeMenu(); addNode(type, pos[0], pos[1] - 40, from); } }, h('i'), q ? op.full : op.name))));
+        list.append(h('div', { class: 'ne-mgrid' }, ops.map(([type, op]) => h('button', { style: `--fc:${FAMC[op.fam]}`, onclick: () => { closeMenu(); addNode(type, pos[0], pos[1] - 40, from); } }, h('i'), h('span', {}, h('b', {}, op.name), h('small', {}, op.desc || ''))))));
       }
       if (!list.children.length) list.append(h('div', { class: 'ne-mcat' }, 'Nothing matches'));
     };
@@ -203,7 +215,7 @@ export function createNodeEditor(host, api) {
       if (e.key === 'Escape') closeMenu();
       if (e.key === 'Enter') { const b = list.querySelector('button'); if (b) b.click(); }
     });
-    E.menu = h('div', { class: 'ctx ne-menu' }, h('div', { class: 'ctxhead' }, h('span', { class: 'ctxname' }, from ? 'Add after ' + nodeName(from) : 'Add an operator')), tabs, search, list);
+    E.menu = h('div', { class: 'ctx ne-menu' }, h('div', { class: 'ctxhead' }, h('span', { class: 'ctxname' }, from ? 'Add after ' + nodeName(from) : 'Add a box')), tabs, search, list);
     fill();
     placeMenu(x, y);
     search.focus();
@@ -212,7 +224,7 @@ export function createNodeEditor(host, api) {
     closeMenu();
     E.menu = h('div', { class: 'ctx ne-ex' }, h('div', { class: 'ctxhead' }, h('span', { class: 'ctxname' }, 'Add an example')),
       ...EXAMPLES.map(([label, desc, make]) => h('button', { class: 'ctxitem tall', onclick: () => { closeMenu(); addExample(make()); } }, h('span', {}, h('b', {}, label), h('small', {}, desc)))),
-      h('div', { class: 'ne-mcat' }, 'The example is wired into Out. What was there stays in the network.'));
+      h('div', { class: 'ne-mcat' }, 'The example is connected to Out. Your other boxes stay where they are.'));
     placeMenu(x, y);
   }
   function addExample(ex) {
@@ -235,7 +247,7 @@ export function createNodeEditor(host, api) {
     const g = G(), op = OPS[n.type];
     const nums = op.params.filter((p) => p.type === 'num' && !p.hidden);
     if (!nums.length) return;
-    E.menu = h('div', { class: 'ctx' }, h('div', { class: 'ctxhead', style: `--c:${FAMC.CHOP}` }, h('span', { class: 'ctxname' }, `${nodeName(chop)} drives a setting of ${nodeName(n)}`)),
+    E.menu = h('div', { class: 'ctx' }, h('div', { class: 'ctxhead', style: `--c:${FAMC.CHOP}` }, h('span', { class: 'ctxname' }, `Which setting of ${nodeName(n)} should ${nodeName(chop)} change?`)),
       ...nums.map((p) => {
         const on = g.links.find((l) => l.to === n.id && l.param === p.k);
         return h('button', { class: 'ctxitem', onclick: () => { closeMenu(); g.links = g.links.filter((l) => !(l.to === n.id && l.param === p.k)); g.links.push({ from: chop.id, to: n.id, param: p.k }); save(true); drawLinks(); api.select(n.id); } },
@@ -250,9 +262,9 @@ export function createNodeEditor(host, api) {
     const list = [];
     if (n.type !== 'out') list.push(act('Duplicate', () => { const c = JSON.parse(JSON.stringify(n)); c.id = newId(g); c.name = freshName(g, n.type); c.x += 30; c.y += 30; g.nodes.push(c); save(true); api.select(c.id); render(); }));
     list.push(act('Disconnect inputs', () => { g.links = g.links.filter((l) => l.to !== n.id || l.param); save(true); render(); }));
-    if (g.links.some((l) => l.to === n.id && l.param)) list.push(act('Stop CHOPs driving its settings', () => { g.links = g.links.filter((l) => !(l.to === n.id && l.param)); save(true); render(); api.select(n.id); }));
+    if (g.links.some((l) => l.to === n.id && l.param)) list.push(act('Stop numbers changing its settings', () => { g.links = g.links.filter((l) => !(l.to === n.id && l.param)); save(true); render(); api.select(n.id); }));
     if (n.type !== 'out') list.push(h('div', { class: 'ctxsep' }), act('Delete', () => removeNode(n.id), true));
-    E.menu = h('div', { class: 'ctx' }, h('div', { class: 'ctxhead', style: `--c:${FAMC[OPS[n.type].fam]}` }, h('span', { class: 'ctxname' }, nodeName(n)), h('span', { class: 'tag' }, OPS[n.type].full)), ...list);
+    E.menu = h('div', { class: 'ctx' }, h('div', { class: 'ctxhead', style: `--c:${FAMC[OPS[n.type].fam]}` }, h('span', { class: 'ctxname' }, nodeName(n)), h('span', { class: 'tag' }, OPS[n.type].kind)), ...list);
     placeMenu(x, y);
   }
   function removeNode(id) {

@@ -45,4 +45,4 @@ jobs:
           files: source/app/CubeEngine-${{ env.VERSION }}-Windows.zip
           body: |
             Download **CubeEngine-${{ env.VERSION }}-Windows.zip** below. Unzip it somewhere your account can write to (Documents is fine) and run **Cube Engine.exe**.
-            After that the app updates itself. Setup > Updates > Check for updates.
+            After that the app updates itself. Settings > Updates > Check for updates.
