@@ -196,6 +196,7 @@ export const OPS = {
   torus: { name: 'Torus', cat: 'gen', fam: 'SOP', ins: [], params: [N('r', 'Radius', 0.05, 5, 1), N('thick', 'Thickness', 0.01, 2, 0.35), N('rows', 'Rows', 3, 64, 16, 1), N('cols', 'Columns', 3, 128, 48, 1)] },
   grid: { name: 'Grid', cat: 'gen', fam: 'SOP', ins: [], params: [N('sx', 'Size X', 0.1, 40, 4), N('sy', 'Size Y', 0.1, 40, 4), N('rows', 'Rows', 1, 200, 20, 1), N('cols', 'Columns', 1, 200, 20, 1)] },
   tube: { name: 'Tube', cat: 'gen', fam: 'SOP', ins: [], params: [N('r', 'Radius', 0.05, 5, 0.5), N('h', 'Height', 0.05, 10, 2), N('cols', 'Columns', 3, 96, 32, 1), N('rows', 'Rows', 1, 64, 8, 1)] },
+  cone: { name: 'Cone', cat: 'gen', fam: 'SOP', ins: [], params: [N('r', 'Radius', 0.05, 5, 0.5), N('h', 'Height', 0.05, 10, 1), N('cols', 'Columns', 3, 96, 24, 1), N('rows', 'Rows', 1, 32, 4, 1)] },
   circle: { name: 'Circle', cat: 'gen', fam: 'SOP', ins: [], params: [N('r', 'Radius', 0.05, 5, 1), N('div', 'Divisions', 3, 128, 32, 1)] },
   xformsop: { name: 'Transform', cat: 'filter', fam: 'SOP', ins: ['SOP'], params: [N('tx', 'Move X', -10, 10, 0), N('ty', 'Move Y', -10, 10, 0), N('tz', 'Move Z', -10, 10, 0), N('rx', 'Rotate X', -180, 180, 0, 1), N('ry', 'Rotate Y', -180, 180, 0, 1), N('rz', 'Rotate Z', -180, 180, 0, 1), N('s', 'Scale', 0.01, 10, 1)] },
   noisesop: { name: 'Noise', cat: 'filter', fam: 'SOP', ins: ['SOP'], params: [N('amp', 'Bump height', 0, 2, 0.3), N('freq', 'Bumps', 0.1, 10, 1.5), N('speed', 'Speed', 0, 5, 0.5)] },
@@ -210,7 +211,7 @@ export const OPS = {
   constmat: { name: 'Constant', cat: 'gen', fam: 'MAT', ins: ['TOP'], inNames: ['Picture on the surface'], params: [C('col', 'Colour', '#ffffff'), N('alpha', 'Opacity', 0, 1, 1), S('wire', 'Wireframe', ['Off', 'On'])] },
 
   // ---------------------------------------------------------------- COMPs
-  geo: { name: 'Geometry', cat: 'gen', fam: 'COMP', out: 'GEO', ins: ['SOP', 'MAT'], inNames: ['Shape', 'Surface'], params: [N('tx', 'Move X', -20, 20, 0), N('ty', 'Move Y', -20, 20, 0), N('tz', 'Move Z', -20, 20, 0), N('rx', 'Rotate X', -180, 180, 0, 1), N('ry', 'Rotate Y', -180, 180, 0, 1), N('rz', 'Rotate Z', -180, 180, 0, 1), N('spinx', 'Spin X (°/s)', -180, 180, 0, 1), N('spiny', 'Spin Y (°/s)', -180, 180, 20, 1), N('s', 'Scale', 0.01, 10, 1)] },
+  geo: { name: 'Geometry', cat: 'gen', fam: 'COMP', out: 'GEO', ins: ['SOP', 'MAT'], inNames: ['Shape', 'Surface'], params: [N('tx', 'Move X', -20, 20, 0), N('ty', 'Move Y', -20, 20, 0), N('tz', 'Move Z', -20, 20, 0), N('rx', 'Rotate X', -180, 180, 0, 1), N('ry', 'Rotate Y', -180, 180, 0, 1), N('rz', 'Rotate Z', -180, 180, 0, 1), N('spinx', 'Spin X (°/s)', -180, 180, 0, 1), N('spiny', 'Spin Y (°/s)', -180, 180, 20, 1), N('s', 'Scale', 0.01, 10, 1), S('face', 'Point where it is going', ['Off', 'On'])] },
   cam: { name: 'Camera', cat: 'gen', fam: 'COMP', out: 'CAM', ins: [], params: [N('tx', 'Position X', -50, 50, 0), N('ty', 'Position Y', -50, 50, 0), N('tz', 'Position Z', -50, 50, 5), N('fov', 'Field of view', 10, 120, 50, 1), N('orbit', 'Orbit (°/s)', -180, 180, 0, 1)] },
   light: { name: 'Light', cat: 'gen', fam: 'COMP', out: 'LIGHT', ins: [], params: [S('kind', 'Type', ['Point', 'Directional']), N('tx', 'Position X', -50, 50, 3), N('ty', 'Position Y', -50, 50, 4), N('tz', 'Position Z', -50, 50, 5), C('col', 'Colour', '#ffffff'), N('dimmer', 'Dimmer', 0, 5, 1)] },
 
@@ -236,7 +237,7 @@ const PLAIN = {
   timer: ['Timer', 'Counts from 0 to 1, then starts again.'], math: ['Maths', 'Adds or multiplies two numbers, and turns one range into another.'],
   lag: ['Smooth', 'Makes a jumpy number change gently.'], speed: ['Keep adding', 'Keeps adding the number up, so a speed becomes a position.'],
   sphere: ['Ball', 'A sphere.'], box: ['Box', 'A cube or box.'], torus: ['Ring', 'A doughnut shape.'], grid: ['Flat sheet', 'A flat surface made of squares.'],
-  tube: ['Tube', 'An open-ended tube.'], circle: ['Disc', 'A flat circle.'], xformsop: ['Move shape', 'Moves, turns or resizes a shape.'],
+  tube: ['Tube', 'An open-ended tube.'], circle: ['Disc', 'A flat circle.'], cone: ['Cone', 'A cone, pointing up.'], xformsop: ['Move shape', 'Moves, turns or resizes a shape.'],
   noisesop: ['Bumpy', 'Pushes the surface in and out at random.'], twist: ['Twist', 'Twists the shape from one end to the other.'],
   copy: ['Copies', 'Repeats the shape, moving each copy a little further.'], merge: ['Combine shapes', 'Puts two shapes together as one.'],
   phong: ['Shiny surface', 'A surface lit by the lights, with a shine. Can show a picture on it.'], constmat: ['Flat colour surface', 'One colour that ignores the lights. Good for wireframes.'], glslmat: ['Custom surface', 'Write a few lines of shader code to colour the surface however you like.'],

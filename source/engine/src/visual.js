@@ -507,8 +507,16 @@ export function createGraphRunner() {
       const mn = inputOf(n, 1), m = mn ? mat(mn) : defMat;
       let mesh = G.meshes.get(n.id); if (!mesh) { mesh = new THREE.Mesh(); G.meshes.set(n.id, mesh); }
       mesh.geometry = shape.geo; mesh.material = m || defMat;
-      mesh.position.set(P(n, 'tx'), P(n, 'ty'), P(n, 'tz'));
-      mesh.rotation.set((P(n, 'rx') + P(n, 'spinx') * t) * RAD, (P(n, 'ry') + P(n, 'spiny') * t) * RAD, P(n, 'rz') * RAD);
+      const pos = new THREE.Vector3(P(n, 'tx'), P(n, 'ty'), P(n, 'tz'));
+      if ((P(n, 'face') | 0) === 1) {
+        // turn so the shape's up (its Y axis) points the way it is moving, smoothly, rolling with Spin Y
+        const prev = mesh.userData.prev, vel = prev ? pos.clone().sub(prev) : null;
+        if (vel && vel.lengthSq() > 1e-10) { const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), vel.normalize()); mesh.userData.face = (mesh.userData.face || q.clone()).slerp(q, 0.15); }
+        mesh.userData.prev = pos.clone();
+        const roll = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (P(n, 'ry') + P(n, 'spiny') * t) * RAD);
+        mesh.quaternion.copy(mesh.userData.face || new THREE.Quaternion()).multiply(roll);
+      } else mesh.rotation.set((P(n, 'rx') + P(n, 'spinx') * t) * RAD, (P(n, 'ry') + P(n, 'spiny') * t) * RAD, P(n, 'rz') * RAD);
+      mesh.position.copy(pos);
       mesh.scale.setScalar(P(n, 's'));
       return mesh;
     }
@@ -516,7 +524,7 @@ export function createGraphRunner() {
       let c = G.cams.get(n.id); if (!c) { c = new THREE.PerspectiveCamera(50, 1, 0.05, 2000); G.cams.set(n.id, c); }
       const a = P(n, 'orbit') * t * RAD, x = P(n, 'tx'), z = P(n, 'tz');
       c.position.set(x * Math.cos(a) + z * Math.sin(a), P(n, 'ty'), -x * Math.sin(a) + z * Math.cos(a));
-      c.fov = P(n, 'fov'); c.lookAt(0, 0, 0); c.updateMatrixWorld();
+      c.fov = P(n, 'fov'); if (c.position.lengthSq() > 1e-6) c.lookAt(0, 0, 0); else c.rotation.set(0, 0, 0); c.updateMatrixWorld();   // a camera in the middle looks ahead
       return c;
     }
     function lightComp(n) {
@@ -727,6 +735,7 @@ function buildSop(type, v, ins, t) {
     case 'grid': return new THREE.PlaneGeometry(v('sx'), v('sy'), v('cols') | 0, v('rows') | 0);
     case 'tube': return new THREE.CylinderGeometry(v('r'), v('r'), v('h'), v('cols') | 0, v('rows') | 0, true);
     case 'circle': return new THREE.CircleGeometry(v('r'), v('div') | 0);
+    case 'cone': return new THREE.ConeGeometry(v('r'), v('h'), v('cols') | 0, v('rows') | 0);
     case 'xformsop': {
       if (!A) return null;
       const g = A.clone();

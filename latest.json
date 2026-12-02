@@ -1,10 +1,10 @@
 {
   "engine": {
-    "version": "1.1.40",
-    "file": "engine/1.1.40.tar.gz",
-    "sha256": "25396432e7f77a5bbc9cb37cb406910dc2473eb4305888f707389b66ed57ef63",
+    "version": "1.1.41",
+    "file": "engine/1.1.41.tar.gz",
+    "sha256": "f42fafda1f0072680787a3465a6421610773f4be96b0975d6c29ab01c661b051",
     "minShell": "1.1.0",
-    "size": 1643355
+    "size": 1644558
   },
   "shell": {
     "version": "1.1.4",
@@ -12,6 +12,6 @@
     "sha256": "ed582ab3d3b848909ec95692e49fb1f3a456becab50dc35991bafb5bae6d89c8",
     "size": 33004
   },
-  "published": "2026-12-02T13:37:21.866Z",
-  "notes": "Mix takes as many inputs as its Inputs setting, up to 8."
+  "published": "2026-12-02T13:44:54.988Z",
+  "notes": "New examples: Rocket, Nebula, Liquid metal, Ring storm, Neon grid, Plasma and Galaxy. Cone shape. Objects can turn to face where they are going."
 }
