@@ -1,10 +1,10 @@
 {
   "engine": {
-    "version": "1.1.18",
-    "file": "engine/1.1.18.tar.gz",
-    "sha256": "eb47fd5a12701883bce1a6179bf998f4bff7dbd03d5ff4b7662934adeec4d64c",
+    "version": "1.1.19",
+    "file": "engine/1.1.19.tar.gz",
+    "sha256": "ce8a167ec6deb94f68c362e7c327c2e15085cb684d4753ca3c3cfedb9239af48",
     "minShell": "1.1.0",
-    "size": 1527167
+    "size": 1527591
   },
   "shell": {
     "version": "1.1.3",
@@ -12,6 +12,6 @@
     "sha256": "8128832a58f2de98f4cc754799ec3ef0cd9e99c46fbd716c914af9f6a3f2a199",
     "size": 32470
   },
-  "published": "2026-12-02T11:07:42.666Z",
-  "notes": "Visual layers (generative art), Arrange works first time"
+  "published": "2026-12-02T11:20:36.002Z",
+  "notes": "Right-click menu on library items"
 }

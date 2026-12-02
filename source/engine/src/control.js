@@ -290,7 +290,7 @@ function renderLibrary() {
     for (const it of items) {
       n++;
       const [bt, bc] = BADGE[it.kind] || [it.media === 'video' ? 'VIDEO' : 'IMAGE', 'b-flat'];
-      box.append(h('div', { class: 'item ' + bc, title: it.id },
+      box.append(h('div', { class: 'item ' + bc, title: it.id, oncontextmenu: (e) => { e.preventDefault(); openItemMenu(e.clientX, e.clientY, it); } },
         h('button', { class: 'iname', onclick: () => showItem(it), title: 'Show on its own' }, it.name),
         h('span', { class: 'tag' }, bt),
         h('button', { class: 'add', onclick: () => addItem(it), title: 'Add as a new layer on top' }, '+')));
@@ -388,7 +388,8 @@ function renderBrowser() {
     img.addEventListener('load', () => { img.classList.add('ok'); ph.remove(); });
     const card = h('div', { class: 'card' + (cbSel === it.id ? ' on' : ''), title: it.id,
       onclick: () => { cbSel = it.id; grid.querySelectorAll('.card.on').forEach((x) => x.classList.remove('on')); card.classList.add('on'); renderCbInfo(); },
-      ondblclick: () => showItem(it) },
+      ondblclick: () => showItem(it),
+      oncontextmenu: (e) => { e.preventDefault(); cbSel = it.id; renderBrowser(); renderCbInfo(); openItemMenu(e.clientX, e.clientY, it); } },
     h('div', { class: 'thumb ' + bc }, ph, img, h('span', { class: 'bd' }, bt)),
     h('div', { class: 'cn' }, it.name),
     h('div', { class: 'cm' }, [typeName(it), it.kind === 'slides' && it.files ? it.files.length + ' slides' : '', fmtSize(it.size), fmtDate(it.mtime)].filter(Boolean).join(', ')));
@@ -436,23 +437,10 @@ function renderCbInfo() {
     h('div', { class: 'acts' },
       h('button', { class: 'primary', onclick: () => showItem(it) }, 'Show on canvas'),
       h('button', { onclick: () => addItem(it) }, 'Add as layer'),
-      h('button', { onclick: async () => {
-        const name = ((await ask('New name:', { input: it.name, ok: 'Rename' })) || '').trim();
-        if (!name || name === it.name) return;
-        try { const j = await contentAction('rename', { id: it.id, name }); relinkLayers(it.id, j.id); cbSel = j.id; await loadLibrary(); } catch (e) { impStatus(e.message, true); }
-      } }, 'Rename'),
+      h('button', { onclick: () => renameItem(it) }, 'Rename'),
       moveSel,
       SHELL ? h('button', { onclick: () => window.cubeShell.showItem(it.id) }, 'Show in folder') : null,
-      h('button', { onclick: async () => {
-        if (!await ask(SHELL ? `Move "${it.name}" to the Recycle Bin?` : `Move "${it.name}" to the "Deleted content" folder?`, { ok: 'Delete' })) return;
-        try {
-          await contentAction('delete', { id: it.id });
-          const before = layers.length;
-          layers = layers.filter((l) => !(l.src === it.id || (l.files && l.files.some((f) => f === it.id || f.startsWith(it.id + '/')))));
-          if (layers.length !== before) { if (!layers.find((l) => l.id === sel)) sel = layers.length ? layers[layers.length - 1].id : null; pushLayers(); }
-          cbSel = null; await loadLibrary();
-        } catch (e) { impStatus(e.message, true); }
-      } }, 'Delete'))));
+      h('button', { onclick: () => deleteItem(it) }, 'Delete'))));
 }
 $('cbsearch').addEventListener('input', (e) => { cbQuery = e.target.value; renderBrowser(); });
 $('cbsort').addEventListener('change', renderBrowser);
@@ -501,17 +489,61 @@ function layerMenuItems(l) {
 }
 let ctxEl = null;
 function closeCtx() { if (ctxEl) { ctxEl.remove(); ctxEl = null; } }
-function openCtx(x, y, l) {
+// a right-click menu: a heading, then items [label, action, shortcut, danger] or null for a divider
+function openMenu(x, y, head, items) {
   closeCtx();
-  if (sel !== l.id) { sel = l.id; renderLayers(); renderProps(); }
-  const [ft, fc] = famOf(kindOf(l), l.media, l.type === 'web' && l.as === 'pano' ? 'web360' : l.type);
   ctxEl = h('div', { id: 'ctxmenu', class: 'ctx' },
-    h('div', { class: 'ctxhead ' + fc }, h('span', { class: 'tag' }, ft), h('span', { class: 'ctxname' }, l.name)),
-    ...layerMenuItems(l).map((it) => it ? h('button', { class: 'ctxitem' + (it[0] === 'delete' ? ' danger' : ''), onclick: () => { closeCtx(); layerAction(l.id, it[0]); } }, h('span', {}, it[1]), it[2] ? h('kbd', {}, it[2]) : null) : h('div', { class: 'ctxsep' })));
+    h('div', { class: 'ctxhead ' + (head.fc || '') }, head.tag ? h('span', { class: 'tag' }, head.tag) : null, h('span', { class: 'ctxname' }, head.name)),
+    ...items.map((it) => it ? h('button', { class: 'ctxitem' + (it[3] ? ' danger' : ''), onclick: () => { const keep = it[1](); if (keep !== true) closeCtx(); } }, h('span', {}, it[0]), it[2] ? h('kbd', {}, it[2]) : null) : h('div', { class: 'ctxsep' })));
   document.body.append(ctxEl);
   const r = ctxEl.getBoundingClientRect();
-  ctxEl.style.left = Math.min(x, innerWidth - r.width - 4) + 'px';
-  ctxEl.style.top = Math.min(y, innerHeight - r.height - 4) + 'px';
+  ctxEl.style.left = Math.max(4, Math.min(x, innerWidth - r.width - 4)) + 'px';
+  ctxEl.style.top = Math.max(4, Math.min(y, innerHeight - r.height - 4)) + 'px';
+}
+function openCtx(x, y, l) {
+  if (sel !== l.id) { sel = l.id; renderLayers(); renderProps(); }
+  const [ft, fc] = famOf(kindOf(l), l.media, l.type === 'web' && l.as === 'pano' ? 'web360' : l.type);
+  openMenu(x, y, { tag: ft, fc, name: l.name }, layerMenuItems(l).map((it) => it && [it[1], () => layerAction(l.id, it[0]), it[2], it[0] === 'delete']));
+}
+// library items: the same actions as the Content tab
+async function renameItem(it) {
+  const name = ((await ask('New name:', { input: it.name, ok: 'Rename' })) || '').trim();
+  if (!name || name === it.name) return;
+  try { const j = await contentAction('rename', { id: it.id, name }); relinkLayers(it.id, j.id); if (cbSel === it.id) cbSel = j.id; await loadLibrary(); } catch (e) { impStatus(e.message, true); }
+}
+async function moveItem(it, folder) {
+  try { const j = await contentAction('move', { id: it.id, folder }); relinkLayers(it.id, j.id); if (cbSel === it.id) cbSel = j.id; await loadLibrary(); } catch (e) { impStatus(e.message, true); }
+}
+async function deleteItem(it) {
+  if (!await ask(SHELL ? `Move "${it.name}" to the Recycle Bin?` : `Move "${it.name}" to the "Deleted content" folder?`, { ok: 'Delete' })) return;
+  try {
+    await contentAction('delete', { id: it.id });
+    const before = layers.length;
+    layers = layers.filter((l) => !(l.src === it.id || (l.files && l.files.some((f) => f === it.id || f.startsWith(it.id + '/')))));
+    if (layers.length !== before) { if (!layers.find((l) => l.id === sel)) sel = layers.length ? layers[layers.length - 1].id : null; pushLayers(); }
+    if (cbSel === it.id) cbSel = null;
+    await loadLibrary();
+  } catch (e) { impStatus(e.message, true); }
+}
+function openItemMenu(x, y, it) {
+  const [bt, bc] = BADGE[it.kind] || [it.media === 'video' ? 'VIDEO' : 'IMAGE', 'b-flat'];
+  const head = { tag: bt, fc: bc, name: it.name };
+  const moveTo = () => {   // the folders replace the menu, with a way back
+    openMenu(x, y, { ...head, name: 'Move to' }, [
+      ...MOVE_TO.filter(([k]) => k !== (it.folder || '').toLowerCase()).map(([k, t]) => [t, () => { moveItem(it, k); }]),
+      null, ['Back', () => { openItemMenu(x, y, it); return true; }]]);
+    return true;
+  };
+  openMenu(x, y, head, [
+    ['Show on its own', () => showItem(it)],
+    ['Add as a layer', () => addItem(it)],
+    null,
+    ['Rename', () => { renameItem(it); }],
+    ['Move to…', moveTo],
+    SHELL && !it.url ? ['Show in folder', () => window.cubeShell.showItem(it.id)] : null,
+    null,
+    ['Delete', () => { deleteItem(it); }, '', true],
+  ].filter((v, k, a) => v !== null || (k > 0 && a[k - 1] !== null)));
 }
 addEventListener('pointerdown', (e) => { if (ctxEl && !ctxEl.contains(e.target)) closeCtx(); }, true);
 addEventListener('keydown', (e) => { if (ctxEl && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeCtx(); } }, true);
