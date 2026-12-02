@@ -1,7 +1,7 @@
 // Cube Engine control panel (v3): library, merged-canvas editor with live preview, layers, sessions and setup.
 import { SURFS, LAYOUTS, TILED, contentUrl, newId, mergeConfig, eyeOf, stackLayout, surfacePx, autoAssign, screenInfo, matchScreen, cornersFor,
   canvasDims, presets, bands, layerFromItem, TYPE_LABEL, MODEL_DEFAULTS, PERF, panoCoverage, youtubeId, resolveProj,
-  RIGS, rigOf, rigNames, rigMaster, surfLabel, presetKeys, tiledFractions, rigToSurfs, surfAxes, surfBand, halfCubeTemplate, groupSubs } from './shared.js';
+  RIGS, rigOf, rigNames, rigMaster, surfLabel, presetKeys, tiledFractions, rigToSurfs, surfAxes, surfBand, halfCubeTemplate, groupSubs, VISUAL_TEMPLATE } from './shared.js';
 
 const chan = new BroadcastChannel('cube-engine');
 const SHELL = !!(window.cubeShell && window.cubeShell.isShell);   // running inside the Cube Engine desktop app
@@ -619,7 +619,21 @@ function check(label, value, onchange) {
   return h('div', { class: 'row' }, h('label', {}, label), b);
 }
 function cmd(id, c, extra = {}) { chan.postMessage({ t: 'layerCmd', id, cmd: c, ...extra }); }
-function renderProps() {
+// Parameters is rebuilt when something changes, but never under the mouse or while typing in it:
+// a drag on a slider, or text being typed, would be cut off. The rebuild waits until the mouse is let go.
+let propsHold = false, propsPending = false;
+function propsBusy() {
+  const a = document.activeElement, box = $('props');
+  return propsHold || !!(a && box.contains(a) && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && a.type === 'text')));
+}
+function flushProps() { setTimeout(() => { if (propsPending && !propsBusy()) renderProps(); }, 0); }
+$('props').addEventListener('pointerdown', () => { propsHold = true; }, true);
+addEventListener('pointerup', () => { if (propsHold) { propsHold = false; flushProps(); } }, true);
+addEventListener('pointercancel', () => { if (propsHold) { propsHold = false; flushProps(); } }, true);
+$('props').addEventListener('focusout', flushProps);
+function renderProps(force) {
+  if (!force && propsBusy()) { propsPending = true; return; }
+  propsPending = false;
   const box = $('props');
   box.innerHTML = '';
   const l = selLayer();
@@ -763,7 +777,7 @@ function renderColourProps(box, l) {
   slider('Opacity', 0, 100, 1, Math.round((l.opacity ?? 1) * 100), (v) => updateLayer(l.id, { opacity: v / 100 }), '%'),
   h('p', { class: 'hint' }, 'A colour wash behind or over other layers. Lower the opacity to tint what is underneath.'));
 }
-const VIS_STYLES = [['flow', 'Flow'], ['aurora', 'Aurora'], ['cells', 'Cells'], ['contours', 'Contours'], ['lattice', 'Lattice'], ['stars', 'Stars']];
+const VIS_STYLES = [['flow', 'Flow'], ['aurora', 'Aurora'], ['cells', 'Cells'], ['contours', 'Contours'], ['lattice', 'Lattice'], ['stars', 'Stars'], ['custom', 'Custom']];
 const VIS_PALETTES = [
   ['Ocean', '#0a1428', '#2a6db0', '#f0a860'], ['Ember', '#160805', '#a8341c', '#ffc35a'], ['Neon', '#0a0418', '#7b2ff7', '#18e0d0'],
   ['Forest', '#06120a', '#2f7d4a', '#d9e8a0'], ['Mono', '#050505', '#5a5a5a', '#f2f2f2'], ['Candy', '#1a0820', '#e0508a', '#7fd4ff'],
@@ -783,6 +797,41 @@ function renderVisualProps(box, l, kind) {
     slider('Speed', 0, 200, 1, o.speed ?? 50, (v) => set({ speed: v }), '%'),
     slider('Scale', 1, 100, 1, o.scale ?? 50, (v) => set({ scale: v }), '%'),
     slider('Brightness', 0, 100, 1, o.intensity ?? 60, (v) => set({ intensity: v }), '%'));
+  if (o.style === 'custom') {
+    const ta = h('textarea', { class: 'code', spellcheck: 'false', rows: 14 });
+    ta.value = o.code || VISUAL_TEMPLATE;
+    const apply = () => set({ code: ta.value }, false);
+    ta.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); apply(); }
+      if (e.key === 'Tab') { e.preventDefault(); const a = ta.selectionStart; ta.setRangeText('  ', a, ta.selectionEnd, 'end'); }
+    });
+    box.append(head('Your code'), ta,
+      h('div', { class: 'transport' }, h('button', { class: 'primary', onclick: apply }, 'Apply'), h('span', { class: 'muted' }, 'Ctrl+Enter'),
+        h('button', { onclick: () => { ta.value = VISUAL_TEMPLATE; apply(); } }, 'Start again')),
+      h('p', { class: 'hint' }, 'Write a function art(p, uv, t) that returns a colour, or paste a Shadertoy shader as it is. Shadertoy shaders that use textures or extra buffers will not work. Mistakes are shown at the top of this panel, and the last working version keeps playing.'));
+  }
+  // effects, the same for every style, folded away until wanted
+  const fx = o.fx || {};
+  const setFx = (patch, re) => set({ fx: { ...fx, ...patch } }, re);
+  const fxOpen = localStorage.getItem('cubeFxOpen') === '1';
+  const nOn = ['kaleido', 'mirror', 'warp', 'spin', 'trails', 'pixel', 'steps', 'hue', 'react'].filter((k) => fx[k]).length;
+  box.append(h('button', { class: 'foldhead' + (fxOpen ? ' open' : ''), onclick: () => { localStorage.setItem('cubeFxOpen', fxOpen ? '0' : '1'); renderProps(); } },
+    h('span', {}, (fxOpen ? '▾ ' : '▸ ') + 'Effects'), nOn ? h('span', { class: 'muted' }, nOn + ' on') : null));
+  if (fxOpen) {
+    box.append(
+      slider('Kaleidoscope', 0, 16, 1, fx.kaleido || 0, (v) => setFx({ kaleido: v < 2 ? 0 : v }), ''),
+      seg('Mirror', [['0', 'Off'], ['1', 'Left-right'], ['2', 'Up-down'], ['3', 'Both']], String(fx.mirror || 0), (v) => setFx({ mirror: +v }, true)),
+      slider('Warp', 0, 100, 1, fx.warp || 0, (v) => setFx({ warp: v }), '%'),
+      slider('Spin', -100, 100, 1, fx.spin || 0, (v) => setFx({ spin: v }), '%'),
+      slider('Trails', 0, 97, 1, fx.trails || 0, (v) => setFx({ trails: v }), '%'),
+      slider('Pixelate', 0, 100, 1, fx.pixel || 0, (v) => setFx({ pixel: v }), '%'),
+      slider('Posterise', 0, 16, 1, fx.steps || 0, (v) => setFx({ steps: v < 2 ? 0 : v }), ''),
+      slider('Colour cycle', 0, 100, 1, fx.hue || 0, (v) => setFx({ hue: v }), '%'),
+      slider('React to sound', 0, 100, 1, fx.react || 0, (v) => setFx({ react: v }), '%'),
+      h('p', { class: 'hint' }, 'Kaleidoscope and Posterise are off at 0. React to sound listens to the microphone or line-in on the PC running the canvas.'),
+      h('div', { class: 'transport' }, h('button', { onclick: () => set({ fx: {} }, true) }, 'Turn all effects off')));
+  }
   if (kind === 'flat') {
     const P = presets(cfg);
     box.append(h('div', { class: 'row' }, h('label', {}, 'Place on'),

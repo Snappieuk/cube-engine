@@ -710,13 +710,34 @@ function hookDirectFrame(f) {
     if (MASTER && !PREVIEW && !arranging() && frontDirect() === f) try { win.focus(); } catch (e) { /* ignore */ }
   });
 }
-// the size of a visual's picture: a 360 picture for the room, or the box's shape. Lighter in the preview.
+// The size of a visual's picture. Whole room: a 360 picture as sharp as the screens, of which only the part on
+// show is drawn. A box: the number of screen pixels it covers. The preview draws at half size.
 function visualSize(d) {
-  const P = PERF[cfg.perf] || PERF.balanced, k = PREVIEW ? 0.5 : P.wall >= 1 ? 1.34 : 1;
-  if ((d.visual || {}).fill !== 'box') { const w = Math.round(1536 * k / 8) * 8; return [w, w / 2]; }
-  const { W, T } = canvasDims(cfg), rect = d.rect || [0, 0, 1, 1];
-  const a = clamp((rect[2] * W) / Math.max(1e-3, rect[3] * T), 0.1, 10), big = Math.round(1280 * k);
-  return a >= 1 ? [big, Math.max(8, Math.round(big / a))] : [Math.max(8, Math.round(big * a)), big];
+  const k = PREVIEW ? 0.5 : 1, max = Math.min(8192, renderer.capabilities.maxTextureSize || 8192);
+  if ((d.visual || {}).fill !== 'box') { const w = clamp(Math.ceil(panoPpd(d) * 360 * k / 64) * 64, 1024, max); return [w, w / 2]; }
+  const [pw, ph] = webPageSize(d);
+  const f = Math.min(1, 4096 / Math.max(pw, ph)) * k;
+  return [Math.max(16, Math.round(pw * f)), Math.max(16, Math.round(ph * f))];
+}
+// sound for visuals that react to it: the microphone or line-in, measured on the canvas window only
+let sound = null;
+function soundLevel() {
+  if (PREVIEW) return 0;
+  if (!sound) {
+    sound = { level: 0, an: null, buf: null };
+    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }).then((st) => {
+      const ac = new AudioContext(), an = ac.createAnalyser();
+      an.fftSize = 1024; ac.createMediaStreamSource(st).connect(an);
+      sound.an = an; sound.buf = new Float32Array(an.fftSize);
+    }).catch(() => { toast('Visuals cannot hear any sound: no microphone or line-in was found.', 5000); });
+  }
+  if (sound.an) {
+    sound.an.getFloatTimeDomainData(sound.buf);
+    let s = 0; for (let i = 0; i < sound.buf.length; i++) s += sound.buf[i] * sound.buf[i];
+    const rms = Math.min(1, Math.sqrt(s / sound.buf.length) * 4);
+    sound.level += (rms - sound.level) * (rms > sound.level ? 0.5 : 0.08);   // quick to rise, slow to fall
+  }
+  return sound.level;
 }
 const visualFps = () => (PREVIEW && canvasOpen() ? 10 : 30);
 function srcKey(d) { return [d.type === 'visual' ? 'vis-' + ((d.visual || {}).fill || 'room') : '', pageMode(d), directMode(d) ? 'direct' : '', d.type === 'auto' || d.type === 'pano' || d.type === 'flat' ? 'media' : d.type, d.src, d.url, (d.files || []).join('|'), d.media, d.yt, d.type === 'web' ? (d.as === 'pano' ? 'pano' + (d.res || '') : 'flat') : ''].join('#'); }
@@ -787,7 +808,7 @@ async function createRt(d) {
       const room = (d.visual || {}).fill !== 'box';
       r.kind = room ? 'pano' : 'flat';
       const [w, h] = visualSize(d);
-      r.vis.update(renderer, d.visual || {}, w, h, performance.now(), 1000);
+      r.vis.update(renderer, d.visual || {}, w, h, performance.now(), 1000, null, 0);
       r.tex = r.vis.tex(); r.aspect = w / h; r.loaded = true;
     } else if (d.type === 'text' || d.type === 'colour') {
       drawGenerated(d, r);
@@ -1064,14 +1085,12 @@ function hookGL(win, cull) {
 }
 // which part of the 360 picture the screens show, from the same sums the screens use
 let cullGen = 1;
-function updateCull(d, r, showing) {
-  const c = r.page && r.page.cull; if (!c) return;
-  if (!showing) { if (!c.none) { c.none = true; c.gen = ++cullGen; } return; }
+// The part of a 360 picture [u0, v0, u1, v1] the screens show, for a layer's turn, tilt and field of view.
+const bandCache = new Map();
+function panoBand(d) {
   const zoom = fovK(d), yaw = (d.yaw || 0) * Math.PI / 180, pitch = (d.pitch || 0) * Math.PI / 180;
   const key = JSON.stringify([cfg.rig, cfg.eye, cfg.sub, zoom, yaw, pitch]);
-  if (key === c.key && !c.none) return;
-  c.key = key; c.none = false; c.gen = ++cullGen;
-  c.on = true;
+  if (bandCache.has(key)) return bandCache.get(key);
   const rg = rigOf(cfg), lons = [];
   let la0 = 9, la1 = -9;
   const cp = Math.cos(pitch), sp = Math.sin(pitch);
@@ -1098,13 +1117,40 @@ function updateCull(d, r, showing) {
   const span = TAU - gap;
   const lat0 = Math.max(-Math.PI / 2, la0 - mg), lat1 = Math.min(Math.PI / 2, la1 + mg);
   const v0 = lat0 / Math.PI + 0.5, v1 = lat1 / Math.PI + 0.5;
-  if (span + 2 * mg >= TAU * 0.95) c.rect = [0, v0, 1, v1];
+  let rect;
+  if (!lons.length) rect = [0, 0, 1, 1];
+  else if (span + 2 * mg >= TAU * 0.95) rect = [0, v0, 1, v1];
   else {
     const start = (at + 1 < a.length ? a[at + 1] : a[0]) - mg;      // lon where the band starts, going east
-    let u0 = (start / TAU + 0.5) % 1, u1 = u0 + (span + 2 * mg) / TAU;
+    let u0 = (start / TAU + 0.5) % 1;
     if (u0 < 0) u0 += 1;
-    c.rect = u1 <= 1 ? [u0, v0, u1, v1] : [0, v0, 1, v1];          // a band across the seam: draw the full width
+    const u1 = u0 + (span + 2 * mg) / TAU;
+    rect = u1 <= 1 ? [u0, v0, u1, v1] : [0, v0, 1, v1];          // a band across the seam: draw the full width
   }
+  if (bandCache.size > 50) bandCache.clear();
+  bandCache.set(key, rect);
+  return rect;
+}
+function updateCull(d, r, showing) {
+  const c = r.page && r.page.cull; if (!c) return;
+  if (!showing) { if (!c.none) { c.none = true; c.gen = ++cullGen; } return; }
+  const rect = panoBand(d);
+  if (rect === c.rect && !c.none) return;
+  c.none = false; c.gen = ++cullGen; c.on = true; c.rect = rect;
+}
+// pixels per degree the screens need from a 360 picture: the sharpest screen, allowing for the field of view
+function panoPpd(d) {
+  const rg = rigOf(cfg), eye = eyeOf(cfg);
+  let ppd = 4;
+  for (const n of rg.names) {
+    const g = rg.geo[n], px = surfacePx(cfg, n), sub = (cfg.sub && cfg.sub[n]) || [0, 0, 1, 1];
+    const dir = (p) => { const v = [p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]], l = Math.hypot(...v) || 1; return v.map((c) => c / l); };
+    const a = dir(surfacePos(g, 0, 0.5)), m = dir(surfacePos(g, 0.5, 0.5)), b = dir(surfacePos(g, 1, 0.5));
+    const ang = (p, q) => Math.acos(Math.max(-1, Math.min(1, p[0] * q[0] + p[1] * q[1] + p[2] * q[2])));
+    const deg = (ang(a, m) + ang(m, b)) * 180 / Math.PI;
+    if (deg > 1) ppd = Math.max(ppd, px[0] * sub[2] / deg);
+  }
+  return ppd / fovK(d);
 }
 // WebGL games clear their picture once it is on screen, so copying the canvas from outside gets nothing.
 // A capture stream takes each frame as it is shown, so the picture comes through a video element instead.
@@ -2730,7 +2776,12 @@ function frame(now) {
     if (!r || d.visible === false || !r.loaded) continue;
     if (r.vis && !testOn) {
       const [w, h] = visualSize(d);
-      if (r.vis.update(renderer, d.visual || {}, w, h, now, visualFps())) { r.tex = r.vis.tex(); r.aspect = w / h; visNew = true; }
+      const o = d.visual || {}, room = o.fill !== 'box';
+      if (r.vis.update(renderer, o, w, h, now, visualFps(), room ? panoBand(d) : null, (o.fx && o.fx.react) ? soundLevel() : 0)) {
+        r.tex = r.vis.tex(); r.aspect = w / h; visNew = true;
+        const err = r.vis.error ? 'Custom code: ' + r.vis.error : '';
+        if (err !== (r.visErr || '')) { r.visErr = err; r.error = err; if (MASTER) postStatus(); }
+      }
     }
     if (r.kind === 'pano' && texOf(r)) pano = { d, r };
     if (r.kind === 'model') model = { d, r };

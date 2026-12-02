@@ -851,3 +851,15 @@ export function youtubeId(url) {
   if (m) return m[1];
   return /^[A-Za-z0-9_-]{11}$/.test(String(url || '').trim()) ? String(url).trim() : null;
 }
+
+// the starting code for a Custom visual
+export const VISUAL_TEMPLATE = `// p: the direction (Whole room) or the position (A box)
+// uv: 0 to 1 across the picture, t: time in seconds
+// Your colours: uC1 background, uC2 main, uC3 highlight
+// Helpers: fbm(p), vnoise(p), pal(0..1), rot(angle)
+vec3 art(vec3 p, vec2 uv, float t) {
+  float n = fbm(p * 1.5 + vec3(0.0, 0.0, t * 0.2));
+  float rings = 0.5 + 0.5 * sin(n * 20.0 - t * 2.0);
+  return pal(n) + uC3 * pow(rings, 8.0) * 0.6;
+}
+`;
