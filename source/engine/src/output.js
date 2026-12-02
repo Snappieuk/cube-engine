@@ -645,20 +645,30 @@ const nav = { pos: new THREE.Vector3(), yaw: 0, v: { fwd: 0, strafe: 0, turn: 0,
 
 // layer adjustments, the same on every kind of layer
 // cue transitions: dip to black, swap the layers while it is dark, wait for them to load, then come back up
-let fadeSpeed = 2, cueGen = 0;
+let cueGen = 0;
+// Cues fade to black, swap the layers, wait briefly for them to load, then fade back up. The fade is timed by the
+// clock, not by drawn frames, so a cue always finishes on time even if the canvas is busy, hidden or covered.
+const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+async function fadeTo(to, ms, gen) {
+  const from = fade, t0 = performance.now();
+  for (;;) {
+    if (gen !== cueGen) return false;
+    const k = Math.min(1, (performance.now() - t0) / Math.max(1, ms));
+    fade = fadeTarget = from + (to - from) * (k * k * (3 - 2 * k));
+    dirty = true; sendSync(false);
+    if (k >= 1) return true;
+    await sleep(16);
+  }
+}
 async function startCue(m) {
   const gen = ++cueGen;
-  const dur = Math.max(0.05, m.dur || 0.8);
-  if (m.trans !== 'fade') { setLayers(m.layers || []); return; }
-  fadeSpeed = 2 / dur; fadeTarget = 0; dirty = true;
-  const t0 = performance.now();
-  while (fade > 0.001 && performance.now() - t0 < dur * 1000 + 1500) await new Promise((res) => setTimeout(res, 30));
-  if (gen !== cueGen) return;
+  if (m.trans !== 'fade') { setLayers(m.layers || []); fade = fadeTarget = 1; dirty = true; sendSync(true); return; }
+  const half = Math.max(50, (m.dur || 0.8) * 500);
+  if (!(await fadeTo(0, half * fade, gen))) return;
   setLayers(m.layers || []);
   const t1 = performance.now();
-  while (performance.now() - t1 < 4000 && defs.some((d) => { const r = rt.get(d.id); return r && !r.loaded && !r.error; })) await new Promise((res) => setTimeout(res, 60));
-  if (gen !== cueGen) return;
-  fadeTarget = 1; dirty = true;
+  while (performance.now() - t1 < 4000 && defs.some((d) => { const r = rt.get(d.id); return r && !r.loaded && !r.error; })) { await sleep(60); if (gen !== cueGen) return; }
+  await fadeTo(1, half, gen);
 }
 // Field of view for 360 layers: 100% is true perspective. Auto keeps true perspective when the screens surround the
 // viewer (a room), and on flatter setups (a desk, a single wall) fits about 70 degrees top to bottom on the main
@@ -2873,7 +2883,7 @@ function frame(now) {
   const cubeShowing = cube && !testOn;
   let animating = visNew;
   if (MASTER) {
-    if (fade !== fadeTarget) { const st = dt * fadeSpeed; fade = Math.abs(fadeTarget - fade) <= st ? fadeTarget : fade + Math.sign(fadeTarget - fade) * st; animating = true; }
+    if (fade < 0.999) animating = true;   // keep drawing while a cue fades (the fade itself is timed in startCue)
     if (stepMaster(dt)) animating = true;
     if (animating || dirty) sendSync(false);
   }
@@ -3044,7 +3054,8 @@ addEventListener('resize', resize);
     try { const r = await fetch('/api/config', { cache: 'no-store' }); const c = await r.json(); if (c.canvas && Array.isArray(c.canvas.layers)) setLayers(c.canvas.layers); } catch (e) { /* ignore */ }
   }
   resize();
-  fade = MASTER ? 0 : 1;
+  fade = fadeTarget = MASTER ? 0 : 1;
+  if (MASTER) fadeTo(1, 600, cueGen);   // the canvas fades in when it opens
   requestAnimationFrame(frame);
   chan.postMessage({ t: 'hello', from: MASTER ? 'output' : ROLE });
   if (MASTER) postStatus();
