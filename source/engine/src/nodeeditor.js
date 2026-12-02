@@ -240,16 +240,16 @@ export function createNodeEditor(host, api) {
   }
   function drawChop(cv, ch) {
     const c = cv.getContext('2d'), W = cv.width, H = cv.height, hs = ch.hist.length ? ch.hist : [ch.v];
-    c.fillStyle = '#0d120e'; c.fillRect(0, 0, W, H);
+    c.fillStyle = '#080a09'; c.fillRect(0, 0, W, H);
     let lo = Math.min(...hs), hi = Math.max(...hs); if (hi - lo < 1e-6) { lo -= 1; hi += 1; }
     const pad = (hi - lo) * 0.15; lo -= pad; hi += pad;
     const y = (v) => H - (v - lo) / (hi - lo) * H;
     if (lo < 0 && hi > 0) { c.strokeStyle = '#25332a'; c.lineWidth = 1; c.beginPath(); c.moveTo(0, y(0)); c.lineTo(W, y(0)); c.stroke(); }
     const k = W / 128;
-    c.strokeStyle = '#6fd08a'; c.lineWidth = 1.5 * k; c.beginPath();
+    c.strokeStyle = '#5aa872'; c.lineWidth = 1.5 * k; c.beginPath();
     hs.forEach((v, i) => { const x = W - (hs.length - 1 - i) * (W / 119); if (i) c.lineTo(x, y(v)); else c.moveTo(x, y(v)); });
     c.stroke();
-    c.fillStyle = '#d8f0de'; c.font = `600 ${Math.round(13 * k)}px Consolas, monospace`; c.textAlign = 'right';
+    c.fillStyle = '#c4d6c9'; c.font = `600 ${Math.round(13 * k)}px Consolas, monospace`; c.textAlign = 'right';
     c.fillText(ch.v.toFixed(Math.abs(ch.v) >= 100 ? 1 : 3), W - 5 * k, 15 * k);
   }
 

@@ -11,9 +11,9 @@ const S = (k, label, opts, def = 0) => ({ k, label, type: 'seg', opts, def });
 
 export const OP_CATS = [['gen', 'Make'], ['filter', 'Change'], ['combine', 'Combine'], ['out', 'Show on the canvas']];
 // families, in TouchDesigner's order and colours
-export const FAMS = [['TOP', 'Pictures', '#8a62c4', 'Picture'], ['CHOP', 'Numbers', '#45a85f', 'Number'], ['SOP', 'Shapes', '#4a7fc1', 'Shape'], ['MAT', 'Materials', '#b9a53c', 'Material'], ['COMP', '3D scene', '#8c8c8c', '3D scene']];
+export const FAMS = [['TOP', 'Pictures', '#6a5490', 'Picture'], ['CHOP', 'Numbers', '#3e7c50', 'Number'], ['SOP', 'Shapes', '#456a94', 'Shape'], ['MAT', 'Materials', '#8c8040', 'Material'], ['COMP', '3D scene', '#6e7175', '3D scene']];
 // what each kind of port carries
-export const PORT = { TOP: ['a picture', '#8a62c4'], CHOP: ['a number', '#45a85f'], SOP: ['a shape', '#4a7fc1'], MAT: ['a material', '#b9a53c'], GEO: ['an object', '#9a9a9a'], CAM: ['a camera', '#9a9a9a'], LIGHT: ['a light', '#9a9a9a'] };
+export const PORT = { TOP: ['a picture', '#6a5490'], CHOP: ['a number', '#3e7c50'], SOP: ['a shape', '#456a94'], MAT: ['a material', '#8c8040'], GEO: ['an object', '#74777b'], CAM: ['a camera', '#74777b'], LIGHT: ['a light', '#74777b'] };
 
 export const OPS = {
   // ---------------------------------------------------------------- make

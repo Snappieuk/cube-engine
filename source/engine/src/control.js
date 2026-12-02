@@ -1182,12 +1182,12 @@ function drawPreview() {
       pctx.fillStyle = 'rgba(255,220,235,0.9)'; pctx.font = `600 ${11 * dpr}px system-ui`; pctx.textAlign = 'center'; pctx.textBaseline = 'middle';
       pctx.fillText('Web page: ' + l.name, (u + w / 2) * Wp, (v + hh / 2) * Hp);
     }
-    pctx.strokeStyle = on ? '#ffd27a' : 'rgba(160,190,255,0.6)'; pctx.lineWidth = (on ? 2 : 1) * dpr;
+    pctx.strokeStyle = on ? '#c9a866' : 'rgba(170,175,185,0.5)'; pctx.lineWidth = (on ? 2 : 1) * dpr;
     pctx.setLineDash(l.visible === false ? [4 * dpr, 4 * dpr] : []);
     pctx.strokeRect(u * Wp, v * Hp, w * Wp, hh * Hp);
     pctx.setLineDash([]);
     if (on) {
-      pctx.fillStyle = '#ffd27a';
+      pctx.fillStyle = '#c9a866';
       for (const [cx, cy] of corners(l.rect)) pctx.fillRect(cx * Wp - 4 * dpr, cy * Hp - 4 * dpr, 8 * dpr, 8 * dpr);
       pctx.font = `600 ${11 * dpr}px system-ui`; pctx.textAlign = 'left'; pctx.textBaseline = 'bottom';
       pctx.fillText(l.name, u * Wp + 4 * dpr, Math.max(13 * dpr, v * Hp - 3 * dpr));
@@ -1195,7 +1195,7 @@ function drawPreview() {
   }
   const s = selLayer();
   if (s && (kindOf(s) === 'model' || kindOf(s) === 'pano')) {
-    pctx.font = `600 ${11 * dpr}px system-ui`; pctx.fillStyle = '#ffd27a'; pctx.textAlign = 'center'; pctx.textBaseline = 'bottom';
+    pctx.font = `600 ${11 * dpr}px system-ui`; pctx.fillStyle = '#c9a866'; pctx.textAlign = 'center'; pctx.textBaseline = 'bottom';
     const walk = kindOf(s) === 'model' && (s.model || {}).mode === 'walk';
     pctx.fillText(kindOf(s) === 'pano' ? 'Drag to turn the 360° picture' : walk ? 'Click here, then W A S D to walk, Q E to turn' : 'Drag to turn the model, scroll to zoom', Wp / 2, Hp - 6 * dpr);
   }
@@ -2679,7 +2679,7 @@ addEventListener('resize', drawPreview);
   try { const r = await fetch('/api/config', { cache: 'no-store' }); const raw = await r.json(); cfg = mergeConfig(raw); migrateHalfCube(); layers = (cfg.canvas && cfg.canvas.layers) || []; cues = (cfg.canvas && cfg.canvas.cues) || []; } catch (e) { /* defaults */ }
   undoBaseline();
   // the window's own minimise, maximise and close buttons, in the top bar's colours
-  if (SHELL && window.cubeShell.setTitleBar) window.cubeShell.setTitleBar({ color: '#0e0e0e', symbolColor: '#cdcdcd', height: 34 });
+  if (SHELL && window.cubeShell.setTitleBar) window.cubeShell.setTitleBar({ color: '#0a0b0d', symbolColor: '#b8bbbf', height: 38 });
   applyCuesShown(); renderCueLoop();
   if (SHELL && window.cubeShell.updateOk) { window.cubeShell.updateOk(); window.cubeShell.setUpdateAuto(cfg.updateAuto !== false); }
   sel = layers.length ? layers[layers.length - 1].id : null;

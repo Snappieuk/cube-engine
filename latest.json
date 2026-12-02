@@ -1,10 +1,10 @@
 {
   "engine": {
-    "version": "1.1.37",
-    "file": "engine/1.1.37.tar.gz",
-    "sha256": "eff42bf027b33d2dad332f4885b07423622a7574725f72741dee8f3a3e240077",
+    "version": "1.1.38",
+    "file": "engine/1.1.38.tar.gz",
+    "sha256": "92defca5d0878c6b27cfa05303c3f4ff12427532b454a871b841f076319833ae",
     "minShell": "1.1.0",
-    "size": 1640036
+    "size": 1640384
   },
   "shell": {
     "version": "1.1.4",
@@ -12,6 +12,6 @@
     "sha256": "ed582ab3d3b848909ec95692e49fb1f3a456becab50dc35991bafb5bae6d89c8",
     "size": 33004
   },
-  "published": "2026-12-02T13:15:19.779Z",
-  "notes": "Performance stats show in the preview too. The network remote has tabs and a trackpad: move, click, scroll and type on the canvas from a phone, or take it over with a laptop's mouse and keyboard."
+  "published": "2026-12-02T13:33:04.280Z",
+  "notes": "Darker theme with quieter colours."
 }
