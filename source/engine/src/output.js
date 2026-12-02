@@ -605,11 +605,26 @@ async function startCue(m) {
   if (gen !== cueGen) return;
   fadeTarget = 1; dirty = true;
 }
-// field of view for 360 layers: 100% is true perspective. Igloo pages on a row of screens default to fitting
-// about 70 degrees top to bottom, roughly what the Igloo shows.
+// Field of view for 360 layers: 100% is true perspective. Auto keeps true perspective when the screens surround the
+// viewer (a room), and on flatter setups (a desk, a single wall) fits about 70 degrees top to bottom on the main
+// screen, close to what YouTube's own player or the Igloo shows, so the picture does not look zoomed in.
+let surroundKey = '', surroundVal = false;
+function surrounds() {
+  const key = JSON.stringify([cfg.rig, cfg.eye]);
+  if (key === surroundKey) return surroundVal;
+  surroundKey = key;
+  // how far round the viewer the screens reach, from the left-most to the right-most edge
+  const rg = rigOf(cfg), az = [];
+  for (const n of rg.names) {
+    const g = rg.geo[n];
+    for (let k = 0; k <= 8; k++) { const p = surfacePos(g, k / 8, 0.5); if (Math.abs(p[1] - EYE.y) < 50) az.push(Math.atan2(p[0] - EYE.x, -(p[2] - EYE.z))); }
+  }
+  surroundVal = az.length > 0 && (Math.max(...az) - Math.min(...az)) * 180 / Math.PI >= 150;
+  return surroundVal;
+}
 function fovK(d) {
   if (d.fov) return clamp(d.fov / 100, 0.3, 4);
-  if (!(d.type === 'web' && d.as === 'pano') || rigOf(cfg).kind === 'halfcube') return 1;
+  if (surrounds()) return 1;
   const g = rigOf(cfg).geo[rigMaster(cfg)];
   const top = surfacePos(g, 0.5, 1), bot = surfacePos(g, 0.5, 0);
   const ang = (p) => Math.atan2(p[1] - EYE.y, Math.hypot(p[0] - EYE.x, p[2] - EYE.z));

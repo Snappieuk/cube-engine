@@ -601,7 +601,7 @@ function renderProps() {
       h('div', { class: 'row' }, h('label', {}, 'Field of view'),
         h('div', { class: 'seg' }, h('button', { class: l.fov ? '' : 'on', onclick: () => updateLayer(l.id, { fov: undefined }, true) }, 'Auto'))),
       slider('', 30, 400, 5, l.fov || 100, (v) => updateLayer(l.id, { fov: v }), '%'),
-      h('p', { class: 'hint' }, '100% is true perspective. Higher fits more of the 360 picture onto the screens, like stepping back inside it. Auto uses true perspective, except for 360 pages (Igloo games) on screens that are not the half-cube, which fit about as much as the Igloo shows.'),
+      h('p', { class: 'hint' }, '100% is true perspective. Higher fits more of the 360 picture onto the screens, like stepping back inside it. Auto uses true perspective in a room that surrounds you, and on flatter setups like a desk fits about 70° top to bottom, close to what YouTube shows.'),
       slider('Covers across', 30, 360, 1, hf, (v) => updateLayer(l.id, { hfov: v }), '°'),
       slider('Covers up/down', 10, 180, 1, vf, (v) => updateLayer(l.id, { vfov: v }), '°'),
       h('div', { class: 'transport' }, h('button', { onclick: () => updateLayer(l.id, { hfov: null, vfov: null }, true) }, 'Detect from picture shape')),

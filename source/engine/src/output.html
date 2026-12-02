@@ -13,10 +13,7 @@
   #frames .frame{position:fixed;border:0;background:#000;z-index:2;transition:opacity .2s}
   #frames .frame.web{background:#fff}
   #stats{position:fixed;z-index:9;pointer-events:none;white-space:pre;font:12px/1.5 Consolas,"DejaVu Sans Mono",monospace;color:#e8e8e8;background:rgba(10,10,10,.82);border:1px solid #333;padding:10px 14px;letter-spacing:.04em}
-  #crosshair{position:fixed;z-index:9;width:22px;height:22px;margin:-11px 0 0 -11px;pointer-events:none;display:none}
-  #crosshair::before,#crosshair::after{content:"";position:absolute;background:rgba(255,255,255,.85);box-shadow:0 0 2px #000}
-  #crosshair::before{left:10px;top:0;width:2px;height:22px}
-  #crosshair::after{top:10px;left:0;width:22px;height:2px}
+  #crosshair{position:fixed;z-index:9;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px rgba(0,0,0,.65);pointer-events:none;display:none}
   #mtoast{position:fixed;transform:translate(-50%,-50%) scale(.96);z-index:9;pointer-events:none;opacity:0;transition:opacity .25s,transform .25s;font:700 18px "Segoe UI",system-ui,sans-serif;letter-spacing:2px;color:#f2f2f2;background:rgba(20,22,26,.88);border:1px solid #3d4a5c;border-left:4px solid #4a8fe0;padding:12px 22px;box-shadow:0 8px 30px rgba(0,0,0,.6)}
   #mtoast.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
   #fs{position:fixed;transform:translate(-50%,-50%);z-index:5;font:600 22px "Segoe UI",system-ui,sans-serif;color:#eaeaea;background:#2b4a8a;border:2px solid #9db8ee;border-radius:14px;padding:16px 28px;cursor:pointer;box-shadow:0 6px 30px rgba(0,0,0,.6)}
