@@ -608,7 +608,7 @@ export function contentUrl(rel) { return '/content/' + rel.split('/').map(encode
 
 export function screenKey(s) { return `${s.left},${s.top},${s.width}x${s.height}`; }
 export function screenInfo(s) {
-  return { key: screenKey(s), label: s.label || '', left: s.left, top: s.top, width: s.width, height: s.height, dpr: s.devicePixelRatio || 1, primary: !!s.isPrimary };
+  return { key: screenKey(s), label: s.label || '', left: s.left, top: s.top, width: s.width, height: s.height, dpr: s.devicePixelRatio || 1, primary: !!s.isPrimary, num: s.num || 0 };
 }
 // find the live ScreenDetailed that matches a saved screen
 export function matchScreen(screens, saved) {

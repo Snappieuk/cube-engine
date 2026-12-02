@@ -74,13 +74,29 @@ let srv = null;
 const loadConfig = () => { try { return JSON.parse(fs.readFileSync(path.join(DATA, 'config.json'), 'utf8')); } catch (e) { return {}; } };
 
 // ------------------------------------------------------------ displays
+// the numbers Windows gives the displays (Settings > Display), read from \\.\DISPLAYn by position in physical pixels
+let winNums = new Map();
+function readWindowsNumbers() {
+  if (process.platform !== 'win32') return;
+  const ps = "Add-Type -TypeDefinition 'using System.Runtime.InteropServices; public class Dpi { [DllImport(\"user32.dll\")] public static extern bool SetProcessDPIAware(); }'; [Dpi]::SetProcessDPIAware() | Out-Null; Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Screen]::AllScreens | ForEach-Object { $_.DeviceName + '|' + $_.Bounds.X + '|' + $_.Bounds.Y }";
+  require('child_process').execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, timeout: 8000 }, (err, out) => {
+    if (err || !out) return;
+    const m = new Map();
+    for (const line of String(out).split(/\r?\n/)) { const [dev, x, y] = line.trim().split('|'); const n = /DISPLAY(\d+)/i.exec(dev || ''); if (n) m.set(`${+x},${+y}`, +n[1]); }
+    if (m.size) winNums = m;
+  });
+}
+function winNumber(d) {
+  if (!winNums.size) return 0;
+  try { const r = screen.dipToScreenRect(null, d.bounds); return winNums.get(`${r.x},${r.y}`) || 0; } catch (e) { return 0; }
+}
 function displays() {
   if (process.env.CUBE_FAKE_DISPLAYS) return JSON.parse(process.env.CUBE_FAKE_DISPLAYS);
   const prim = screen.getPrimaryDisplay().id;
   return screen.getAllDisplays().map((d, i) => ({
     id: d.id, label: d.label || `Display ${i + 1}`, left: d.bounds.x, top: d.bounds.y, width: d.bounds.width, height: d.bounds.height,
     availLeft: d.workArea.x, availTop: d.workArea.y, availWidth: d.workArea.width, availHeight: d.workArea.height,
-    devicePixelRatio: d.scaleFactor, isPrimary: d.id === prim,
+    devicePixelRatio: d.scaleFactor, isPrimary: d.id === prim, num: winNumber(d),
   }));
 }
 const keyOf = (s) => `${s.left},${s.top},${s.width}x${s.height}`;
@@ -110,7 +126,13 @@ function canvasBounds(cfg) {
   const x0 = Math.min(...found.map((d) => d.left)), y0 = Math.min(...found.map((d) => d.top));
   const x1 = Math.max(...found.map((d) => d.left + d.width)), y1 = Math.max(...found.map((d) => d.top + d.height));
   // on a desk setup the canvas can cover the main display too: then it must not stay on top of the control panel
-  return { x: x0, y: y0, width: x1 - x0, height: y1 - y0, framed: false, coversMain: found.some((d) => d.isPrimary) };
+  const out = { x: x0, y: y0, width: x1 - x0, height: y1 - y0, framed: false, coversMain: found.some((d) => d.isPrimary) };
+  // a display that isn't part of the setup but sits inside that rectangle (or a gap between displays) is cut out of the window,
+  // so the canvas only appears on the assigned displays
+  const inside = (d) => d.left < x1 && d.left + d.width > x0 && d.top < y1 && d.top + d.height > y0;
+  const area = found.reduce((a, d) => a + d.width * d.height, 0);
+  if (list.some((d) => !found.includes(d) && inside(d)) || area < out.width * out.height) out.shape = found.map((d) => ({ x: d.left - x0, y: d.top - y0, width: d.width, height: d.height }));
+  return out;
 }
 
 // ------------------------------------------------------------ windows
@@ -173,6 +195,7 @@ function fitCanvas(b) {
     if (!canvasWin || canvasWin.isDestroyed()) return;
     const g = canvasWin.getBounds();
     if (g.x !== b.x || g.y !== b.y || g.width !== b.width || g.height !== b.height) { canvasWin.setPosition(b.x, b.y); canvasWin.setBounds({ x: b.x, y: b.y, width: b.width, height: b.height }); }
+    if (b.shape && canvasWin.setShape) { try { canvasWin.setShape(b.shape); } catch (e) { /* not supported here */ } }
     if (++tries < 6) setTimeout(fix, tries * 150);
   };
   fix();
@@ -320,9 +343,11 @@ app.whenReady().then(async () => {
   srv = await startServer({ engineDir: () => updater.engineDir(), dataDir: DATA, port: 8765, host });
   srv.host = host;
   createControl();
-  screen.on('display-added', refreshCanvasBounds);
-  screen.on('display-removed', refreshCanvasBounds);
-  screen.on('display-metrics-changed', refreshCanvasBounds);
+  readWindowsNumbers();
+  const displaysChanged = () => { readWindowsNumbers(); refreshCanvasBounds(); };
+  screen.on('display-added', displaysChanged);
+  screen.on('display-removed', displaysChanged);
+  screen.on('display-metrics-changed', displaysChanged);
   if (cfg.autoOpen) setTimeout(openCanvas, 800);
   // Ctrl+Alt+C hides or shows the canvas, for setups where it covers the screen the control panel is on
   try {

@@ -628,6 +628,11 @@ function slider(label, min, max, step, value, oninput, suffix = '', digits = 0) 
   });
   return h('div', { class: 'row' }, h('label', {}, label), field);
 }
+// a display as Windows numbers it (Settings > Display), with its model name when there is one
+function dispName(d, i) {
+  if (d.num) return `Display ${d.num}` + (d.label && !/^Display \d+$/.test(d.label) ? ` · ${d.label}` : '');
+  return d.label || `Display ${(i ?? 0) + 1}`;
+}
 function check(label, value, onchange) {   // an On / Off pair, the same as every other switch in Parameters
   const row = seg(label, [['on', 'On'], ['off', 'Off']], value ? 'on' : 'off', (v) => {
     value = v === 'on';
@@ -1441,7 +1446,7 @@ function renderSetup() {
       list.length ? h('button', { onclick: () => { const a = autoAssign(list, cfg); if (a) { cfg.screens = a; pushCfg(); renderSetup(); } } }, 'Assign automatically') : null));
     if (list.length) {
       sec.append(h('table', { class: 'crop' }, h('tr', {}, ['Display', 'Size', 'Position', ''].map((t) => h('th', {}, t))),
-        list.map((d, i) => h('tr', {}, h('td', {}, d.label || `Display ${i + 1}`), h('td', {}, `${Math.round(d.width * d.devicePixelRatio)}×${Math.round(d.height * d.devicePixelRatio)}`),
+        list.map((d, i) => h('tr', {}, h('td', {}, dispName(d, i)), h('td', {}, `${Math.round(d.width * d.devicePixelRatio)}×${Math.round(d.height * d.devicePixelRatio)}`),
           h('td', {}, `${d.left}, ${d.top}`), h('td', {}, d.isPrimary ? 'main display' : '')))));
     } else sec.append(h('p', { class: 'hint' }, 'Press Detect displays. Chrome will ask for permission to manage windows on all your displays. Choose Allow.'));
     const shareGroups = new Set();
@@ -1452,8 +1457,8 @@ function renderSetup() {
         if (shareGroups.has(sx.group)) continue;
         shareGroups.add(sx.group);
         const saved = cfg.screens[role];
-        const opts = [h('option', { value: '' }, saved ? `${saved.label || 'Saved display'} (${surfacePx(cfg, role).join('×')})` : 'Not assigned')];
-        list.forEach((d, i) => opts.push(h('option', { value: String(i) }, `${d.label || 'Display ' + (i + 1)}, ${Math.round(d.width * d.devicePixelRatio)}×${Math.round(d.height * d.devicePixelRatio)}`)));
+        const opts = [h('option', { value: '' }, saved ? `${saved.num || saved.label ? dispName(saved) : 'Saved display'} (${surfacePx(cfg, role).join('×')})` : 'Not assigned')];
+        list.forEach((d, i) => opts.push(h('option', { value: String(i) }, `${dispName(d, i)}, ${Math.round(d.width * d.devicePixelRatio)}×${Math.round(d.height * d.devicePixelRatio)}`)));
         const names = 'Covers ' + mates.map((q) => (q.label.match(/\((\w+)/) || [])[1] || q.label).join(', ');
         const outN = (sx.group.match(/^wo(\d+)$/) || [])[1];
         sec.append(h('div', { class: 'row' }, h('label', {}, (outN ? `Wall output ${outN}` : 'Wall') + ' display'),
@@ -1462,8 +1467,8 @@ function renderSetup() {
         continue;
       }
       const saved = cfg.screens[role];
-      const opts = [h('option', { value: '' }, saved ? `${saved.label || 'Saved display'} (${surfacePx(cfg, role).join('×')})` : 'Not assigned')];
-      list.forEach((d, i) => opts.push(h('option', { value: String(i) }, `${d.label || 'Display ' + (i + 1)}, ${Math.round(d.width * d.devicePixelRatio)}×${Math.round(d.height * d.devicePixelRatio)}`)));
+      const opts = [h('option', { value: '' }, saved ? `${saved.num || saved.label ? dispName(saved) : 'Saved display'} (${surfacePx(cfg, role).join('×')})` : 'Not assigned')];
+      list.forEach((d, i) => opts.push(h('option', { value: String(i) }, `${dispName(d, i)}, ${Math.round(d.width * d.devicePixelRatio)}×${Math.round(d.height * d.devicePixelRatio)}`)));
       sec.append(h('div', { class: 'row' }, h('label', {}, surfLabel(cfg, role) + ' display'),
         h('select', { onchange: (e) => { if (e.target.value !== '') { cfg.screens[role] = screenInfo(list[+e.target.value]); pushCfg(); renderSetup(); } } }, opts), partSelect(role)));
     }
@@ -1591,7 +1596,7 @@ function roomInfo() {
   const o = {};
   for (const n of rigNames(cfg)) {
     const sc = cfg.screens[n];
-    o[n] = sc ? `${sc.label || 'Display'}, ${surfacePx(cfg, n).join('×')}` : 'No display yet';
+    o[n] = sc ? `${dispName(sc)}, ${surfacePx(cfg, n).join('×')}` : 'No display yet';
   }
   return o;
 }
@@ -2250,8 +2255,8 @@ function drawDiagram(cv) {
 function drawDisplayMap(cv, ctx) {
   const units = displayUnits();
   const sameDisp = (a, b) => a && b && a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height;
-  const known = (detected && detected.length ? detected : []).map((d) => ({ left: d.left, top: d.top, width: d.width, height: d.height, label: d.label || 'Display' }));
-  for (const u of units) { const sc = cfg.screens[u.names[0]]; if (sc && !known.some((d) => sameDisp(d, sc))) known.push({ left: sc.left, top: sc.top, width: sc.width, height: sc.height, label: sc.label || 'Display' }); }
+  const known = (detected && detected.length ? detected : []).map((d) => ({ left: d.left, top: d.top, width: d.width, height: d.height, label: dispName(d) }));
+  for (const u of units) { const sc = cfg.screens[u.names[0]]; if (sc && !known.some((d) => sameDisp(d, sc))) known.push({ left: sc.left, top: sc.top, width: sc.width, height: sc.height, label: dispName(sc) }); }
   const missing = units.filter((u) => !cfg.screens[u.names[0]]);
   const listH = missing.length ? 22 : 0;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';

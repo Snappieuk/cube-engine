@@ -1,17 +1,17 @@
 {
   "engine": {
-    "version": "1.1.41",
-    "file": "engine/1.1.41.tar.gz",
-    "sha256": "f42fafda1f0072680787a3465a6421610773f4be96b0975d6c29ab01c661b051",
+    "version": "1.1.42",
+    "file": "engine/1.1.42.tar.gz",
+    "sha256": "9b86d55d144827534d1cee293769435a566352152afff60d9ba83aacc2d47728",
     "minShell": "1.1.0",
-    "size": 1644558
+    "size": 1644604
   },
   "shell": {
-    "version": "1.1.5",
-    "file": "shell/1.1.5.tar.gz",
-    "sha256": "a56f6993b7e381af16d040e46890268d907f9ac5b6b64337829256003f1c2382",
-    "size": 33363
+    "version": "1.1.6",
+    "file": "shell/1.1.6.tar.gz",
+    "sha256": "2422c9043dfcccfd083c5a06036f9c6a02f277a47230522b0d17212f82310e43",
+    "size": 34138
   },
-  "published": "2026-12-02T13:58:43.308Z",
-  "notes": "The canvas window covers the Windows taskbar, and its size is checked again after opening so no strip of a display is left uncovered."
+  "published": "2026-12-02T15:17:02.717Z",
+  "notes": "The canvas only shows on the displays you assigned, even when another display sits between or inside them. Displays are named with the numbers Windows uses."
 }
