@@ -1,0 +1,166 @@
+{
+ "cubeEngine": "node network",
+ "version": 1,
+ "name": "Underwater",
+ "description": "Under the sea: rippling light patterns from the surface over deep blue water, with drifting specks",
+ "graph": {
+  "nodes": [
+   {
+    "id": "n1",
+    "type": "cells",
+    "name": "cells1",
+    "x": 0,
+    "y": 0,
+    "params": {
+     "scale": 2.2,
+     "speed": 0.35,
+     "edge": 0.6,
+     "c1": "#000000",
+     "c2": "#000000",
+     "c3": "#ffffff"
+    }
+   },
+   {
+    "id": "n2",
+    "type": "warp",
+    "name": "warp1",
+    "x": 230,
+    "y": 0,
+    "params": {
+     "amount": 0.35,
+     "scale": 1.2,
+     "speed": 0.25
+    }
+   },
+   {
+    "id": "n3",
+    "type": "blur",
+    "name": "blur1",
+    "x": 460,
+    "y": 0,
+    "params": {
+     "size": 3
+    }
+   },
+   {
+    "id": "n4",
+    "type": "gradient",
+    "name": "gradient1",
+    "x": 0,
+    "y": 200,
+    "params": {
+     "mode": 0,
+     "angle": 90,
+     "spread": 1,
+     "c1": "#02101e",
+     "c2": "#0b5e8a"
+    }
+   },
+   {
+    "id": "n5",
+    "type": "stars",
+    "name": "stars1",
+    "x": 0,
+    "y": 380,
+    "params": {
+     "scale": 1,
+     "speed": 0.15,
+     "amount": 0.25,
+     "c1": "#000000",
+     "c2": "#9fd8ff"
+    }
+   },
+   {
+    "id": "n6",
+    "type": "levels",
+    "name": "brightness1",
+    "x": 460,
+    "y": 200,
+    "params": {
+     "bright": 0,
+     "contrast": 1,
+     "gamma": 1,
+     "gain": 0.45,
+     "sound": 0
+    }
+   },
+   {
+    "id": "n7",
+    "type": "mix",
+    "name": "mix1",
+    "x": 690,
+    "y": 100,
+    "params": {
+     "count": 3,
+     "mode": 1,
+     "amount": 1
+    }
+   },
+   {
+    "id": "n8",
+    "type": "feedback",
+    "name": "trails1",
+    "x": 920,
+    "y": 100,
+    "params": {
+     "amount": 0.5,
+     "zoom": 0,
+     "rotate": 0,
+     "drift": 0.004,
+     "mode": 0
+    }
+   },
+   {
+    "id": "out",
+    "type": "out",
+    "name": "out1",
+    "x": 1160,
+    "y": 100,
+    "params": {}
+   }
+  ],
+  "links": [
+   {
+    "from": "n1",
+    "to": "n2",
+    "port": 0
+   },
+   {
+    "from": "n2",
+    "to": "n3",
+    "port": 0
+   },
+   {
+    "from": "n3",
+    "to": "n6",
+    "port": 0
+   },
+   {
+    "from": "n4",
+    "to": "n7",
+    "port": 0
+   },
+   {
+    "from": "n6",
+    "to": "n7",
+    "port": 1
+   },
+   {
+    "from": "n5",
+    "to": "n7",
+    "port": 2
+   },
+   {
+    "from": "n7",
+    "to": "n8",
+    "port": 0
+   },
+   {
+    "from": "n8",
+    "to": "out",
+    "port": 0
+   }
+  ],
+  "next": 9
+ }
+}

@@ -1,0 +1,73 @@
+{
+ "cubeEngine": "node network",
+ "version": 1,
+ "name": "Digital rain",
+ "description": "Columns of green symbols falling, the code-rain look, with the newest symbol in each column brightest",
+ "graph": {
+  "nodes": [
+   {
+    "id": "n1",
+    "type": "code",
+    "name": "shadercode1",
+    "x": 0,
+    "y": 0,
+    "params": {
+     "code": "// Digital rain: a grid of cells, each column falling at its own speed\nfloat hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\nfloat glyph(vec2 f, float seed) {   // a made-up symbol: a few bars in a 3 x 5 grid\n  vec2 g = floor(f * vec2(3.0, 5.0));\n  return step(0.5, hash(g + seed)) * step(0.08, fract(f.x * 3.0)) * step(0.1, fract(f.y * 5.0));\n}\nvec3 art(vec3 P, vec2 uv, float t) {\n  vec2 grid = vec2(90.0, 40.0);\n  vec2 c = uv * grid, id = floor(c), f = fract(c);\n  float speed = 4.0 + 10.0 * hash(vec2(id.x, 1.0));\n  float head = fract(t * speed / grid.y + hash(vec2(id.x, 7.0)));\n  float y = 1.0 - id.y / grid.y;\n  float trail = fract(head - y);\n  float lit = exp(-trail * 7.0) * step(trail, 0.9);\n  float g = glyph(f, floor(hash(id) * 40.0 + t * (trail < 0.03 ? 12.0 : 1.0)));\n  vec3 col = mix(vec3(0.05, 0.9, 0.35), vec3(0.85, 1.0, 0.9), step(trail, 0.025));\n  return col * g * lit;\n}\n"
+    }
+   },
+   {
+    "id": "n2",
+    "type": "blur",
+    "name": "blur1",
+    "x": 230,
+    "y": 170,
+    "params": {
+     "size": 6
+    }
+   },
+   {
+    "id": "n3",
+    "type": "mix",
+    "name": "mix1",
+    "x": 460,
+    "y": 0,
+    "params": {
+     "count": 2,
+     "mode": 1,
+     "amount": 0.7
+    }
+   },
+   {
+    "id": "out",
+    "type": "out",
+    "name": "out1",
+    "x": 700,
+    "y": 0,
+    "params": {}
+   }
+  ],
+  "links": [
+   {
+    "from": "n1",
+    "to": "n3",
+    "port": 0
+   },
+   {
+    "from": "n1",
+    "to": "n2",
+    "port": 0
+   },
+   {
+    "from": "n2",
+    "to": "n3",
+    "port": 1
+   },
+   {
+    "from": "n3",
+    "to": "out",
+    "port": 0
+   }
+  ],
+  "next": 4
+ }
+}

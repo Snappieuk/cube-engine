@@ -1,0 +1,77 @@
+{
+ "cubeEngine": "node network",
+ "version": 1,
+ "name": "Aurora over stars",
+ "description": "A night sky: the northern lights over a field of stars",
+ "graph": {
+  "nodes": [
+   {
+    "id": "n1",
+    "type": "stars",
+    "name": "stars1",
+    "x": 0,
+    "y": 0,
+    "params": {
+     "scale": 1.5,
+     "speed": 0.5,
+     "amount": 0.6,
+     "c1": "#04040a",
+     "c2": "#ffffff"
+    }
+   },
+   {
+    "id": "n2",
+    "type": "aurora",
+    "name": "aurora1",
+    "x": 0,
+    "y": 170,
+    "params": {
+     "scale": 1.6,
+     "speed": 0.5,
+     "height": 0.3,
+     "c1": "#05060f",
+     "c2": "#18e0a0",
+     "c3": "#7b2ff7"
+    }
+   },
+   {
+    "id": "n3",
+    "type": "mix",
+    "name": "mix1",
+    "x": 230,
+    "y": 60,
+    "params": {
+     "count": 2,
+     "mode": 1,
+     "amount": 1
+    }
+   },
+   {
+    "id": "out",
+    "type": "out",
+    "name": "out1",
+    "x": 470,
+    "y": 60,
+    "params": {}
+   }
+  ],
+  "links": [
+   {
+    "from": "n1",
+    "to": "n3",
+    "port": 0
+   },
+   {
+    "from": "n2",
+    "to": "n3",
+    "port": 1
+   },
+   {
+    "from": "n3",
+    "to": "out",
+    "port": 0
+   }
+  ],
+  "next": 4
+ }
+}

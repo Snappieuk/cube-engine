@@ -1,0 +1,351 @@
+{
+ "cubeEngine": "node network",
+ "version": 1,
+ "name": "Rocket",
+ "description": "A little wireframe rocket flying all round the room, across the walls, floor and ceiling. Three Wander numbers move it, and it turns to face where it is going",
+ "graph": {
+  "nodes": [
+   {
+    "id": "n1",
+    "type": "tube",
+    "name": "tube1",
+    "x": 0,
+    "y": 0,
+    "params": {
+     "r": 0.22,
+     "h": 1.1,
+     "cols": 14,
+     "rows": 4
+    }
+   },
+   {
+    "id": "n2",
+    "type": "cone",
+    "name": "cone1",
+    "x": 0,
+    "y": 150,
+    "params": {
+     "r": 0.22,
+     "h": 0.5,
+     "cols": 14,
+     "rows": 3
+    }
+   },
+   {
+    "id": "n3",
+    "type": "xformsop",
+    "name": "moveshape1",
+    "x": 230,
+    "y": 150,
+    "params": {
+     "tx": 0,
+     "ty": 0.8,
+     "tz": 0,
+     "rx": 0,
+     "ry": 0,
+     "rz": 0,
+     "s": 1
+    }
+   },
+   {
+    "id": "n4",
+    "type": "merge",
+    "name": "combineshapes1",
+    "x": 460,
+    "y": 60,
+    "params": {}
+   },
+   {
+    "id": "n5",
+    "type": "box",
+    "name": "box1",
+    "x": 0,
+    "y": 300,
+    "params": {
+     "sx": 0.02,
+     "sy": 0.45,
+     "sz": 0.3,
+     "div": 1
+    }
+   },
+   {
+    "id": "n6",
+    "type": "xformsop",
+    "name": "moveshape2",
+    "x": 230,
+    "y": 300,
+    "params": {
+     "tx": 0.3,
+     "ty": -0.4,
+     "tz": 0,
+     "rx": 0,
+     "ry": 0,
+     "rz": 0,
+     "s": 1
+    }
+   },
+   {
+    "id": "n7",
+    "type": "copy",
+    "name": "copies1",
+    "x": 460,
+    "y": 300,
+    "params": {
+     "n": 4,
+     "tx": 0,
+     "ty": 0,
+     "tz": 0,
+     "rx": 0,
+     "ry": 90,
+     "rz": 0,
+     "s": 1
+    }
+   },
+   {
+    "id": "n8",
+    "type": "merge",
+    "name": "combineshapes2",
+    "x": 690,
+    "y": 150,
+    "params": {}
+   },
+   {
+    "id": "n9",
+    "type": "constmat",
+    "name": "flatcoloursurface1",
+    "x": 690,
+    "y": 330,
+    "params": {
+     "col": "#d8f4ff",
+     "alpha": 1,
+     "wire": 1
+    }
+   },
+   {
+    "id": "n10",
+    "type": "geo",
+    "name": "object1",
+    "x": 920,
+    "y": 150,
+    "params": {
+     "tx": 0,
+     "ty": 0,
+     "tz": 0,
+     "rx": 0,
+     "ry": 0,
+     "rz": 0,
+     "spinx": 0,
+     "spiny": 90,
+     "s": 0.6,
+     "face": 1
+    }
+   },
+   {
+    "id": "n11",
+    "type": "noisechop",
+    "name": "wander1",
+    "x": 690,
+    "y": 480,
+    "params": {
+     "speed": 0.18,
+     "amp": 4.5,
+     "offset": 0,
+     "seed": 3
+    }
+   },
+   {
+    "id": "n12",
+    "type": "noisechop",
+    "name": "wander2",
+    "x": 690,
+    "y": 630,
+    "params": {
+     "speed": 0.15,
+     "amp": 3,
+     "offset": 0,
+     "seed": 17
+    }
+   },
+   {
+    "id": "n13",
+    "type": "noisechop",
+    "name": "wander3",
+    "x": 690,
+    "y": 780,
+    "params": {
+     "speed": 0.18,
+     "amp": 4.5,
+     "offset": 0,
+     "seed": 41
+    }
+   },
+   {
+    "id": "n14",
+    "type": "cam",
+    "name": "camera1",
+    "x": 920,
+    "y": 400,
+    "params": {
+     "tx": 0,
+     "ty": 0,
+     "tz": 0,
+     "fov": 70,
+     "orbit": 0
+    }
+   },
+   {
+    "id": "n15",
+    "type": "render",
+    "name": "renderd1",
+    "x": 1150,
+    "y": 150,
+    "params": {
+     "view": 0,
+     "ambient": 0.3,
+     "bg": "#000000"
+    }
+   },
+   {
+    "id": "n16",
+    "type": "feedback",
+    "name": "trails1",
+    "x": 1380,
+    "y": 150,
+    "params": {
+     "amount": 0.86,
+     "zoom": 0,
+     "rotate": 0,
+     "drift": 0,
+     "mode": 0
+    }
+   },
+   {
+    "id": "n17",
+    "type": "stars",
+    "name": "stars1",
+    "x": 1380,
+    "y": 330,
+    "params": {
+     "scale": 1.5,
+     "speed": 0.5,
+     "amount": 0.35,
+     "c1": "#04040a",
+     "c2": "#ffffff"
+    }
+   },
+   {
+    "id": "n18",
+    "type": "mix",
+    "name": "mix1",
+    "x": 1610,
+    "y": 220,
+    "params": {
+     "count": 2,
+     "mode": 1,
+     "amount": 1
+    }
+   },
+   {
+    "id": "out",
+    "type": "out",
+    "name": "out1",
+    "x": 1850,
+    "y": 220,
+    "params": {}
+   }
+  ],
+  "links": [
+   {
+    "from": "n1",
+    "to": "n4",
+    "port": 0
+   },
+   {
+    "from": "n2",
+    "to": "n3",
+    "port": 0
+   },
+   {
+    "from": "n3",
+    "to": "n4",
+    "port": 1
+   },
+   {
+    "from": "n4",
+    "to": "n8",
+    "port": 0
+   },
+   {
+    "from": "n5",
+    "to": "n6",
+    "port": 0
+   },
+   {
+    "from": "n6",
+    "to": "n7",
+    "port": 0
+   },
+   {
+    "from": "n7",
+    "to": "n8",
+    "port": 1
+   },
+   {
+    "from": "n8",
+    "to": "n10",
+    "port": 0
+   },
+   {
+    "from": "n9",
+    "to": "n10",
+    "port": 1
+   },
+   {
+    "from": "n10",
+    "to": "n15",
+    "port": 0
+   },
+   {
+    "from": "n14",
+    "to": "n15",
+    "port": 3
+   },
+   {
+    "from": "n15",
+    "to": "n16",
+    "port": 0
+   },
+   {
+    "from": "n16",
+    "to": "n18",
+    "port": 0
+   },
+   {
+    "from": "n17",
+    "to": "n18",
+    "port": 1
+   },
+   {
+    "from": "n11",
+    "to": "n10",
+    "param": "tx"
+   },
+   {
+    "from": "n12",
+    "to": "n10",
+    "param": "ty"
+   },
+   {
+    "from": "n13",
+    "to": "n10",
+    "param": "tz"
+   },
+   {
+    "from": "n18",
+    "to": "out",
+    "port": 0
+   }
+  ],
+  "next": 19
+ }
+}

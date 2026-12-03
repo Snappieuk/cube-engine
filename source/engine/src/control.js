@@ -33,7 +33,7 @@ let sel = null;              // selected layer id
 let filter = '';
 let sessionName = '';
 const GROUPS = [['3d', '3D models'], ['360', '360° videos and images'], ['youtube', 'YouTube'], ['flat', 'Flat videos and images'], ['slides', 'Slides'],
-  ['web', 'Web pages'], ['cube', 'Cube builds'], ['', 'Other']];
+  ['web', 'Web pages'], ['cube', 'Cube builds'], ['visuals', 'Visuals'], ['', 'Other']];
 const selLayer = () => layers.find((l) => l.id === sel) || null;
 let pstatus = {};   // what the preview has loaded, used while the canvas window is closed
 const lstat = (id) => (outputOpen() && status && status.layers && status.layers[id]) || pstatus[id] || {};
@@ -207,7 +207,7 @@ async function loadLibrary() {
   renderLibrary();
 }
 function groupOf(it) { const f = (it.folder || '').toLowerCase(); return GROUPS.some((g) => g[0] === f) ? f : ''; }
-const BADGE = { model: ['3D', 'b-model'], pano: ['360', 'b-pano'], flat: ['FLAT', 'b-flat'], slides: ['SLIDES', 'b-slides'], web: ['WEB', 'b-web'], web360: ['360 PAGE', 'b-pano'], youtube: ['YOUTUBE', 'b-pano'], cube: ['BUILD', 'b-cube'], auto: ['MEDIA', 'b-flat'] };
+const BADGE = { model: ['3D', 'b-model'], pano: ['360', 'b-pano'], flat: ['FLAT', 'b-flat'], slides: ['SLIDES', 'b-slides'], web: ['WEB', 'b-web'], web360: ['360 PAGE', 'b-pano'], youtube: ['YOUTUBE', 'b-pano'], cube: ['BUILD', 'b-cube'], visual: ['VISUAL', 'b-visual'], auto: ['MEDIA', 'b-flat'] };
 const TYPE_BADGE = { visual: ['VISUAL', 'b-visual'], web360: ['360 PAGE', 'b-pano'], text: ['TEXT', 'b-text'], colour: ['COLOUR', 'b-colour'], camera: ['CAMERA', 'b-live'], screen: ['SCREEN', 'b-live'], youtube: ['YOUTUBE', 'b-pano'] };
 const famOf = (k, media, type) => (TYPE_BADGE[type] || (k === 'flat' && media === 'slides' ? BADGE.slides : BADGE[k] || BADGE.auto));
 // sections start closed: this remembers the ones opened
@@ -241,11 +241,11 @@ function renderLibrary() {
 
 // ------------------------------------------------------------ content browser
 let cbFolder = 'all', cbSel = null, cbQuery = '';
-const MOVE_TO = [['360', '360°'], ['flat', 'Flat'], ['slides', 'Slides'], ['3d', '3D models'], ['web', 'Web pages'], ['cube', 'Cube builds']];
+const MOVE_TO = [['360', '360°'], ['flat', 'Flat'], ['slides', 'Slides'], ['3d', '3D models'], ['web', 'Web pages'], ['cube', 'Cube builds'], ['visuals', 'Visuals']];
 const fmtSize = (b) => (!b ? '' : b < 1024 * 1024 ? Math.max(1, Math.round(b / 1024)) + ' KB' : b < 1024 ** 3 ? (b / 1024 / 1024).toFixed(b < 10 * 1024 * 1024 ? 1 : 0) + ' MB' : (b / 1024 ** 3).toFixed(1) + ' GB');
 const fmtDate = (t) => (t ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 function typeName(it) {
-  return { model: '3D model', pano: '360°', web360: '360 web page', youtube: 'YouTube', flat: 'Flat', slides: 'Slides', web: 'Web page', cube: 'Cube build' }[it.kind]
+  return { model: '3D model', pano: '360°', web360: '360 web page', youtube: 'YouTube', flat: 'Flat', slides: 'Slides', web: 'Web page', cube: 'Cube build', visual: 'Visual' }[it.kind]
     || (it.media === 'video' ? 'Video' : 'Picture');
 }
 // thumbnails: made once in this window, then kept by the server
@@ -254,6 +254,7 @@ let thumbBusy = 0;
 const thumbQueue = [];
 function thumbFor(it, img) {
   if (it.kind === 'youtube' && it.yt) { img.src = `https://i.ytimg.com/vi/${it.yt}/mqdefault.jpg`; return; }
+  if (it.thumb) { img.src = contentUrl(it.thumb) + '?v=' + (it.mtime || 0); return; }
   const src = it.kind === 'slides' ? it.files && it.files[0] : it.src;
   if (!src || !(it.media === 'image' || it.media === 'video')) return;
   const key = it.id + '#' + (it.mtime || 0);
@@ -314,8 +315,11 @@ function renderBrowser() {
     if (k === '' && !count('')) continue;
     nav.append(h('button', { class: cbFolder === k ? 'on' : '', onclick: () => { cbFolder = k; renderBrowser(); } }, title, h('span', { class: 'n' }, String(count(k)))));
   }
+  nav.append(h('div', { class: 'fh' }, 'Get more'),
+    h('button', { class: cbFolder === '@samples' ? 'on' : '', onclick: () => { cbFolder = '@samples'; renderBrowser(); } }, 'Sample content'));
   const grid = $('cbgrid');
   grid.innerHTML = '';
+  if (cbFolder === '@samples') { renderSamples(grid); return; }
   const list = cbItems();
   if (!list.length) grid.append(h('div', { class: 'cbempty' }, library.length ? 'Nothing here. Try another folder or search.' : 'No content yet. Press "+ Add" or drag files onto this window.'));
   for (const it of list) {
@@ -334,6 +338,53 @@ function renderBrowser() {
     thumbFor(it, img);
   }
   renderCbInfo();
+}
+// Sample content: ready-made items listed in the Engine³ repo, downloaded into the library when added
+let sampleCache = null;
+async function renderSamples(grid) {
+  $('cbinfo').innerHTML = '';
+  $('cbinfo').append(h('div', { class: 'empty' }, 'Ready-made content to try on the screens. Adding one downloads it into your library, where it stays and works without the internet.'));
+  if (!sampleCache) {
+    grid.append(h('div', { class: 'cbempty' }, 'Loading the sample list…'));
+    try { const r = await fetch('/api/samples'); sampleCache = await r.json(); } catch (e) { sampleCache = { ok: false, error: String(e) }; }
+    if (cbFolder !== '@samples') return;
+    grid.innerHTML = '';
+  }
+  if (!sampleCache.ok) {
+    grid.append(h('div', { class: 'cbempty' }, 'The sample list could not be loaded. It needs the internet. ', h('button', { onclick: () => { sampleCache = null; renderBrowser(); } }, 'Try again')));
+    sampleCache = null;
+    return;
+  }
+  const q = cbQuery.trim().toLowerCase();
+  for (const g of sampleCache.groups) {
+    const items = sampleCache.items.filter((it) => it.group === g.id && (!q || (it.name + ' ' + it.desc).toLowerCase().includes(q)));
+    if (!items.length) continue;
+    grid.append(h('div', { class: 'cbgroup' }, h('b', {}, g.title), g.desc ? h('span', {}, g.desc) : null));
+    for (const it of items) {
+      const [bt, bc] = BADGE[it.kind] || BADGE.auto;
+      const img = h('img', { alt: '', draggable: 'false' });
+      img.addEventListener('load', () => img.classList.add('ok'));
+      if (it.thumbUrl) img.src = it.thumbUrl;
+      const btn = h('button', { class: it.have ? '' : 'primary' }, it.have ? 'Show on canvas' : 'Add to library');
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        if (it.have) { const x = library.find((y) => y.id === it.folder + '/' + it.save); if (x) showItem(x); return; }
+        btn.disabled = true; btn.textContent = 'Downloading…';
+        try {
+          const r = await fetch('/api/samples/add', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: it.id }) });
+          const j = await r.json(); if (!j.ok) throw new Error(j.error || 'The download failed.');
+          it.have = true; await loadLibrary();
+          impStatus(`${it.name} is in the library now.`);
+          btn.disabled = false; btn.className = ''; btn.textContent = 'Show on canvas';
+        } catch (err) { btn.disabled = false; btn.textContent = 'Add to library'; impStatus(`${it.name}: ${err.message || err}`, true); }
+      });
+      grid.append(h('div', { class: 'card sample', title: it.desc },
+        h('div', { class: 'thumb ' + bc }, h('span', { class: 'ph' }, it.thumbUrl ? '' : bt), img, h('span', { class: 'bd' }, bt)),
+        h('div', { class: 'cn' }, it.name),
+        h('div', { class: 'sd' }, it.desc),
+        h('div', { class: 'sa' }, btn, it.size ? h('span', {}, fmtSize(it.size)) : null)));
+    }
+  }
 }
 // keep layers on the canvas pointing at an item after it is renamed or moved
 function relinkLayers(oldId, newId) {
@@ -383,7 +434,13 @@ $('cbsearch').addEventListener('input', (e) => { cbQuery = e.target.value; rende
 $('cbsort').addEventListener('change', renderBrowser);
 $('cbadd').addEventListener('click', (e) => { e.stopPropagation(); $('addmenu').hidden = !$('addmenu').hidden; });
 $('cbopen').addEventListener('click', () => window.cubeShell.openContentFolder());
+// a saved visual in the library is a node network in a file: read it, then add the layer
+const needsGraph = (it) => it.kind === 'visual' && it.src && !it.graph;
+async function withGraph(it) {
+  try { const j = await (await fetch(contentUrl(it.src), { cache: 'no-store' })).json(); return { ...it, graph: j.graph || j }; } catch (e) { impStatus(`${it.name}: this saved visual could not be read.`, true); return null; }
+}
 function showItem(it) {
+  if (needsGraph(it)) { withGraph(it).then((x) => x && showItem(x)); return; }
   const l = layerFromItem(it, cfg);
   if (stepsOn() && stepCount() > 1) {   // replace only what is on this step
     const n = curStep(), N = stepCount();
@@ -400,6 +457,7 @@ function showItem(it) {
 }
 // every way of adding content (library, add menu, links, uploads, the remote) comes here
 function addItem(it) {
+  if (needsGraph(it)) { withGraph(it).then((x) => x && addItem(x)); return null; }
   const l = stepNew(layerFromItem(it, cfg));
   if (l.type === 'cube') layers = layers.filter((x) => x.type !== 'cube');
   // things that fill the room go underneath, everything else on top
@@ -820,6 +878,18 @@ function openNodes() {
     select: (id) => { nodeSel = id; renderProps(); },
     selected: () => nodeSel,
     ask: (text, ok) => ask(text, ok ? { ok } : { ok: 'OK', noCancel: true }),
+    toLibrary: async (data, pictureOf) => {
+      // the picture in the editor's viewer goes beside it, as its thumbnail in the library
+      const name = data.name.replace(/[\\/:*?"<>|]+/g, '').trim() || 'Visual';
+      try {
+        const j = await upload('visuals', name + '.cubenodes', new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
+        const base = j.path.replace(/^visuals\//, '').replace(/\.cubenodes$/, '');
+        const pic = pictureOf && pictureOf.width > 8 ? await new Promise((res) => pictureOf.toBlob(res, 'image/jpeg', 0.85)) : null;
+        if (pic) await upload('visuals', base + '.jpg', pic, '&replace=1');
+        await loadLibrary();
+        impStatus(`Saved "${base}" to the library, in Visuals.`);
+      } catch (e) { impStatus('Could not save it to the library: ' + (e.message || e), true); }
+    },
     thumbs: async (bw, bh, ids, tw, th) => { try { const w = $('pvframe').contentWindow; return w.__visThumbs ? w.__visThumbs(nodeEdFor, tw || 128, th || 64, bw, bh, ids) : null; } catch (e) { return null; } },
   });
 }
@@ -2593,6 +2663,7 @@ async function saveLink(url, name, rename = false) {
 $('addbtn').addEventListener('click', (e) => { e.stopPropagation(); $('addmenu').hidden = !$('addmenu').hidden; });
 addEventListener('click', (e) => { if (!e.target.closest('#addmenu')) $('addmenu').hidden = true; });
 $('addfiles').addEventListener('click', () => { const fp = $('filepick'); fp.accept = ''; fp.value = ''; fp.click(); });
+$('addsamples').addEventListener('click', () => { $('addmenu').hidden = true; cbFolder = '@samples'; showTab('content'); renderBrowser(); });
 $('addppt').addEventListener('click', () => { const fp = $('filepick'); fp.accept = [...PPT_EXT, '.pdf'].join(','); fp.value = ''; fp.click(); });
 $('filepick').addEventListener('change', (e) => importFiles(e.target.files));
 $('addweb').addEventListener('click', async () => {
@@ -2725,5 +2796,5 @@ addEventListener('resize', drawPreview);
 window.__ctl = {
   get status() { return status; }, get cfg() { return cfg; }, get library() { return library; }, get layers() { return layers; },
   get sel() { return sel; },
-  openOutput, closeOutputs, showItem, addItem, openSession, updateLayer, get cues() { return cues; },
+  openOutput, closeOutputs, showItem, addItem, openSession, updateLayer, editInNodes, get cues() { return cues; },
 };

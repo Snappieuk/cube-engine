@@ -1,17 +1,17 @@
 {
   "engine": {
-    "version": "1.3.0",
-    "file": "engine/1.3.0.tar.gz",
-    "sha256": "6f4a25fb88f462dea897805e566609e0e6bf281765d35b9a88a893e1af2d68e1",
+    "version": "1.4.0",
+    "file": "engine/1.4.0.tar.gz",
+    "sha256": "c0cd965ebb7195464a958757efb65c3003d33a43d8bee1ce5e904f0b0826b033",
     "minShell": "1.1.0",
-    "size": 1991558
+    "size": 1995247
   },
   "shell": {
-    "version": "1.2.0",
-    "file": "shell/1.2.0.tar.gz",
-    "sha256": "cee8f6d9e5c94d48a47ed0b162c7ca50c4681f0bc6575991f026b53c324c2abe",
-    "size": 36152
+    "version": "1.3.0",
+    "file": "shell/1.3.0.tar.gz",
+    "sha256": "810bed92ffda88fc579608b5e92a16f5a43370abb027978a2db6a342daff60cd",
+    "size": 37014
   },
-  "published": "2026-12-03T15:27:17.874Z",
-  "notes": "Canvas: one window per group of touching displays, so an unused display between them is never covered. Built-in PowerPoint converter for PCs without PowerPoint or LibreOffice."
+  "published": "2026-12-03T16:48:28.663Z",
+  "notes": "Sample content: Igloo games, 19 visuals and test media, downloaded from the Content tab. Saved visuals in the library, Save to library in the node editor, six new node examples."
 }

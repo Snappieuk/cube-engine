@@ -1,0 +1,131 @@
+{
+ "cubeEngine": "node network",
+ "version": 1,
+ "name": "Custom surface",
+ "description": "A twisted ring coloured by a few lines of shader code",
+ "graph": {
+  "nodes": [
+   {
+    "id": "n1",
+    "type": "torus",
+    "name": "ring1",
+    "x": 0,
+    "y": 0,
+    "params": {
+     "r": 1,
+     "thick": 0.35,
+     "rows": 32,
+     "cols": 96
+    }
+   },
+   {
+    "id": "n2",
+    "type": "twist",
+    "name": "twist1",
+    "x": 230,
+    "y": 0,
+    "params": {
+     "angle": 270,
+     "axis": 0
+    }
+   },
+   {
+    "id": "n3",
+    "type": "glslmat",
+    "name": "customsurface1",
+    "x": 230,
+    "y": 170,
+    "params": {
+     "code": "// Colour the surface of an object.\n// n: the direction the surface faces. p: the position. uv: the position on the surface. t: the time.\n// lit(n) is how much light falls there (0 to 1). rim(n, p) is bright at the edges. tex0(uv) reads a connected picture.\nvec3 surface(vec3 n, vec3 p, vec2 uv, float t) {\n  vec3 colour = 0.5 + 0.5 * sin(p * 3.0 + t + vec3(0.0, 2.0, 4.0));\n  return colour * (0.25 + 0.75 * lit(n)) + vec3(0.6, 0.8, 1.0) * rim(n, p);\n}\n",
+     "wire": 0
+    }
+   },
+   {
+    "id": "n4",
+    "type": "geo",
+    "name": "object1",
+    "x": 460,
+    "y": 0,
+    "params": {
+     "tx": 0,
+     "ty": 0,
+     "tz": 0,
+     "rx": 0,
+     "ry": 0,
+     "rz": 0,
+     "spinx": 10,
+     "spiny": 20,
+     "s": 1,
+     "face": 0
+    }
+   },
+   {
+    "id": "n5",
+    "type": "cam",
+    "name": "camera1",
+    "x": 460,
+    "y": 200,
+    "params": {
+     "tx": 0,
+     "ty": 0,
+     "tz": 3.5,
+     "fov": 50,
+     "orbit": 0
+    }
+   },
+   {
+    "id": "n6",
+    "type": "render",
+    "name": "renderd1",
+    "x": 700,
+    "y": 0,
+    "params": {
+     "view": 0,
+     "ambient": 0.15,
+     "bg": "#000000"
+    }
+   },
+   {
+    "id": "out",
+    "type": "out",
+    "name": "out1",
+    "x": 940,
+    "y": 0,
+    "params": {}
+   }
+  ],
+  "links": [
+   {
+    "from": "n1",
+    "to": "n2",
+    "port": 0
+   },
+   {
+    "from": "n2",
+    "to": "n4",
+    "port": 0
+   },
+   {
+    "from": "n3",
+    "to": "n4",
+    "port": 1
+   },
+   {
+    "from": "n4",
+    "to": "n6",
+    "port": 0
+   },
+   {
+    "from": "n5",
+    "to": "n6",
+    "port": 3
+   },
+   {
+    "from": "n6",
+    "to": "out",
+    "port": 0
+   }
+  ],
+  "next": 7
+ }
+}

@@ -1,0 +1,55 @@
+{
+ "cubeEngine": "node network",
+ "version": 1,
+ "name": "Ocean at dusk",
+ "description": "A calm sea under an evening sky, with the low sun reflected in the waves. Fills the whole room: the sky above, the sea on the floor",
+ "graph": {
+  "nodes": [
+   {
+    "id": "n1",
+    "type": "code",
+    "name": "shadercode1",
+    "x": 0,
+    "y": 0,
+    "params": {
+     "code": "// Ocean at dusk: the sky and a sea of moving waves, seen from just above the water\nfloat waves(vec2 p, float t) {\n  float h = 0.0, a = 0.5;\n  for (int i = 0; i < 5; i++) { h += a * sin(dot(p, vec2(cos(float(i) * 1.7), sin(float(i) * 1.7))) * (1.0 + float(i)) + t * (0.6 + 0.2 * float(i))); a *= 0.55; p *= 1.6; }\n  return h;\n}\nvec3 sky(vec3 d, vec3 sun, float t) {\n  float y = max(d.y, 0.0);\n  vec3 c = mix(vec3(1.0, 0.45, 0.2), vec3(0.12, 0.1, 0.32), pow(y, 0.45));\n  float s = max(dot(d, sun), 0.0);\n  c += vec3(1.0, 0.6, 0.3) * pow(s, 8.0) * 0.6 + vec3(1.0, 0.85, 0.6) * pow(s, 400.0) * 3.0;\n  float cl = fbm(vec3(d.xz / (y + 0.08) * 1.5, t * 0.02));\n  return mix(c, vec3(0.95, 0.5, 0.35) * (0.4 + 0.6 * s), smoothstep(0.55, 0.8, cl) * 0.5 * smoothstep(0.0, 0.2, y));\n}\nvec3 art(vec3 P, vec2 uv, float t) {\n  vec3 d = normalize(P);\n  vec3 sun = normalize(vec3(0.0, 0.06, -1.0));\n  if (d.y > 0.0) return sky(d, sun, t);\n  vec2 p = d.xz / max(-d.y, 0.02) * 2.0;           // where this ray meets the water\n  float e = 0.05;\n  float h = waves(p, t), hx = waves(p + vec2(e, 0.0), t), hz = waves(p + vec2(0.0, e), t);\n  vec3 n = normalize(vec3(h - hx, e * 6.0, h - hz));\n  vec3 r = reflect(d, n);\n  float fres = pow(1.0 - max(dot(-d, n), 0.0), 4.0);\n  vec3 deep = vec3(0.02, 0.05, 0.1);\n  vec3 col = mix(deep, sky(normalize(vec3(r.x, abs(r.y), r.z)), sun, t), 0.25 + 0.75 * fres);\n  return mix(col, sky(normalize(vec3(d.x, 0.001, d.z)), sun, t), smoothstep(-0.06, 0.0, d.y));   // haze at the horizon\n}\n"
+    }
+   },
+   {
+    "id": "n2",
+    "type": "levels",
+    "name": "brightness1",
+    "x": 230,
+    "y": 0,
+    "params": {
+     "bright": 0,
+     "contrast": 1.05,
+     "gamma": 1,
+     "gain": 1,
+     "sound": 0
+    }
+   },
+   {
+    "id": "out",
+    "type": "out",
+    "name": "out1",
+    "x": 470,
+    "y": 0,
+    "params": {}
+   }
+  ],
+  "links": [
+   {
+    "from": "n1",
+    "to": "n2",
+    "port": 0
+   },
+   {
+    "from": "n2",
+    "to": "out",
+    "port": 0
+   }
+  ],
+  "next": 3
+ }
+}

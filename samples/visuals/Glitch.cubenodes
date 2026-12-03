@@ -1,0 +1,108 @@
+{
+ "cubeEngine": "node network",
+ "version": 1,
+ "name": "Glitch",
+ "description": "Cells broken into blocks and pushed around by fast noise",
+ "graph": {
+  "nodes": [
+   {
+    "id": "n1",
+    "type": "cells",
+    "name": "cells1",
+    "x": 0,
+    "y": 0,
+    "params": {
+     "scale": 2.2,
+     "speed": 0.5,
+     "edge": 0.07,
+     "c1": "#0a1428",
+     "c2": "#2a6db0",
+     "c3": "#f0a860"
+    }
+   },
+   {
+    "id": "n2",
+    "type": "pixelate",
+    "name": "pixelate1",
+    "x": 230,
+    "y": 0,
+    "params": {
+     "size": 80
+    }
+   },
+   {
+    "id": "n3",
+    "type": "noise",
+    "name": "noise1",
+    "x": 230,
+    "y": 170,
+    "params": {
+     "scale": 6,
+     "speed": 2,
+     "detail": 4,
+     "contrast": 1.2,
+     "c1": "#000000",
+     "c2": "#ffffff"
+    }
+   },
+   {
+    "id": "n4",
+    "type": "displace",
+    "name": "push1",
+    "x": 460,
+    "y": 0,
+    "params": {
+     "amount": 0.15
+    }
+   },
+   {
+    "id": "n5",
+    "type": "edges",
+    "name": "outline1",
+    "x": 690,
+    "y": 0,
+    "params": {
+     "strength": 3,
+     "width": 1.5,
+     "keep": 1
+    }
+   },
+   {
+    "id": "out",
+    "type": "out",
+    "name": "out1",
+    "x": 930,
+    "y": 0,
+    "params": {}
+   }
+  ],
+  "links": [
+   {
+    "from": "n1",
+    "to": "n2",
+    "port": 0
+   },
+   {
+    "from": "n2",
+    "to": "n4",
+    "port": 0
+   },
+   {
+    "from": "n3",
+    "to": "n4",
+    "port": 1
+   },
+   {
+    "from": "n4",
+    "to": "n5",
+    "port": 0
+   },
+   {
+    "from": "n5",
+    "to": "out",
+    "port": 0
+   }
+  ],
+  "next": 6
+ }
+}

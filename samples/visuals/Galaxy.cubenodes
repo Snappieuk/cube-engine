@@ -1,0 +1,214 @@
+{
+ "cubeEngine": "node network",
+ "version": 1,
+ "name": "Galaxy",
+ "description": "A hundred small boxes copied into a widening spiral, rendered in 3D over a star field with trails",
+ "graph": {
+  "nodes": [
+   {
+    "id": "n1",
+    "type": "box",
+    "name": "box1",
+    "x": 0,
+    "y": 0,
+    "params": {
+     "sx": 0.04,
+     "sy": 0.04,
+     "sz": 0.04,
+     "div": 1
+    }
+   },
+   {
+    "id": "n2",
+    "type": "xformsop",
+    "name": "moveshape1",
+    "x": 230,
+    "y": 0,
+    "params": {
+     "tx": 0.25,
+     "ty": 0,
+     "tz": 0,
+     "rx": 0,
+     "ry": 0,
+     "rz": 0,
+     "s": 1
+    }
+   },
+   {
+    "id": "n3",
+    "type": "copy",
+    "name": "copies1",
+    "x": 460,
+    "y": 0,
+    "params": {
+     "n": 100,
+     "tx": 0,
+     "ty": 0,
+     "tz": 0,
+     "rx": 0,
+     "ry": 11,
+     "rz": 0,
+     "s": 1.022
+    }
+   },
+   {
+    "id": "n4",
+    "type": "constmat",
+    "name": "flatcoloursurface1",
+    "x": 460,
+    "y": 170,
+    "params": {
+     "col": "#ffe2b8",
+     "alpha": 1,
+     "wire": 0
+    }
+   },
+   {
+    "id": "n5",
+    "type": "geo",
+    "name": "object1",
+    "x": 690,
+    "y": 0,
+    "params": {
+     "tx": 0,
+     "ty": 0,
+     "tz": 0,
+     "rx": 70,
+     "ry": 0,
+     "rz": 0,
+     "spinx": 0,
+     "spiny": 12,
+     "s": 1,
+     "face": 0
+    }
+   },
+   {
+    "id": "n6",
+    "type": "cam",
+    "name": "camera1",
+    "x": 690,
+    "y": 200,
+    "params": {
+     "tx": 0,
+     "ty": 0.6,
+     "tz": 2.4,
+     "fov": 50,
+     "orbit": 0
+    }
+   },
+   {
+    "id": "n7",
+    "type": "render",
+    "name": "renderd1",
+    "x": 920,
+    "y": 0,
+    "params": {
+     "view": 0,
+     "ambient": 0.15,
+     "bg": "#000000"
+    }
+   },
+   {
+    "id": "n8",
+    "type": "feedback",
+    "name": "trails1",
+    "x": 1150,
+    "y": 0,
+    "params": {
+     "amount": 0.8,
+     "zoom": 0.003,
+     "rotate": 0,
+     "drift": 0,
+     "mode": 0
+    }
+   },
+   {
+    "id": "n9",
+    "type": "stars",
+    "name": "stars1",
+    "x": 920,
+    "y": 200,
+    "params": {
+     "scale": 1.5,
+     "speed": 0.5,
+     "amount": 0.4,
+     "c1": "#04040a",
+     "c2": "#ffffff"
+    }
+   },
+   {
+    "id": "n10",
+    "type": "mix",
+    "name": "mix1",
+    "x": 1380,
+    "y": 60,
+    "params": {
+     "count": 2,
+     "mode": 1,
+     "amount": 1
+    }
+   },
+   {
+    "id": "out",
+    "type": "out",
+    "name": "out1",
+    "x": 1620,
+    "y": 60,
+    "params": {}
+   }
+  ],
+  "links": [
+   {
+    "from": "n1",
+    "to": "n2",
+    "port": 0
+   },
+   {
+    "from": "n2",
+    "to": "n3",
+    "port": 0
+   },
+   {
+    "from": "n3",
+    "to": "n5",
+    "port": 0
+   },
+   {
+    "from": "n4",
+    "to": "n5",
+    "port": 1
+   },
+   {
+    "from": "n5",
+    "to": "n7",
+    "port": 0
+   },
+   {
+    "from": "n6",
+    "to": "n7",
+    "port": 3
+   },
+   {
+    "from": "n7",
+    "to": "n8",
+    "port": 0
+   },
+   {
+    "from": "n8",
+    "to": "n10",
+    "port": 0
+   },
+   {
+    "from": "n9",
+    "to": "n10",
+    "port": 1
+   },
+   {
+    "from": "n10",
+    "to": "out",
+    "port": 0
+   }
+  ],
+  "next": 11
+ }
+}

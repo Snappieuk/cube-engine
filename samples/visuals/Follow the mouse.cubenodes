@@ -1,0 +1,114 @@
+{
+ "cubeEngine": "node network",
+ "version": 1,
+ "name": "Follow the mouse",
+ "description": "A circle that follows the mouse on the canvas, leaving trails",
+ "graph": {
+  "nodes": [
+   {
+    "id": "n1",
+    "type": "shapes",
+    "name": "pattern1",
+    "x": 0,
+    "y": 0,
+    "params": {
+     "shape": 4,
+     "count": 3,
+     "width": 0.1,
+     "speed": 0.3,
+     "soft": 0.1,
+     "c1": "#000000",
+     "c2": "#ffffff"
+    }
+   },
+   {
+    "id": "n2",
+    "type": "transform",
+    "name": "moveandscale1",
+    "x": 230,
+    "y": 0,
+    "params": {
+     "x": 0,
+     "y": 0,
+     "scale": 2,
+     "rotate": 0,
+     "spin": 0,
+     "sound": 0,
+     "tile": 0
+    }
+   },
+   {
+    "id": "n3",
+    "type": "mousein",
+    "name": "mouse1",
+    "x": 0,
+    "y": 190,
+    "params": {
+     "axis": 0,
+     "range": 1
+    }
+   },
+   {
+    "id": "n4",
+    "type": "mousein",
+    "name": "mouse2",
+    "x": 0,
+    "y": 340,
+    "params": {
+     "axis": 1,
+     "range": 1
+    }
+   },
+   {
+    "id": "n5",
+    "type": "feedback",
+    "name": "trails1",
+    "x": 460,
+    "y": 0,
+    "params": {
+     "amount": 0.92,
+     "zoom": 0.01,
+     "rotate": 0,
+     "drift": 0,
+     "mode": 0
+    }
+   },
+   {
+    "id": "out",
+    "type": "out",
+    "name": "out1",
+    "x": 700,
+    "y": 0,
+    "params": {}
+   }
+  ],
+  "links": [
+   {
+    "from": "n1",
+    "to": "n2",
+    "port": 0
+   },
+   {
+    "from": "n3",
+    "to": "n2",
+    "param": "x"
+   },
+   {
+    "from": "n4",
+    "to": "n2",
+    "param": "y"
+   },
+   {
+    "from": "n2",
+    "to": "n5",
+    "port": 0
+   },
+   {
+    "from": "n5",
+    "to": "out",
+    "port": 0
+   }
+  ],
+  "next": 6
+ }
+}

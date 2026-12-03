@@ -1,0 +1,133 @@
+{
+ "cubeEngine": "node network",
+ "version": 1,
+ "name": "Nebula",
+ "description": "A gas cloud in deep space: warped noise recoloured in purple and orange, with stars showing through",
+ "graph": {
+  "nodes": [
+   {
+    "id": "n1",
+    "type": "noise",
+    "name": "noise1",
+    "x": 0,
+    "y": 0,
+    "params": {
+     "scale": 1.4,
+     "speed": 0.12,
+     "detail": 6,
+     "contrast": 1.7,
+     "c1": "#000000",
+     "c2": "#ffffff"
+    }
+   },
+   {
+    "id": "n2",
+    "type": "warp",
+    "name": "warp1",
+    "x": 230,
+    "y": 0,
+    "params": {
+     "amount": 0.14,
+     "scale": 2,
+     "speed": 0.2
+    }
+   },
+   {
+    "id": "n3",
+    "type": "ramp",
+    "name": "recolour1",
+    "x": 460,
+    "y": 0,
+    "params": {
+     "offset": -0.05,
+     "repeat": 1,
+     "cycle": 0,
+     "c1": "#020108",
+     "c2": "#5b1f8a",
+     "c3": "#ff9a4a"
+    }
+   },
+   {
+    "id": "n4",
+    "type": "stars",
+    "name": "stars1",
+    "x": 460,
+    "y": 170,
+    "params": {
+     "scale": 1.2,
+     "speed": 0.5,
+     "amount": 0.55,
+     "c1": "#04040a",
+     "c2": "#ffffff"
+    }
+   },
+   {
+    "id": "n5",
+    "type": "mix",
+    "name": "mix1",
+    "x": 690,
+    "y": 60,
+    "params": {
+     "count": 2,
+     "mode": 1,
+     "amount": 1
+    }
+   },
+   {
+    "id": "n6",
+    "type": "levels",
+    "name": "brightness1",
+    "x": 920,
+    "y": 60,
+    "params": {
+     "bright": 0,
+     "contrast": 1.2,
+     "gamma": 1,
+     "gain": 1.05,
+     "sound": 0
+    }
+   },
+   {
+    "id": "out",
+    "type": "out",
+    "name": "out1",
+    "x": 1160,
+    "y": 60,
+    "params": {}
+   }
+  ],
+  "links": [
+   {
+    "from": "n1",
+    "to": "n2",
+    "port": 0
+   },
+   {
+    "from": "n2",
+    "to": "n3",
+    "port": 0
+   },
+   {
+    "from": "n3",
+    "to": "n5",
+    "port": 0
+   },
+   {
+    "from": "n4",
+    "to": "n5",
+    "port": 1
+   },
+   {
+    "from": "n5",
+    "to": "n6",
+    "port": 0
+   },
+   {
+    "from": "n6",
+    "to": "out",
+    "port": 0
+   }
+  ],
+  "next": 7
+ }
+}

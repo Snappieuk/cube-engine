@@ -7,7 +7,7 @@ const path = require('path');
 const VIDEO = new Set(['.mp4', '.m4v', '.webm', '.mov', '.ogv']);
 const IMAGE = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp', '.avif']);
 const MODEL = new Set(['.glb', '.gltf', '.obj', '.fbx', '.stl', '.ply']);
-const FOLDER_KINDS = { '360': 'pano', flat: 'flat', slides: 'slides', cube: 'cube', web: 'web', '3d': 'model', youtube: 'youtube' };
+const FOLDER_KINDS = { '360': 'pano', flat: 'flat', slides: 'slides', cube: 'cube', web: 'web', '3d': 'model', youtube: 'youtube', visuals: 'visual' };
 const { spawn } = require('child_process');
 const os = require('os');
 function youtubeId(u) {
@@ -115,12 +115,18 @@ function scanLibrary(contentDir) {
       for (const f of imgs) { try { const st = fs.statSync(path.join(dir, f)); size += st.size; mtime = Math.max(mtime, st.mtimeMs); } catch (e) { /* ignore */ } }
       if (imgs.length && parts.length === 2) items.push({ id: relDir, name: parts[1], folder: parts[0], kind: 'slides', media: 'image', files: imgs.map((f) => relDir + '/' + f), place, size, mtime: Math.round(mtime) });
     } else {
+      // a saved visual (node network) can have a picture of itself beside it, with the same name
+      const nets = new Set(files.filter((f) => path.extname(f).toLowerCase() === '.cubenodes').map((f) => path.basename(f, '.cubenodes')));
       for (const fn of files) {
         if (fn.startsWith('.') || ['thumbs.db', 'desktop.ini'].includes(fn.toLowerCase())) continue;
         const ext = path.extname(fn).toLowerCase();
         const rel = parts.length ? relDir + '/' + fn : fn;
         const item = { id: rel, name: path.basename(fn, path.extname(fn)), folder: parts[0] || '' };
-        if (VIDEO.has(ext)) Object.assign(item, { media: 'video', kind: hint === 'pano' || hint === 'flat' ? hint : 'auto', src: rel });
+        if (IMAGE.has(ext) && nets.has(item.name)) continue;
+        if (ext === '.cubenodes') {
+          const pic = files.find((f) => IMAGE.has(path.extname(f).toLowerCase()) && path.basename(f, path.extname(f)) === item.name);
+          Object.assign(item, { media: 'visual', kind: 'visual', src: rel, thumb: pic ? (parts.length ? relDir + '/' + pic : pic) : undefined });
+        } else if (VIDEO.has(ext)) Object.assign(item, { media: 'video', kind: hint === 'pano' || hint === 'flat' ? hint : 'auto', src: rel });
         else if (IMAGE.has(ext)) {
           if (hint === 'slides') Object.assign(item, { media: 'image', kind: 'slides', files: [rel] });
           else Object.assign(item, { media: 'image', kind: hint === 'pano' || hint === 'flat' ? hint : 'auto', src: rel });
@@ -219,6 +225,29 @@ function itemTarget(contentDir, id) {
   }
   return full;
 }
+// ------------------------------------------------------------ sample content
+// A list of ready-made content kept in the Engine³ repo (samples/index.json). Each item is downloaded into the content
+// folder only when someone adds it, so the app stays small and new samples arrive without an update. An item's file
+// is in the repo (a path) or anywhere on the web (a full address, like the Igloo games on their own site).
+const SAMPLES_BASE = (process.env.CUBE_UPDATE_BASE || 'https://raw.githubusercontent.com/Snappieuk/cube-engine/main/') + 'samples/';
+let sampleList = null, sampleAt = 0;
+async function samples() {
+  if (sampleList && Date.now() - sampleAt < 10 * 60 * 1000) return sampleList;
+  const r = await fetch(SAMPLES_BASE + 'index.json', { cache: 'no-store' });
+  if (!r.ok) throw new Error('The sample list could not be loaded (' + r.status + ').');
+  sampleList = await r.json(); sampleAt = Date.now();
+  return sampleList;
+}
+const sampleUrl = (f) => (/^https?:\/\//.test(f) ? f : SAMPLES_BASE + f.split('/').map(encodeURIComponent).join('/'));
+async function download(url, file) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error('Download failed (' + r.status + ').');
+  const tmp = file + '.part';
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(tmp, Buffer.from(await r.arrayBuffer()));
+  fs.renameSync(tmp, file);
+}
+
 function startServer({ engineDir: engineDirOpt, dataDir, port = 8765, host = '127.0.0.1', onConfig }) {
   // the engine folder can change while running (updates): a function is asked each time
   const ED = () => (typeof engineDirOpt === 'function' ? engineDirOpt() : engineDirOpt);
@@ -259,6 +288,13 @@ function startServer({ engineDir: engineDirOpt, dataDir, port = 8765, host = '12
         if (p.startsWith('/engine/')) return sendFile(req, res, safeJoin(ED(), p.slice(8)), true);
         if (p.startsWith('/content/')) return sendFile(req, res, safeJoin(contentDir, p.slice(9)), false);
         if (p === '/api/library') return sendJson(res, { items: scanLibrary(contentDir) });
+        if (p === '/api/samples') {
+          try {
+            const list = await samples();
+            const items = (list.items || []).map((it) => ({ ...it, have: !!safeJoin(contentDir, it.folder + '/' + it.save) && fs.existsSync(safeJoin(contentDir, it.folder + '/' + it.save)), thumbUrl: it.thumb ? sampleUrl(it.thumb) : null }));
+            return sendJson(res, { ok: true, groups: list.groups || [], items });
+          } catch (e) { return sendJson(res, { ok: false, error: String(e && e.message || e) }, 502); }
+        }
         if (p === '/api/thumb') {
           const f = path.join(dataDir, '.thumbs', thumbKey(url.searchParams.get('id')) + '.jpg');
           if (!fs.existsSync(f) || fs.statSync(f).mtimeMs < +(url.searchParams.get('v') || 0)) { res.writeHead(404); res.end(); return; }
@@ -378,6 +414,19 @@ function startServer({ engineDir: engineDirOpt, dataDir, port = 8765, host = '12
           const f = freePath(dir, cleanName(data.name), '.url');
           fs.writeFileSync(f, `[InternetShortcut]\r\nURL=${link}\r\n`);
           return sendJson(res, { ok: true, path: folder + '/' + path.basename(f) });
+        }
+        // add one sample to the content folder (with its thumbnail beside it, for saved visuals)
+        if (p === '/api/samples/add') {
+          try {
+            const { id } = JSON.parse(await readBody(req, 4096) || '{}');
+            const it = ((await samples()).items || []).find((x) => x.id === id);
+            if (!it) return sendJson(res, { ok: false, error: 'That sample is not in the list.' }, 404);
+            const dst = safeJoin(contentDir, it.folder + '/' + it.save);
+            if (!dst) return sendJson(res, { ok: false, error: 'bad name' }, 400);
+            await download(sampleUrl(it.file), dst);
+            if (it.thumb && it.kind === 'visual') { try { await download(sampleUrl(it.thumb), dst.replace(/\.cubenodes$/, path.extname(it.thumb))); } catch (e) { /* no picture */ } }
+            return sendJson(res, { ok: true, path: path.relative(contentDir, dst).split(path.sep).join('/') });
+          } catch (e) { return sendJson(res, { ok: false, error: String(e && e.message || e) }, 502); }
         }
         // PowerPoint file in, PDF out
         if (p === '/api/convert') {

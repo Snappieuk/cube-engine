@@ -1,0 +1,193 @@
+{
+ "cubeEngine": "node network",
+ "version": 1,
+ "name": "Liquid metal",
+ "description": "A ball melting and rippling, lit by a warm and a cold light, leaving soft trails",
+ "graph": {
+  "nodes": [
+   {
+    "id": "n1",
+    "type": "sphere",
+    "name": "ball1",
+    "x": 0,
+    "y": 0,
+    "params": {
+     "r": 1,
+     "rows": 64,
+     "cols": 128
+    }
+   },
+   {
+    "id": "n2",
+    "type": "noisesop",
+    "name": "bumpy1",
+    "x": 230,
+    "y": 0,
+    "params": {
+     "amp": 0.35,
+     "freq": 1.3,
+     "speed": 0.6
+    }
+   },
+   {
+    "id": "n3",
+    "type": "phong",
+    "name": "shinysurface1",
+    "x": 230,
+    "y": 170,
+    "params": {
+     "col": "#c9d2dc",
+     "spec": "#ffffff",
+     "emit": "#05070a",
+     "shine": 140,
+     "wire": 0
+    }
+   },
+   {
+    "id": "n4",
+    "type": "geo",
+    "name": "object1",
+    "x": 460,
+    "y": 0,
+    "params": {
+     "tx": 0,
+     "ty": 0,
+     "tz": 0,
+     "rx": 0,
+     "ry": 0,
+     "rz": 0,
+     "spinx": 6,
+     "spiny": 18,
+     "s": 1,
+     "face": 0
+    }
+   },
+   {
+    "id": "n5",
+    "type": "cam",
+    "name": "camera1",
+    "x": 460,
+    "y": 200,
+    "params": {
+     "tx": 0,
+     "ty": 0,
+     "tz": 1.9,
+     "fov": 50,
+     "orbit": 0
+    }
+   },
+   {
+    "id": "n6",
+    "type": "light",
+    "name": "light1",
+    "x": 460,
+    "y": 340,
+    "params": {
+     "kind": 0,
+     "tx": 4,
+     "ty": 3,
+     "tz": 3,
+     "col": "#ffb070",
+     "dimmer": 1.3
+    }
+   },
+   {
+    "id": "n7",
+    "type": "light",
+    "name": "light2",
+    "x": 460,
+    "y": 480,
+    "params": {
+     "kind": 0,
+     "tx": -4,
+     "ty": -2,
+     "tz": 2,
+     "col": "#5aa8ff",
+     "dimmer": 1.1
+    }
+   },
+   {
+    "id": "n8",
+    "type": "render",
+    "name": "renderd1",
+    "x": 690,
+    "y": 0,
+    "params": {
+     "view": 0,
+     "ambient": 0.05,
+     "bg": "#000000"
+    }
+   },
+   {
+    "id": "n9",
+    "type": "feedback",
+    "name": "trails1",
+    "x": 920,
+    "y": 0,
+    "params": {
+     "amount": 0.55,
+     "zoom": 0.004,
+     "rotate": 0,
+     "drift": 0,
+     "mode": 0
+    }
+   },
+   {
+    "id": "out",
+    "type": "out",
+    "name": "out1",
+    "x": 1160,
+    "y": 0,
+    "params": {}
+   }
+  ],
+  "links": [
+   {
+    "from": "n1",
+    "to": "n2",
+    "port": 0
+   },
+   {
+    "from": "n2",
+    "to": "n4",
+    "port": 0
+   },
+   {
+    "from": "n3",
+    "to": "n4",
+    "port": 1
+   },
+   {
+    "from": "n4",
+    "to": "n8",
+    "port": 0
+   },
+   {
+    "from": "n5",
+    "to": "n8",
+    "port": 3
+   },
+   {
+    "from": "n6",
+    "to": "n8",
+    "port": 4
+   },
+   {
+    "from": "n7",
+    "to": "n8",
+    "port": 5
+   },
+   {
+    "from": "n8",
+    "to": "n9",
+    "port": 0
+   },
+   {
+    "from": "n9",
+    "to": "out",
+    "port": 0
+   }
+  ],
+  "next": 10
+ }
+}
