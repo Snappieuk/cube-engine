@@ -737,7 +737,7 @@ function renderProps(force) {
         h('p', { class: 'hint' }, 'Raise the zoom to make the page\'s text bigger.'));
     } else box.append(h('p', { class: 'hint' }, 'Drag the box in the preview to move it, or drag a corner to resize. It can fold across the corners onto the floor or ceiling.'));
   }
-  if (kind === 'pano') {
+  if (kind === 'pano' && l.as !== 'game') {
     const prj = resolveProj(l, st.aspect || 2);
     const auto = prj.proj === 'eac' || l.type === 'youtube' ? [360, 180] : panoCoverage(prj.eyeAspect);
     const hf = l.hfov || auto[0], vf = l.vfov || auto[1];
@@ -949,10 +949,21 @@ function renderLiveProps(box, l) {
     selEl.addEventListener('change', () => updateLayer(l.id, { device: selEl.value || null, deviceLabel: selEl.value ? selEl.selectedOptions[0].textContent : null, name: selEl.selectedOptions[0].textContent }, true));
     box.append(h('div', { class: 'row' }, h('label', {}, 'Device'), selEl));
   } else box.append(h('div', { class: 'transport' }, h('button', { onclick: () => pickScreen(l.id) }, 'Pick another window or screen')));
-  box.append(seg('Show as', [['flat', 'Flat'], ['pano', '360°']], l.as === 'pano' ? 'pano' : 'flat', (v) => updateLayer(l.id, { as: v, rect: l.rect || presets(cfg).main.rect.slice() }, true)),
+  const as = ['pano', 'game'].includes(l.as) ? l.as : 'flat';
+  box.append(seg('Show as', [['flat', 'Flat'], ['pano', '360°'], ['game', 'Game warp']], as, (v) => updateLayer(l.id, { as: v, rect: l.rect || presets(cfg).main.rect.slice() }, true)),
     h('p', { class: 'hint' }, l.type === 'camera'
       ? 'Webcams and HDMI capture cards both show up here. Pick 360° for a 360 camera in webcam mode.'
       : 'Shows a window or screen live, for example PowerPoint in slide show, a browser or an app. Keep the window open, and not minimised.'));
+  if (as !== 'game') return;
+  // a game's own view wrapped round the room: it lines up when the field of view matches the game's setting
+  box.append(head('Game warp'),
+    slider('Game field of view', 40, 170, 1, l.gfov || 100, (v) => updateLayer(l.id, { gfov: v }), '°'),
+    seg('Measured', [['h', 'Across'], ['v', 'Up and down']], l.gfovAxis === 'v' ? 'v' : 'h', (v) => updateLayer(l.id, { gfovAxis: v }, true)),
+    h('p', { class: 'hint' }, 'Set this to the field of view in the game\'s settings. Some games measure it across the picture and some up and down. Check the game\'s settings or try both.'),
+    h('p', { class: 'hint' }, 'To line it up, stand where the room is viewed from and look at a long straight edge in the game, like a horizon or a wall, where it crosses a corner of the room. Move the slider until the edge runs straight round the corner.'),
+    slider('Turn', -180, 180, 1, l.yaw || 0, (v) => updateLayer(l.id, { yaw: v }), '°'),
+    slider('Tilt', -45, 45, 1, l.pitch || 0, (v) => updateLayer(l.id, { pitch: v }), '°'),
+    h('p', { class: 'hint' }, 'Run the game in borderless windowed mode on a display that isn\'t part of the canvas, and keep it focused so it gets the keyboard and mouse. A wider field of view reaches further round the walls. Parts the game doesn\'t draw, like behind you, stay black.'));
 }
 function renderPageProps(box, l, st) {
   if (l.as !== 'pano') return;

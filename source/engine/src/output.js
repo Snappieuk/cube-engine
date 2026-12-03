@@ -350,6 +350,17 @@ const SKYFN = /* glsl */`
         vec3 er = vec3(cos(lat) * sin(lon), sin(lat), -cos(lat) * cos(lon));
         return vec4(textureLod(uTex, eyeUV(eacUV(er)), 0.0).rgb, 1.0);
       }
+      if(uProj == 2){
+        // a game's view: an ordinary flat picture from a camera with a known field of view. Each direction in the room
+        // is looked up in it the way the game drew it, so it wraps round the corners. What it doesn't cover is black.
+        vec3 g = vec3(cos(lat) * sin(lon), sin(lat), -cos(lat) * cos(lon));
+        if(g.z > -0.0001) return vec4(0.0, 0.0, 0.0, 1.0);
+        vec2 q = vec2(g.x / -g.z / tan(uHf * 0.5), g.y / -g.z / tan(uVf * 0.5));
+        if(abs(q.x) > 1.0 || abs(q.y) > 1.0) return vec4(0.0, 0.0, 0.0, 1.0);
+        vec2 t = q * 0.5 + 0.5;
+        float m = smoothstep(0.0, 0.003, t.x) * smoothstep(1.0, 0.997, t.x) * smoothstep(0.0, 0.003, t.y) * smoothstep(1.0, 0.997, t.y);
+        return vec4(texture(uTex, eyeUV(t)).rgb * m, 1.0);
+      }
       float v = lat / uVf + 0.5;
       float vm = smoothstep(0.0, 0.004, v) * smoothstep(1.0, 0.996, v);
       if(v < 0.0 || v > 1.0){ return vec4(0.0, 0.0, 0.0, 1.0); }
@@ -456,6 +467,13 @@ function setSkyUniforms(U, p) {
   const cov = pr.proj === 'eac' || p.d.type === 'youtube' ? [360, 180] : panoCoverage(pr.eyeAspect);   // YouTube 360 is always the full sphere
   U.uHf.value = (p.d.hfov || cov[0]) * Math.PI / 180; U.uVf.value = (p.d.vfov || cov[1]) * Math.PI / 180;
   U.uProj.value = pr.proj === 'eac' ? 1 : 0; U.uStereo.value = { mono: 0, tb: 1, sbs: 2 }[pr.stereo] || 0;
+  if (p.d.as === 'game') {
+    // the game's field of view, measured across (most games) or up and down, and the picture's shape give the rest
+    const a = (pw && ph) ? pw / ph : (p.r.aspect || 16 / 9), f = clamp(+p.d.gfov || 100, 20, 175) * Math.PI / 360;
+    const hf = p.d.gfovAxis === 'v' ? Math.atan(Math.tan(f) * a) : f;
+    U.uHf.value = 2 * hf; U.uVf.value = 2 * Math.atan(Math.tan(hf) / a);
+    U.uProj.value = 2; U.uZoom.value = 1; U.uStereo.value = 0; U.uSrcRot.value = 0;
+  }
 }
 const blendOf = (d) => (d.type === 'visual' && d.visual && d.visual.blend) || 'normal';
 const seeThrough = (d) => !!((d.key && d.key.on) || (d.opacity ?? 1) < 0.999 || blendOf(d) !== 'normal');
@@ -942,7 +960,7 @@ async function createRt(d) {
     if (d.type === 'auto') r.kind = Math.abs(r.aspect - 2) < 0.04 ? 'pano' : 'flat';
     if (d.type === 'pano' || d.type === 'flat') r.kind = d.type;
     if (d.type === 'youtube') r.kind = d.as === 'flat' ? 'flat' : 'pano';
-    if (d.type === 'camera' || d.type === 'screen') r.kind = d.as === 'pano' ? 'pano' : 'flat';
+    if (d.type === 'camera' || d.type === 'screen') r.kind = d.as === 'pano' || d.as === 'game' ? 'pano' : 'flat';
     if (r.kind === 'model' && modelOpts(d).mode === 'walk') resetWalk(d, r);
   } catch (e) {
     r.error = (e && e.message) || 'Could not load this item';
@@ -1314,7 +1332,7 @@ async function createLive(d, r) {
   let stream;
   try {
     if (d.type === 'screen') {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: d.source, maxWidth: 3840, maxHeight: 2160, maxFrameRate: 30 } } });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: d.source, maxWidth: 3840, maxHeight: 2160, maxFrameRate: 60 } } });
     } else {
       const v = { width: { ideal: 3840 }, height: { ideal: 2160 }, frameRate: { ideal: 30 } };
       stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: d.device ? { ...v, deviceId: { exact: d.device } } : v });
@@ -1587,7 +1605,7 @@ function setLayers(newDefs) {
       if (r.video && !r.yt) r.video.loop = d.loop !== false;
       if ((d.type === 'pano' || d.type === 'flat') && r.loaded && !r.slides) r.kind = d.type;
       if ((d.type === 'text' || d.type === 'colour') && r.loaded && r.genKey !== genKey(d)) drawGenerated(d, r);
-      if ((d.type === 'camera' || d.type === 'screen') && r.loaded) r.kind = d.as === 'pano' ? 'pano' : 'flat';
+      if ((d.type === 'camera' || d.type === 'screen') && r.loaded) r.kind = d.as === 'pano' || d.as === 'game' ? 'pano' : 'flat';
       if (d.type === 'youtube' && r.loaded) r.kind = (r.yt && r.yt.ad) || d.as === 'flat' ? 'flat' : 'pano';
       if (r.web && r.loaded && (!SPLIT || LEAD)) {
         const [pw, ph] = webPageSize(d);
