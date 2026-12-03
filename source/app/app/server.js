@@ -423,7 +423,9 @@ function startServer({ engineDir: engineDirOpt, dataDir, port = 8765, host = '12
             if (!it) return sendJson(res, { ok: false, error: 'That sample is not in the list.' }, 404);
             const dst = safeJoin(contentDir, it.folder + '/' + it.save);
             if (!dst) return sendJson(res, { ok: false, error: 'bad name' }, 400);
-            await download(sampleUrl(it.file), dst);
+            // a link (like the Igloo games launcher, which must stay on its own site) is saved as a shortcut
+            if (it.link) { fs.mkdirSync(path.dirname(dst), { recursive: true }); fs.writeFileSync(dst, '[InternetShortcut]\r\nURL=' + it.link + '\r\n'); }
+            else await download(sampleUrl(it.file), dst);
             if (it.thumb && it.kind === 'visual') { try { await download(sampleUrl(it.thumb), dst.replace(/\.cubenodes$/, path.extname(it.thumb))); } catch (e) { /* no picture */ } }
             return sendJson(res, { ok: true, path: path.relative(contentDir, dst).split(path.sep).join('/') });
           } catch (e) { return sendJson(res, { ok: false, error: String(e && e.message || e) }, 502); }

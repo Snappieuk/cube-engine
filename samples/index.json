@@ -4,7 +4,7 @@
   {
    "id": "igloo",
    "title": "Igloo games",
-   "desc": "The B&FC Igloo games. They fill the whole room and run on the cube as 360 pages."
+   "desc": "Every B&FC Igloo game in one launcher. It fills the whole room and runs on the cube as a 360 page."
   },
   {
    "id": "visuals",
@@ -24,172 +24,15 @@
  ],
  "items": [
   {
-   "id": "igloo/lockdown",
+   "id": "igloo/launcher",
    "group": "igloo",
-   "name": "Lockdown",
+   "name": "Igloo games",
    "kind": "web360",
-   "desc": "Cyber escape room: phishing, weak passwords, a Caesar cipher and a door code. About 15 to 20 minutes.",
+   "desc": "The B&FC Igloo games launcher: Lockdown, The Audit, Torchlight, Defuse, The Heist, Be the Packet, BULWARK, Access Denied, MAYDAY, After Hours, The Hollow Crown, Cleared for Upload, Four Corners, Lockdown: Head Office. Needs the internet while it runs.",
    "folder": "360",
-   "save": "Lockdown.html",
-   "file": "https://bfc-chrisgreen.github.io/igloo-content/Built-Games/lockdown.html",
-   "size": 1357187,
-   "thumb": "thumbs/igloo-lockdown.jpg"
-  },
-  {
-   "id": "igloo/the-audit",
-   "group": "igloo",
-   "name": "The Audit",
-   "kind": "web360",
-   "desc": "Find the security problems in an office. About 20 minutes.",
-   "folder": "360",
-   "save": "The Audit.html",
-   "file": "https://bfc-chrisgreen.github.io/igloo-content/Built-Games/the-audit.html",
-   "size": 643655,
-   "thumb": "thumbs/igloo-the-audit.jpg"
-  },
-  {
-   "id": "igloo/torchlight",
-   "group": "igloo",
-   "name": "Torchlight",
-   "kind": "web360",
-   "desc": "Explore a dark room by torchlight (ghost story, good for showing the room off). About 10 to 15 minutes.",
-   "folder": "360",
-   "save": "Torchlight.html",
-   "file": "https://bfc-chrisgreen.github.io/igloo-content/Built-Games/torchlight.html",
-   "size": 930672,
-   "thumb": "thumbs/igloo-torchlight.jpg"
-  },
-  {
-   "id": "igloo/defuse",
-   "group": "igloo",
-   "name": "Defuse",
-   "kind": "web360",
-   "desc": "Bomb-defusal communication game: one group at the wall, the others read the printed manual. About 10 minutes a round.",
-   "folder": "360",
-   "save": "Defuse.html",
-   "file": "https://bfc-chrisgreen.github.io/igloo-content/Built-Games/defuse.html",
-   "size": 750913,
-   "thumb": "thumbs/igloo-defuse.jpg"
-  },
-  {
-   "id": "igloo/the-heist",
-   "group": "igloo",
-   "name": "The Heist",
-   "kind": "web360",
-   "desc": "Two-player stealth: one on a controller, one guiding from the Surface. About 15 minutes.",
-   "folder": "360",
-   "save": "The Heist.html",
-   "file": "https://bfc-chrisgreen.github.io/igloo-content/Built-Games/the-heist.html",
-   "size": 1084505,
-   "thumb": "thumbs/igloo-the-heist.jpg"
-  },
-  {
-   "id": "igloo/be-the-packet",
-   "group": "igloo",
-   "name": "Be the Packet",
-   "kind": "web360",
-   "desc": "Networking: follow one HTTPS request hop by hop through Cisco-style devices. About 20 minutes.",
-   "folder": "360",
-   "save": "Be the Packet.html",
-   "file": "https://bfc-chrisgreen.github.io/igloo-content/Built-Games/be-the-packet.html",
-   "size": 1133273,
-   "thumb": "thumbs/igloo-be-the-packet.jpg"
-  },
-  {
-   "id": "igloo/bulwark",
-   "group": "igloo",
-   "name": "BULWARK",
-   "kind": "web360",
-   "desc": "Heavy-gun crew teamwork: grids, bearings and triangulation from instruments. About 20 minutes.",
-   "folder": "360",
-   "save": "BULWARK.html",
-   "file": "https://bfc-chrisgreen.github.io/igloo-content/Built-Games/bulwark.html",
-   "size": 1080316,
-   "thumb": "thumbs/igloo-bulwark.jpg"
-  },
-  {
-   "id": "igloo/access-denied",
-   "group": "igloo",
-   "name": "Access Denied",
-   "kind": "web360",
-   "desc": "Social engineering: check ID badges at a security gate against the printed rulebook. About 15 minutes.",
-   "folder": "360",
-   "save": "Access Denied.html",
-   "file": "https://bfc-chrisgreen.github.io/igloo-content/Built-Games/access-denied.html",
-   "size": 954577,
-   "thumb": "thumbs/igloo-access-denied.jpg"
-  },
-  {
-   "id": "igloo/mayday",
-   "group": "igloo",
-   "name": "MAYDAY",
-   "kind": "web360",
-   "desc": "Crew resource management: land a stricken airliner. About 30 minutes.",
-   "folder": "360",
-   "save": "MAYDAY.html",
-   "file": "https://bfc-chrisgreen.github.io/igloo-content/Built-Games/mayday.html",
-   "size": 1571807,
-   "thumb": "thumbs/igloo-mayday.jpg"
-  },
-  {
-   "id": "igloo/after-hours",
-   "group": "igloo",
-   "name": "After Hours",
-   "kind": "web360",
-   "desc": "GCSE maths escape room (Foundation): six locks around a school after hours. About 30 minutes.",
-   "folder": "360",
-   "save": "After Hours.html",
-   "file": "https://bfc-chrisgreen.github.io/igloo-content/Built-Games/after-hours.html",
-   "size": 1025363,
-   "thumb": "thumbs/igloo-after-hours.jpg"
-  },
-  {
-   "id": "igloo/hollow-crown",
-   "group": "igloo",
-   "name": "The Hollow Crown",
-   "kind": "web360",
-   "desc": "D&D-style one-shot crypt heist run by a DM, with the Surface as the DM screen. 1 to 4 players. About about 1 hour.",
-   "folder": "360",
-   "save": "The Hollow Crown.html",
-   "file": "https://bfc-chrisgreen.github.io/igloo-content/Built-Games/hollow-crown.html",
-   "size": 13700234,
-   "thumb": "thumbs/igloo-hollow-crown.jpg"
-  },
-  {
-   "id": "igloo/cleared-for-upload",
-   "group": "igloo",
-   "name": "Cleared for Upload",
-   "kind": "web360",
-   "desc": "Aerospace software quality escape room (apprenticeship KSBs K12, K15, S11). About 30 minutes.",
-   "folder": "360",
-   "save": "Cleared for Upload.html",
-   "file": "https://bfc-chrisgreen.github.io/igloo-content/Built-Games/cleared-for-upload.html",
-   "size": 635005,
-   "thumb": "thumbs/igloo-cleared-for-upload.jpg"
-  },
-  {
-   "id": "igloo/four-corners",
-   "group": "igloo",
-   "name": "Four Corners",
-   "kind": "web360",
-   "desc": "Data analytics escape room in the Pour Decisions café, using the real data pack. About 30 minutes.",
-   "folder": "360",
-   "save": "Four Corners.html",
-   "file": "https://bfc-chrisgreen.github.io/igloo-content/Built-Games/four-corners.html",
-   "size": 1362990,
-   "thumb": "thumbs/igloo-four-corners.jpg"
-  },
-  {
-   "id": "igloo/lockdown-hq",
-   "group": "igloo",
-   "name": "Lockdown: Head Office",
-   "kind": "web360",
-   "desc": "Walk-round Lockdown: move round a whole office floor to stop a ransomware attack. About 20 to 25 minutes.",
-   "folder": "360",
-   "save": "Lockdown - Head Office.html",
-   "file": "https://bfc-chrisgreen.github.io/igloo-content/Built-Games/lockdown-hq.html",
-   "size": 1371222,
-   "thumb": "thumbs/igloo-lockdown-hq.jpg"
+   "save": "Igloo games.url",
+   "link": "https://bfc-chrisgreen.github.io/igloo-content/Built-Games/index.html",
+   "thumb": "thumbs/igloo-launcher.jpg"
   },
   {
    "id": "visual/audio",

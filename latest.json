@@ -7,11 +7,11 @@
     "size": 1995247
   },
   "shell": {
-    "version": "1.3.0",
-    "file": "shell/1.3.0.tar.gz",
-    "sha256": "810bed92ffda88fc579608b5e92a16f5a43370abb027978a2db6a342daff60cd",
-    "size": 37014
+    "version": "1.3.1",
+    "file": "shell/1.3.1.tar.gz",
+    "sha256": "1d19a4280d308901e21286075da8d1234fb8b3dbc8d868f74b9e12c565910ea8",
+    "size": 37085
   },
-  "published": "2026-12-03T16:48:28.663Z",
-  "notes": "Sample content: Igloo games, 19 visuals and test media, downloaded from the Content tab. Saved visuals in the library, Save to library in the node editor, six new node examples."
+  "published": "2026-12-03T16:51:08.152Z",
+  "notes": "Sample content: the Igloo games are one launcher link."
 }

@@ -32,25 +32,22 @@ def icon_thumb(png, name):
     return 'thumbs/' + name
 
 groups = [
-    {'id': 'igloo', 'title': 'Igloo games', 'desc': 'The B&FC Igloo games. They fill the whole room and run on the cube as 360 pages.'},
+    {'id': 'igloo', 'title': 'Igloo games', 'desc': 'Every B&FC Igloo game in one launcher. It fills the whole room and runs on the cube as a 360 page.'},
     {'id': 'visuals', 'title': 'Visuals', 'desc': 'Node networks: moving art for the whole room or a box. Open one in the node editor to see how it is made.'},
     {'id': 'cube', 'title': 'Cube builds', 'desc': 'Made for the half-cube: each surface drawn from where you stand.'},
     {'id': 'media', 'title': 'Pictures, video and 3D', 'desc': '360 pictures, test patterns and 3D models for checking a setup.'},
 ]
 items = []
 
-# Igloo games, straight from their own site so they are always the newest build
+# the Igloo games: one link to their launcher, which opens every game and always has the newest builds
 games = json.load(open(os.path.join(igloo, 'web', 'games.json')))['games']
-for g in games:
-    f = os.path.join(igloo, 'Built-Games', g['id'] + '.html')
-    icon = os.path.join(igloo, 'Built-Games', 'Icons', g['id'] + '.png')
-    items.append({
-        'id': 'igloo/' + g['id'], 'group': 'igloo', 'name': g['title'], 'kind': 'web360',
-        'desc': g.get('about', '') + (' About ' + g['length'] + '.' if g.get('length') else ''),
-        'folder': '360', 'save': g['title'].replace(':', ' -') + '.html', 'file': PAGES + g['id'] + '.html',
-        'size': os.path.getsize(f) if os.path.exists(f) else 0,
-        'thumb': icon_thumb(icon, 'igloo-' + g['id'] + '.jpg') if os.path.exists(icon) else None,
-    })
+icon = os.path.join(igloo, 'Built-Games', 'Icons', 'launcher.png')
+items.append({
+    'id': 'igloo/launcher', 'group': 'igloo', 'name': 'Igloo games', 'kind': 'web360',
+    'desc': 'The B&FC Igloo games launcher: ' + ', '.join(g['title'] for g in games) + '. Needs the internet while it runs.',
+    'folder': '360', 'save': 'Igloo games.url', 'link': PAGES + 'index.html',
+    'thumb': icon_thumb(icon, 'igloo-launcher.jpg') if os.path.exists(icon) else None,
+})
 
 # visuals: every node editor example, with a picture of it
 for fn in sorted(os.listdir(visdir)):
