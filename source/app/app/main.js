@@ -104,8 +104,10 @@ function matchDisplay(list, saved) {
   if (!saved) return null;
   return list.find((d) => keyOf(d) === saved.key) || list.find((d) => d.label && d.label === saved.label && d.width === saved.width && d.height === saved.height) || null;
 }
-// the canvas window covers every assigned cube display (or just the wall display in tiled mode)
-function canvasBounds(cfg) {
+// The canvas covers every assigned display. Displays that touch share one window; when they don't all touch (an unused
+// display between them, or a gap) each group gets its own window, so nothing is ever drawn on a display that isn't part
+// of the setup. The window holding the main screen leads: it plays the sound and keeps the web pages.
+function canvasPlan(cfg) {
   const list = displays();
   // the screens of the display setup: the half-cube's three surfaces, or a row of screens s1, s2, ...
   const rig = cfg.rig || {};
@@ -118,43 +120,54 @@ function canvasBounds(cfg) {
   const master = custom && custom.length ? (custom.includes(rig.master) ? rig.master : custom[0]) : rig.kind === 'row' ? 's' + (Math.floor((n - 1) / 2) + 1) : rig.kind === 'curved' ? 'w' + (Math.floor((nw - 1) / 2) + 1) : 'wall';
   const roles = cfg.layout === 'tiled' ? [master] : names;
   const pairs = roles.map((r) => [r, matchDisplay(list, cfg.screens && cfg.screens[r])]);
-  const found = pairs.map((p) => p[1]).filter(Boolean);
+  const found = [...new Set(pairs.map((p) => p[1]).filter(Boolean))];
   // until every screen of the setup has a display, the canvas is a normal window on the main display
-  if (found.length < roles.length) {
+  if (pairs.some((p) => !p[1])) {
     const p = list.find((d) => d.isPrimary) || list[0] || { left: 0, top: 0, width: 1280, height: 720 };
     const w = Math.round(p.width * 0.6), h = Math.round(w * (cfg.layout === 'tiled' ? 9 / 16 : 0.5625));
-    return { x: p.left + 60, y: p.top + 60, width: w, height: h, framed: true };
+    return { framed: true, groups: [{ x: p.left + 60, y: p.top + 60, width: w, height: h, framed: true, lead: true, assigned: [] }] };
   }
-  const x0 = Math.min(...found.map((d) => d.left)), y0 = Math.min(...found.map((d) => d.top));
-  const x1 = Math.max(...found.map((d) => d.left + d.width)), y1 = Math.max(...found.map((d) => d.top + d.height));
-  // on a desk setup the canvas can cover the main display too: then it must not stay on top of the control panel
-  const out = { x: x0, y: y0, width: x1 - x0, height: y1 - y0, framed: false, coversMain: found.some((d) => d.isPrimary), assigned: pairs };
-  // a display that isn't part of the setup but sits inside that rectangle (or a gap between displays) is cut out of the window,
-  // so the canvas only appears on the assigned displays
-  const inside = (d) => d.left < x1 && d.left + d.width > x0 && d.top < y1 && d.top + d.height > y0;
-  const area = found.reduce((a, d) => a + d.width * d.height, 0);
-  out.cut = list.some((d) => !found.includes(d) && inside(d)) || area < out.width * out.height;
-  return out;
+  // displays that touch (edges or corners) go in one group
+  const touch = (a, b) => a.left <= b.left + b.width && b.left <= a.left + a.width && a.top <= b.top + b.height && b.top <= a.top + a.height;
+  const sets = found.map((d) => [d]);
+  for (let merged = true; merged;) {
+    merged = false;
+    for (let i = 0; i < sets.length && !merged; i++) for (let j = i + 1; j < sets.length && !merged; j++) {
+      if (sets[i].some((a) => sets[j].some((b) => touch(a, b)))) { sets[i].push(...sets.splice(j, 1)[0]); merged = true; }
+    }
+  }
+  const leadDisp = (pairs.find((p) => p[0] === master) || pairs[0])[1];
+  const groups = sets.map((ds) => {
+    const x0 = Math.min(...ds.map((d) => d.left)), y0 = Math.min(...ds.map((d) => d.top));
+    const x1 = Math.max(...ds.map((d) => d.left + d.width)), y1 = Math.max(...ds.map((d) => d.top + d.height));
+    const g = { x: x0, y: y0, width: x1 - x0, height: y1 - y0, framed: false, lead: ds.includes(leadDisp),
+      coversMain: ds.some((d) => d.isPrimary), assigned: pairs.filter((p) => ds.includes(p[1])) };
+    // a group that isn't a plain rectangle: whatever else lies inside its rectangle is cut out of the window
+    const inside = (d) => d.left < x1 && d.left + d.width > x0 && d.top < y1 && d.top + d.height > y0;
+    g.cut = list.some((d) => !ds.includes(d) && inside(d)) || ds.reduce((a, d) => a + d.width * d.height, 0) < g.width * g.height;
+    return g;
+  });
+  groups.sort((a, b) => (b.lead - a.lead) || (a.x - b.x));   // the lead is group 0
+  return { framed: false, groups };
 }
-// Where each assigned display sits inside the canvas window, as fractions of the window. Worked out in physical
+// Where each assigned display sits inside its canvas window, as fractions of the window. Worked out in physical
 // pixels, so it stays right when the displays use different scaling (their DIP coordinates don't line up then).
 const FAKE = !!process.env.CUBE_FAKE_DISPLAYS;
 const rectOf = (d) => ({ x: d.left, y: d.top, width: d.width, height: d.height });
-function canvasPlacement(b) {
-  if (!canvasWin || canvasWin.isDestroyed() || !b || b.framed) return null;
-  const wb = canvasWin.getContentBounds();
-  const w = FAKE ? wb : screen.dipToScreenRect(canvasWin, wb);
+function placementOf(c) {
+  if (!c.win || c.win.isDestroyed() || c.g.framed) return null;
+  const wb = c.win.getContentBounds();
+  const w = FAKE ? wb : screen.dipToScreenRect(c.win, wb);
   const out = {};
-  for (const [n, d] of b.assigned) {
+  for (const [n, d] of c.g.assigned) {
     const p = FAKE ? rectOf(d) : screen.dipToScreenRect(null, rectOf(d));
     out[n] = [(p.x - w.x) / w.width, (p.y - w.y) / w.height, p.width / w.width, p.height / w.height];
   }
   return { place: out, dip: [wb.width, wb.height] };
 }
-let placement = null;
 
 // ------------------------------------------------------------ windows
-let controlWin = null, canvasWin = null, canvasKey = '';
+let controlWin = null, canvasKey = '';
 function createControl() {
   const p = displays().find((d) => d.isPrimary);
   controlWin = new BrowserWindow({
@@ -172,90 +185,113 @@ function createControl() {
   controlWin.once('ready-to-show', () => controlWin.show());
   controlWin.on('closed', () => { controlWin = null; app.quit(); });
 }
+// the canvas windows, lead first: { win, g, placement }
+let canvasWins = [];
+const liveWins = () => canvasWins.filter((c) => c.win && !c.win.isDestroyed());
+const leadWin = () => { const c = liveWins()[0]; return c ? c.win : null; };
 function openCanvas(quiet) {
-  const wasHidden = !!(quiet && canvasWin && !canvasWin.isDestroyed() && !canvasWin.isVisible());
+  const open = liveWins();
+  const wasHidden = !!(quiet && open.length && !open[0].win.isVisible());
   const cfg = loadConfig();
-  const b = canvasBounds(cfg);
+  const plan = canvasPlan(cfg);
   const aa = cfg.perf === 'fastest' ? 0 : 1;
   const role = cfg.layout === 'tiled' ? 'main' : 'span';
-  const key = JSON.stringify([b, aa, role]);
-  if (canvasWin && !canvasWin.isDestroyed()) {
-    if (key === canvasKey) { if (!quiet) { canvasWin.show(); canvasWin.focus(); if (!b.framed) fitCanvas(b); } return canvasState(); }
-    canvasWin.destroy();
+  const key = JSON.stringify([plan, aa, role]);
+  if (open.length) {
+    if (key === canvasKey) { if (!quiet) for (const c of open) { c.win.show(); if (!c.g.framed) fitCanvas(c); } if (!quiet && open[0]) open[0].win.focus(); return canvasState(); }
+    for (const c of open) c.win.destroy();
   }
   canvasKey = key;
-  canvasWin = new BrowserWindow({
-    x: b.x, y: b.y, width: b.width, height: b.height,
-    frame: b.framed, resizable: b.framed, movable: b.framed, enableLargerThanScreen: true, hasShadow: false, roundedCorners: false,
-    backgroundColor: '#000000', skipTaskbar: !b.framed && !b.coversMain, alwaysOnTop: !b.framed && !b.coversMain, show: false, title: 'Engine³ – Canvas', autoHideMenuBar: true,
-    webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required', webSecurity: false },
-  });
-  canvasWin.removeMenu();
-  if (!b.framed) canvasWin.setBounds({ x: b.x, y: b.y, width: b.width, height: b.height });
+  const split = plan.groups.length > 1;
   const ytb = process.env.CUBE_YT_BASE ? '&ytbase=' + encodeURIComponent(process.env.CUBE_YT_BASE) : '';
-  canvasWin.loadURL(`http://localhost:${srv.port}/output?role=${role}&aa=${aa}&shell=1${ytb}`);
-  canvasWin.once('ready-to-show', () => { if (!wasHidden) canvasWin.show(); if (!b.framed) fitCanvas(b); });
-  if (!b.framed) {
-    // Windows keeps its taskbar above ordinary always-on-top windows, so the canvas sits at the screen-saver level.
-    // When the canvas also covers the main display, it only does that while it has focus, so the control panel can still come forward.
-    if (!b.coversMain) canvasWin.setAlwaysOnTop(true, 'screen-saver');
-    else {
-      canvasWin.on('focus', () => { if (canvasWin && !canvasWin.isDestroyed()) canvasWin.setAlwaysOnTop(true, 'screen-saver'); });
-      canvasWin.on('blur', () => { if (canvasWin && !canvasWin.isDestroyed()) canvasWin.setAlwaysOnTop(false); });
+  canvasWins = plan.groups.map((g, i) => {
+    const w = new BrowserWindow({
+      x: g.x, y: g.y, width: g.width, height: g.height,
+      frame: g.framed, resizable: g.framed, movable: g.framed, enableLargerThanScreen: true, hasShadow: false, roundedCorners: false,
+      backgroundColor: '#000000', skipTaskbar: !g.framed && (!g.coversMain || i > 0), alwaysOnTop: !g.framed && !g.coversMain, show: false,
+      title: 'Engine³ – Canvas', autoHideMenuBar: true,
+      webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required', webSecurity: false },
+    });
+    const c = { win: w, g, placement: null };
+    w.removeMenu();
+    if (!g.framed) w.setBounds({ x: g.x, y: g.y, width: g.width, height: g.height });
+    // the other windows are silent: the lead plays the sound
+    if (i > 0) w.webContents.setAudioMuted(true);
+    w.loadURL(`http://localhost:${srv.port}/output?role=${role}&aa=${aa}&shell=1&group=${i}&lead=${i === 0 ? 1 : 0}&split=${split ? 1 : 0}&windows=${plan.groups.length}${ytb}`);
+    w.once('ready-to-show', () => { if (!wasHidden) w.showInactive(); if (i === 0 && !wasHidden) w.focus(); if (!g.framed) fitCanvas(c); });
+    if (!g.framed) {
+      // Windows keeps its taskbar above ordinary always-on-top windows, so the canvas sits at the screen-saver level.
+      // A window that also covers the main display only does that while it has focus, so the control panel can still come forward.
+      if (!g.coversMain) w.setAlwaysOnTop(true, 'screen-saver');
+      else {
+        w.on('focus', () => { if (!w.isDestroyed()) w.setAlwaysOnTop(true, 'screen-saver'); });
+        w.on('blur', () => { if (!w.isDestroyed()) w.setAlwaysOnTop(false); });
+      }
     }
-  }
-  canvasWin.on('closed', () => { canvasWin = null; canvasKey = ''; sweepWeb(); });
+    // closing any canvas window closes them all
+    w.on('closed', () => { if (canvasWins.includes(c)) closeCanvas(); });
+    return c;
+  });
   return canvasState();
 }
 // a window across displays with different scaling can come out the wrong size the first time:
 // set the bounds again until Windows agrees, so no strip of a display is left uncovered
-function fitCanvas(b) {
+function fitCanvas(c) {
   let tries = 0;
+  const g = c.g;
   const fix = () => {
-    if (!canvasWin || canvasWin.isDestroyed()) return;
-    const g = canvasWin.getBounds();
-    if (g.x !== b.x || g.y !== b.y || g.width !== b.width || g.height !== b.height) { canvasWin.setPosition(b.x, b.y); canvasWin.setBounds({ x: b.x, y: b.y, width: b.width, height: b.height }); }
-    placement = canvasPlacement(b);
-    // a display that isn't part of the setup but sits inside the window (or a gap between displays) is cut out of it,
-    // so the canvas only appears on the assigned displays
-    if (placement && b.cut && canvasWin.setShape) {
-      const [W, H] = placement.dip;
-      const rects = Object.values(placement.place).map(([x, y, w, h]) => {
+    if (!c.win || c.win.isDestroyed()) return;
+    const b = c.win.getBounds();
+    if (b.x !== g.x || b.y !== g.y || b.width !== g.width || b.height !== g.height) { c.win.setPosition(g.x, g.y); c.win.setBounds({ x: g.x, y: g.y, width: g.width, height: g.height }); }
+    c.placement = placementOf(c);
+    if (c.placement && g.cut && c.win.setShape) {
+      const [W, H] = c.placement.dip;
+      const rects = Object.values(c.placement.place).map(([x, y, w, h]) => {
         const l = Math.max(0, Math.floor(x * W)), t = Math.max(0, Math.floor(y * H));
         return { x: l, y: t, width: Math.ceil((x + w) * W) - l, height: Math.ceil((y + h) * H) - t };
       });
-      try { canvasWin.setShape(rects); } catch (e) { /* not supported here */ }
+      try { c.win.setShape(rects); } catch (e) { /* not supported here */ }
     }
-    if (placement) canvasWin.webContents.send('shell:placement', placement.place);
+    if (c.placement) c.win.webContents.send('shell:placement', c.placement.place);
     if (++tries < 6) setTimeout(fix, tries * 150);
   };
   fix();
 }
-function closeCanvas() { if (canvasWin && !canvasWin.isDestroyed()) canvasWin.destroy(); canvasWin = null; canvasKey = ''; return canvasState(); }
-function canvasState() {
-  const open = !!(canvasWin && !canvasWin.isDestroyed());
-  return { open, visible: open && canvasWin.isVisible(), bounds: open ? canvasWin.getBounds() : null };
+function closeCanvas() {
+  const all = canvasWins; canvasWins = []; canvasKey = '';
+  for (const c of all) if (c.win && !c.win.isDestroyed()) c.win.destroy();
+  sweepWeb();
+  return canvasState();
 }
+function canvasState() {
+  const open = liveWins();
+  return { open: !!open.length, visible: open.some((c) => c.win.isVisible()), windows: open.length, bounds: open.length ? open[0].win.getBounds() : null };
+}
+function hideCanvas() { for (const c of liveWins()) c.win.hide(); }
 function refreshCanvasBounds() {
   if (controlWin) controlWin.webContents.send('shell:displays-changed');
-  if (canvasWin && !canvasWin.isDestroyed()) openCanvas(true);
+  if (liveWins().length) openCanvas(true);
 }
 
 // ------------------------------------------------------------ web page layers (rendered off-screen, drawn on the canvas)
-// The canvas window and the preview each ask for their own pages; a page belongs to the frame that made it and its
-// pictures go back to that frame only.
+// The canvas and the preview each ask for their own pages. A page the preview made goes back to the preview only. A page
+// the canvas made belongs to the canvas as a whole: when it is several windows, its pictures go to every one of them.
 const webs = new Map();   // owner:id -> { win, w, h, owner }
 const frameKey = (f) => f.processId + '.' + f.routingId;
 const alive = (f) => { try { return !!f && !f.detached && !(f.isDestroyed && f.isDestroyed()); } catch (e) { return false; } };
-const webOf = (ev, id) => webs.get(frameKey(ev.senderFrame) + ':' + id);
+const ownerOf = (f) => (liveWins().some((c) => frameKey(c.win.webContents.mainFrame) === frameKey(f)) ? 'canvas' : f);
+const ownerKey = (o) => (o === 'canvas' ? 'canvas' : frameKey(o));
+const ownerAlive = (o) => (o === 'canvas' ? liveWins().length > 0 : alive(o));
+function ownerSend(o, ch, msg) { if (o === 'canvas') for (const c of liveWins()) c.win.webContents.send(ch, msg); else o.send(ch, msg); }
+const webOf = (ev, id) => webs.get(ownerKey(ownerOf(ev.senderFrame)) + ':' + id);
 // pages are drawn at the pixel size they cover on the displays, up to 10240 x 5120 (about 20 million pixels)
 function webSize(width, height) {
   let w = Math.max(160, Math.round(width)), h = Math.max(120, Math.round(height));
   const f = Math.min(1, 10240 / w, 5120 / h, Math.sqrt(2.0e7 / (w * h)));
   return [Math.round(w * f), Math.round(h * f)];
 }
-function createWeb(owner, { id, url, width, height, zoom }) {
-  const key = frameKey(owner) + ':' + id;
+function createWeb(frame, { id, url, width, height, zoom }) {
+  const owner = ownerOf(frame), key = ownerKey(owner) + ':' + id;
   destroyWeb(key);
   const [w, h] = webSize(width, height);
   const win = new BrowserWindow({
@@ -271,7 +307,7 @@ function createWeb(owner, { id, url, width, height, zoom }) {
   // area, and the newest picture of it is sent once the canvas says it has used the last one.
   entry.busy = false; entry.pend = null; entry.img = null; entry.sentAt = 0;
   entry.flush = () => {
-    if (!alive(owner)) { destroyWeb(key); return; }
+    if (!ownerAlive(owner)) { destroyWeb(key); return; }
     if (!entry.pend || !entry.img) return;
     const size = entry.img.getSize();
     let r = entry.full ? { x: 0, y: 0, width: size.width, height: size.height } : entry.pend;
@@ -281,10 +317,10 @@ function createWeb(owner, { id, url, width, height, zoom }) {
     entry.full = false;
     const part = (r.x === 0 && r.y === 0 && r.width === size.width && r.height === size.height) ? entry.img : entry.img.crop(r);
     entry.busy = true; entry.sentAt = Date.now();
-    owner.send('web:frame', { id, W: size.width, H: size.height, x: r.x, y: r.y, w: r.width, h: r.height, data: part.toBitmap() });
+    ownerSend(owner, 'web:frame', { id, W: size.width, H: size.height, x: r.x, y: r.y, w: r.width, h: r.height, data: part.toBitmap() });
   };
   win.webContents.on('paint', (_e, dirty, image) => {
-    if (!alive(owner)) { destroyWeb(key); return; }
+    if (!ownerAlive(owner)) { destroyWeb(key); return; }
     entry.img = image;
     const p = entry.pend;
     entry.pend = !p ? { ...dirty } : (() => { const x0 = Math.min(p.x, dirty.x), y0 = Math.min(p.y, dirty.y); return { x: x0, y: y0, width: Math.max(p.x + p.width, dirty.x + dirty.width) - x0, height: Math.max(p.y + p.height, dirty.y + dirty.height) - y0 }; })();
@@ -298,7 +334,7 @@ function createWeb(owner, { id, url, width, height, zoom }) {
 ipcMain.on('web:ack', (ev, id) => { const e = webOf(ev, id); if (e) { e.busy = false; if (e.pend) e.flush(); } });
 function destroyWeb(key) { const e = webs.get(key); if (e) { try { e.win.destroy(); } catch (err) { /* gone */ } webs.delete(key); } }
 // pages whose frame has gone (the canvas closed, the preview reloaded) are closed too
-function sweepWeb() { for (const [k, e] of [...webs]) if (!alive(e.owner)) destroyWeb(k); }
+function sweepWeb() { for (const [k, e] of [...webs]) if (!ownerAlive(e.owner)) destroyWeb(k); }
 setInterval(sweepWeb, 5000);
 
 // ------------------------------------------------------------ IPC
@@ -307,21 +343,22 @@ ipcMain.handle('shell:openCanvas', () => openCanvas());
 ipcMain.handle('shell:refreshCanvas', () => openCanvas(true));
 ipcMain.handle('shell:closeCanvas', () => closeCanvas());
 ipcMain.handle('shell:canvasState', () => canvasState());
-ipcMain.handle('shell:placement', () => (placement ? placement.place : null));
+ipcMain.handle('shell:placement', (ev) => { const c = liveWins().find((x) => x.win.webContents === ev.sender); return c && c.placement ? c.placement.place : null; });
 // the engine's theme sets the colours of the window's own buttons
 ipcMain.on('shell:titleBar', (_e, o) => {
   if (!controlWin || controlWin.isDestroyed() || !controlWin.setTitleBarOverlay || !o) return;
   const hex = (c) => (/^#[0-9a-f]{6}$/i.test(c) ? c : undefined);
   try { controlWin.setTitleBarOverlay({ color: hex(o.color), symbolColor: hex(o.symbolColor), height: Math.max(24, Math.min(48, +o.height || 34)) }); } catch (e) { /* not on this system */ }
 });
-ipcMain.handle('shell:hideCanvas', () => { if (canvasWin && !canvasWin.isDestroyed()) canvasWin.hide(); if (controlWin) { if (controlWin.isMinimized()) controlWin.restore(); controlWin.show(); controlWin.focus(); } return canvasState(); });
+ipcMain.handle('shell:hideCanvas', () => { hideCanvas(); if (controlWin) { if (controlWin.isMinimized()) controlWin.restore(); controlWin.show(); controlWin.focus(); } return canvasState(); });
 ipcMain.handle('shell:info', () => {
   const nets = [];
   for (const list of Object.values(os.networkInterfaces())) for (const n of list || []) if (n.family === 'IPv4' && !n.internal) nets.push(`http://${n.address}:${srv.port}/control`);
   return { version: app.getVersion(), dataDir: DATA, port: srv.port, lan: srv.host === '0.0.0.0', lanUrls: nets, autoStart: app.getLoginItemSettings().openAtLogin };
 });
 // the canvas window as a video source, for the Live view in the control panel
-ipcMain.handle('shell:canvasSource', () => (canvasWin && !canvasWin.isDestroyed() ? canvasWin.getMediaSourceId() : null));
+// one capture source per canvas window, with where the window is
+ipcMain.handle('shell:canvasSources', () => liveWins().map((c, i) => ({ group: i, id: c.win.getMediaSourceId(), bounds: c.win.getBounds() })));
 ipcMain.handle('shell:setAutoStart', (_e, on) => { app.setLoginItemSettings({ openAtLogin: !!on }); return app.getLoginItemSettings().openAtLogin; });
 ipcMain.handle('shell:openContentFolder', () => shell.openPath(path.join(DATA, 'content')));
 // windows and screens that can be shown on the cube (not the engine's own windows)
@@ -336,7 +373,7 @@ ipcMain.handle('shell:showItem', (_e, rel) => {
 });
 ipcMain.handle('shell:restart', () => { app.relaunch(); app.exit(0); });
 ipcMain.handle('web:create', (ev, o) => createWeb(ev.senderFrame, o));
-ipcMain.handle('web:destroy', (ev, id) => destroyWeb(frameKey(ev.senderFrame) + ':' + id));
+ipcMain.handle('web:destroy', (ev, id) => destroyWeb(ownerKey(ownerOf(ev.senderFrame)) + ':' + id));
 ipcMain.handle('web:resize', (ev, { id, width, height }) => {
   const e = webOf(ev, id); if (!e) return null;
   [e.w, e.h] = webSize(width, height);
@@ -379,7 +416,7 @@ app.whenReady().then(async () => {
   updater = createUpdater({
     dataDir: DATA, appDir: __dirname, bundledEngine: ENGINE, shellVersion: app.getVersion(),
     onState: (st) => { if (controlWin && !controlWin.isDestroyed()) controlWin.webContents.send('update:state', st); },
-    reloadAll: () => { for (const w of [canvasWin, controlWin]) if (w && !w.isDestroyed()) w.webContents.reloadIgnoringCache(); },
+    reloadAll: () => { for (const w of [...liveWins().map((c) => c.win), controlWin]) if (w && !w.isDestroyed()) w.webContents.reloadIgnoringCache(); },
     relaunch: () => { app.relaunch(); app.exit(0); },
     log: (m) => console.log(m),
   });
@@ -395,8 +432,8 @@ app.whenReady().then(async () => {
   // Ctrl+Alt+C hides or shows the canvas, for setups where it covers the screen the control panel is on
   try {
     globalShortcut.register('CommandOrControl+Alt+C', () => {
-      if (!canvasWin || canvasWin.isDestroyed()) return;
-      if (canvasWin.isVisible()) { canvasWin.hide(); if (controlWin) controlWin.focus(); } else canvasWin.showInactive();
+      const open = liveWins(); if (!open.length) return;
+      if (open.some((c) => c.win.isVisible())) { hideCanvas(); if (controlWin) controlWin.focus(); } else for (const c of open) c.win.showInactive();
     });
   } catch (e) { /* taken by another app */ }
 });

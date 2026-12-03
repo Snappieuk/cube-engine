@@ -10,7 +10,7 @@ if (own) contextBridge.exposeInMainWorld('cubeShell', {
   openCanvas: () => ipcRenderer.invoke('shell:openCanvas'),
   closeCanvas: () => ipcRenderer.invoke('shell:closeCanvas'),
   canvasState: () => ipcRenderer.invoke('shell:canvasState'),
-  canvasSource: () => ipcRenderer.invoke('shell:canvasSource'),
+  canvasSources: () => ipcRenderer.invoke('shell:canvasSources'),
   refreshCanvas: () => ipcRenderer.invoke('shell:refreshCanvas'),
   placement: () => ipcRenderer.invoke('shell:placement'),
   onPlacement: (cb) => ipcRenderer.on('shell:placement', (_e, p) => cb(p)),

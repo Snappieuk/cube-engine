@@ -1561,58 +1561,96 @@ document.querySelectorAll('#viewmode button').forEach((b) => b.addEventListener(
 // ------------------------------------------------------------ Live: the canvas window itself, mirrored here
 // For a desk that faces away from the cube: this shows what is really on the screens, and the mouse and keyboard
 // here are passed to the canvas window, the same as using it in person.
-const live = { on: false, stream: null, src: null, bounds: null, timer: 0, down: false, last: null };
+// The canvas can be one window or several (one per group of touching displays). Each window is captured, and the Live
+// view stitches them side by side in their order on the desk, leaving out any unused display between them.
+const live = { on: false, caps: new Map(), down: null, raf: 0 };   // caps: group -> { src, stream, video, bounds, at }
+window.__canvasVideos = {};   // the preview mirrors each window from these
 function liveNote(html) { $('livenote').innerHTML = ''; if (html) $('livenote').append(...html); }
+function dropCap(g) {
+  const c = live.caps.get(g); if (!c) return;
+  if (c.stream) c.stream.getTracks().forEach((t) => t.stop());
+  c.video.srcObject = null; live.caps.delete(g); delete window.__canvasVideos[g];
+}
 async function liveConnect() {
   let st = null; try { st = await window.cubeShell.canvasState(); } catch (e) { /* not ready */ }
-  live.bounds = st && st.bounds;
   if (!st || !st.open) {
-    if (live.stream) { live.stream.getTracks().forEach((t) => t.stop()); live.stream = null; live.src = null; $('livevid').srcObject = null; mirrorVid.srcObject = null; }
+    for (const g of [...live.caps.keys()]) dropCap(g);
     liveNote(['The canvas window is closed.', h('br'), h('button', { onclick: () => $('openout').click() }, 'Open canvas')]);
     return;
   }
-  let id = null; try { id = await window.cubeShell.canvasSource(); } catch (e) { /* older app */ }
-  if (!id) { liveNote(['Update the app to see the canvas here.']); return; }
-  if (id === live.src && live.stream && live.stream.active) { liveNote(null); if ($('livevid').srcObject !== live.stream) $('livevid').srcObject = live.stream; return; }
-  if (live.stream) live.stream.getTracks().forEach((t) => t.stop());
-  try {
-    live.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: id, maxWidth: 3840, maxHeight: 2160, maxFrameRate: 30 } } });
-    live.src = id; liveNote(null);
-    $('livevid').srcObject = live.stream;
-    mirrorVid.srcObject = live.stream; mirrorVid.play().catch(() => {});
-  } catch (e) { live.stream = null; live.src = null; liveNote(['The canvas window could not be shown here.']); }
+  let list = []; try { list = await window.cubeShell.canvasSources(); } catch (e) { /* not ready */ }
+  if (!list || !list.length) { liveNote(['The canvas window could not be shown here.']); return; }
+  for (const g of [...live.caps.keys()]) if (!list.some((x) => x.group === g)) dropCap(g);
+  let failed = false;
+  for (const x of list) {
+    let c = live.caps.get(x.group);
+    if (c && c.src === x.id && c.stream && c.stream.active) { c.bounds = x.bounds; continue; }
+    if (c) dropCap(x.group);
+    c = { src: x.id, bounds: x.bounds, stream: null, video: Object.assign(document.createElement('video'), { muted: true, autoplay: true, playsInline: true }) };
+    try {
+      c.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: x.id, maxWidth: 3840, maxHeight: 2160, maxFrameRate: 30 } } });
+      c.video.srcObject = c.stream; c.video.play().catch(() => {});
+      live.caps.set(x.group, c); window.__canvasVideos[x.group] = c.video;
+    } catch (e) { failed = true; }
+  }
+  // side by side in their order on the desk, keeping their heights and vertical offsets
+  let x0 = 0; const top = Math.min(...[...live.caps.values()].map((c) => c.bounds.y));
+  for (const c of [...live.caps.values()].sort((a, b) => a.bounds.x - b.bounds.x)) { c.at = [x0, c.bounds.y - top]; x0 += c.bounds.width; }
+  liveNote(failed && !live.caps.size ? ['The canvas window could not be shown here.'] : null);
 }
-// the same capture feeds the preview, which shows it in place of its own copy of the content
-const mirrorVid = document.createElement('video');
-mirrorVid.muted = true; mirrorVid.playsInline = true; mirrorVid.autoplay = true;
-window.__canvasVideo = mirrorVid;
+function liveSize() {
+  let w = 0, hh = 0;
+  for (const c of live.caps.values()) if (c.at) { w = Math.max(w, c.at[0] + c.bounds.width); hh = Math.max(hh, c.at[1] + c.bounds.height); }
+  return [w, hh];
+}
+function liveDraw() {
+  live.raf = 0;
+  if (!live.on) return;
+  const cv = $('livecv'), box = $('pvlive'), [W, H] = liveSize();
+  if (W && H) {
+    const k = Math.min(box.clientWidth / W, box.clientHeight / H), dpr = devicePixelRatio;
+    const cw = Math.round(W * k), chh = Math.round(H * k);
+    if (cv.width !== cw * dpr || cv.height !== chh * dpr) { cv.width = cw * dpr; cv.height = chh * dpr; cv.style.width = cw + 'px'; cv.style.height = chh + 'px'; }
+    const x = cv.getContext('2d');
+    x.fillStyle = '#000'; x.fillRect(0, 0, cv.width, cv.height);
+    for (const c of live.caps.values()) if (c.at && c.video.readyState >= 2) x.drawImage(c.video, c.at[0] * k * dpr, c.at[1] * k * dpr, c.bounds.width * k * dpr, c.bounds.height * k * dpr);
+  }
+  live.raf = requestAnimationFrame(liveDraw);
+}
 function liveView(on) {
   live.on = on;
   $('pvlive').hidden = !on;
-  if (on) { liveConnect(); setTimeout(() => $('pvlive').focus(), 50); }
+  if (on) { liveConnect(); if (!live.raf) live.raf = requestAnimationFrame(liveDraw); setTimeout(() => $('pvlive').focus(), 50); }
 }
-// the capture runs whenever the canvas window is open, so the preview can mirror it
+// the captures run whenever the canvas is open, so the preview can mirror it
 setInterval(liveConnect, 2000);
-// a point on the video, in the canvas window's own pixels
+// a point on the Live view: which canvas window it is over, and where in that window's own pixels
 function livePoint(e) {
-  const v = $('livevid'), r = v.getBoundingClientRect(), vw = v.videoWidth, vh = v.videoHeight, b = live.bounds;
-  if (!vw || !vh || !b) return null;
-  const k = Math.min(r.width / vw, r.height / vh), w = vw * k, hh = vh * k, x0 = r.left + (r.width - w) / 2, y0 = r.top + (r.height - hh) / 2;
-  const u = (e.clientX - x0) / w, v2 = (e.clientY - y0) / hh;
-  if (u < 0 || u > 1 || v2 < 0 || v2 > 1) return null;
-  return [u * b.width, v2 * b.height, 1 / k * b.width / vw];
+  const cv = $('livecv'), r = cv.getBoundingClientRect(), [W] = liveSize();
+  if (!W || !r.width) return null;
+  const k = r.width / W, px = (e.clientX - r.left) / k, py = (e.clientY - r.top) / k;
+  for (const [g, c] of live.caps) {
+    if (!c.at || px < c.at[0] || px > c.at[0] + c.bounds.width || py < c.at[1] || py > c.at[1] + c.bounds.height) continue;
+    return { group: g, x: px - c.at[0], y: py - c.at[1], k: 1 / k };
+  }
+  return null;
 }
 function liveSend(type, e, extra = {}) {
-  const p = livePoint(e); if (!p) return;
-  chan.postMessage({ t: 'cpointer', type, x: p[0], y: p[1], button: e.button || 0, buttons: e.buttons || 0, mx: (e.movementX || 0) * p[2], my: (e.movementY || 0) * p[2], ...extra });
+  let p = livePoint(e);
+  // a drag that started over one window stays with it
+  if (live.down && (!p || p.group !== live.down.group)) { const c = live.caps.get(live.down.group), r = $('livecv').getBoundingClientRect(), k = r.width / liveSize()[0]; if (c) p = { group: live.down.group, x: (e.clientX - r.left) / k - c.at[0], y: (e.clientY - r.top) / k - c.at[1], k: 1 / k }; }
+  if (!p) return;
+  if (type === 'down') live.down = p;
+  if (type === 'up') live.down = null;
+  chan.postMessage({ t: 'cpointer', group: p.group, type, x: p.x, y: p.y, button: e.button || 0, buttons: e.buttons || 0, mx: (e.movementX || 0) * p.k, my: (e.movementY || 0) * p.k, ...extra });
 }
 {
-  const el = $('pvlive'), vid = $('livevid');
-  vid.addEventListener('pointerdown', (e) => { e.preventDefault(); el.focus(); vid.setPointerCapture(e.pointerId); live.down = true; liveSend('down', e); });
-  vid.addEventListener('pointermove', (e) => liveSend('move', e));
-  vid.addEventListener('pointerup', (e) => { live.down = false; liveSend('up', e, { buttons: 0 }); });
-  vid.addEventListener('wheel', (e) => { e.preventDefault(); liveSend('wheel', e, { deltaY: e.deltaY }); }, { passive: false });
-  vid.addEventListener('contextmenu', (e) => e.preventDefault());
+  const el = $('pvlive'), cv = $('livecv');
+  cv.addEventListener('pointerdown', (e) => { e.preventDefault(); el.focus(); cv.setPointerCapture(e.pointerId); liveSend('down', e); });
+  cv.addEventListener('pointermove', (e) => liveSend('move', e));
+  cv.addEventListener('pointerup', (e) => liveSend('up', e, { buttons: 0 }));
+  cv.addEventListener('wheel', (e) => { e.preventDefault(); liveSend('wheel', e, { deltaY: e.deltaY }); }, { passive: false });
+  cv.addEventListener('contextmenu', (e) => e.preventDefault());
   const key = (e, type) => {
     if (e.ctrlKey && ['s', 'z', 'y'].includes(e.key.toLowerCase())) return;   // the control panel's own shortcuts still work
     e.preventDefault(); e.stopPropagation();
@@ -2346,7 +2384,7 @@ function renderHeader() {
   const ok = outputOpen();
   const pill = $('outstatus');
   if (!ok) { pill.className = 'pill off'; pill.textContent = 'Canvas closed'; }
-  else { pill.className = 'pill ok'; pill.textContent = status.hidden || shellHidden ? 'Canvas hidden. Open canvas shows it' : `Canvas window open, ${status.outRes[0]}×${status.outRes[1]}, ${status.fps} fps`; }
+  else { pill.className = 'pill ok'; pill.textContent = status.hidden || shellHidden ? 'Canvas hidden. Open canvas shows it' : (status.windows > 1 ? `Canvas open in ${status.windows} windows, ${status.fps} fps` : `Canvas window open, ${status.outRes[0]}×${status.outRes[1]}, ${status.fps} fps`); }
   // one button: Open canvas when it is closed or hidden, Close canvas when it is showing
   $('openout').hidden = ok && !(status.hidden || shellHidden);
   $('closeout').hidden = !ok;
@@ -2479,10 +2517,14 @@ function slideRenderWidth() {
   for (const n of rg.names) { const px = surfacePx(cfg, n), c = rg.geo[n].canvas; w = Math.max(w, px[0] / Math.max(0.01, c[2])); }
   return Math.round(Math.min(12000, Math.max(1920, w)));
 }
+// a PDF, or a presentation drawn here, becomes a folder of slide pictures
 async function pdfToSlides(pdfData, name, placeAs) {
   const { renderPdf } = await loadMod('/engine/pdfrender.js');
+  return deckToSlides(renderPdf, pdfData, name, placeAs);
+}
+async function deckToSlides(render, data, name, placeAs) {
   const { folder } = await upload('slides', name, '', '&dir=1');
-  const res = await renderPdf(pdfData, slideRenderWidth(), async (blob, i, n) => {
+  const res = await render(data, slideRenderWidth(), async (blob, i, n) => {
     impStatus(`${name}: slide ${i + 1} of ${n}…`);
     await upload(folder, String(i + 1).padStart(3, '0') + '.jpg', blob);
   });
@@ -2494,7 +2536,7 @@ async function importFiles(list) {
   const files = [...list];
   if (!files.length) return;
   $('addmenu').hidden = true;
-  const added = [], problems = [];
+  const added = [], problems = [], drawnHere = [];
   // a glTF or OBJ arrives with its textures and .bin/.mtl files: keep them together in one folder
   const modelMain = files.find((f) => ['.gltf', '.obj'].includes(extOf(f.name)));
   let modelDir = null;
@@ -2515,15 +2557,20 @@ async function importFiles(list) {
       } else if (ext === '.pdf') {
         added.push((await pdfToSlides(await f.arrayBuffer(), baseOf(name))).id);
       } else if (PPT_EXT.includes(ext)) {
-        impStatus(`${name}: opening in PowerPoint…`);
+        // PowerPoint (or LibreOffice) when this PC has it, as that matches the original exactly.
+        // Without either, a .pptx is drawn here instead.
+        impStatus(`${name}: opening the presentation…`);
         const r = await fetch('/api/convert?name=' + encodeURIComponent(name), { method: 'POST', body: f });
-        if (!r.ok) {
+        if (r.ok) added.push((await pdfToSlides(await r.arrayBuffer(), baseOf(name))).id);
+        else {
           let m = 'Could not convert this presentation.'; try { m = (await r.json()).error || m; } catch (e) { /* ignore */ }
-          // no PowerPoint or LibreOffice on this PC: say what to do instead, without the technical detail
-          if (/PowerPoint or LibreOffice/.test(m)) m = 'PowerPoint isn\'t installed on this PC, so presentations can\'t be turned into slides here. Open the file in PowerPoint Online (office.com) or Google Slides, download it as a PDF, and add the PDF instead.';
-          throw new Error(m);
+          if (!/PowerPoint or LibreOffice/.test(m)) throw new Error(m);
+          if (!['.pptx', '.pptm', '.ppsx', '.potx'].includes(ext)) throw new Error('Older PowerPoint files (.ppt) need PowerPoint on this PC. Save it as .pptx or as a PDF and add that instead.');
+          impStatus(`${name}: PowerPoint isn't on this PC, so the slides are being drawn here…`);
+          const { renderPptx } = await loadMod('/engine/pptxrender.js');
+          const d = await deckToSlides(renderPptx, await f.arrayBuffer(), baseOf(name));
+          added.push(d.id); drawnHere.push(name);
         }
-        added.push((await pdfToSlides(await r.arrayBuffer(), baseOf(name))).id);
       } else if (ext === '.html' || ext === '.htm') {
         const text = await f.text();
         // pages that draw a 360 picture (the Igloo games) go in the 360 folder, cube builds in theirs
@@ -2536,7 +2583,8 @@ async function importFiles(list) {
   }
   await loadLibrary();
   if (problems.length) impStatus(problems.join('  '), true);
-  else impStatus(added.length === 1 ? 'Added to the library and shown on the canvas.' : `Added ${added.length} items to the library.`);
+  else impStatus((added.length === 1 ? 'Added to the library and shown on the canvas.' : `Added ${added.length} items to the library.`)
+    + (drawnHere.length ? ' PowerPoint isn\'t on this PC, so the slides were drawn by Engine³. Fonts and effects may look slightly different from PowerPoint.' : ''));
   if (added.length === 1) { const it = library.find((x) => x.id === added[0]); if (it) addItem(it); }
 }
 async function saveLink(url, name, rename = false) {

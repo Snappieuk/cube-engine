@@ -30,6 +30,12 @@ const MASTER = !PREVIEW;   // the canvas window
 const SHELL = MASTER && !!(window.cubeShell && window.cubeShell.isShell);
 // web pages are drawn off-screen by the app and arrive as pictures, in the canvas and in the preview alike
 const WEB = !!(window.cubeShell && window.cubeShell.webCreate);
+// When the assigned displays don't all touch (an unused display between them), the canvas is one window per group of
+// touching displays. The lead window holds the main screen: it plays the sound, reports to the control panel, keeps
+// the web pages and the walking position. The others draw their own screens from the same layers and follow it.
+const GROUP = +Q.get('group') || 0;
+const SPLIT = MASTER && Q.get('split') === '1';
+const LEAD = MASTER && Q.get('lead') !== '0';
 let cfg = mergeConfig({});
 const $ = (id) => document.getElementById(id);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -558,8 +564,9 @@ let layoutAt = null;   // where the window was when the surfaces were placed
 // where each display sits inside the canvas window, from the app (null in a normal window)
 let placement = null;
 if (SHELL && ROLE === 'span') {
-  window.cubeShell.onPlacement((p) => { if (JSON.stringify(p) !== JSON.stringify(placement)) { placement = p; resize(); } });
-  window.cubeShell.placement().then((p) => { if (p) { placement = p; resize(); } });
+  // a page shown directly may belong to another window once the screens are known, so the layers are looked at again
+  window.cubeShell.onPlacement((p) => { if (JSON.stringify(p) !== JSON.stringify(placement)) { placement = p; resize(); setLayers(defs); } });
+  window.cubeShell.placement().then((p) => { if (p) { placement = p; resize(); setLayers(defs); } });
 }
 let scale = 1;
 const NOROT = () => ({ ...cfg, rot: {}, flip: {} });
@@ -723,6 +730,18 @@ function pageMode(d) {
   const v = d.view || (d.display === 'direct' ? 'flat' : d.display === 'mapped' ? '360' : '');
   return v === 'flat' ? 'game' : v === '360' ? '360' : surrounds() ? '360' : 'game';
 }
+// A page shown directly is one frame, so with several canvas windows it lives in the window whose screen holds most of it
+function ownsDirect(d) {
+  if (!SPLIT || !d.rect) return true;
+  const geo = rigOf(cfg).geo, [x, y, w, h] = d.rect;
+  let best = null, most = 0;
+  for (const n of rigNames(cfg)) {
+    const c = geo[n] && geo[n].canvas; if (!c) continue;
+    const a = Math.max(0, Math.min(x + w, c[0] + c[2]) - Math.max(x, c[0])) * Math.max(0, Math.min(y + h, c[1] + c[3]) - Math.max(y, c[1]));
+    if (a > most) { most = a; best = n; }
+  }
+  return !best || !placement || !!placement[best];
+}
 function directMode(d) {
   const m = pageMode(d);
   if (!m || m === '360') return false;
@@ -808,10 +827,10 @@ function soundLevel() {
   return sound.level;
 }
 const visualFps = () => (PREVIEW && canvasOpen() ? 10 : 30);
-function srcKey(d) { return [d.type === 'visual' ? 'vis-' + ((d.visual || {}).fill || 'room') : '', pageMode(d), directMode(d) ? 'direct' : '', d.type === 'auto' || d.type === 'pano' || d.type === 'flat' ? 'media' : d.type, d.src, d.url, (d.files || []).join('|'), d.media, d.yt, d.type === 'web' ? (d.as === 'pano' ? 'pano' + (d.res || '') : 'flat') : ''].join('#'); }
+function srcKey(d) { return [d.type === 'visual' ? 'vis-' + ((d.visual || {}).fill || 'room') : '', pageMode(d), directMode(d) ? (ownsDirect(d) ? 'direct' : 'away') : '', d.type === 'auto' || d.type === 'pano' || d.type === 'flat' ? 'media' : d.type, d.src, d.url, (d.files || []).join('|'), d.media, d.yt, d.type === 'web' ? (d.as === 'pano' ? 'pano' + (d.res || '') : 'flat') : ''].join('#'); }
 // a short message in the middle of the main screen (canvas only)
 function toast(msg, ms = 2500) {
-  if (PREVIEW) return;
+  if (PREVIEW || !LEAD) return;
   const el = $('toast');
   const v = visible.find((x) => x.name === rigMaster(cfg)) || visible[0];
   if (v) { el.style.left = (v.rect.x + v.rect.w / 2) + 'px'; el.style.top = (v.rect.y + v.rect.h * 0.82) + 'px'; }
@@ -833,7 +852,7 @@ function disposeRt(r) {
   if (r.tex) r.tex.dispose();
   if (r.slides) r.slides.texs.forEach((t) => t && t.dispose && t.dispose());
   if (r.iframe) r.iframe.remove();
-  if (r.web) { window.cubeShell.webDestroy(r.id); r.web = null; }
+  if (r.web) { if (!SPLIT || LEAD) window.cubeShell.webDestroy(r.id); r.web = null; }
   if (r.pivot) { r.pivot.parent && r.pivot.parent.remove(r.pivot); r.pivot.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
   dirty = true;
 }
@@ -861,6 +880,8 @@ async function createRt(d) {
     } else if (d.type === 'camera' || d.type === 'screen') {
       await createLive(d, r);
       if (r.dead) return;
+    } else if (d.type === 'web' && directMode(d) && !ownsDirect(d)) {
+      r.kind = 'none'; r.loaded = true;   // another canvas window shows this page
     } else if (d.type === 'web' && directMode(d)) {
       r.direct = true; r.kind = 'flat';
       r.iframe = makeFrame(pageUrl(d), 'web'); r.iframe.classList.add('direct'); hookDirectFrame(r.iframe);
@@ -875,7 +896,8 @@ async function createRt(d) {
       r.web = { w: pw, h: ph, url: pageUrl(d), zoom: d.zoom || 100 };
       r.tex = makeWebTexture(pw, ph);
       r.aspect = pw / ph; r.kind = 'flat'; r.swap = 1;
-      await window.cubeShell.webCreate({ id: d.id, url: r.web.url, width: pw, height: ph, zoom: r.web.zoom / 100 });
+      // with several canvas windows the lead makes the page and the app sends its pictures to all of them
+      if (!SPLIT || LEAD) await window.cubeShell.webCreate({ id: d.id, url: r.web.url, width: pw, height: ph, zoom: r.web.zoom / 100 });
       r.loaded = true;
     } else if (d.type === 'cube' && !buildsFit(cfg)) {
       throw new Error('Cube builds were made for the older one-wall layout and do not run on this setup yet.');
@@ -1326,7 +1348,8 @@ const previewBorn = performance.now();
 const canvasOpen = () => canvasSeen > 0 && performance.now() - canvasSeen < 10000;
 // ---- the mirror: while the canvas window is open, the preview shows the canvas window itself (captured by the control
 // panel), cut back into its surfaces and turned the right way up. Then every kind of content looks the same here as on the screens.
-let canvasLayout = null, mirrorTex = null;
+const canvasLayouts = new Map();   // canvas window group -> { win, vis }
+const mirrorTex = new Map();
 const mirrorMat = new THREE.ShaderMaterial({
   uniforms: { uTex: { value: null }, uRect: { value: new THREE.Vector4(0, 0, 1, 1) }, uQ0: { value: new THREE.Vector2() }, uQ1: { value: new THREE.Vector2() }, uQ2: { value: new THREE.Vector2() }, uQ3: { value: new THREE.Vector2() } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
@@ -1338,14 +1361,22 @@ const mirrorMat = new THREE.ShaderMaterial({
   depthTest: false, depthWrite: false,
 });
 const mirrorQuad = new FullScreenQuad(mirrorMat);
-// the control panel captures the canvas window; the preview plays the same stream in its own video element
-const mirrorEl = PREVIEW ? Object.assign(document.createElement('video'), { muted: true, autoplay: true, playsInline: true }) : null;
-function mirrorVideo() {
-  if (!PREVIEW || !canvasOpen() || !canvasLayout) return null;
-  let src = null; try { src = window.parent.__canvasVideo && window.parent.__canvasVideo.srcObject; } catch (e) { return null; }
+// The control panel captures each canvas window; the preview plays the same streams in its own video elements.
+// True while there is a capture to show.
+const mirrorEls = new Map();   // group -> video
+function mirrorEl(g) {
+  let src = null; try { const c = window.parent.__canvasVideos; src = c && c[g] && c[g].srcObject; } catch (e) { return null; }
   if (!src) return null;
-  if (mirrorEl.srcObject !== src) { mirrorEl.srcObject = src; mirrorEl.play().catch(() => {}); }
-  return mirrorEl.readyState >= 2 && mirrorEl.videoWidth ? mirrorEl : null;
+  let el = mirrorEls.get(g);
+  if (!el) { el = Object.assign(document.createElement('video'), { muted: true, autoplay: true, playsInline: true }); mirrorEls.set(g, el); }
+  if (el.srcObject !== src) { el.srcObject = src; el.play().catch(() => {}); }
+  return el.readyState >= 2 && el.videoWidth ? el : null;
+}
+function mirrorVideo() {
+  if (!PREVIEW || !canvasOpen() || !canvasLayouts.size) return false;
+  let any = false;
+  for (const g of canvasLayouts.keys()) if (mirrorEl(g)) any = true;
+  return any;
 }
 // where each corner of the upright surface ended up inside its region on the canvas, after the screen's turn and flip
 function mirrorCorners(n) {
@@ -1358,11 +1389,14 @@ function mirrorCorners(n) {
   order.forEach((s, i) => { Q[s] = R[i]; });
   return Q;
 }
-function drawMirror(n, v) {
-  const L = canvasLayout.vis.get(n); if (!L) return false;
-  if (!mirrorTex) { mirrorTex = new THREE.VideoTexture(v); mirrorTex.minFilter = THREE.LinearFilter; mirrorTex.generateMipmaps = false; mirrorTex.colorSpace = THREE.NoColorSpace; }
-  const [W, H] = canvasLayout.win, u = mirrorMat.uniforms, Q = mirrorCorners(n);
-  u.uTex.value = mirrorTex; u.uRect.value.set(L[0] / W, L[1] / H, L[2] / W, L[3] / H);
+function drawMirror(n) {
+  let g = null, L = null;
+  for (const [k, lay] of canvasLayouts) if (lay.vis.has(n)) { g = k; L = lay; break; }
+  const v = g === null ? null : mirrorEl(g); if (!v) return false;
+  let tex = mirrorTex.get(g);
+  if (!tex || tex.image !== v) { if (tex) tex.dispose(); tex = new THREE.VideoTexture(v); tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.colorSpace = THREE.NoColorSpace; mirrorTex.set(g, tex); }
+  const R = L.vis.get(n), [W, H] = L.win, u = mirrorMat.uniforms, Q = mirrorCorners(n);
+  u.uTex.value = tex; u.uRect.value.set(R[0] / W, R[1] / H, R[2] / W, R[3] / H);
   u.uQ0.value.fromArray(Q[0]); u.uQ1.value.fromArray(Q[1]); u.uQ2.value.fromArray(Q[2]); u.uQ3.value.fromArray(Q[3]);
   mirrorQuad.render(renderer);
   return true;
@@ -1555,7 +1589,7 @@ function setLayers(newDefs) {
       if ((d.type === 'text' || d.type === 'colour') && r.loaded && r.genKey !== genKey(d)) drawGenerated(d, r);
       if ((d.type === 'camera' || d.type === 'screen') && r.loaded) r.kind = d.as === 'pano' ? 'pano' : 'flat';
       if (d.type === 'youtube' && r.loaded) r.kind = (r.yt && r.yt.ad) || d.as === 'flat' ? 'flat' : 'pano';
-      if (r.web && r.loaded) {
+      if (r.web && r.loaded && (!SPLIT || LEAD)) {
         const [pw, ph] = webPageSize(d);
         if ((d.zoom || 100) !== r.web.zoom) { r.web.zoom = d.zoom || 100; window.cubeShell.webZoom(d.id, r.web.zoom / 100); }
         if (Math.abs(pw / ph - r.web.w / r.web.h) / (r.web.w / r.web.h) > 0.06 || Math.abs(pw - r.web.w) / r.web.w > 0.15) {
@@ -1604,7 +1638,7 @@ function makeWebTexture(w, h) {
 }
 if (WEB) {
   // each frame is acknowledged once used, so the app only sends the next one then (nothing queues up)
-  const ack = (id) => { if (window.cubeShell.webAck) window.cubeShell.webAck(id); };
+  const ack = (id) => { if (window.cubeShell.webAck && (!SPLIT || LEAD)) window.cubeShell.webAck(id); };
   window.cubeShell.onWebFrame((f) => {
     ack(f.id);
     const r = rt.get(f.id);
@@ -1782,7 +1816,7 @@ if (MASTER) {
     const dx = e.movementX || 0, dy = e.movementY || 0;
     // like a first-person game: mouse right looks right, mouse up looks up (the opposite of dragging the picture)
     if (r.kind === 'pano') sendEdit(d.id, { yaw: (((d.yaw || 0) + dx * 0.1 + 540) % 360) - 180, pitch: clamp((d.pitch || 0) - dy * 0.07, -60, 60) });
-    else commands.spin({ id: d.id, dyaw: -dx * 0.004, dpitch: -dy * 0.003 });
+    else share('spin', { id: d.id, dyaw: -dx * 0.004, dpitch: -dy * 0.003 });
     // hovering: the page sees the pointer at the crosshair
     const now = performance.now();
     if (now - look.last > 33) { look.last = now; const a = atCross(); if (a) forwardToFrame(a.pg.r.page.frame, { type: 'move', ...a.q, buttons: e.buttons }); }
@@ -1876,7 +1910,7 @@ if (MASTER) {
       const d = defs.find((z) => z.id === cvDrag.id), r = rt.get(cvDrag.id);
       if (!d || !r) return;
       if (r.kind === 'pano') sendEdit(d.id, { yaw: (((d.yaw || 0) - dx * 0.12 + 540) % 360) - 180, pitch: clamp((d.pitch || 0) + dy * 0.08, -45, 45) });
-      else commands.spin({ id: d.id, dyaw: dx * 0.004, dpitch: dy * 0.003 });
+      else share('spin', { id: d.id, dyaw: dx * 0.004, dpitch: dy * 0.003 });
     }
     document.body.style.cursor = 'grabbing';
   });
@@ -1918,7 +1952,7 @@ if (MASTER) {
       return;
     }
     const t = turnTarget();
-    if (t && rt.get(t.id).kind === 'model') commands.spin({ id: t.id, dzoom: e.deltaY * 0.002 });
+    if (t && rt.get(t.id).kind === 'model') share('spin', { id: t.id, dzoom: e.deltaY * 0.002 });
   }, { passive: true });
 }
 
@@ -2035,9 +2069,12 @@ function applyNav() {
   else { world.matrix.copy(new THREE.Matrix4().makeRotationY(nav.yaw).setPosition(nav.pos)).invert(); skyGroup.rotation.y = -nav.yaw; }
   world.matrixWorldNeedsUpdate = true;
 }
+// run a command here and, when the canvas is several windows, in the others too
+function share(name, m) { commands[name](m); if (SPLIT) chan.postMessage({ t: name, ...m }); }
 let gpButtons = [];
 function readGamepad() {
   const out = { fwd: 0, strafe: 0, turn: 0, rise: 0, spinX: 0, spinY: 0 };
+  if (!LEAD) return out;   // the others follow the lead's position
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
   const p = [...pads].find((x) => x && x.connected);
   if (!p) return out;
@@ -2047,7 +2084,7 @@ function readGamepad() {
   const lt = p.buttons[6] ? p.buttons[6].value : 0, rt2 = p.buttons[7] ? p.buttons[7].value : 0;
   out.rise = rt2 - lt;
   const pressed = p.buttons.map((b) => b.pressed);
-  if (pressed[0] && !gpButtons[0]) { const t = topModel(); if (t) commands.resetView({ id: t.id }); }
+  if (pressed[0] && !gpButtons[0]) { const t = topModel(); if (t) share('resetView', { id: t.id }); }
   gpButtons = pressed;
   return out;
 }
@@ -2153,6 +2190,9 @@ let statusAt = 0;
 function postStatus() {
   if (!MASTER) return;
   statusAt = performance.now();
+  // every canvas window says where its screens are, so the preview can mirror each one from its own capture
+  chan.postMessage({ t: 'cvlayout', group: GROUP, win: [innerWidth, innerHeight], vis: visible.map((v) => [v.name, v.rect.x, v.rect.y, v.rect.w, v.rect.h]) });
+  if (!LEAD) return;
   const layers = {};
   for (const d of defs) {
     const r = rt.get(d.id);
@@ -2167,12 +2207,11 @@ function postStatus() {
     };
   }
   chan.postMessage({
-    t: 'status', role: ROLE, layers, test: testOn,
+    t: 'status', role: ROLE, layers, test: testOn, windows: +Q.get('windows') || 1,
     outRes: [Math.round(innerWidth * devicePixelRatio), Math.round(innerHeight * devicePixelRatio)],
     hidden: document.visibilityState === 'hidden',
     render: renderer.getSize(new THREE.Vector2()).toArray(), fps: Math.round(fpsNow), perf: cfg.perf,
     gamepad: !!([...(navigator.getGamepads ? navigator.getGamepads() : [])].find((p) => p && p.connected)),
-    win: [innerWidth, innerHeight], vis: visible.map((v) => [v.name, v.rect.x, v.rect.y, v.rect.w, v.rect.h]),
   });
 }
 function setConfig(c) {
@@ -2208,8 +2247,8 @@ function layerCmd(m) {
     case 'seek': if (v && isFinite(m.time)) v.currentTime = Math.max(0, m.time); break;
     case 'restart': if (v) { v.currentTime = 0; v.play().catch(() => {}); } break;
     case 'mute': r.userMuted = !!m.on; if (v) v.muted = !!m.on; break;
-    case 'nav': if (r.web) window.cubeShell.webNav(r.id, m.action, m.url); break;
-    case 'reload': if (r.web) window.cubeShell.webNav(r.id, 'reload'); else if (r.direct && r.iframe) { try { r.iframe.contentWindow.location.reload(); } catch (e) { r.iframe.src = r.iframe.src; } } else if (r.page && r.page.frame) { try { r.page.frame.contentWindow.location.reload(); } catch (e) { r.page.frame.src = r.page.frame.src; } } break;
+    case 'nav': if (r.web && (!SPLIT || LEAD)) window.cubeShell.webNav(r.id, m.action, m.url); break;
+    case 'reload': if (r.web) { if (!SPLIT || LEAD) window.cubeShell.webNav(r.id, 'reload'); } else if (r.direct && r.iframe) { try { r.iframe.contentWindow.location.reload(); } catch (e) { r.iframe.src = r.iframe.src; } } else if (r.page && r.page.frame) { try { r.page.frame.contentWindow.location.reload(); } catch (e) { r.page.frame.src = r.page.frame.src; } } break;
     case 'slide': if (r.slides) gotoSlide(r, m.index !== undefined ? m.index : r.slides.index + (m.delta || 0)); break;
     default: break;
   }
@@ -2258,10 +2297,11 @@ const commands = {
     pointAt(m, p);
   },
   // the Live view in the control panel: a point in this window's own pixels
-  cpointer: (m) => { if (!MASTER) return; pointAt(m, [+m.x || 0, +m.y || 0]); },
+  gsync: (m) => takeSync(m),
+  cpointer: (m) => { if (!MASTER || (m.group || 0) !== GROUP) return; pointAt(m, [+m.x || 0, +m.y || 0]); },
   // keys from the network remote, played here as if typed on this PC
   rkey: (m) => {
-    if (m.to === 'preview' ? !PREVIEW : !MASTER) return;
+    if (m.to === 'preview' ? !PREVIEW : !LEAD) return;
     const type = m.type === 'up' ? 'keyup' : 'keydown';
     const kc = { ' ': 32, Enter: 13, Backspace: 8, Escape: 27, Tab: 9, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 }[m.key] || (m.key.length === 1 ? m.key.toUpperCase().charCodeAt(0) : 0);
     const ev = { key: m.key, code: m.code || '', keyCode: kc, location: 0, repeat: false };
@@ -2279,8 +2319,9 @@ const commands = {
     dispatchEvent(k);
   },
   mapMode: (m) => { mapping.on = !!m.on; mapping.tool = m.tool === 'mask' ? 'mask' : 'pins'; mapping.focus = Array.isArray(m.focus) ? m.focus : m.focus ? [m.focus] : null; mapping.key = m.key || (mapping.focus && mapping.focus[0]); mapping.label = m.label || ''; mapping.wizard = !!m.wizard; if (mapping.on) { clearTimeout(cursorT); document.body.style.cursor = mapping.wizard ? 'default' : 'crosshair'; } testOn = mapping.on ? true : !!m.test; overlayKey = ''; dirty = true; if (MASTER) postStatus(); },
-  canvasBye: () => { if (PREVIEW) canvasSeen = 0; },
-  status: (m) => { if (PREVIEW) { if (m.role === 'span' || m.role === 'main') { canvasSeen = performance.now(); if (m.win && m.vis) canvasLayout = { win: m.win, vis: new Map(m.vis.map(([n, x, y, w, h]) => [n, [x, y, w, h]])) }; } } },
+  canvasBye: () => { if (PREVIEW) { canvasSeen = 0; canvasLayouts.clear(); } },
+  status: (m) => { if (PREVIEW && (m.role === 'span' || m.role === 'main')) canvasSeen = performance.now(); },
+  cvlayout: (m) => { if (PREVIEW) canvasLayouts.set(m.group || 0, { win: m.win, vis: new Map(m.vis.map(([n, x, y, w, h]) => [n, [x, y, w, h]])) }); },
   cfg: (m) => { const wasLook = cfg.lookMode; const was = cfg.canvasMouse; setConfig(m.cfg);
     if (MASTER && wasLook && wasLook !== cfg.lookMode) { if (cfg.lookMode === 'drag' && document.pointerLockElement) document.exitPointerLock(); toast(cfg.lookMode === 'drag' ? 'Drag to look around' : 'Click to lock the mouse, Esc to unlock it'); } if (MASTER && was && was !== cfg.canvasMouse) toast(cfg.canvasMouse === 'arrange' ? 'Arrange: drag to move, scroll to resize' : 'Interact: clicks go to the content'); },
   state: (m) => setLayers(m.layers || []),
@@ -2359,15 +2400,22 @@ addEventListener('keydown', (e) => {
   if (fp) { forwardKey(fp.r.page.frame, e, 'keydown'); if (!['F11', 'F5'].includes(e.key)) e.preventDefault(); return; }
   const k = e.key.toLowerCase();
   if (!MASTER) return;
+  if (!LEAD) { e.preventDefault(); chan.postMessage({ t: 'rkey', to: 'canvas', type: 'down', key: e.key, code: e.code }); return; }
   if (k === 'm') { chan.postMessage({ t: 'mouseMode', mode: arranging() ? 'interact' : 'arrange' }); return; }
-  if (k === 't') { testOn = !testOn; placeFrames(); postStatus(); dirty = true; return; }
+  if (k === 't') { commands.test({ on: !testOn }); if (SPLIT) chan.postMessage({ t: 'test', on: testOn }); return; }
   if (k === ' ') { e.preventDefault(); togglePlay(); return; }
   if (['pagedown', 'pageup', 'arrowright', 'arrowleft'].includes(k) && !(topModel() && modelOpts(topModel()).mode === 'walk')) {
     e.preventDefault(); chan.postMessage({ t: 'canvasKey', dir: k === 'pagedown' || k === 'arrowright' ? 1 : -1 }); return;
   }
   keys.add(k); keyNav();
 });
-addEventListener('keyup', (e) => { if (!MASTER) return; { const dp = !PREVIEW && !arranging() && frontDirect(); if (dp) { forwardKey(dp, e, 'keyup'); return; } } { const fp = !PREVIEW && frontPage(); if (fp) { forwardKey(fp.r.page.frame, e, 'keyup'); return; } } keys.delete(e.key.toLowerCase()); keyNav(); });
+addEventListener('keyup', (e) => {
+  if (!MASTER) return;
+  { const dp = !arranging() && frontDirect(); if (dp) { forwardKey(dp, e, 'keyup'); return; } }
+  { const fp = frontPage(); if (fp) { forwardKey(fp.r.page.frame, e, 'keyup'); return; } }
+  if (!LEAD) { chan.postMessage({ t: 'rkey', to: 'canvas', type: 'up', key: e.key, code: e.code }); return; }
+  keys.delete(e.key.toLowerCase()); keyNav();
+});
 function keyNav() {
   const t = topModel(); if (!t || modelOpts(t).mode !== 'walk') return;
   const has = (...a) => a.some((x) => keys.has(x));
@@ -2722,8 +2770,7 @@ function frame(now) {
     renderer.setViewport(r.x, glY, r.w, r.h); renderer.setScissor(r.x, glY, r.w, r.h);
     renderer.clear();
     const cutIt = () => { if (complexSurface(n) || rigOf(cfg).geo[n].cut) { setSurfaceUniforms(cutMat.uniforms, n, i, c); cutQuad.render(renderer); } };
-    const mv = PREVIEW && !mapping.on ? mirrorVideo() : null;
-    if (mv && drawMirror(n, mv)) { cutIt(); return; }
+    if (PREVIEW && !mapping.on && mirrorVideo() && drawMirror(n)) { cutIt(); return; }
     if (testOn || empty) {
       setSurfaceUniforms(baseMat.uniforms, n, i, c);
       baseMat.uniforms.uMode.value = testOn ? 4 : 0; baseMat.uniforms.uEye.value.copy(EYE);
@@ -2785,7 +2832,37 @@ function frame(now) {
   fpsN++; fpsFrame++;
   tick(dt);
 }
+// With several canvas windows the lead sends what moves on its own (the walking position, turned models, video
+// times) twenty times a second, and the others match it. Videos are nudged faster or slower to stay together,
+// and only jump when they are far apart.
+let syncAcc = 0;
+function sendSync(dt) {
+  if (!SPLIT || !LEAD || (syncAcc += dt) < 0.05) return;
+  syncAcc = 0;
+  const spins = {}, vids = {};
+  for (const [id, r] of rt) {
+    if (r.kind === 'model') spins[id] = [r.spin.yaw, r.spin.pitch, r.spin.zoom, r.spin.auto];
+    if (r.video) vids[id] = [r.video.currentTime, r.video.paused];
+  }
+  chan.postMessage({ t: 'gsync', at: Date.now(), nav: [nav.pos.toArray(), nav.yaw, nav.owner], spins, vids });
+}
+function takeSync(m) {
+  if (!SPLIT || LEAD) return;
+  nav.pos.fromArray(m.nav[0]); nav.yaw = m.nav[1]; nav.owner = m.nav[2]; nav.v = { fwd: 0, strafe: 0, turn: 0, rise: 0 };
+  for (const [id, a] of Object.entries(m.spins || {})) { const r = rt.get(id); if (r && r.spin) { [r.spin.yaw, r.spin.pitch, r.spin.zoom, r.spin.auto] = a; } }
+  for (const [id, [t, paused]] of Object.entries(m.vids || {})) {
+    const r = rt.get(id), v = r && r.video; if (!v || v.readyState < 2) continue;
+    if (paused !== v.paused) { if (paused) v.pause(); else v.play().catch(() => {}); }
+    const dur = isFinite(v.duration) ? v.duration : 0;
+    let diff = t + (paused ? 0 : (Date.now() - m.at) / 1000) - v.currentTime;
+    if (dur && Math.abs(diff) > dur / 2) diff -= Math.sign(diff) * dur;   // one of them just looped
+    if (Math.abs(diff) > (paused ? 0.04 : 0.5)) { v.currentTime = (v.currentTime + diff + dur) % (dur || Infinity); v.playbackRate = 1; }
+    else v.playbackRate = Math.abs(diff) > 0.03 ? 1 + clamp(diff * 0.5, -0.08, 0.08) : 1;
+  }
+  dirty = true;
+}
 function tick(dt) {
+  sendSync(dt);
   fpsAcc += dt;
   if (fpsAcc >= 1) { fpsNow = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
   statusAcc += dt;
@@ -2824,7 +2901,7 @@ addEventListener('resize', resize);
   if (MASTER) postStatus();
   // a hidden canvas window stops drawing, but keeps saying it is there, so the preview does not start a second copy
   if (MASTER) setInterval(() => { if (performance.now() - statusAt > 900) postStatus(); }, 1000);
-  if (MASTER) addEventListener('pagehide', () => chan.postMessage({ t: 'canvasBye' }));
+  if (LEAD) addEventListener('pagehide', () => chan.postMessage({ t: 'canvasBye' }));
 })();
 
 window.__visThumbs = (id, tw = 128, th = 64, bw = 0, bh = 0, only = null) => { const r = rt.get(id); if (!(r && r.vis && r.vis.graph)) return null; const x = r.vis.graph.thumbs(renderer, tw, th, bw, bh, only); return { thumbs: x.thumbs, chops: x.chops, big: x.big, errors: r.vis.graph.errors }; };
@@ -2835,7 +2912,7 @@ window.__out = {
   get state() {
     return { role: ROLE, test: testOn, fade, fps: fpsNow, cfg, regions, render: renderer.getSize(new THREE.Vector2()).toArray(),
       nav: { pos: nav.pos.toArray(), yaw: nav.yaw, owner: nav.owner },
-      layers: defs.map((d) => { const r = rt.get(d.id) || {}; return { id: d.id, type: d.type, kind: r.kind, loaded: !!r.loaded, error: r.error, spin: r.spin, slide: r.slides ? r.slides.index : null, stream: !!(r.video && r.video.srcObject), web: r.web ? [r.web.w, r.web.h] : undefined, rect: d.rect, yaw: d.yaw, muted: r.video ? r.video.muted : null }; }) };
+      layers: defs.map((d) => { const r = rt.get(d.id) || {}; return { id: d.id, type: d.type, kind: r.kind, loaded: !!r.loaded, error: r.error, spin: r.spin, slide: r.slides ? r.slides.index : null, stream: !!(r.video && r.video.srcObject), web: r.web ? [r.web.w, r.web.h] : undefined, rect: d.rect, yaw: d.yaw, muted: r.video ? r.video.muted : null, time: r.video ? r.video.currentTime : null, paused: r.video ? r.video.paused : null }; }) };
   },
   get frames() { return fpsN; },
   probe(cu, cv) { return { master: MASTER, preview: PREVIEW, at: clientOfCanvas(cu, cv), visible: visible.map((v) => v.name) }; },

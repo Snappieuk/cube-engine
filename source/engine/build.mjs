@@ -6,7 +6,7 @@ for (const name of ['output', 'control']) {
   fs.copyFileSync(`src/${name}.html`, out + name + '.html');
 }
 fs.copyFileSync('src/remote.html', out + 'remote.html');
-for (const name of ['pdfrender', 'pptxtemplate', 'roomedit']) {
+for (const name of ['pdfrender', 'pptxrender', 'pptxtemplate', 'roomedit']) {
   await build({ entryPoints: [`src/${name}.js`], bundle: true, format: 'esm', minify: true, outfile: out + name + '.js', target: 'es2022',
     platform: 'browser', external: ['fs', 'https', 'image-size', 'node:fs', 'node:https', 'node:url'], logLevel: 'error' });
 }
