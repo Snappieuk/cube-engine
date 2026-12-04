@@ -41,7 +41,7 @@ function cleanSurf(x) {
 const DEFAULTS = {
   rig: { kind: 'halfcube', count: 3, angle: 0, align: 'centre', dist: 1, scale: {}, walls: 2, arc: 120, floor: true, ceiling: true },
   sub: {},     // part of a display a screen uses: [x, y, w, h] fractions, for one output split between screens
-  map: {},     // mapping: corner pins and visible outline for each screen, in its display area (0..1, y down)
+  map: {},     // mapping: corner pins, how far each edge bows, and the visible outline of each screen, in its display area (0..1, y down)
   room: { W: 8.0, H: 2.25, D: 4.5 },
   eye: null,
   layout: 'span',
@@ -111,8 +111,9 @@ export function mergeConfig(c) {
     if (!/^[a-z][a-z0-9]{0,15}$/.test(k) || !v) continue;
     const m = {};
     if (Array.isArray(v.pins) && v.pins.length === 4 && v.pins.every(pt)) m.pins = v.pins.map(pt);
+    if (Array.isArray(v.bows) && v.bows.length === 4 && v.bows.every(pt)) m.bows = v.bows.map(pt);
     if (Array.isArray(v.mask) && v.mask.length >= 1 && v.mask.every(pt)) m.mask = v.mask.map(pt).slice(0, 64);   // used once it has 3 points
-    if (m.pins || m.mask) out.map[k] = m;
+    if (m.pins || m.bows || m.mask) out.map[k] = m;
   }
   const NAME = /^[a-z][a-z0-9]{0,15}$/;
   for (const [k, v] of Object.entries(c.rot || {})) if (NAME.test(k) && [0, 90, 180, 270].includes(+v)) out.rot[k] = +v;
@@ -487,17 +488,83 @@ export function invBilinear(p, a, b, c, d) {
   if (u < 0 || u > 1 || v < 0 || v > 1) { v = (-k1 + w) / (2 * k2); u = solveU(v); }
   return [u, v];
 }
+// ---- mapping: the patch a screen's picture is fitted to ----
+// A screen's picture is fitted to four corner pins. Each edge between two pins can also bow, for a screen with a
+// curved edge such as a floor that meets a curved wall. A bow is how far the middle of the edge is pulled away from
+// the straight line between its corners. Pins run lower-left, lower-right, upper-right, upper-left and bows run
+// bottom, right, top, left. Both are saved in the screen's display area with y DOWN.
+export const DEFAULT_PINS = [[0, 1], [1, 1], [1, 0], [0, 0]];
+export const NO_BOWS = [[0, 0], [0, 0], [0, 0], [0, 0]];
+const edgeBump = (t) => 4 * t * (1 - t);   // 0 at both ends of an edge, 1 in its middle
+// The point of the patch at (u, v): u runs across from the left edge, v runs from the bottom edge to the top.
+// It works the same whichever way up the pins and bows are given, as long as both agree.
+export function patchPoint(pins, bows, u, v) {
+  const b = bows || NO_BOWS;
+  return [0, 1].map((k) =>
+    (1 - u) * (1 - v) * pins[0][k] + u * (1 - v) * pins[1][k] + u * v * pins[2][k] + (1 - u) * v * pins[3][k]
+    + edgeBump(u) * ((1 - v) * b[0][k] + v * b[2][k]) + edgeBump(v) * ((1 - u) * b[3][k] + u * b[1][k]));
+}
+// The other way: which (u, v) of the patch lands on point p. With straight edges there is a formula. With bowed
+// edges it starts from that answer and corrects it a few times (Newton's method), which settles within a pixel.
+export function patchInverse(p, pins, bows) {
+  let q = invBilinear(p, pins[0], pins[1], pins[2], pins[3]);
+  if (!bows) return q;
+  if (!q.every(isFinite) || q[0] < -1 || q[0] > 2 || q[1] < -1 || q[1] > 2) q = [0.5, 0.5];
+  const step = 1e-3;
+  for (let i = 0; i < 6; i++) {
+    const at = patchPoint(pins, bows, q[0], q[1]);
+    const du = patchPoint(pins, bows, q[0] + step, q[1]), dv = patchPoint(pins, bows, q[0], q[1] + step);
+    const a = (du[0] - at[0]) / step, b = (dv[0] - at[0]) / step, c = (du[1] - at[1]) / step, d = (dv[1] - at[1]) / step;
+    const det = a * d - b * c;
+    if (Math.abs(det) < 1e-9) break;
+    const ex = p[0] - at[0], ey = p[1] - at[1];
+    q = [q[0] + (d * ex - b * ey) / det, q[1] + (a * ey - c * ex) / det];
+  }
+  return q;
+}
+// where each edge's middle is on the patch: bottom, right, top, left
+const EDGE_MIDDLES = [[0.5, 0], [1, 0.5], [0.5, 1], [0, 0.5]];
+// The eight points you can drag when mapping a screen: its four corners, then the middle of each edge.
+export function mapHandles(m) {
+  const pins = (m && m.pins) || DEFAULT_PINS, bows = (m && m.bows) || NO_BOWS;
+  return [...pins, ...EDGE_MIDDLES.map(([u, v]) => patchPoint(pins, bows, u, v))];
+}
+// Moves one of those eight points to p. A corner moves its pin. An edge middle changes how far that edge bows.
+export function moveMapHandle(m, index, p) {
+  if (!m.pins) m.pins = DEFAULT_PINS.map((x) => x.slice());
+  if (index < 4) { m.pins[index] = p; return; }
+  const edge = index - 4, [u, v] = EDGE_MIDDLES[edge];
+  const straight = patchPoint(m.pins, null, u, v);
+  if (!m.bows) m.bows = NO_BOWS.map((x) => x.slice());
+  m.bows[edge] = [p[0] - straight[0], p[1] - straight[1]];
+}
+// The outline of the patch as a list of points, following any bowed edges.
+export function patchOutline(m, stepsPerEdge = 16) {
+  const pins = (m && m.pins) || DEFAULT_PINS, bows = (m && m.bows) || null, out = [];
+  const edges = [(t) => [t, 0], (t) => [1, t], (t) => [1 - t, 1], (t) => [0, 1 - t]];
+  for (const edge of edges) for (let i = 0; i < stepsPerEdge; i++) out.push(patchPoint(pins, bows, ...edge(i / stepsPerEdge)));
+  return out;
+}
+// true when no edge of the screen's mapping bows
+export const bowsAreFlat = (bows) => !bows || bows.every((b) => Math.abs(b[0]) < 1e-4 && Math.abs(b[1]) < 1e-4);
+
 // the corner pins of a screen in its display area (x right, y DOWN as saved), as lower-left, lower-right, upper-right, upper-left with y up
 export function pinsOf(cfg, n) {
   const m = cfg.map && cfg.map[n];
-  if (!m || !m.pins) return null;
-  return m.pins.map((p) => [p[0], 1 - p[1]]);
+  if (!m || !(m.pins || !bowsAreFlat(m.bows))) return null;
+  return (m.pins || DEFAULT_PINS).map((p) => [p[0], 1 - p[1]]);
+}
+// how far each edge of a screen's mapping bows, with y up like pinsOf, or null when every edge is straight
+export function bowsOf(cfg, n) {
+  const m = cfg.map && cfg.map[n];
+  if (!m || bowsAreFlat(m.bows)) return null;
+  return m.bows.map((b) => [b[0], -b[1]]);
 }
 // a point in a screen's display area (x right, y up, 0..1) -> the screen's own (s, t), following its pins and turn
 export function stAt(cfg, n, x, y, noMap) {
   let q = [x, y];
   const pins = !noMap && pinsOf(cfg, n);
-  if (pins) q = invBilinear(q, pins[0], pins[1], pins[2], pins[3]);
+  if (pins) q = patchInverse(q, pins, bowsOf(cfg, n));
   const ax = stAxes(cfg, n);
   return [ax.A[0] + q[0] * ax.B[0] + q[1] * ax.C[0], ax.A[1] + q[0] * ax.B[1] + q[1] * ax.C[1]];
 }

@@ -1,10 +1,10 @@
 {
   "engine": {
-    "version": "1.6.2",
-    "file": "engine/1.6.2.tar.gz",
-    "sha256": "6b26e2478aa9c9b204546e424a03c10116c3cad8d56d3ef0edf4e2701f9a746d",
+    "version": "1.7.0",
+    "file": "engine/1.7.0.tar.gz",
+    "sha256": "86071f0d8ebe5eb38ef8525ee92e39c043070073474a39004076294184b59a91",
     "minShell": "1.1.0",
-    "size": 2001484
+    "size": 2003461
   },
   "shell": {
     "version": "1.4.2",
@@ -12,6 +12,6 @@
     "sha256": "4e286393c1adb286ad560fc0761483e369f17173a99fa2c4961723e66a1864fa",
     "size": 39095
   },
-  "published": "2026-12-04T16:20:36.317Z",
-  "notes": "App 1.4.2: the canvas now covers its displays when Windows scaling is not 100%, including different scaling on different displays. Engine 1.6.2: the preview's copy of the canvas uses less of the graphics card."
+  "published": "2026-12-04T16:27:32.103Z",
+  "notes": "Engine 1.7.0: mapping can curve the edges of a screen. In Settings > Start mapping, each edge now has a round handle in its middle. Drag it to bow that edge, for a floor or ceiling that meets a curved wall."
 }

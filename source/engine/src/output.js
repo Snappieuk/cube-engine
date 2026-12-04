@@ -18,7 +18,7 @@ import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { mergeConfig, eyeOf, cornersFor, buildParams, contentUrl, stackLayout, tiledLayout,
   drawSurfaceLabels, canvasDims, MODEL_DEFAULTS, PERF, panoCoverage, resolveProj, presets,
-  rigOf, rigNames, rigMaster, surfacePx, surfacePos, buildsFit, withBackWall, surfaceCanvas, stAxes, stAt, pinsOf, surfLabel } from './shared.js';
+  rigOf, rigNames, rigMaster, surfacePx, surfacePos, buildsFit, withBackWall, surfaceCanvas, stAxes, stAt, pinsOf, bowsOf, patchPoint, mapHandles, moveMapHandle, patchOutline, surfLabel } from './shared.js';
 
 const chan = new BroadcastChannel('cube-engine');
 const Q = new URLSearchParams(location.search);
@@ -69,6 +69,7 @@ const UNFOLD = /* glsl */`
 uniform int uSurf, uShape, uWarp; uniform vec3 uO, uU, uV; uniform vec4 uCyl; uniform vec3 uCyl2;
 uniform vec4 uCR; uniform vec2 uCM; uniform float uTop;
 uniform vec2 uSTA, uSTB, uSTC, uPin0, uPin1, uPin2, uPin3; uniform vec4 uCut;
+uniform int uBowed; uniform vec2 uBow0, uBow1, uBow2, uBow3;   // how far the bottom, right, top and left edges bow
 float cr2(vec2 a, vec2 b){ return a.x * b.y - a.y * b.x; }
 vec2 invBilinear(vec2 p, vec2 a, vec2 b, vec2 c, vec2 d){
   vec2 e = b - a, f = d - a, g = a - b + c - d, h = p - a;
@@ -86,8 +87,30 @@ vec2 invBilinear(vec2 p, vec2 a, vec2 b, vec2 c, vec2 d){
   vec2 dd = e + g * v; u = abs(dd.x) > abs(dd.y) ? (h.x - f.x * v) / dd.x : (h.y - f.y * v) / dd.y;
   return vec2(u, v);
 }
+// the point of the mapping patch at q: the four pins, plus the bow of each edge (the same sum as patchPoint in shared.js)
+vec2 patchPoint(vec2 q){
+  vec2 bump = 4.0 * q * (1.0 - q);
+  return (1.0 - q.x) * (1.0 - q.y) * uPin0 + q.x * (1.0 - q.y) * uPin1 + q.x * q.y * uPin2 + (1.0 - q.x) * q.y * uPin3
+    + bump.x * ((1.0 - q.y) * uBow0 + q.y * uBow2) + bump.y * ((1.0 - q.x) * uBow3 + q.x * uBow1);
+}
+// which point of the patch lands on uv. Straight edges have a formula; bowed edges start from it and correct it a few times.
+vec2 patchInverse(vec2 uv){
+  vec2 q = invBilinear(uv, uPin0, uPin1, uPin2, uPin3);
+  if(uBowed == 0) return q;
+  if(q.x < -1.0 || q.x > 2.0 || q.y < -1.0 || q.y > 2.0) q = vec2(0.5);
+  const float e = 0.001;
+  for(int i = 0; i < 6; i++){
+    vec2 at = patchPoint(q);
+    vec2 du = (patchPoint(q + vec2(e, 0.0)) - at) / e, dv = (patchPoint(q + vec2(0.0, e)) - at) / e;
+    float det = du.x * dv.y - dv.x * du.y;
+    if(abs(det) < 1e-9) break;
+    vec2 miss = uv - at;
+    q += vec2(dv.y * miss.x - dv.x * miss.y, du.x * miss.y - du.y * miss.x) / det;
+  }
+  return q;
+}
 vec2 stOf(vec2 uv){
-  if(uWarp == 1) uv = invBilinear(uv, uPin0, uPin1, uPin2, uPin3);
+  if(uWarp == 1) uv = patchInverse(uv);
   return uSTA + uv.x * uSTB + uv.y * uSTC;
 }
 bool stInside(vec2 st){ return st.x >= -0.0005 && st.x <= 1.0005 && st.y >= -0.0005 && st.y <= 1.0005; }
@@ -107,7 +130,8 @@ function surfUniforms() {
   return { uSurf: { value: 1 }, uShape: { value: 0 }, uWarp: { value: 0 }, uO: { value: new THREE.Vector3() }, uU: { value: new THREE.Vector3(1, 0, 0) }, uV: { value: new THREE.Vector3(0, 1, 0) },
     uCyl: { value: new THREE.Vector4() }, uCyl2: { value: new THREE.Vector3() }, uCut: { value: new THREE.Vector4() },
     uCR: { value: new THREE.Vector4(0, 0, 1, 1) }, uCM: { value: new THREE.Vector2(8, 11.25) }, uTop: { value: 2.25 },
-    uSTA: v2(), uSTB: v2(1, 0), uSTC: v2(0, 1), uPin0: v2(0, 0), uPin1: v2(1, 0), uPin2: v2(1, 1), uPin3: v2(0, 1) };
+    uSTA: v2(), uSTB: v2(1, 0), uSTC: v2(0, 1), uPin0: v2(0, 0), uPin1: v2(1, 0), uPin2: v2(1, 1), uPin3: v2(0, 1),
+    uBowed: { value: 0 }, uBow0: v2(), uBow1: v2(), uBow2: v2(), uBow3: v2() };
 }
 const quadVS = `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.0,1.0); }`;
 
@@ -1759,7 +1783,7 @@ function surfPoint(v, cu, cv) {
   const det = ax.B[0] * ax.C[1] - ax.B[1] * ax.C[0], dx = st[0] - ax.A[0], dy = st[1] - ax.A[1];
   let q = [(dx * ax.C[1] - dy * ax.C[0]) / det, (ax.B[0] * dy - ax.B[1] * dx) / det];
   const pins = !PREVIEW && pinsOf(cfg, v.name);
-  if (pins) { const [u, w] = q; q = [0, 1].map((k) => (1 - u) * (1 - w) * pins[0][k] + u * (1 - w) * pins[1][k] + u * w * pins[2][k] + (1 - u) * w * pins[3][k]); }
+  if (pins) q = patchPoint(pins, bowsOf(cfg, v.name), q[0], q[1]);
   const R = v.rect;
   return [R.x + q[0] * R.w, R.y + (1 - q[1]) * R.h];
 }
@@ -2512,7 +2536,6 @@ function drawOverlay() {
 // Outline: click to add points round the part of the screen that is really there, drag to move, right-click to remove.
 // Points are kept per screen in its display area, 0..1 with y down. The control panel saves them.
 const mapping = { on: false, tool: 'pins', drag: null, focus: null, wizard: false };
-const DEFAULT_PINS = [[0, 1], [1, 1], [1, 0], [0, 0]];      // lower-left, lower-right, upper-right, upper-left (y down)
 function mapOf(n) { cfg.map = cfg.map || {}; return cfg.map[n] || (cfg.map[n] = {}); }
 function drawMapping() {
   if (mapping.wizard) {
@@ -2526,9 +2549,8 @@ function drawMapping() {
     const R = { x: x0, y: y0, w: Math.max(...fv.map((v) => v.rect.x + v.rect.w)) - x0, h: Math.max(...fv.map((v) => v.rect.y + v.rect.h)) - y0 };
     const m = (cfg.map && cfg.map[mapping.key]) || {};
     const P = (p) => [R.x + p[0] * R.w, R.y + p[1] * R.h];
-    const pins = m.pins || DEFAULT_PINS;
     octx.lineWidth = Math.max(4, Math.min(R.w, R.h) * 0.012); octx.strokeStyle = '#e0b84a'; octx.setLineDash([]);
-    octx.beginPath(); pins.forEach((p, i) => (i ? octx.lineTo : octx.moveTo).apply(octx, P(p))); octx.closePath(); octx.stroke();
+    octx.beginPath(); patchOutline(m).forEach((p, i) => (i ? octx.lineTo : octx.moveTo).apply(octx, P(p))); octx.closePath(); octx.stroke();
     if (m.mask && m.mask.length) {
       octx.strokeStyle = '#4fd1ff'; octx.lineWidth = Math.max(3, Math.min(R.w, R.h) * 0.008);
       octx.beginPath(); m.mask.forEach((p, i) => (i ? octx.lineTo : octx.moveTo).apply(octx, P(p))); if (m.mask.length > 2) octx.closePath(); octx.stroke();
@@ -2544,10 +2566,15 @@ function drawMapping() {
   for (const v of visible) {
     const R = v.rect, m = (cfg.map && cfg.map[v.name]) || {};
     const P = (p) => [R.x + p[0] * R.w, R.y + p[1] * R.h];
-    const pins = m.pins || DEFAULT_PINS;
     octx.lineWidth = 2; octx.strokeStyle = '#e0b84a'; octx.setLineDash([]);
-    octx.beginPath(); pins.forEach((p, i) => (i ? octx.lineTo : octx.moveTo).apply(octx, P(p))); octx.closePath(); octx.stroke();
-    if (mapping.tool === 'pins') for (const p of pins) { const [x, y] = P(p); octx.fillStyle = '#e0b84a'; octx.fillRect(x - 9, y - 9, 18, 18); octx.strokeStyle = '#000'; octx.strokeRect(x - 9, y - 9, 18, 18); }
+    octx.beginPath(); patchOutline(m).forEach((p, i) => (i ? octx.lineTo : octx.moveTo).apply(octx, P(p))); octx.closePath(); octx.stroke();
+    // square handles on the corners, round ones on the middle of each edge (drag those to bow the edge)
+    if (mapping.tool === 'pins') mapHandles(m).forEach((p, i) => {
+      const [x, y] = P(p);
+      octx.fillStyle = '#e0b84a'; octx.strokeStyle = '#000';
+      octx.beginPath(); if (i < 4) octx.rect(x - 9, y - 9, 18, 18); else octx.arc(x, y, 8, 0, Math.PI * 2);
+      octx.fill(); octx.stroke();
+    });
     if (m.mask && m.mask.length) {
       octx.strokeStyle = '#4fd1ff'; octx.setLineDash([8, 6]);
       octx.beginPath(); m.mask.forEach((p, i) => (i ? octx.lineTo : octx.moveTo).apply(octx, P(p))); if (m.mask.length > 2) octx.closePath(); octx.stroke(); octx.setLineDash([]);
@@ -2557,7 +2584,7 @@ function drawMapping() {
     octx.fillStyle = '#fff'; octx.font = '700 20px "Segoe UI", system-ui, sans-serif'; octx.textAlign = 'center'; octx.textBaseline = 'middle';
     octx.fillText(surfLabel(cfg, v.name).toUpperCase(), R.x + R.w / 2, R.y + R.h / 2 - 12);
     octx.font = '500 13px "Segoe UI", system-ui, sans-serif'; octx.fillStyle = '#e0b84a';
-    octx.fillText(mapping.tool === 'pins' ? 'Drag the corners to the edges of the picture' : 'Click round the edge. Right-click a point to remove it', R.x + R.w / 2, R.y + R.h / 2 + 14);
+    octx.fillText(mapping.tool === 'pins' ? 'Drag the corners to the edges of the picture. Drag a round handle to curve an edge' : 'Click round the edge. Right-click a point to remove it', R.x + R.w / 2, R.y + R.h / 2 + 14);
   }
 }
 // the nearest point of any screen within reach, else the screen under the pointer (to add an outline point)
@@ -2565,7 +2592,7 @@ function mapHit(x, y) {
   let hit = null, bd = 16;
   for (const v of visible) {
     const R = v.rect, m = (cfg.map && cfg.map[v.name]) || {};
-    const list = mapping.tool === 'pins' ? (m.pins || DEFAULT_PINS) : (m.mask || []);
+    const list = mapping.tool === 'pins' ? mapHandles(m) : (m.mask || []);
     const inside = x >= R.x && x <= R.x + R.w && y >= R.y && y <= R.y + R.h;   // where corners meet, the screen under the pointer wins
     list.forEach((p, i) => { const d = Math.hypot(R.x + p[0] * R.w - x, R.y + p[1] * R.h - y) - (inside ? 4 : 0); if (d < bd) { bd = d; hit = { v, i, p: [(x - R.x) / R.w, (y - R.y) / R.h] }; } });
   }
@@ -2587,7 +2614,6 @@ if (MASTER) {
     const m = mapOf(h.v.name);
     if (mapping.tool === 'pins') {
       if (h.i < 0) return;
-      if (!m.pins) m.pins = DEFAULT_PINS.map((p) => p.slice());
       mapping.drag = { n: h.v.name, i: h.i };
     } else {
       m.mask = m.mask || [];
@@ -2618,7 +2644,7 @@ if (MASTER) {
     const v = visible.find((x) => x.name === g.n); if (!v) return;
     const R = v.rect, p = [clamp((e.clientX - R.x) / R.w, -0.25, 1.25), clamp((e.clientY - R.y) / R.h, -0.25, 1.25)];
     const m = mapOf(g.n);
-    if (g.mask) m.mask[g.i] = [clamp(p[0], 0, 1), clamp(p[1], 0, 1)]; else m.pins[g.i] = p;
+    if (g.mask) m.mask[g.i] = [clamp(p[0], 0, 1), clamp(p[1], 0, 1)]; else moveMapHandle(m, g.i, p);
     drawOverlay(); dirty = true;
   }, cap);
   addEventListener('pointerup', (e) => {
@@ -2646,6 +2672,9 @@ function setSurfaceUniforms(u, n, i, c) {
   const pins = !PREVIEW && pinsOf(cfg, n);
   u.uWarp.value = pins ? 1 : 0;
   if (pins) { u.uPin0.value.fromArray(pins[0]); u.uPin1.value.fromArray(pins[1]); u.uPin2.value.fromArray(pins[2]); u.uPin3.value.fromArray(pins[3]); }
+  const bows = pins && bowsOf(cfg, n);
+  u.uBowed.value = bows ? 1 : 0;
+  if (bows) { u.uBow0.value.fromArray(bows[0]); u.uBow1.value.fromArray(bows[1]); u.uBow2.value.fromArray(bows[2]); u.uBow3.value.fromArray(bows[3]); }
 }
 // screens drawn through the cubemap: curved ones, and any screen whose corners have been mapped
 function complexSurface(n) { return rigOf(cfg).geo[n].shape === 'cyl' || (!PREVIEW && !!pinsOf(cfg, n)); }

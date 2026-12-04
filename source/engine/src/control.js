@@ -3,7 +3,7 @@ import { createNodeEditor } from './nodeeditor.js';
 import { OPS, FAMS, nodeName, graphFromVisual, MAT_CODE, CODE_START } from './ops.js';
 import { LAYOUTS, contentUrl, newId, mergeConfig, eyeOf, surfacePx, autoAssign, screenInfo, matchScreen,
   canvasDims, presets, layerFromItem, MODEL_DEFAULTS, PERF, panoCoverage, youtubeId, resolveProj,
-  rigOf, rigNames, rigMaster, surfLabel, presetKeys, tiledFractions, rigToSurfs, surfAxes, surfBand, halfCubeTemplate, groupSubs, inStep, MODEL_EXT } from './shared.js';
+  rigOf, rigNames, rigMaster, surfLabel, presetKeys, tiledFractions, rigToSurfs, surfAxes, surfBand, halfCubeTemplate, groupSubs, inStep, MODEL_EXT , patchPoint, mapHandles, moveMapHandle, patchOutline, bowsAreFlat } from './shared.js';
 import { GETTING_STARTED, LAYER_HELP, SHORTCUTS } from './help.js';
 
 const chan = new BroadcastChannel('cube-engine');
@@ -1754,11 +1754,20 @@ function deriveGroupMaps() {
     for (const n of u.names) {
       const sb = cfg.sub[n]; if (!sb) continue;
       if (!um) { delete cfg.map[n]; continue; }
+      // This screen's part of the shared display's patch: its own four corners, and how far each of its edges bows
+      // (where the middle of the edge really is, against the straight line between its corners).
       const Q = um.pins || DEF_PINS();      // lower-left, lower-right, upper-right, upper-left, in display units, y down
-      const B = (x, y) => [0, 1].map((k) => (1 - x) * (1 - y) * Q[3][k] + x * (1 - y) * Q[2][k] + x * y * Q[1][k] + (1 - x) * y * Q[0][k]);
+      const bowed = !bowsAreFlat(um.bows);
+      const at = (x, y) => patchPoint(Q, bowed ? um.bows : null, x, 1 - y);   // x across the display, y down
       const loc = (p) => [(p[0] - sb[0]) / sb[2], (p[1] - sb[1]) / sb[3]];
+      const [x0, y0, x1, y1] = [sb[0], sb[1], sb[0] + sb[2], sb[1] + sb[3]], xm = (x0 + x1) / 2, ym = (y0 + y1) / 2;
+      const corners = [at(x0, y1), at(x1, y1), at(x1, y0), at(x0, y0)];
       const m = {};
-      if (um.pins) m.pins = [B(sb[0], sb[1] + sb[3]), B(sb[0] + sb[2], sb[1] + sb[3]), B(sb[0] + sb[2], sb[1]), B(sb[0], sb[1])].map(loc);
+      if (um.pins || bowed) m.pins = corners.map(loc);
+      if (bowed) {
+        const middles = [at(xm, y1), at(x1, ym), at(xm, y0), at(x0, ym)];   // bottom, right, top, left
+        m.bows = middles.map((mid, e) => { const a = corners[e], b = corners[(e + 1) % 4]; return [(mid[0] - (a[0] + b[0]) / 2) / sb[2], (mid[1] - (a[1] + b[1]) / 2) / sb[3]]; });
+      }
       if (um.mask && um.mask.length) m.mask = um.mask.map(loc);
       if (m.pins || m.mask) cfg.map[n] = m; else delete cfg.map[n];
     }
@@ -2321,8 +2330,9 @@ let wizSendT = 0;
 function wizPush(n, done) {
   // keep the map tidy: no entry for a screen with nothing changed
   const m = cfg.map[n];
-  if (m && m.pins && m.pins.every((p, i) => Math.abs(p[0] - DEF_PINS()[i][0]) < 1e-4 && Math.abs(p[1] - DEF_PINS()[i][1]) < 1e-4)) delete m.pins;
-  if (m && !m.pins && !(m.mask && m.mask.length)) delete cfg.map[n];
+  if (m && bowsAreFlat(m.bows)) delete m.bows;
+  if (m && !m.bows && m.pins && m.pins.every((p, i) => Math.abs(p[0] - DEF_PINS()[i][0]) < 1e-4 && Math.abs(p[1] - DEF_PINS()[i][1]) < 1e-4)) delete m.pins;
+  if (m && !m.pins && !m.bows && !(m.mask && m.mask.length)) delete cfg.map[n];
   const now = performance.now();
   fixGroups();
   if (done || now - wizSendT > 60) { wizSendT = now; chan.postMessage({ t: 'cfg', cfg: { ...cfg, canvas: { layers } } }); }
@@ -2362,7 +2372,8 @@ function renderWizard() {
     const label = st.u.label + (st.u.sides ? ` (${st.u.sides})` : '');
     if (st.kind === 'edges') {
       body.append(h('p', { class: 'wizsay' }, `Look at ${label} in the room. The yellow border on it shows where the picture ends.`),
-        h('p', { class: 'wizsay' }, 'Drag the yellow corners below until the border on the screen sits exactly on the screen\'s edges. If it already does, press Next.'));
+        h('p', { class: 'wizsay' }, 'Drag the yellow corners below until the border on the screen sits exactly on the screen\'s edges. If it already does, press Next.'),
+        h('p', { class: 'wizsay' }, 'If an edge of the screen is curved, like a floor or ceiling that meets a curved wall, drag the round handle in the middle of that edge until the border follows the curve.'));
     } else {
       const has = !!(m().mask && m().mask.length) || wiz.maskOn[n];
       body.append(h('p', { class: 'wizsay' }, `Is any part of ${label} missing or hidden? For example, a corner cut off by a curved wall, or covered by a frame.`),
@@ -2378,7 +2389,7 @@ function renderWizard() {
       setTimeout(() => wizDiagram(cv, st.u, st.kind), 0);
     }
     const tools = h('div', { class: 'wiztools' });
-    if (st.kind === 'edges') tools.append(h('button', { onclick: () => { if (cfg.map[n]) delete cfg.map[n].pins; wizPush(n, true); renderWizard(); } }, 'Reset edges'));
+    if (st.kind === 'edges') tools.append(h('button', { onclick: () => { if (cfg.map[n]) { delete cfg.map[n].pins; delete cfg.map[n].bows; } wizPush(n, true); renderWizard(); } }, 'Reset edges'));
     else if (showDiagram) tools.append(h('button', { onclick: () => { if (cfg.map[n]) delete cfg.map[n].mask; wizPush(n, true); renderWizard(); } }, 'Clear the shape'));
     body.append(tools);
     nav.append(back, h('span', { class: 'sp' }), next(st.kind === 'hidden' && wiz.i + 1 < wiz.steps.length - 1 ? 'Next screen ▶' : 'Next ▶'));
@@ -2421,7 +2432,9 @@ function wizDiagram(cv, u, kind) {
     }
     // the picture's border
     g.strokeStyle = '#e0b84a'; g.lineWidth = (kind === 'edges' ? 3 : 1.5) * dpr;
-    g.beginPath(); pins.forEach((p, i) => (i ? g.lineTo : g.moveTo).apply(g, X(p))); g.closePath(); g.stroke();
+    g.beginPath(); patchOutline(m()).forEach((p, i) => (i ? g.lineTo : g.moveTo).apply(g, X(p))); g.closePath(); g.stroke();
+    // round handles on the middle of each edge: drag one to curve that edge
+    if (kind === 'edges') for (const p of mapHandles(m()).slice(4)) { const [x, y] = X(p); g.beginPath(); g.arc(x, y, 7 * dpr, 0, Math.PI * 2); g.fillStyle = '#e0b84a'; g.fill(); g.strokeStyle = '#000'; g.lineWidth = dpr; g.stroke(); }
     if (kind === 'edges') for (const p of pins) { const [x, y] = X(p); g.fillStyle = '#e0b84a'; g.fillRect(x - 8 * dpr, y - 8 * dpr, 16 * dpr, 16 * dpr); g.strokeStyle = '#000'; g.lineWidth = dpr; g.strokeRect(x - 8 * dpr, y - 8 * dpr, 16 * dpr, 16 * dpr); }
   };
   const near = (q, list) => { let best = -1, bd = 14 / Math.min(w, hh); list.forEach((p, i) => { const d = Math.hypot((p[0] - q[0]) * w, (p[1] - q[1]) * hh) / Math.min(w, hh); if (d < bd) { bd = d; best = i; } }); return best; };
@@ -2429,9 +2442,7 @@ function wizDiagram(cv, u, kind) {
   cv.onpointerdown = (e) => {
     const q = inv(e);
     if (kind === 'edges') {
-      const pins = m().pins || DEF_PINS();
-      const i = near(q, pins); if (i < 0) return;
-      m().pins = pins.map((p) => p.slice());
+      const i = near(q, mapHandles(m())); if (i < 0) return;
       wiz.drag = { i };
     } else {
       const L = m().mask || (m().mask = []);
@@ -2456,7 +2467,7 @@ function wizDiagram(cv, u, kind) {
     if (!wiz || !wiz.drag) return;
     const q = inv(e);
     if (wiz.drag.mask) m().mask[wiz.drag.i] = [clamp(q[0], 0, 1), clamp(q[1], 0, 1)];
-    else m().pins[wiz.drag.i] = [clamp(q[0], -0.25, 1.25), clamp(q[1], -0.25, 1.25)];
+    else moveMapHandle(m(), wiz.drag.i, [clamp(q[0], -0.25, 1.25), clamp(q[1], -0.25, 1.25)]);
     wizPush(n, false); draw();
   };
   cv.onpointerup = () => { if (wiz && wiz.drag) { wiz.drag = null; wizPush(n, true); draw(); } };
@@ -2748,7 +2759,7 @@ chan.onmessage = (e) => {
   if (m.t === 'mapEsc') { if (wiz) endWizard(); else chan.postMessage({ t: 'mapMode', on: false }); return; }
   if (m.t === 'mapEdit') {
     cfg.map = cfg.map || {};
-    if (m.map && (m.map.pins || (m.map.mask && m.map.mask.length))) cfg.map[m.name] = { ...(m.map.pins ? { pins: m.map.pins } : {}), ...(m.map.mask && m.map.mask.length ? { mask: m.map.mask } : {}) };
+    if (m.map && (m.map.pins || (m.map.mask && m.map.mask.length))) cfg.map[m.name] = { ...(m.map.pins ? { pins: m.map.pins } : {}), ...(m.map.pins && !bowsAreFlat(m.map.bows) ? { bows: m.map.bows } : {}), ...(m.map.mask && m.map.mask.length ? { mask: m.map.mask } : {}) };
     else delete cfg.map[m.name];
     saveConfig(); chan.postMessage({ t: 'cfg', cfg: { ...cfg, canvas: { layers } } });
     if ($('page-setup').style.display !== 'none') renderSetup();
