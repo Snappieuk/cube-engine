@@ -27,15 +27,16 @@ code, kbd { font: 13px var(--mono); background: var(--raise); border: 1px solid 
 .skip:focus { left: 8px; top: 8px; z-index: 10; background: var(--raise); padding: 6px 10px; }
 
 /* top bar and boxed tabs */
-.top { background: #0e0e0e; border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+.top { position: sticky; top: 0; z-index: 5000; background: linear-gradient(to bottom, rgba(6, 6, 7, .92), rgba(6, 6, 7, 0)); }
+.scenes .top { position: fixed; left: 0; right: 0; background: none; }
 .top .wrap { display: flex; align-items: stretch; height: 52px; gap: 18px; }
 .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font: 300 17px var(--sans); letter-spacing: .16em; margin-right: auto; }
 .brand img { width: 22px; height: 22px; }
 .brand sup { font-size: 10px; letter-spacing: 0; margin-left: -.12em; color: var(--hi); }
-.tabs { display: flex; align-items: flex-end; gap: 4px; }
-.tab { font-size: 11px; text-decoration: none; color: var(--dim); background: var(--raise); border: 1px solid var(--line2); border-bottom: 0; padding: 9px 16px 8px; height: 38px; }
-.tab:hover { background: var(--hover); color: var(--text); }
-.tab.on { background: var(--gap); color: var(--text); border-top: 2px solid var(--hi); padding-top: 8px; position: relative; top: 1px; }
+.tabs { display: flex; align-items: center; gap: 26px; }
+.tab { font: 400 11px var(--mono); letter-spacing: .2em; text-transform: uppercase; text-decoration: none; color: var(--faint); padding: 6px 0; border-bottom: 1px solid transparent; }
+.tab:hover { color: var(--text); }
+.tab.on { color: var(--text); border-bottom-color: var(--hi); }
 .menu { display: none; }
 
 /* buttons */
@@ -217,7 +218,7 @@ td.mono { font-family: var(--mono); font-size: 13px; }
 
 
 /* the chapter readout in the top bar */
-.chap { align-self: center; display: flex; align-items: center; gap: 10px; font: 600 11px var(--mono); letter-spacing: .18em; text-transform: uppercase; color: var(--faint); border: 1px solid var(--line2); padding: 5px 12px 5px 8px; margin-right: 6px; background: var(--pane); }
+.chap { align-self: center; display: flex; align-items: center; gap: 10px; font: 400 11px var(--mono); letter-spacing: .2em; text-transform: uppercase; color: var(--faint); margin-right: 18px; }
 .chap .cn { color: var(--hi); font-size: 15px; letter-spacing: .05em; display: inline-block; min-width: 2ch; }
 .chap .cn.flip { animation: cflip .4s steps(4); }
 @keyframes cflip { 0% { opacity: .2; transform: translateY(-40%); } 100% { opacity: 1; transform: none; } }
@@ -335,25 +336,30 @@ td.mono { font-family: var(--mono); font-size: 13px; }
   .wall-panel { position: relative; height: auto; transform: none !important; outline: 0; border-top: 1px solid var(--line); }
 }
 
-/* ======== the scene engine (large screens with motion on): every section fills the window ======== */
+/* ======== the scene engine (large screens with motion on): the page is one 3D scene round the cube ======== */
 .scene-art, .scene-track { display: none; }
+.scenes body { background: var(--gap); }
 .scenes .scene-track { display: block; }
-.scenes .scene-art { display: block; position: fixed; inset: 52px 0 0 0; width: 100%; height: calc(100vh - 52px); z-index: 0; pointer-events: none; }
-.scenes [data-stop] {
-  position: fixed; top: 52px; left: 0; right: 0; height: calc(100vh - 52px); z-index: 1;
-  display: none; flex-direction: column; justify-content: center; overflow: hidden;
-  border: 0; background: rgba(6, 6, 7, .5); will-change: transform, opacity;
+.scenes .scene-art { display: block; position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 0; pointer-events: none; }
+/* every section is a window-sized sheet, warped onto its surface by site.js */
+.scenes [data-stop]:not(.hero-scroll), .scenes [data-wall-panel] {
+  position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; margin: 0; transform-origin: 0 0;
+  display: none; flex-direction: column; justify-content: center; overflow: hidden; border: 0;
+  background: rgba(6, 6, 7, .3); outline: 1px solid rgba(235, 235, 235, .12); outline-offset: -1px;
+  pointer-events: none; backface-visibility: hidden;
 }
-.scenes [data-stop].shown { display: flex; }
-.scenes .band.dark[data-stop] { background: rgba(14, 14, 16, .62); }
-.scenes .stop-in { transform-origin: 50% 50%; }
+.scenes [data-stop].shown, .scenes [data-wall-panel].shown { display: flex; }
+.scenes [data-stop].live, .scenes [data-wall-panel].live { pointer-events: auto; outline-color: transparent; }
+.scenes .stop-in { transform-origin: 50% 50%; padding-top: 40px; }
+/* the opening heading floats over the opening view; the cube itself is drawn by the scene */
+.scenes .hero-scroll { position: fixed; inset: 0; height: auto; z-index: 3000; pointer-events: none; }
+.scenes .hero-scroll .hero { position: absolute; inset: 0; height: 100%; max-height: none; min-height: 0; background: none; border: 0; overflow: visible; }
+.scenes .hero > canvas, .scenes .hero::before, .scenes .hero::after, .scenes .hero .readout { display: none; }
+.scenes .hero > .wrap { pointer-events: auto; }
 .scenes .ticker, .scenes .lines-band, .scenes .site-footer, .scenes .statement .behind { display: none; }
-/* sections that pinned themselves before now just fill their scene */
-.scenes .hero-scroll[data-stop] { height: calc(100vh - 52px); background: none; }
-.scenes .hero-scroll .hero { position: relative; top: 0; height: 100%; max-height: none; border: 0; }
-.scenes .tour { height: auto !important; }
-.scenes .tour .stick { position: relative; top: 0; height: calc(100vh - 52px); background: transparent; }
+.scenes .tour { height: 100vh !important; }
+.scenes .tour .stick { position: relative; top: 0; height: 100vh; background: transparent; padding-top: 40px; }
 .scenes .statement { padding: 0; }
-.scenes .lit { perspective: 900px; }
-.scenes .lit span { display: inline-block; will-change: transform; }
-.scenes .grid > * { backface-visibility: hidden; }
+.scenes .band.dark { background: rgba(14, 14, 16, .45); }
+/* the outside of the cube reads as solid */
+.scenes .outer, .scenes .band.dark.outer { background: rgba(9, 9, 11, .9); }

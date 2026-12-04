@@ -125,7 +125,7 @@ write('/', page({
   url: '/', tab: '/', home: true, title: 'Engine³ · map visuals onto any LED volume',
   desc: 'Software for mapping visuals onto any LED volume, from one PC.',
   body: `
-<div class="hero-scroll" data-stop data-out="tilt" data-nofit>
+<div class="hero-scroll" data-stop data-nofit>
 <section class="hero" aria-label="Engine³">
   <canvas data-scene="hero" aria-hidden="true"></canvas>
   <div class="wrap">
@@ -154,11 +154,11 @@ write('/', page({
 </div>
 
 
-<section class="statement" data-stop data-out="scatter" aria-label="Summary"><canvas class="behind" data-scene="waves" aria-hidden="true"></canvas><div class="wrap">
+<section class="statement" data-stop aria-label="Summary"><canvas class="behind" data-scene="waves" aria-hidden="true"></canvas><div class="wrap">
   <p class="lit">${words('Any number of *screens. One *canvas, run from one PC, with a remote in your hand.')}</p>
 </div></section>
 
-<section class="tour" data-stop data-out="orbit" data-nofit data-chapter="The app" aria-label="Screenshots of the app">
+<section class="tour" data-stop data-nofit data-chapter="The app" aria-label="Screenshots of the app">
   <div class="stick">
     <div class="track">
       <div class="intro rev">
@@ -177,14 +177,14 @@ ${SHOTS.map(([f, bar, t, d], i) => `      <figure class="slide">
 </section>
 
 
-<section class="band deck" data-stop data-out="focus" data-chapter="Features" aria-label="What Engine³ does"><div class="wrap">
+<section class="band deck" data-stop data-chapter="Features" aria-label="What Engine³ does"><div class="wrap">
   <div class="head"><div><span class="label">03 · Features</span><h2>What it does</h2></div><p>The main things Engine³ does, in no particular order.</p></div>
   <ol class="cards" data-fx="settle">
 ${FEATURES.map(([name, d], i) => `    <li class="card">${cardLines()}<b>${String(i + 1).padStart(2, '0')}</b><h3>${esc(name)}</h3><p>${esc(d)}</p></li>`).join('\n')}
   </ol>
 </div></section>
 
-<div class="band dark" data-stop data-out="flyover" data-chapter="Content"><div class="wrap">
+<div class="band dark" data-stop data-chapter="Content"><div class="wrap">
   <div class="head"><div><span class="label">04 · Content</span><h2>What it plays</h2></div><p>Drop files into the library or add them with + Add. Every kind of content is a layer, and layers stack like they do in an image editor.</p></div>
   <div class="grid" data-fx="tilt">
 ${LAYER_HELP.map(([id, title, d]) => `    <div class="cell rev" data-hover><span class="tag t-${id}">${KIND_TAG[id]}</span><canvas data-icon="${id}" aria-hidden="true"></canvas><h3>${esc(title)}</h3><p>${esc(d)}</p></div>`).join('\n')}
@@ -193,7 +193,7 @@ ${LAYER_HELP.map(([id, title, d]) => `    <div class="cell rev" data-hover><span
   <div class="head"></div>
 </div></div>
 
-<div class="band" data-stop data-out="dive" data-chapter="Layouts"><div class="wrap">
+<div class="band" data-stop data-chapter="Layouts"><div class="wrap">
   <div class="head"><div><span class="label">05 · Layouts</span><h2>Any shape of volume</h2></div><p>These layouts are built in. Any other arrangement of screens can be drawn in Settings, and the canvas opens one window for each group of displays that touch.</p></div>
   <div class="rooms" data-fx="swing">
     <div class="room rev" data-hover><div class="vis"><canvas class="fill" data-scene="cube" aria-hidden="true"></canvas></div><div class="txt"><h3>Cube</h3><p>Walls, a floor and a ceiling. Content runs round the corners and fills every surface.</p></div></div>
@@ -203,7 +203,7 @@ ${LAYER_HELP.map(([id, title, d]) => `    <div class="cell rev" data-hover><span
   <div class="head"></div>
 </div></div>
 
-<div class="band dark" data-stop data-out="dolly" data-chapter="Visuals"><div class="wrap"><div class="split flip">
+<div class="band dark" data-stop data-chapter="Visuals"><div class="wrap"><div class="split flip">
   <div class="vis" data-hover><canvas class="fill" data-scene="nodes" aria-label="Boxes in the node editor passing values along wires to a moving pattern"></canvas><span class="label">Node editor</span></div>
   <div class="rev">
     <span class="label">06 · Visuals</span>
@@ -213,7 +213,7 @@ ${LAYER_HELP.map(([id, title, d]) => `    <div class="cell rev" data-hover><span
   </div>
 </div></div></div>
 
-<div class="band" data-stop data-out="pullback" data-chapter="Shows"><div class="wrap"><div class="split">
+<div class="band" data-stop data-chapter="Shows"><div class="wrap"><div class="split">
   <div class="rev">
     <span class="label">07 · Shows</span>
     <h2>Run a show</h2>

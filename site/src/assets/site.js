@@ -533,292 +533,262 @@
       .catch(() => { /* keep the details the page was built with */ });
   }
   // ======== the scene engine ========
-  // The page doesn't scroll. Each section ("stop") fills the window and holds still while you read it. Scrolling
-  // moves along a timeline: some time resting on a stop, then a transition into the next one. Every transition is
-  // different. Behind everything a field of gold and white lines drifts as you go.
+  // On large screens the home page is one 3D scene: a cube in a field of gold and white lines. Each section sits on
+  // a surface of the cube, five inside and four outside, and scrolling moves one camera round it from section to
+  // section. When the camera arrives at a surface, that section is laid flat on the window so it can be read and
+  // used. Nothing fades or slides: the sections stay where they are in the scene and the camera moves.
   if (SCENES) {
-    const stops = [...document.querySelectorAll('[data-stop]')];
+    const view = document.querySelector('[data-scene-art]');
     const track = document.querySelector('[data-scene-track]');
-    const art = document.querySelector('[data-scene-art]');
+    const heroText = document.querySelector('.hero > .wrap');
     const chapNumEl = document.querySelector('.chap .cn'), chapNameEl = document.querySelector('.chap .ct');
-    const heroTextEl = document.querySelector('.hero > .wrap');
-    const rnd = (i, k) => { const v = Math.sin(i * 91.7 + k * 47.3) * 24634.6345; return v - Math.floor(v); };
-    const P3 = 'perspective(1500px) ';
+    const vctx = view.getContext('2d');
 
-    // each stop's content sits in an inner box that can be shrunk to fit the window
-    for (const stop of stops) {
-      if (stop.hasAttribute('data-nofit')) continue;
+    // each section's content sits in an inner box that shrinks to fit the window if it has to
+    for (const el of document.querySelectorAll('[data-stop]:not([data-nofit]), [data-wall-panel]')) {
       const inner = document.createElement('div');
       inner.className = 'stop-in';
-      inner.append(...stop.childNodes);
-      stop.append(inner);
+      inner.append(...el.childNodes);
+      el.append(inner);
     }
-    function fit(stop) {
-      const inner = stop.querySelector(':scope > .stop-in');
-      if (!inner) return;
-      inner.style.transform = '';
-      const room = stop.clientHeight - 40;
-      const scale = clamp(room / Math.max(1, inner.scrollHeight), 0.55, 1);
-      inner.style.transform = scale < 1 ? `scale(${scale})` : '';
-    }
-
-    // ---- what happens while resting on a stop ----
-    const tourEl = document.querySelector('.tour'), tourTrack = tourEl && tourEl.querySelector('.track');
-    const tourSlides = tourEl ? [...tourEl.querySelectorAll('.slide')] : [], tourPips = tourEl ? [...tourEl.querySelectorAll('.rail i')] : [];
-    const tourCount = tourEl && tourEl.querySelector('.rail b');
-    const litEl = document.querySelector('.lit'), litSpans = litEl ? [...litEl.querySelectorAll('span')] : [];
-    const REST = {
-      statement: (p) => { const n = Math.round(clamp(p * 1.3, 0, 1) * litSpans.length); litSpans.forEach((w, i) => w.classList.toggle('on', i < n)); },
-      tour: (p) => {
-        if (!tourTrack) return;
-        tourTrack.style.transform = `translate3d(${-p * (tourTrack.scrollWidth - innerWidth)}px,0,0)`;
-        const k = clamp(Math.round(p * (tourSlides.length - 1)), 0, tourSlides.length - 1);
-        tourPips.forEach((pp, i) => pp.classList.toggle('on', i <= k));
-        if (tourCount) tourCount.textContent = `${String(k + 1).padStart(2, '0')} / ${String(tourSlides.length).padStart(2, '0')}`;
-      },
-    };
-    const restKind = (stop) => (stop === tourEl ? 'tour' : stop.classList.contains('statement') ? 'statement' : '');
-
-    // the boxes in a stop come into place as it arrives, each block its own way (FX above)
-    function arriveFx(stop, p) {
-      for (const block of stop.querySelectorAll('[data-fx]')) {
-        const kind = block.dataset.fx;
-        [...block.children].forEach((it, i) => {
-          const q = 1 - ease(clamp(p * 1.5 - (i % 8) * 0.07, 0, 1));
-          it.classList.remove('rev');
-          it.style.transform = q > 0.001 ? FX[kind](q, i) : '';
-          it.style.opacity = (1 - q * 0.9).toFixed(3);
-        });
+    function fitAll() {
+      for (const inner of document.querySelectorAll('.stop-in')) {
+        inner.style.transform = '';
+        const host = inner.parentElement, was = host.style.display;
+        host.style.display = 'flex';
+        const scale = clamp((innerHeight - 90) / Math.max(1, inner.scrollHeight), 0.55, 1);
+        host.style.display = was;
+        inner.style.transform = scale < 1 ? `scale(${scale})` : '';
       }
     }
 
-    // ---- the transitions. Each gets the stop leaving (a), the stop arriving (b) and how far along it is (0 to 1) ----
-    // Each transition is a camera move. The section leaving and the one arriving move as if they sit in the same
-    // space as the lines behind them, and the lines move with them: ART says how far each transition moves the
-    // camera over the lines by the time it is p of the way through. Pitch always comes back level.
-    const ART = {
-      tilt: (p) => ({ pitch: Math.sin(Math.PI * p) * 0.45, z: ease(p) * 0.8 }),
-      scatter: (p) => ({ z: ease(p) * 2.2 }),
-      orbit: (p) => ({ yaw: ease(p) * 0.75 }),
-      focus: (p) => ({ z: ease(p) * 0.6 }),
-      flyover: (p) => ({ pitch: -Math.sin(Math.PI * p) * 0.35, z: ease(p) * 1.6 }),
-      dive: (p) => ({ z: p * p * p * 3 }),
-      dolly: (p) => ({ x: ease(p) * 3.2 }),
-      pullback: (p) => ({ z: -ease(p) * 2.4 }),
-    };
-    const OUT = {
-      // the camera tilts down onto the field of lines, and the next section rises up out of it
-      tilt(a, b, p) {
-        const e = ease(p);
-        a.style.transformOrigin = '50% 100%';
-        a.style.transform = `${P3}translateY(${-e * 70}%) translateZ(${-e * 300}px) rotateX(${-e * 35}deg)`;
-        a.style.opacity = (1 - clamp((p - 0.35) / 0.4, 0, 1)).toFixed(3);
-        b.style.transformOrigin = '50% 0%';
-        b.style.transform = `${P3}translateY(${(1 - e) * 70}%) translateZ(${-(1 - e) * 300}px) rotateX(${(1 - e) * 35}deg)`;
-        b.style.opacity = clamp((p - 0.35) / 0.4, 0, 1).toFixed(3);
-      },
-      // the camera moves forward through the words, which pass it on all sides
-      scatter(a, b, p) {
-        const e = ease(p);
-        litSpans.forEach((w, i) => {
-          w.style.transform = `translate3d(${(rnd(i, 1) - 0.5) * 1400 * e}px, ${(rnd(i, 2) - 0.5) * 800 * e}px, ${(rnd(i, 3) * 1500 - 300) * e}px) rotateY(${(rnd(i, 4) - 0.5) * 120 * e}deg)`;
-          w.style.opacity = (1 - clamp(p * 1.6 - rnd(i, 5) * 0.4, 0, 1)).toFixed(3);
-        });
-        a.style.opacity = (1 - clamp((p - 0.5) / 0.5, 0, 1)).toFixed(3);
-        b.style.transform = `${P3}translateZ(${-(1 - e) * 900}px)`;
-        b.style.opacity = clamp((p - 0.25) / 0.5, 0, 1).toFixed(3);
-      },
-      // the camera orbits round a point deep behind the screen, from one section to the next
-      orbit(a, b, p) {
-        // the pivot is 1400px behind the screen: move there, turn, move back, so the camera itself stays put
-        const e = ease(p), around = (deg) => `${P3}translateZ(-1400px) rotateY(${deg}deg) translateZ(1400px)`;
-        a.style.transform = around(-e * 42);
-        a.style.opacity = (1 - clamp((p - 0.3) / 0.45, 0, 1)).toFixed(3);
-        b.style.transform = around((1 - e) * 42);
-        b.style.opacity = clamp((p - 0.25) / 0.45, 0, 1).toFixed(3);
-      },
-      // a focus pull: the section goes soft and drifts forward as the next one comes into focus behind it
-      focus(a, b, p) {
-        const e = ease(p);
-        a.style.filter = `blur(${e * 14}px)`;
-        a.style.transform = `scale(${1 + e * 0.07})`;
-        a.style.opacity = (1 - clamp((p - 0.2) / 0.5, 0, 1)).toFixed(3);
-        b.style.filter = `blur(${(1 - e) * 14}px)`;
-        b.style.transform = `scale(${0.95 + e * 0.05})`;
-        b.style.opacity = clamp((p - 0.3) / 0.45, 0, 1).toFixed(3);
-      },
-      // the camera rises and flies over the section, which tips away below, and comes down to the next one ahead
-      flyover(a, b, p) {
-        const e = ease(p);
-        a.style.transformOrigin = '50% 100%';
-        a.style.transform = `${P3}translateY(${e * 55}%) translateZ(${-e * 700}px) rotateX(${e * 62}deg)`;
-        a.style.opacity = (1 - clamp((p - 0.3) / 0.45, 0, 1)).toFixed(3);
-        b.style.transformOrigin = '50% 0%';
-        b.style.transform = `${P3}translateY(${-(1 - e) * 45}%) translateZ(${-(1 - e) * 900}px) rotateX(${-(1 - e) * 50}deg)`;
-        b.style.opacity = clamp((p - 0.4) / 0.4, 0, 1).toFixed(3);
-        arriveFx(b, clamp((p - 0.4) / 0.6, 0, 1));
-      },
-      // a dive into the curved wall drawing, which opens out into the next section
-      dive(a, b, p) {
-        const vis = a.querySelectorAll('.room .vis')[1] || a;
-        const r = vis.getBoundingClientRect(), ar = a.getBoundingClientRect();
-        const origin = `${r.left + r.width / 2 - ar.left}px ${r.top + r.height / 2 - ar.top}px`;
-        const e = p * p * p;
-        a.style.transformOrigin = origin;
-        a.style.transform = `scale(${1 + e * 9})`;
-        a.style.opacity = (1 - clamp((p - 0.6) / 0.3, 0, 1)).toFixed(3);
-        b.style.transformOrigin = origin;
-        b.style.transform = `scale(${0.12 + 0.88 * ease(clamp((p - 0.45) / 0.55, 0, 1))})`;
-        b.style.opacity = clamp((p - 0.45) / 0.3, 0, 1).toFixed(3);
-      },
-      // the camera tracks sideways past the section to the next one, the near side moving faster than the far
-      dolly(a, b, p) {
-        const e = ease(p);
-        a.style.transformOrigin = '0% 50%';
-        a.style.transform = `${P3}translateX(${-e * 115}%) translateZ(${-Math.sin(Math.PI * p) * 250}px) rotateY(${e * 18}deg)`;
-        a.style.opacity = (1 - clamp((p - 0.45) / 0.4, 0, 1)).toFixed(3);
-        b.style.transformOrigin = '100% 50%';
-        b.style.transform = `${P3}translateX(${(1 - e) * 115}%) translateZ(${-Math.sin(Math.PI * p) * 250}px) rotateY(${-(1 - e) * 18}deg)`;
-        b.style.opacity = clamp(p / 0.5, 0, 1).toFixed(3);
-      },
-      // the camera pulls back: the section shrinks away into the distance while the next comes past from behind you
-      pullback(a, b, p) {
-        const e = ease(p);
-        a.style.transform = `${P3}translateZ(${-e * 2200}px)`;
-        a.style.opacity = (1 - clamp((p - 0.3) / 0.5, 0, 1)).toFixed(3);
-        b.style.transform = `${P3}translateZ(${(1 - e) * 450}px)`;
-        b.style.opacity = clamp((p - 0.55) / 0.35, 0, 1).toFixed(3);
-        arriveFx(b, clamp((p - 0.45) / 0.55, 0, 1));
-      },
-    };
+    // the cube: x across, y up, z towards the open front. Floor and ceiling are square, so their sections use a strip.
+    const CW = 2, CH = 1.25, CD = 2;
+    const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+    const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    const norm = (a) => mul(a, 1 / (Math.hypot(...a) || 1));
+    const lerp3 = (a, b, k) => add(a, mul(sub(b, a), k));
+    const deg = Math.PI / 180;
+    const CENTRE = [0, CH / 2, CD / 2];
 
-    // ---- the timeline: [stop, kind, length in window heights] ----
-    const segments = [];
-    stops.forEach((stop, i) => {
-      if (i === 0) {
-        segments.push({ stop, kind: 'rest', len: 0.25 }, { stop, kind: 'walk', len: 1.5 }, { stop, kind: 'rest', len: 0.6, after: true });
-      } else {
-        const len = stop === tourEl ? Math.max(1, tourSlides.length * 0.75) : stop.classList.contains('statement') ? 1 : 0.6;
-        segments.push({ stop, kind: 'rest', len });
-      }
-      if (i < stops.length - 1 && stop.dataset.out) segments.push({ stop, next: stops[i + 1], kind: stop.dataset.out, len: stop.dataset.out === 'orbit' ? 1.3 : 1.1 });
+    // Where the camera looks: yaw 0 faces the back wall (-z), 90 faces left (-x); pitch 90 looks straight up.
+    const forwardOf = (yaw, pitch) => [-Math.sin(yaw * deg) * Math.cos(pitch * deg), Math.sin(pitch * deg), -Math.cos(yaw * deg) * Math.cos(pitch * deg)];
+    const upOf = (yaw, pitch) => [-Math.sin(yaw * deg) * -Math.sin(pitch * deg), Math.cos(pitch * deg), -Math.cos(yaw * deg) * -Math.sin(pitch * deg)];
+
+    // A surface for a section: its middle, which way it faces the camera that reads it, and its size.
+    // The camera reading it sits back along the facing direction, looking the opposite way.
+    const surface = (selector, centre, yaw, pitch, w, h) => ({ el: document.querySelector(selector), centre, yaw, pitch, w, h });
+    const outside = (face) => Object.assign(face, { outer: true });
+    const FACES = [
+      surface('[data-wall-panel]', [0, CH / 2, 0], 0, 0, CW, CH), // back wall, inside
+      surface('.tour', [-CW / 2, CH / 2, CD / 2], 90, 0, CD, CH), // left wall, inside
+      surface('.deck', [CW / 2, CH / 2, CD / 2], -90, 0, CD, CH), // right wall, inside
+      surface('[data-chapter="Content"]', [0, 0, CD / 2], 0, -90, CW, CD), // floor, inside
+      surface('[data-chapter="Layouts"]', [0, CH, CD / 2], 0, 90, CW, CD), // ceiling, inside
+      outside(surface('[data-chapter="Visuals"]', [CW / 2, CH / 2, CD / 2], 90, 0, CD, CH)), // right wall, outside
+      outside(surface('[data-chapter="Shows"]', [0, CH / 2, 0], 180, 0, CW, CH)), // back wall, outside
+      outside(surface('.statement', [-CW / 2, CH / 2, CD / 2], 270, 0, CD, CH)), // left wall, outside
+      outside(surface('[data-chapter="Download"]', [0, CH, CD / 2], 360, -90, CW, CD)), // top, outside
+    ].filter((f) => f.el);
+    for (const face of FACES) if (face.outer) face.el.classList.add('outer');
+    const FOV = 56;
+    let vw = innerWidth, vh = innerHeight, aspect = vw / vh;
+
+    // the rectangle a section takes on its surface: as big as fits, the same shape as the window
+    function rectOf(face) {
+      const halfW = Math.min(face.w / 2, (face.h / 2) * aspect), halfH = halfW / aspect;
+      const f = forwardOf(face.yaw, face.pitch), up = upOf(face.yaw, face.pitch), right = cross(f, up);
+      const c = face.centre;
+      return [add(add(c, mul(right, -halfW)), mul(up, halfH)), add(add(c, mul(right, halfW)), mul(up, halfH)), add(add(c, mul(right, halfW)), mul(up, -halfH)), add(add(c, mul(right, -halfW)), mul(up, -halfH))].map((q) => ({ q, halfH }));
+    }
+    // the camera that reads a section: far enough back for its rectangle to fill the window
+    function cameraFor(face) {
+      const halfH = rectOf(face)[0].halfH;
+      const back = halfH / Math.tan((FOV / 2) * deg);
+      return { eye: sub(face.centre, mul(forwardOf(face.yaw, face.pitch), back)), yaw: face.yaw, pitch: face.pitch };
+    }
+    // the opening view, outside the front, and the view after stepping out of the cube
+    const OPEN = { eye: [0.2, 1.55, 6.2], yaw: 19, pitch: -9 };
+    const OUTSIDE = { eye: [3.3, 2.4, 5.6], yaw: 36, pitch: -18 };
+
+    // ---- the timeline: rest on the opening view, then travel and rest for each surface ----
+    const REST = 0.7, TRAVEL = 1.25;
+    const keys = [{ cam: OPEN, face: null }];
+    FACES.forEach((face, i) => { if (i === 5) keys.push({ cam: OUTSIDE, face: null, pass: true }); keys.push({ cam: cameraFor(face), face }); });
+    const restOf = (k) => (k.pass ? 0 : k.face && k.face.el.classList.contains('tour') ? 2.6 : k.face && k.face.el.classList.contains('statement') ? 1 : REST);
+    const timeline = [];
+    keys.forEach((k, i) => {
+      if (i > 0) timeline.push({ kind: 'travel', from: keys[i - 1], to: k, len: k.pass || keys[i - 1].pass ? TRAVEL * 0.75 : TRAVEL });
+      const r = restOf(k);
+      if (r) timeline.push({ kind: 'rest', key: k, len: r });
     });
-    const total = segments.reduce((sum, seg) => sum + seg.len, 0);
-    const sizeTrack = () => { track.style.height = `${(total * innerHeight + innerHeight).toFixed(0)}px`; };
+    const total = timeline.reduce((sum, t) => sum + t.len, 0);
 
+    // ---- the camera along the timeline ----
+    // between two views the eye curves outwards from the middle of the cube, so it doesn't cut through a wall
+    function travelCam(a, b, k) {
+      const e = ease(k);
+      const mid = lerp3(a.eye, b.eye, 0.5), out = sub(mid, CENTRE);
+      const bow = Math.hypot(...out) > 0.3 ? mul(norm(out), Math.hypot(...sub(a.eye, b.eye)) * 0.25) : [0, 0, 0];
+      const ctrl = add(mid, bow);
+      const eye = add(add(mul(a.eye, (1 - e) * (1 - e)), mul(ctrl, 2 * e * (1 - e))), mul(b.eye, e * e));
+      return { eye, yaw: a.yaw + (b.yaw - a.yaw) * e, pitch: a.pitch + (b.pitch - a.pitch) * e };
+    }
     function at(position) {
       let start = 0;
-      for (const seg of segments) {
-        if (position < start + seg.len || seg === segments[segments.length - 1]) return { seg, p: clamp((position - start) / seg.len, 0, 1) };
-        start += seg.len;
+      for (const t of timeline) {
+        if (position < start + t.len || t === timeline[timeline.length - 1]) return { t, p: clamp((position - start) / t.len, 0, 1) };
+        start += t.len;
       }
       return null;
     }
 
-    // everything a segment may have moved, so it can be put back when the segment changes
-    function resetAll() {
-      for (const stop of stops) {
-        stop.classList.remove('shown');
-        for (const k of ['transform', 'transformOrigin', 'opacity', 'filter', 'visibility', 'background']) stop.style[k] = '';
-        for (const el of stop.querySelectorAll('.lit span, [data-fx] > *')) { el.style.transform = ''; el.style.opacity = ''; }
-      }
-    }
-    function show(stop) {
-      if (stop.classList.contains('shown')) return;
-      stop.classList.add('shown');
-      fit(stop);
+    // ---- projecting points of the scene onto the window ----
+    function projector(c) {
+      const f = forwardOf(c.yaw, c.pitch), up = upOf(c.yaw, c.pitch), right = cross(f, up);
+      const focal = vh / 2 / Math.tan((FOV / 2) * deg);
+      return (p) => {
+        const d = sub(p, c.eye), z = dot(d, f);
+        return [vw / 2 + (dot(d, right) * focal) / z, vh / 2 - (dot(d, up) * focal) / z, z];
+      };
     }
 
-    let current = null;
-    function apply(position) {
-      const { seg, p } = at(position);
-      if (seg !== current) {
-        resetAll();
-        current = seg;
-      }
-      const { stop } = seg;
-      show(stop);
-      const chapter = (el) => el.closest('[data-chapter]') || el.querySelector('[data-chapter]');
-      let named = stop;
-      if (seg.kind === 'walk' || seg.kind === 'rest') {
-        if (stop === stops[0]) {
-          sceneWalk = seg.kind === 'walk' ? p : seg.after ? 1 : 0;
-          if (heroTextEl) { const v = clamp(1 - sceneWalk * 3.5, 0, 1); heroTextEl.style.opacity = v.toFixed(3); heroTextEl.style.visibility = v === 0 ? 'hidden' : ''; }
-          named = sceneWalk > 0.6 ? stop.querySelector('[data-chapter]') : null;
-        }
-        const rest = restKind(stop);
-        if (seg.kind === 'rest' && REST[rest]) REST[rest](p);
-      } else {
-        show(seg.next);
-        OUT[seg.kind](stop, seg.next, p);
-        if (p > 0.5) named = seg.next;
-      }
-      // the chapter readout in the top bar
-      const ch = named && (named.dataset.chapter ? named : chapter(named));
-      const idx = ch ? [...document.querySelectorAll('[data-chapter]')].indexOf(ch) : -1;
-      if (chapNumEl && named !== undefined) { chapNumEl.textContent = idx < 0 ? '00' : String(idx + 1).padStart(2, '0'); chapNameEl.textContent = idx < 0 ? 'Start' : ch.dataset.chapter; }
-      drawArt(position);
+    // ---- each section warped onto its rectangle ----
+    // flat lays a section onto the whole window instead, for reading: 1 at rest, easing off as the camera leaves
+    // The cube's walls are solid from outside. Sections on the inside show only while the camera is inside the cube or
+    // in front of its open side, and sections on the outside only while it is outside.
+    const inCube = (e) => Math.abs(e[0]) < CW / 2 && e[1] > 0 && e[1] < CH && e[2] > 0 && e[2] < CD;
+    const canSee = (face, eye) => (face.outer ? !inCube(eye) : inCube(eye) || eye[2] > CD);
+    function placeFace(face, P, flat, eye) {
+      const el = face.el;
+      if (flat < 0.001 && !canSee(face, eye)) { el.classList.remove('shown'); return; }
+      const corners = rectOf(face).map(({ q }) => P(q));
+      const screen = [[0, 0], [vw, 0], [vw, vh], [0, vh]];
+      const ahead = corners.every((c) => c[2] > 0.04);
+      // seen from behind, the corners run the other way round
+      const area = ahead ? (corners[1][0] - corners[0][0]) * (corners[3][1] - corners[0][1]) - (corners[3][0] - corners[0][0]) * (corners[1][1] - corners[0][1]) : -1;
+      const flatOnly = flat >= 0.999 || (!ahead && flat >= 0.5);
+      if (!flatOnly && (!ahead || area <= 0)) { el.classList.remove('shown'); return; }
+      el.classList.add('shown');
+      const pts = corners.map((c, i) => (flatOnly ? screen[i] : [c[0] + (screen[i][0] - c[0]) * flat, c[1] + (screen[i][1] - c[1]) * flat]));
+      el.style.transform = flatOnly ? 'none' : quadMatrix(vw, vh, pts);
+      el.style.zIndex = String(1000 + Math.round(flat * 1000) - Math.round(Math.min(...corners.map((c) => c[2])) * 50));
+      el.classList.toggle('live', flat >= 0.999);
     }
 
-    // ---- the art behind everything: a field of gold and white lines, flown over as you scroll ----
-    const artCtx = art.getContext('2d');
-    let artW = 0, artH = 0, artT = 0;
-    function sizeArt() {
-      const dpr = Math.min(2, devicePixelRatio || 1);
-      artW = art.clientWidth; artH = art.clientHeight;
-      art.width = Math.round(artW * dpr); art.height = Math.round(artH * dpr);
-      artCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    }
-    // where the art camera is at a point on the timeline. It depends on the position only, so scrolling back up or
-    // jumping ahead always lands in the same place.
-    function artAt(position) {
-      const out = { yaw: 0, pitch: 0, x: 0, z: 0 };
-      let start = 0;
-      for (const seg of segments) {
-        const move = ART[seg.kind];
-        if (move) {
-          const m = move(clamp((position - start) / seg.len, 0, 1));
-          for (const k in m) if (k !== 'pitch' || position < start + seg.len) out[k] += m[k];
-        }
-        start += seg.len;
-        if (start > position) break;
+    // ---- the lines: the cube's edges and surfaces, and a field of waves underneath ----
+    let time = 0;
+    function drawScene(P) {
+      vctx.clearRect(0, 0, vw, vh);
+      // the field of waves below the cube, running out to the horizon
+      for (let r = 0; r < 26; r++) {
+        const z = 9 - r * 0.7, gold = r % 4 === 1;
+        vctx.beginPath();
+        path(vctx, P, range(80, (u) => { const x = -12 + 24 * u; return [x, -1.1 + 0.16 * Math.sin(x * 0.9 + time * 0.45 + r * 0.6) + 0.06 * Math.sin(x * 2.3 - time * 0.3 + r), z]; }));
+        stroke(vctx, gold ? HI : '#ebebeb', gold ? 1.2 : 1, gold ? 0.4 : 0.12);
       }
-      return out;
-    }
-    function drawArt(position) {
-      if (!artW) return;
-      const move = artAt(position);
-      artCtx.clearRect(0, 0, artW, artH);
-      const st = { w: artW, h: artH };
-      const yaw = 0.25 * Math.sin(artT * 0.03) + move.yaw;
-      const pitch = 0.24 + move.pitch;
-      const travel = move.z + artT * 0.05, side = move.x;
-      const P = cam(st, yaw, pitch, 4.4, [0, -0.6, 1.4], 1, 0.62);
-      const rows = 22, spacing = 0.42, drift = ((travel % spacing) + spacing) % spacing, first = Math.floor(travel / spacing);
-      for (let r = 0; r < rows; r++) {
-        const z = 4.2 - r * spacing + drift, gold = (((r - first) % 4) + 4) % 4 === 0;
-        const fade = clamp(1 - r / rows, 0, 1) * clamp((4.6 - z) * 1.5, 0, 1);
-        artCtx.beginPath();
-        path(artCtx, P, range(90, (u) => { const x = -7 + 14 * u; return [x, 0.24 * Math.sin((x + side) * 1.05 + artT * 0.5 + (r - first) * 0.6) + 0.09 * Math.sin((x + side) * 2.9 - artT * 0.35 + r), z]; }));
-        stroke(artCtx, gold ? HI : '#ebebeb', gold ? 1.2 : 1, (gold ? 0.55 : 0.16) * fade);
+      // the cube's edges
+      const C = [[-CW / 2, 0, 0], [CW / 2, 0, 0], [CW / 2, CH, 0], [-CW / 2, CH, 0], [-CW / 2, 0, CD], [CW / 2, 0, CD], [CW / 2, CH, CD], [-CW / 2, CH, CD]];
+      vctx.beginPath();
+      for (const [i, j] of [[0, 1], [1, 2], [2, 3], [3, 0], [0, 4], [1, 5], [2, 6], [3, 7], [4, 5], [5, 6], [6, 7], [7, 4]]) path(vctx, P, range(16, (u) => lerp3(C[i], C[j], u)));
+      stroke(vctx, '#ebebeb', 1.3, 0.6);
+      // a faint grid on every surface
+      vctx.beginPath();
+      for (let i = 1; i < 10; i++) {
+        const x = -CW / 2 + (CW * i) / 10, z = (CD * i) / 10, y = (CH * i) / 10;
+        for (const yy of [0, CH]) path(vctx, P, range(12, (u) => [x, yy, CD * u]));
+        path(vctx, P, range(12, (u) => [x, CH * u, 0]));
+        for (const xx of [-CW / 2, CW / 2]) { path(vctx, P, range(12, (u) => [xx, CH * u, z])); path(vctx, P, range(12, (u) => [xx, y, CD * u])); }
+        path(vctx, P, range(12, (u) => [-CW / 2 + CW * u, y, 0]));
+        for (const yy of [0, CH]) path(vctx, P, range(12, (u) => [-CW / 2 + CW * u, yy, z]));
+      }
+      stroke(vctx, '#ebebeb', 1, 0.07);
+      // waves running round the walls, gold and white
+      for (let k = 0; k < 6; k++) {
+        const y0 = ((k / 6) * CH + time * 0.06) % CH, walls = 2 * CD + CW;
+        vctx.beginPath();
+        path(vctx, P, range(90, (u) => {
+          const sAlong = walls * u, y = clamp(y0 + 0.05 * Math.sin(u * 14 + time * 1.2 + k * 1.7), 0, CH);
+          if (sAlong < CD) return [-CW / 2, y, CD - sAlong];
+          if (sAlong < CD + CW) return [-CW / 2 + (sAlong - CD), y, 0];
+          return [CW / 2, y, sAlong - CD - CW];
+        }));
+        stroke(vctx, k % 3 === 0 ? HI : '#ebebeb', 1.1, k % 3 === 0 ? 0.7 : 0.25);
       }
     }
 
-    // ---- the loop: the flight eases after the scrollbar, so moves glide to a stop ----
+    // ---- the frame: the camera follows the scrollbar with easing, so every move glides ----
+    const tourStop = document.querySelector('.tour'), tourTrack = tourStop && tourStop.querySelector('.track');
+    const tourSlides = tourStop ? [...tourStop.querySelectorAll('.slide')] : [], tourPips = tourStop ? [...tourStop.querySelectorAll('.rail i')] : [];
+    const tourCount = tourStop && tourStop.querySelector('.rail b');
+    const litSpans = [...document.querySelectorAll('.lit span')];
+    const chapters = [...document.querySelectorAll('[data-chapter]')];
+    function whileResting(face, p) {
+      if (!face) return;
+      if (face.el === tourStop && tourTrack) {
+        tourTrack.style.transform = `translate3d(${-p * (tourTrack.scrollWidth - vw)}px,0,0)`;
+        const k = clamp(Math.round(p * (tourSlides.length - 1)), 0, tourSlides.length - 1);
+        tourPips.forEach((pp, i) => pp.classList.toggle('on', i <= k));
+        if (tourCount) tourCount.textContent = `${String(k + 1).padStart(2, '0')} / ${String(tourSlides.length).padStart(2, '0')}`;
+      }
+      if (face.el.classList.contains('statement')) {
+        const n = Math.round(clamp(p * 1.3, 0, 1) * litSpans.length);
+        litSpans.forEach((w, i) => w.classList.toggle('on', i < n));
+      }
+    }
+    function showChapter(face) {
+      if (!chapNumEl) return;
+      const ch = face && (face.el.dataset.chapter ? face.el : face.el.querySelector('[data-chapter]'));
+      const i = ch ? chapters.indexOf(ch) : -1;
+      chapNumEl.textContent = i < 0 ? '00' : String(i + 1).padStart(2, '0');
+      chapNameEl.textContent = i < 0 ? 'Start' : ch.dataset.chapter;
+    }
+
     let position = 0, last = 0;
     function frame(now) {
       const dt = last ? Math.min(0.05, (now - last) / 1000) : 0; last = now;
-      artT += dt;
+      time += dt;
       const target = clamp(scrollY / innerHeight, 0, total);
-      position = dt ? position + (target - position) * (1 - Math.exp(-dt * 8)) : target;
+      position = dt ? position + (target - position) * (1 - Math.exp(-dt * 7)) : target;
       if (Math.abs(target - position) < 0.0005) position = target;
-      apply(position);
+
+      const { t, p } = at(position);
+      let c, flats = new Map(), current = null;
+      if (t.kind === 'rest') {
+        c = t.key.cam; current = t.key.face;
+        if (current) flats.set(current, 1);
+        whileResting(current, p);
+      } else {
+        c = travelCam(t.from.cam, t.to.cam, p);
+        // the section being left lifts off the window and settles onto its surface; the next one does the reverse
+        if (t.from.face) flats.set(t.from.face, 1 - ease(clamp(p / 0.4, 0, 1)));
+        if (t.to.face) flats.set(t.to.face, ease(clamp((p - 0.6) / 0.4, 0, 1)));
+        current = p < 0.5 ? t.from.face : t.to.face;
+      }
+      const P = projector(c);
+      drawScene(P);
+      for (const face of FACES) placeFace(face, P, flats.get(face) || 0, c.eye);
+      // the opening heading belongs to the opening view and goes as soon as the camera moves off it
+      const opening = t.kind === 'rest' && t.key === keys[0] ? 1 : t.kind === 'travel' && t.from === keys[0] ? 1 - clamp(p * 3, 0, 1) : 0;
+      if (heroText) { heroText.style.opacity = opening.toFixed(3); heroText.style.visibility = opening === 0 ? 'hidden' : ''; }
+      showChapter(current);
       requestAnimationFrame(frame);
     }
-    function onResize() { sizeTrack(); sizeArt(); for (const stop of stops) if (stop.classList.contains('shown')) fit(stop); }
+
+    function onResize() {
+      vw = innerWidth; vh = innerHeight; aspect = vw / vh;
+      const dpr = Math.min(2, devicePixelRatio || 1);
+      view.width = Math.round(vw * dpr); view.height = Math.round(vh * dpr);
+      vctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      track.style.height = `${Math.round((total + 1) * innerHeight)}px`;
+      FACES.forEach((face) => { const k = keys.find((key) => key.face === face); if (k) k.cam = cameraFor(face); });
+      fitAll();
+    }
     addEventListener('resize', onResize);
     onResize();
-    resetAll();
     position = clamp(scrollY / innerHeight, 0, total);
     requestAnimationFrame(frame);
   }
