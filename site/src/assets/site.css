@@ -252,12 +252,6 @@ td.mono { font-family: var(--mono); font-size: 13px; }
 .lit span.on.h { color: var(--hi); }
 
 /* counters */
-.stats { display: grid; grid-template-columns: repeat(4, 1fr); border-left: 1px solid var(--line); border-top: 1px solid var(--line); margin-top: 40px; }
-.stats div { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 20px 22px; }
-.stats b { display: block; font: 700 clamp(36px, 4.4vw, 58px)/1 var(--mono); color: var(--text); }
-.stats span { font: 600 10px var(--mono); letter-spacing: .2em; text-transform: uppercase; color: var(--faint); }
-@media (max-width: 980px) { .stats { grid-template-columns: repeat(2, 1fr); } }
-
 /* the screenshot tour: pinned and run sideways on wide screens, a plain list on small ones */
 .tour { --pin: 1; position: relative; border-bottom: 1px solid var(--line); }
 .tour .stick { position: sticky; top: 52px; height: calc(100vh - 52px); overflow: hidden; display: flex; flex-direction: column; justify-content: center; background: var(--pane); }
@@ -356,9 +350,19 @@ td.mono { font-family: var(--mono); font-size: 13px; }
 .scenes .hero-scroll .hero { position: absolute; inset: 0; height: 100%; max-height: none; min-height: 0; background: none; border: 0; overflow: visible; }
 .scenes .hero > canvas, .scenes .hero::before, .scenes .hero::after, .scenes .hero .readout { display: none; }
 .scenes .hero > .wrap { pointer-events: auto; }
-.scenes .ticker, .scenes .lines-band, .scenes .site-footer, .scenes .statement .behind { display: none; }
+.scenes .ticker, .scenes .lines-band, .scenes .foot, .scenes .statement .behind { display: none; }
 .scenes .tour { height: 100vh !important; }
 .scenes .tour .stick { position: relative; top: 0; height: 100vh; background: transparent; padding-top: 40px; }
+/* the app tour shows one screenshot at a time: the intro on the left, the screenshot and its caption on the right */
+.scenes .tour { background: rgba(9, 9, 11, .9); }
+.scenes .tour .track { display: grid; grid-template-columns: minmax(280px, 30%) 1fr; align-items: center; gap: 56px; padding: 0 64px; transform: none !important; height: 100%; }
+.scenes .tour .intro { grid-column: 1; grid-row: 1; padding: 0; }
+.scenes .tour .intro .mono { display: none; }
+.scenes .tour .slide { grid-column: 2; grid-row: 1; margin: 0; opacity: 0; transition: opacity .45s ease; pointer-events: none; }
+.scenes .tour .slide.on { opacity: 1; pointer-events: auto; }
+.scenes .tour .slide .frame { display: inline-block; max-width: 100%; }
+.scenes .tour .slide img { max-height: calc(100vh - 260px); width: auto; max-width: 100%; }
+.scenes .tour .rail { left: 64px; bottom: 40px; }
 .scenes .statement { padding: 0; }
 .scenes .band.dark { background: rgba(14, 14, 16, .45); }
 /* the outside of the cube reads as solid */
