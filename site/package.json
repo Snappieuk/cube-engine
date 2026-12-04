@@ -11,6 +11,7 @@
     "check": "prettier --check . && eslint ."
   },
   "devDependencies": {
+    "esbuild": "^0.25.12",
     "eslint": "^8.57.1",
     "prettier": "^3.4.0"
   }

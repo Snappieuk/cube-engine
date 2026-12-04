@@ -9,6 +9,20 @@ It is a static site. `build.mjs` writes it to `site/dist` from:
 
 When the page loads it also asks GitHub for the newest release, so the download button stays right between rebuilds.
 
+## Source
+
+- `build.mjs` writes every page. The page text lives here.
+- `src/assets/` holds the stylesheet, the logo and the app screenshots. They are copied into `dist/assets` with a content hash in each name.
+- `src/scripts/` holds the page's script as small modules, bundled into one `site.js` by the build:
+  - `main.js` starts everything. On large screens with motion on it runs the cube scene, otherwise the ordinary page.
+  - `cube-scene.js`, `scene-camera.js` and `scene-drawing.js` are the cube scene: each home page section on a surface of the cube, with one camera moving between them.
+  - `scroll-page.js` and `hero.js` are the ordinary page's scroll effects and the hero's walk into the cube.
+  - `canvas.js`, `cube.js`, `drawings.js`, `drawing-nodes.js` and `icons.js` are the wireframe drawings.
+  - `reveal.js`, `cue-list.js`, `menu.js` and `releases.js` are the smaller pieces.
+  - `math.js`, `page.js` and `sheet-transform.js` are shared helpers.
+
+Run `npm run check` in `site` to check formatting and lint before committing.
+
 ## Build and preview
 
 ```
@@ -44,16 +58,15 @@ The relay will run as another container on the same network. It will be routed i
 
 ## Routes
 
-| Path | Now | Later |
-| --- | --- | --- |
-| `/` | Home | |
-| `/download/` | Download, install steps, older versions | |
-| `/docs/...` | Docs | |
-| `/remote/` | Holding page | The online remote, or a redirect to `remote.engine3.snappie.uk` |
-| `/account/...` | 404 | Sign-in and account pages |
-| `/api/...` | 404 | The relay's API |
-| `/health` | `ok` | |
-
+| Path           | Now                                     | Later                                                           |
+| -------------- | --------------------------------------- | --------------------------------------------------------------- |
+| `/`            | Home                                    |                                                                 |
+| `/download/`   | Download, install steps, older versions |                                                                 |
+| `/docs/...`    | Docs                                    |                                                                 |
+| `/remote/`     | Holding page                            | The online remote, or a redirect to `remote.engine3.snappie.uk` |
+| `/account/...` | 404                                     | Sign-in and account pages                                       |
+| `/api/...`     | 404                                     | The relay's API                                                 |
+| `/health`      | `ok`                                    |                                                                 |
 
 ## Security headers
 

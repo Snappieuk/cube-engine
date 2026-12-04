@@ -6,6 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import os from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import * as esbuild from 'esbuild';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -29,19 +30,41 @@ const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(path.join(OUT, 'assets'), { recursive: true });
 const asset = {};
+function storeAsset(relativeName, contents) {
+  const ext = path.posix.extname(relativeName);
+  const hashed =
+    path.posix.basename(relativeName) === 'favicon.svg'
+      ? relativeName
+      : `${relativeName.slice(0, -ext.length)}.${crypto.createHash('sha256').update(contents).digest('hex').slice(0, 10)}${ext}`;
+  fs.mkdirSync(path.dirname(path.join(OUT, 'assets', hashed)), { recursive: true });
+  fs.writeFileSync(path.join(OUT, 'assets', hashed), contents);
+  asset[relativeName] = '/assets/' + hashed;
+}
 function copyAssets(dir, rel = '') {
-  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (e.isDirectory()) { fs.mkdirSync(path.join(OUT, 'assets', rel, e.name), { recursive: true }); copyAssets(path.join(dir, e.name), path.join(rel, e.name)); continue; }
-    const buf = fs.readFileSync(path.join(dir, e.name));
-    const ext = path.extname(e.name), base = path.basename(e.name, ext);
-    const name = e.name === 'favicon.svg' ? e.name : `${base}.${crypto.createHash('sha256').update(buf).digest('hex').slice(0, 10)}${ext}`;
-    fs.writeFileSync(path.join(OUT, 'assets', rel, name), buf);
-    asset[path.posix.join(rel.split(path.sep).join('/'), e.name)] = '/assets/' + path.posix.join(rel.split(path.sep).join('/'), name);
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const relativeName = path.posix.join(rel, entry.name);
+    if (entry.isDirectory()) copyAssets(path.join(dir, entry.name), relativeName);
+    else storeAsset(relativeName, fs.readFileSync(path.join(dir, entry.name)));
   }
 }
 copyAssets(path.join(HERE, 'src/assets'));
+// the page's script: the modules in src/scripts bundled into one file
+const bundle = await esbuild.build({
+  entryPoints: [path.join(HERE, 'src/scripts/main.js')],
+  bundle: true,
+  format: 'iife',
+  target: 'es2020',
+  minify: true,
+  write: false,
+});
+storeAsset('site.js', bundle.outputFiles[0].contents);
 
-const TABS = [['/', 'Home'], ['/download/', 'Download'], ['/docs/', 'Docs'], ['/remote/', 'Remote']];
+const TABS = [
+  ['/', 'Home'],
+  ['/download/', 'Download'],
+  ['/docs/', 'Docs'],
+  ['/remote/', 'Remote'],
+];
 function page({ url, title, desc, body, tab, noindex, home }) {
   return `<!DOCTYPE html>
 <html lang="en-GB" data-repo="${REPO}">
@@ -87,21 +110,67 @@ function write(url, html) {
   fs.writeFileSync(path.join(dir, url.endsWith('.html') ? '' : 'index.html'), html);
 }
 
-const KIND_TAG = { pano: '360', flat: 'Media', slides: 'Slides', web: 'Web', cube: 'Cube', model: '3D', visual: 'Visual', text: 'Text', colour: 'Colour', camera: 'Camera', screen: 'Screen' };
-const dlButton = (cls = 'primary') => `<a class="btn ${cls}" href="${ZIP_URL}" data-dl>Download for Windows <small>v<span data-ver>${VER}</span> · <span data-size>zip</span></small></a>`;
+const KIND_TAG = {
+  pano: '360',
+  flat: 'Media',
+  slides: 'Slides',
+  web: 'Web',
+  cube: 'Cube',
+  model: '3D',
+  visual: 'Visual',
+  text: 'Text',
+  colour: 'Colour',
+  camera: 'Camera',
+  screen: 'Screen',
+};
+const dlButton = (cls = 'primary') =>
+  `<a class="btn ${cls}" href="${ZIP_URL}" data-dl>Download for Windows <small>v<span data-ver>${VER}</span> · <span data-size>zip</span></small></a>`;
 
 // ---------- home ----------
 const SHOTS = [
-  ['canvas-flat', 'Canvas · flat view', 'The canvas, laid flat', 'The canvas laid out flat, with one area for each surface of the volume, so everything on them can be seen at once. Drag a box to move it, or a corner to resize it, and it can run over a corner onto the next surface.'],
-  ['canvas-3d', 'Canvas · 3D view', 'The same canvas in 3D', 'The 3D view folds the canvas back into the shape of the volume, so you can check how it will look from where people stand before you put it on the screens.'],
-  ['nodes', 'Nodes', 'The node editor', 'Visuals are built from boxes joined by wires. Each box shows a small picture of what it makes, and the result plays on the right as it will on the canvas.'],
-  ['content', 'Content', 'The library', 'Everything in the content folder with a picture of each item. Sample content adds ready-made visuals and pictures, and deleted items wait 30 days in Recently deleted.'],
-  ['settings', 'Settings', 'The screen model', 'Settings holds the shape of the volume as a 3D model of its screens. Pick a starting layout, assign each display to a surface, or draw your own.'],
-  ['help', 'Help', 'Help in the app', 'Getting started, a room check that walks through every screen with a test pattern, help for each kind of layer, and every shortcut.'],
+  [
+    'canvas-flat',
+    'Canvas · flat view',
+    'The canvas, laid flat',
+    'The canvas laid out flat, with one area for each surface of the volume, so everything on them can be seen at once. Drag a box to move it, or a corner to resize it, and it can run over a corner onto the next surface.',
+  ],
+  [
+    'canvas-3d',
+    'Canvas · 3D view',
+    'The same canvas in 3D',
+    'The 3D view folds the canvas back into the shape of the volume, so you can check how it will look from where people stand before you put it on the screens.',
+  ],
+  [
+    'nodes',
+    'Nodes',
+    'The node editor',
+    'Visuals are built from boxes joined by wires. Each box shows a small picture of what it makes, and the result plays on the right as it will on the canvas.',
+  ],
+  [
+    'content',
+    'Content',
+    'The library',
+    'Everything in the content folder with a picture of each item. Sample content adds ready-made visuals and pictures, and deleted items wait 30 days in Recently deleted.',
+  ],
+  [
+    'settings',
+    'Settings',
+    'The screen model',
+    'Settings holds the shape of the volume as a 3D model of its screens. Pick a starting layout, assign each display to a surface, or draw your own.',
+  ],
+  [
+    'help',
+    'Help',
+    'Help in the app',
+    'Getting started, a room check that walks through every screen with a test pattern, help for each kind of layer, and every shortcut.',
+  ],
 ];
 const FEATURES = [
   ['One canvas for the whole volume', 'Every surface is part of one canvas. A picture can run over a corner onto the next surface.'],
-  ['360 from where you stand', '360 pictures, videos and visuals are drawn for a viewer standing inside the volume, so they look right on every surface.'],
+  [
+    '360 from where you stand',
+    '360 pictures, videos and visuals are drawn for a viewer standing inside the volume, so they look right on every surface.',
+  ],
   ['Undo on every tab', 'Ctrl+Z works on the canvas, in the library, in the node editor and in Settings.'],
   ['Session history', 'Every save keeps the version before it. Any earlier version can be opened again.'],
   ['Cue lists', 'Split a session into steps with a fade or a cut between them. Steps can move on by themselves after a set time.'],
@@ -117,14 +186,27 @@ const FEATURES = [
   ['Updates itself', 'New versions download in the background and are checked against a SHA-256 hash before they are used.'],
 ];
 // the gold and white line strip at the top of each card: three copies side by side, slid along by one copy so it loops without a gap
-const cardLines = () => `<svg class="lines" viewBox="0 0 400 36" preserveAspectRatio="none" aria-hidden="true"><g>${[0, 1, 2].map((k) => `<path d="M${k * 200} 18 q25 -14 50 0 t50 0 t50 0 t50 0" class="g"/><path d="M${k * 200} 12 q25 10 50 0 t50 0 t50 0 t50 0"/><path d="M${k * 200} 25 q25 -8 50 0 t50 0 t50 0 t50 0"/>`).join('')}</g></svg>`;
-const words = (txt) => txt.split(' ').map((w) => `<span${/^\*/.test(w) ? ' class="h"' : ''}>${esc(w.replace(/^\*/, ''))}</span>`).join(' ');
-const band = (dir, items) => `<div class="row" data-dir="${dir}" aria-hidden="true">${Array(3).fill(items.map(([w, c], i) => `<span class="${c}">${esc(w)}</span>`).join(' · ')).join(' · ')}</div>`;
+const cardLines = () =>
+  `<svg class="lines" viewBox="0 0 400 36" preserveAspectRatio="none" aria-hidden="true"><g>${[0, 1, 2].map((k) => `<path d="M${k * 200} 18 q25 -14 50 0 t50 0 t50 0 t50 0" class="g"/><path d="M${k * 200} 12 q25 10 50 0 t50 0 t50 0 t50 0"/><path d="M${k * 200} 25 q25 -8 50 0 t50 0 t50 0 t50 0"/>`).join('')}</g></svg>`;
+const words = (txt) =>
+  txt
+    .split(' ')
+    .map((w) => `<span${/^\*/.test(w) ? ' class="h"' : ''}>${esc(w.replace(/^\*/, ''))}</span>`)
+    .join(' ');
+const band = (dir, items) =>
+  `<div class="row" data-dir="${dir}" aria-hidden="true">${Array(3)
+    .fill(items.map(([w, c], i) => `<span class="${c}">${esc(w)}</span>`).join(' · '))
+    .join(' · ')}</div>`;
 
-write('/', page({
-  url: '/', tab: '/', home: true, title: 'Engine³ · map visuals onto any LED volume',
-  desc: 'Engine³ maps visuals onto every screen of an LED volume from a single PC.',
-  body: `
+write(
+  '/',
+  page({
+    url: '/',
+    tab: '/',
+    home: true,
+    title: 'Engine³ · map visuals onto any LED volume',
+    desc: 'Engine³ maps visuals onto every screen of an LED volume from a single PC.',
+    body: `
 <div class="hero-scroll" data-stop data-nofit>
 <section class="hero" aria-label="Engine³">
   <canvas data-scene="hero" aria-hidden="true"></canvas>
@@ -149,8 +231,22 @@ write('/', page({
 </div>
 
 <div class="ticker">
-  ${band('l', [['360 video', ''], ['Slides', 'o'], ['Web pages', ''], ['Visuals', 'h'], ['3D models', 'o'], ['Cameras', '']])}
-  ${band('r', [['Screen capture', 'o'], ['Text', ''], ['Colours', 'o'], ['Cube builds', 'h'], ['GLSL', ''], ['YouTube', 'o']])}
+  ${band('l', [
+    ['360 video', ''],
+    ['Slides', 'o'],
+    ['Web pages', ''],
+    ['Visuals', 'h'],
+    ['3D models', 'o'],
+    ['Cameras', ''],
+  ])}
+  ${band('r', [
+    ['Screen capture', 'o'],
+    ['Text', ''],
+    ['Colours', 'o'],
+    ['Cube builds', 'h'],
+    ['GLSL', ''],
+    ['YouTube', 'o'],
+  ])}
 </div>
 
 
@@ -167,10 +263,12 @@ write('/', page({
         <p>The control panel holds the library on the left, the canvas in the middle and the settings for whatever is selected on the right. The tabs along the top don't move when you switch between them.</p>
         <p class="mono label">Scroll to look through it →</p>
       </div>
-${SHOTS.map(([f, bar, t, d], i) => `      <figure class="slide">
+${SHOTS.map(
+  ([f, bar, t, d], i) => `      <figure class="slide">
         <div class="frame"><div class="bar"><i></i><i></i><i></i><span>${esc(bar)}</span></div><img src="${asset['shots/' + f + '.webp']}" alt="Engine³ ${esc(t.toLowerCase())}: ${esc(d)}" width="1440" height="900" loading="lazy" decoding="async"></div>
         <figcaption class="cap"><b>${String(i + 1).padStart(2, '0')}</b><h3>${esc(t)}</h3><p>${esc(d)}</p></figcaption>
-      </figure>`).join('\n')}
+      </figure>`,
+).join('\n')}
     </div>
     <div class="rail" aria-hidden="true">${SHOTS.map(() => '<i></i>').join('')}<b>01 / ${String(SHOTS.length).padStart(2, '0')}</b></div>
   </div>
@@ -232,7 +330,14 @@ ${LAYER_HELP.map(([id, title, d]) => `    <div class="cell rev" data-hover><span
 </div></div></div>
 
 <div class="ticker">
-  ${band('r', [['Undo everything', ''], ['Room check', 'o'], ['Session history', ''], ['Recently deleted', 'o'], ['Network remote', 'h'], ['Updates itself', 'o']])}
+  ${band('r', [
+    ['Undo everything', ''],
+    ['Room check', 'o'],
+    ['Session history', ''],
+    ['Recently deleted', 'o'],
+    ['Network remote', 'h'],
+    ['Updates itself', 'o'],
+  ])}
 </div>
 
 <div class="lines-band" aria-hidden="true"><canvas data-scene="waves"></canvas></div>
@@ -251,13 +356,18 @@ ${LAYER_HELP.map(([id, title, d]) => `    <div class="cell rev" data-hover><span
 <canvas class="scene-art" data-scene-art aria-hidden="true"></canvas>
 <div class="scene-track" data-scene-track aria-hidden="true"></div>
 `,
-}));
+  }),
+);
 
 // ---------- download ----------
-write('/download/', page({
-  url: '/download/', tab: '/download/', title: 'Download Engine³ for Windows',
-  desc: 'Download the latest version of Engine³ for Windows 10 and Windows 11.',
-  body: `
+write(
+  '/download/',
+  page({
+    url: '/download/',
+    tab: '/download/',
+    title: 'Download Engine³ for Windows',
+    desc: 'Download the latest version of Engine³ for Windows 10 and Windows 11.',
+    body: `
 <div class="wrap">
   <div class="dlbox">
     <div>
@@ -307,7 +417,8 @@ write('/download/', page({
   </div>
 </div>
 `,
-}));
+  }),
+);
 
 // ---------- docs ----------
 const DOCS = [
@@ -319,8 +430,18 @@ const DOCS = [
   ['/docs/troubleshooting/', 'Troubleshooting'],
 ];
 function doc(url, title, desc, html, subs = []) {
-  const side = DOCS.map(([u, n]) => `<a href="${u}"${u === url ? ' class="on" aria-current="page"' : ''}>${esc(n)}</a>${u === url ? subs.map(([id, s]) => `<a class="sub" href="#${id}">${esc(s)}</a>`).join('') : ''}`).join('');
-  write(url, page({ url, tab: '/docs/', title: `${title} · Engine³ docs`, desc, body: `
+  const side = DOCS.map(
+    ([u, n]) =>
+      `<a href="${u}"${u === url ? ' class="on" aria-current="page"' : ''}>${esc(n)}</a>${u === url ? subs.map(([id, s]) => `<a class="sub" href="#${id}">${esc(s)}</a>`).join('') : ''}`,
+  ).join('');
+  write(
+    url,
+    page({
+      url,
+      tab: '/docs/',
+      title: `${title} · Engine³ docs`,
+      desc,
+      body: `
 <div class="wrap"><div class="docs">
   <nav class="side" aria-label="Docs">${side}</nav>
   <article class="doc">
@@ -330,10 +451,16 @@ function doc(url, title, desc, html, subs = []) {
 ${html}
   </article>
 </div></div>
-` }));
+`,
+    }),
+  );
 }
 
-doc('/docs/', 'Getting started', 'Set up Engine³ for your screens and put your first content on them.', `
+doc(
+  '/docs/',
+  'Getting started',
+  'Set up Engine³ for your screens and put your first content on them.',
+  `
     <p>Engine³ runs on the PC the volume's displays are plugged into. These steps take you from a fresh install to content on the screens. The same steps are in the app's Help tab.</p>
     <ol class="big">
 ${GETTING_STARTED.map(([t, d]) => `      <li><span><b>${esc(t)}</b>${esc(d)}</span></li>`).join('\n')}
@@ -345,9 +472,14 @@ ${GETTING_STARTED.map(([t, d]) => `      <li><span><b>${esc(t)}</b>${esc(d)}</sp
         <li><a href="/docs/shows/">Sessions and shows</a> covers saving, history, cue lists and the network remote.</li>
       </ul>
     </section>
-`);
+`,
+);
 
-doc('/docs/rooms/', 'Setting up the screens', 'Tell Engine³ the shape of your volume, which display is which surface, and check each one.', `
+doc(
+  '/docs/rooms/',
+  'Setting up the screens',
+  'Tell Engine³ the shape of your volume, which display is which surface, and check each one.',
+  `
     <p>Settings holds the shape of the volume. Engine³ uses it to work out which part of the canvas each display shows, so it only has to be set up once for each PC.</p>
     <section id="kinds"><h2>Layouts</h2>
       <h3>Cube</h3>
@@ -370,23 +502,42 @@ doc('/docs/rooms/', 'Setting up the screens', 'Tell Engine³ the shape of your v
     <section id="live"><h2>The live view</h2>
       <p>The Live view in the control panel shows the volume as it is built, with the floor below the walls and the ceiling above them, and lets you click and drag on content there as if you were standing in it.</p>
     </section>
-`, [['kinds', 'Layouts'], ['displays', 'Displays'], ['check', 'Check the screens'], ['live', 'The live view']]);
+`,
+  [
+    ['kinds', 'Layouts'],
+    ['displays', 'Displays'],
+    ['check', 'Check the screens'],
+    ['live', 'The live view'],
+  ],
+);
 
-doc('/docs/content/', 'Content', 'Every kind of content Engine³ plays, and what its settings do.', `
+doc(
+  '/docs/content/',
+  'Content',
+  'Every kind of content Engine³ plays, and what its settings do.',
+  `
     <p>Everything on the canvas is a layer. The layer at the top of the list is in front. Select a layer to see its settings on the right of the control panel. The ? button there opens the matching part of the Help tab.</p>
     <p>Settings for each layer run in the same order: what the layer is, then where it sits (Place for flat content, Aim for 360 content), then Adjust for brightness, colour and opacity. Settings that are rarely needed sit under More.</p>
-${LAYER_HELP.map(([id, title, d, tips]) => `    <section id="help-${id}"><h2>${esc(title)}</h2>
+${LAYER_HELP.map(
+  ([id, title, d, tips]) => `    <section id="help-${id}"><h2>${esc(title)}</h2>
       <p>${esc(d)}</p>
 ${tips.length ? `      <ul>${tips.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
-    </section>`).join('\n')}
+    </section>`,
+).join('\n')}
     <section id="library"><h2>The library</h2>
       <p>The library lists everything in the content folder, sorted into folders by kind. Double-click an item to add it to the canvas. Deleting, renaming and moving can be undone with Ctrl+Z while the Content tab is open.</p>
       <p>Deleted content goes to Recently deleted at the bottom of the Content tab and stays there for 30 days, so it can be put back.</p>
       <p>Sample content, also in the Content tab, downloads ready-made pictures, visuals and cube builds to try.</p>
     </section>
-`, LAYER_HELP.map(([id, t]) => ['help-' + id, t]).concat([['library', 'The library']]));
+`,
+  LAYER_HELP.map(([id, t]) => ['help-' + id, t]).concat([['library', 'The library']]),
+);
 
-doc('/docs/shows/', 'Sessions and shows', 'Save what is on the canvas, go back to earlier versions, and run a show with cue lists and the network remote.', `
+doc(
+  '/docs/shows/',
+  'Sessions and shows',
+  'Save what is on the canvas, go back to earlier versions, and run a show with cue lists and the network remote.',
+  `
     <section id="sessions"><h2>Sessions</h2>
       <p>A session is everything on the canvas: the layers, their settings and the cue list. Save keeps it under a name to open again later. Save as makes a copy under a new name.</p>
       <p>Each save keeps the previous version. History, next to the session list, opens any earlier version on the canvas. Press Save to keep the one you opened.</p>
@@ -401,16 +552,32 @@ doc('/docs/shows/', 'Sessions and shows', 'Save what is on the canvas, go back t
     <section id="undo"><h2>Undo</h2>
       <p>Ctrl+Z undoes the last change on the tab you are on: the canvas and its layers, the library, the node editor or Settings. Ctrl+Y redoes it. Reset this layer, under a layer's settings, puts every setting of that layer back to how it started.</p>
     </section>
-`, [['sessions', 'Sessions'], ['cues', 'Cue lists'], ['remote', 'The network remote'], ['undo', 'Undo']]);
+`,
+  [
+    ['sessions', 'Sessions'],
+    ['cues', 'Cue lists'],
+    ['remote', 'The network remote'],
+    ['undo', 'Undo'],
+  ],
+);
 
-doc('/docs/shortcuts/', 'Shortcuts', 'Every keyboard shortcut in Engine³.', `
+doc(
+  '/docs/shortcuts/',
+  'Shortcuts',
+  'Every keyboard shortcut in Engine³.',
+  `
     <p>Shortcuts also show in the tooltips of the buttons they belong to.</p>
     <table><thead><tr><th>Keys</th><th>What it does</th><th>Where</th></tr></thead><tbody>
 ${SHORTCUTS.map(([k, w, where]) => `      <tr><td class="mono">${esc(k)}</td><td>${esc(w)}</td><td>${esc(where)}</td></tr>`).join('\n')}
     </tbody></table>
-`);
+`,
+);
 
-doc('/docs/troubleshooting/', 'Troubleshooting', 'Fixes for common problems with Engine³.', `
+doc(
+  '/docs/troubleshooting/',
+  'Troubleshooting',
+  'Fixes for common problems with Engine³.',
+  `
     <section id="warning"><h2>Windows says it protected your PC</h2>
       <p>Engine³ is not code signed yet, so Windows SmartScreen may block the first start of a new download. Select More info, then Run anyway. This is needed once for each download.</p>
     </section>
@@ -426,13 +593,26 @@ doc('/docs/troubleshooting/', 'Troubleshooting', 'Fixes for common problems with
     <section id="updates"><h2>Updates don't install</h2>
       <p>Engine³ needs write access to its own folder to install updates. If it was extracted into Program Files, close Engine³, move the folder to Documents and start it from there.</p>
     </section>
-`, [['warning', 'Windows warning'], ['wrong', 'Wrong surface'], ['slow', 'Slow canvas'], ['blank', 'Blank layers'], ['updates', 'Updates']]);
+`,
+  [
+    ['warning', 'Windows warning'],
+    ['wrong', 'Wrong surface'],
+    ['slow', 'Slow canvas'],
+    ['blank', 'Blank layers'],
+    ['updates', 'Updates'],
+  ],
+);
 
 // ---------- reserved for the online remote ----------
-write('/remote/', page({
-  url: '/remote/', tab: '/remote/', noindex: true, title: 'Online remote · Engine³',
-  desc: 'The Engine³ online remote.',
-  body: `
+write(
+  '/remote/',
+  page({
+    url: '/remote/',
+    tab: '/remote/',
+    noindex: true,
+    title: 'Online remote · Engine³',
+    desc: 'The Engine³ online remote.',
+    body: `
 <div class="wrap"><div class="center">
   <div>
     <span class="label">Online remote</span>
@@ -444,15 +624,31 @@ write('/remote/', page({
   <div class="vis" data-hover><canvas class="fill" data-scene="remote" aria-hidden="true"></canvas></div>
 </div></div>
 `,
-}));
+  }),
+);
 
 // ---------- 404, robots, sitemap ----------
-fs.writeFileSync(path.join(OUT, '404.html'), page({
-  url: '/404.html', noindex: true, title: 'Page not found · Engine³', desc: 'This page does not exist.',
-  body: `<div class="wrap"><div class="center"><div><span class="label">404</span><h2>Page not found</h2><p>There is nothing at this address. It may have moved.</p><div class="btns"><a class="btn primary" href="/">Home</a><a class="btn" href="/docs/">Docs</a></div></div><div class="vis"><canvas class="fill" data-scene="fold" aria-hidden="true"></canvas></div></div></div>`,
-}));
-fs.writeFileSync(path.join(OUT, 'robots.txt'), `User-agent: *\nDisallow: /remote/\nDisallow: /account/\nDisallow: /api/\nSitemap: ${SITE}/sitemap.xml\n`);
+fs.writeFileSync(
+  path.join(OUT, '404.html'),
+  page({
+    url: '/404.html',
+    noindex: true,
+    title: 'Page not found · Engine³',
+    desc: 'This page does not exist.',
+    body: `<div class="wrap"><div class="center"><div><span class="label">404</span><h2>Page not found</h2><p>There is nothing at this address. It may have moved.</p><div class="btns"><a class="btn primary" href="/">Home</a><a class="btn" href="/docs/">Docs</a></div></div><div class="vis"><canvas class="fill" data-scene="fold" aria-hidden="true"></canvas></div></div></div>`,
+  }),
+);
+fs.writeFileSync(
+  path.join(OUT, 'robots.txt'),
+  `User-agent: *\nDisallow: /remote/\nDisallow: /account/\nDisallow: /api/\nSitemap: ${SITE}/sitemap.xml\n`,
+);
 const urls = ['/', '/download/', ...DOCS.map(([u]) => u)];
-fs.writeFileSync(path.join(OUT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${SITE}${u}</loc></url>`).join('\n')}\n</urlset>\n`);
-fs.writeFileSync(path.join(OUT, 'version.json'), JSON.stringify({ engine: VER, zip: ZIP, url: ZIP_URL, built: new Date().toISOString() }) + '\n');
+fs.writeFileSync(
+  path.join(OUT, 'sitemap.xml'),
+  `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${SITE}${u}</loc></url>`).join('\n')}\n</urlset>\n`,
+);
+fs.writeFileSync(
+  path.join(OUT, 'version.json'),
+  JSON.stringify({ engine: VER, zip: ZIP, url: ZIP_URL, built: new Date().toISOString() }) + '\n',
+);
 console.log(`site built in ${path.relative(process.cwd(), OUT) || '.'}: ${urls.length + 2} pages, engine ${VER}`);
