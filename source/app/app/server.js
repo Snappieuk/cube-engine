@@ -262,6 +262,23 @@ async function download(url, file, id) {
 }
 
 // start the server; resolves with { server, port }
+const LOOPBACK_ADDRESSES = ['127.0.0.1', '::1', '::ffff:127.0.0.1'];
+
+// What a device on the network (not this PC) is allowed to ask for: the remote page, the library list it shows,
+// its own side of the remote channel, and sending files to the library. Settings, sessions, deleting and the
+// control panel's side of the channel stay on this PC.
+function networkMayReach(method, pathname, query) {
+  if (method === 'GET' || method === 'HEAD') {
+    if (['/', '/index.html', '/remote', '/control', '/api/library'].includes(pathname)) return true;
+    return pathname === '/api/remote/events' && query.get('role') !== 'control';
+  }
+  if (method === 'POST') {
+    if (pathname === '/api/upload') return true;
+    return pathname === '/api/remote/send' && query.get('to') === 'control';
+  }
+  return false;
+}
+
 function startServer({ engineDir: engineDirOpt, dataDir, port = 8765, host = '127.0.0.1', onConfig }) {
   // the engine folder can change while running (updates): a function is asked each time
   const ED = () => (typeof engineDirOpt === 'function' ? engineDirOpt() : engineDirOpt);
@@ -295,9 +312,10 @@ function startServer({ engineDir: engineDirOpt, dataDir, port = 8765, host = '12
     try {
       const url = new URL(req.url, 'http://x');
       const p = url.pathname;
+      // other devices on the network get the simple remote and nothing else; this PC gets everything
+      const local = LOOPBACK_ADDRESSES.includes(req.socket.remoteAddress);
+      if (!local && !networkMayReach(req.method, p, url.searchParams)) { res.writeHead(403, { 'Content-Type': 'text/plain' }); res.end('Only available on the engine PC'); return; }
       if (req.method === 'GET' || req.method === 'HEAD') {
-        // other devices on the network get the simple remote, this PC gets the full control panel
-        const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
         if (p === '/' || p === '/index.html') { res.writeHead(302, { Location: local ? '/control' : '/remote' }); res.end(); return; }
         if (p === '/control' && !local && fs.existsSync(path.join(ED(), 'remote.html'))) { res.writeHead(302, { Location: '/remote' }); res.end(); return; }
         if (p === '/control') return sendFile(req, res, path.join(ED(), 'control.html'), true);

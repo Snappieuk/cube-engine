@@ -7,11 +7,11 @@
     "size": 2001490
   },
   "shell": {
-    "version": "1.4.0",
-    "file": "shell/1.4.0.tar.gz",
-    "sha256": "0f447bbcf1fb9a8e6dfa50562b28950962dd70d9563bbd2c0fb5fb590def2368",
-    "size": 38252
+    "version": "1.4.1",
+    "file": "shell/1.4.1.tar.gz",
+    "sha256": "c2b71127396178fb1c1d60bac3f63b9cb8670e42c496f147adedc4022474899c",
+    "size": 38573
   },
-  "published": "2026-12-04T13:32:42.445Z",
-  "notes": "Engine 1.6.1: text layers and pictures with see-through parts no longer get a black box behind them"
+  "published": "2026-12-04T13:45:07.920Z",
+  "notes": "App 1.4.1: with network access on, other devices can now only reach the remote. Settings, sessions and deleting content are only available on the engine PC."
 }
