@@ -61,7 +61,6 @@ ${noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" hr
 </head>
 <body>
 <a class="skip" href="#main">Skip to the content</a>
-${home ? '<div class="boot" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><b>ENGINE³</b></div>' : ''}
 <header class="top"><div class="wrap">
   <a class="brand" href="/"><img src="${asset['logo.svg']}" alt="" width="22" height="22">ENGINE<sup>3</sup></a>
   ${home ? '<span class="chap" aria-hidden="true"><span class="cn">00</span><span class="ct">Start</span></span>' : ''}
@@ -100,6 +99,25 @@ const SHOTS = [
   ['settings', 'Settings', 'The screen model', 'Settings holds the shape of the volume as a 3D model of its screens. Pick a starting layout, assign each display to a surface, or draw your own.'],
   ['help', 'Help', 'Help in the app', 'Getting started, a room check that walks through every screen with a test pattern, help for each kind of layer, and every shortcut.'],
 ];
+const FEATURES = [
+  ['One canvas for the whole volume', 'Every surface is part of one canvas. A picture can run over a corner onto the next surface.'],
+  ['360 from where you stand', '360 pictures, videos and visuals are drawn for a viewer standing inside the volume, so they look right on every surface.'],
+  ['Undo on every tab', 'Ctrl+Z works on the canvas, in the library, in the node editor and in Settings.'],
+  ['Session history', 'Every save keeps the version before it. Any earlier version can be opened again.'],
+  ['Cue lists', 'Split a session into steps with a fade or a cut between them. Steps can move on by themselves after a set time.'],
+  ['Room check', 'A test pattern on every screen and a question about each one. Wrong rotation and mirroring get fixed as you answer.'],
+  ['Network remote', 'Step through a show, open sessions and place layers from a phone or tablet on the same network.'],
+  ['Screen capture', 'Put any window or display of the PC on the screens, live.'],
+  ['Game warp', "Wraps the view of a game round the volume, matched to the game's field of view."],
+  ['Slides without PowerPoint', 'PDFs and PowerPoint decks play one slide at a time. A PC without PowerPoint draws the deck itself.'],
+  ['Only the displays you pick', "Displays that touch share one canvas window. A display that isn't part of the volume is left alone."],
+  ['Recently deleted', 'Deleted content waits 30 days before it is removed, and can be put back.'],
+  ['Plain error messages', 'Shader errors say what is wrong in plain words, with a button that jumps to the line.'],
+  ['Frame rate warnings', 'If the canvas is running slowly, the app asks before adding another heavy layer.'],
+  ['Updates itself', 'New versions download in the background and are checked against a SHA-256 hash before they are used.'],
+];
+// the gold and white line strip at the top of each card: two copies side by side, slid along so it loops
+const cardLines = () => `<svg class="lines" viewBox="0 0 400 36" preserveAspectRatio="none" aria-hidden="true"><g>${[0, 1].map((k) => `<path d="M${k * 200} 18 q25 -14 50 0 t50 0 t50 0 t50 0" class="g"/><path d="M${k * 200} 12 q25 10 50 0 t50 0 t50 0 t50 0"/><path d="M${k * 200} 25 q25 -8 50 0 t50 0 t50 0 t50 0"/>`).join('')}</g></svg>`;
 const words = (txt) => txt.split(' ').map((w) => `<span${/^\*/.test(w) ? ' class="h"' : ''}>${esc(w.replace(/^\*/, ''))}</span>`).join(' ');
 const band = (dir, items) => `<div class="row" data-dir="${dir}" aria-hidden="true">${Array(3).fill(items.map(([w, c], i) => `<span class="${c}">${esc(w)}</span>`).join(' · ')).join(' · ')}</div>`;
 
@@ -107,6 +125,7 @@ write('/', page({
   url: '/', tab: '/', home: true, title: 'Engine³ · map visuals onto any LED volume',
   desc: 'Software for mapping visuals onto any LED volume, from one PC.',
   body: `
+<div class="hero-scroll">
 <section class="hero" aria-label="Engine³">
   <canvas data-scene="hero" aria-hidden="true"></canvas>
   <div class="wrap">
@@ -117,6 +136,7 @@ write('/', page({
   </div>
   <div class="readout mono" aria-hidden="true"></div>
 </section>
+</div>
 
 <div class="ticker">
   ${band('l', [['360 video', ''], ['Slides', 'o'], ['Web pages', ''], ['Visuals', 'h'], ['3D models', 'o'], ['Cameras', '']])}
@@ -133,7 +153,7 @@ write('/', page({
   <div class="vis" data-hover><canvas class="fill" data-scene="fold" aria-label="Walls, a floor and a ceiling folding from a flat canvas into 3D as the page scrolls"></canvas><span class="label">Flat canvas → volume</span><span class="label r">FOLD 00°</span></div>
 </div></div></div>
 
-<section class="statement" aria-label="Summary"><div class="wrap">
+<section class="statement" aria-label="Summary"><canvas class="behind" data-scene="waves" aria-hidden="true"></canvas><div class="wrap">
   <p class="lit">${words('Any number of *screens. One *canvas, run from one PC, with a remote in your hand.')}</p>
 </div></section>
 
@@ -155,9 +175,23 @@ ${SHOTS.map(([f, bar, t, d], i) => `      <figure class="slide">
   </div>
 </section>
 
+
+<section class="deck" data-chapter="Features" aria-label="What Engine³ does">
+  <canvas class="deck-lines" data-scene="waves" aria-hidden="true"></canvas>
+  <div class="stick">
+    <div class="wrap deck-head">
+      <div><span class="label">03 · Features</span><h2>What it does</h2></div>
+      <p>The main things Engine³ does, in no particular order. <span class="mono deck-count" aria-hidden="true">01 / ${String(FEATURES.length).padStart(2, '0')}</span></p>
+    </div>
+    <div class="ring-stage"><ol class="ring">
+${FEATURES.map(([name, d], i) => `      <li class="card">${cardLines()}<b>${String(i + 1).padStart(2, '0')}</b><h3>${esc(name)}</h3><p>${esc(d)}</p></li>`).join('\n')}
+    </ol></div>
+  </div>
+</section>
+
 <div class="band dark" data-chapter="Content"><div class="wrap">
-  <div class="head"><div><span class="label">03 · Content</span><h2>What it plays</h2></div><p>Drop files into the library or add them with + Add. Every kind of content is a layer, and layers stack like they do in an image editor.</p></div>
-  <div class="grid">
+  <div class="head"><div><span class="label">04 · Content</span><h2>What it plays</h2></div><p>Drop files into the library or add them with + Add. Every kind of content is a layer, and layers stack like they do in an image editor.</p></div>
+  <div class="grid" data-fx="tilt">
 ${LAYER_HELP.map(([id, title, d]) => `    <div class="cell rev" data-hover><span class="tag t-${id}">${KIND_TAG[id]}</span><canvas data-icon="${id}" aria-hidden="true"></canvas><h3>${esc(title)}</h3><p>${esc(d)}</p></div>`).join('\n')}
     <div class="cell rev"><span class="tag">More</span><h3>And the rest</h3><p>PowerPoint decks drawn without PowerPoint, sample content to try, and a library bin that keeps deleted content for 30 days.</p><p><a href="/docs/content/">Everything it plays</a></p></div>
   </div>
@@ -165,8 +199,8 @@ ${LAYER_HELP.map(([id, title, d]) => `    <div class="cell rev" data-hover><span
 </div></div>
 
 <div class="band" data-chapter="Layouts"><div class="wrap">
-  <div class="head"><div><span class="label">04 · Layouts</span><h2>Any shape of volume</h2></div><p>These layouts are built in. Any other arrangement of screens can be drawn in Settings, and the canvas opens one window for each group of displays that touch.</p></div>
-  <div class="rooms">
+  <div class="head"><div><span class="label">05 · Layouts</span><h2>Any shape of volume</h2></div><p>These layouts are built in. Any other arrangement of screens can be drawn in Settings, and the canvas opens one window for each group of displays that touch.</p></div>
+  <div class="rooms" data-fx="swing">
     <div class="room rev" data-hover><div class="vis"><canvas class="fill" data-scene="cube" aria-hidden="true"></canvas></div><div class="txt"><h3>Cube</h3><p>Walls, a floor and a ceiling. Content runs round the corners and fills every surface.</p></div></div>
     <div class="room rev" data-hover><div class="vis"><canvas class="fill" data-scene="curved" aria-hidden="true"></canvas></div><div class="txt"><h3>Curved wall</h3><p>A curved wall across one or more outputs, with or without a floor and ceiling.</p></div></div>
     <div class="room rev" data-hover><div class="vis"><canvas class="fill" data-scene="desk" aria-hidden="true"></canvas></div><div class="txt"><h3>Multi-monitor</h3><p>Any row of screens. Useful for making content at a desk before it goes onto the volume.</p></div></div>
@@ -177,7 +211,7 @@ ${LAYER_HELP.map(([id, title, d]) => `    <div class="cell rev" data-hover><span
 <div class="band dark" data-chapter="Visuals"><div class="wrap"><div class="split flip">
   <div class="vis" data-hover><canvas class="fill" data-scene="nodes" aria-label="Boxes in the node editor passing values along wires to a moving pattern"></canvas><span class="label">Node editor</span></div>
   <div class="rev">
-    <span class="label">05 · Visuals</span>
+    <span class="label">06 · Visuals</span>
     <h2>Make your own visuals</h2>
     <p>The node editor builds moving generative art from connected boxes: noise, shapes, warps, colour and time. Each box shows a small picture of what it is making, so you can see where a look comes from.</p>
     <p>Code boxes take GLSL for anything the boxes don't cover. Errors are explained in plain words with a button that jumps to the line.</p>
@@ -186,7 +220,7 @@ ${LAYER_HELP.map(([id, title, d]) => `    <div class="cell rev" data-hover><span
 
 <div class="band" data-chapter="Shows"><div class="wrap"><div class="split">
   <div class="rev">
-    <span class="label">06 · Shows</span>
+    <span class="label">07 · Shows</span>
     <h2>Run a show</h2>
     <p>Save what is on the canvas as a session and come back to it later. Each save keeps the previous version, so an earlier one can be opened from History.</p>
     <p>Cue lists split a session into steps, with a fade or a cut between them, and can move on by themselves after a set time. Run them from the control panel, the keyboard, or a phone or tablet on the same network.</p>
@@ -206,9 +240,11 @@ ${LAYER_HELP.map(([id, title, d]) => `    <div class="cell rev" data-hover><span
   ${band('r', [['Undo everything', ''], ['Room check', 'o'], ['Session history', ''], ['Recently deleted', 'o'], ['Network remote', 'h'], ['Updates itself', 'o']])}
 </div>
 
+<div class="lines-band" aria-hidden="true"><canvas data-scene="waves"></canvas></div>
+
 <div class="band dark" data-chapter="Download"><div class="wrap">
-  <div class="head"><div><span class="label">07 · Get it</span><h2>Download</h2></div><p>One zip for Windows. After the first install the app keeps itself up to date.</p></div>
-  <ol class="steps">
+  <div class="head"><div><span class="label">08 · Get it</span><h2>Download</h2></div><p>One zip for Windows. After the first install the app keeps itself up to date.</p></div>
+  <ol class="steps" data-fx="stair">
     <li class="rev"><b>Download the zip.</b> ${esc(ZIP)} from the download page.</li>
     <li class="rev"><b>Unzip it somewhere you can write to.</b> Documents is fine. Program Files is not, because the app updates its own files.</li>
     <li class="rev"><b>Run Cube Engine.exe.</b> Then pick your layout in Settings and press Open canvas.</li>

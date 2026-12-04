@@ -14,6 +14,14 @@
   // how far a section has scrolled through the window: 0 as its top reaches the bottom of the window, 1 as its bottom leaves the top
   const through = (el) => { const r = el.getBoundingClientRect(); return clamp((innerHeight - r.top) / (innerHeight + r.height), 0, 1); };
 
+  // how far the pinned hero has been scrolled through, 0 to 1. The hero only pins on large screens with motion on.
+  const heroWalk = () => {
+    const box = document.querySelector('.hero-scroll');
+    if (!box || STILL) return 0;
+    const span = box.offsetHeight - innerHeight;
+    return span > 20 ? clamp(-box.getBoundingClientRect().top / span, 0, 1) : 0;
+  };
+
   // ---- a canvas that sizes itself, only animates while on screen, and holds still for reduced motion ----
   function live(cv, frame) {
     const ctx = cv.getContext('2d');
@@ -32,7 +40,7 @@
       raf = vis && !STILL ? requestAnimationFrame(loop) : 0;
     };
     const host = cv.closest('[data-hover]') || cv.parentElement;
-    host.addEventListener('pointermove', (e) => { const r = cv.getBoundingClientRect(); st.px = (e.clientX - r.left) / r.width - 0.5; st.py = (e.clientY - r.top) / r.height - 0.5; st.over = true; });
+    host.addEventListener('pointermove', () => { st.over = true; }); // the drawings never follow the cursor
     host.addEventListener('pointerleave', () => { st.over = false; st.px = st.py = 0; });
     new ResizeObserver(() => { size(); draw(); }).observe(cv);
     new IntersectionObserver(([e]) => { vis = e.isIntersecting; if (vis && !raf && !STILL) { last = 0; raf = requestAnimationFrame(loop); } }, { rootMargin: '60px' }).observe(cv);
@@ -129,11 +137,30 @@
 
 
   const scenes = {
+    // a field of white and gold lines running back into the distance, rolling slowly. The scroll tips it and moves it on.
+    waves(ctx, st, t) {
+      const sc = through(st.el.parentElement);
+      const P = cam(st, 0.18 * Math.sin(t * 0.07), 0.3 + sc * 0.25, 4.2, [0, 0, 1.2], 0.95, 0.5);
+      const rows = 16;
+      for (let r = 0; r < rows; r++) {
+        const z = 3.4 - r * 0.42, gold = r % 4 === 1, fade = 1 - r / rows;
+        ctx.beginPath();
+        path(ctx, P, range(80, (u) => {
+          const x = -6 + 12 * u;
+          return [x, 0.22 * Math.sin(x * 1.1 + t * 0.55 + r * 0.55 + sc * 5) + 0.1 * Math.sin(x * 2.7 - t * 0.4 + r), z];
+        }));
+        stroke(ctx, gold ? HI : '#ebebeb', gold ? 1.3 : 1, (gold ? 0.75 : 0.22) * fade);
+      }
+    },
     hero(ctx, st, t) {
-      const sc = through(st.el.parentElement);   // the room turns and comes closer as the page scrolls
-      const yaw = 0.55 * Math.sin(t * 0.16) + st.px * 0.5 + sc * 0.9, pitch = 0.18 + st.py * 0.25 + sc * 0.3;
+      // Scrolling through the pinned hero walks the camera into the cube until its lines fill the window.
+      // walk is 0 outside and 1 standing inside, looking at the back wall.
       const narrow = st.w < 760;
-      const P = cam(st, yaw, pitch, 4.6 - sc * 1.2, [narrow ? 0 : -1, H / 2, D / 2], narrow ? 0.5 : 0.58, narrow ? 0.8 : 0.5);
+      const walk = ease(heroWalk());
+      // outside, the cube fills the first screen, turning gently
+      const yaw = (0.32 - walk * 0.22) * Math.sin(t * 0.16), pitch = 0.14 * (1 - walk);
+      const target = [0, H / 2, (D / 2) * (1 - walk)];
+      const P = cam(st, yaw, pitch, 3.3 - walk * 2.45, target, (narrow ? 0.62 : 1.18) - walk * (narrow ? 0.34 : 0.9), narrow ? 0.62 - walk * 0.12 : 0.5);
       drawCube(ctx, P, 1, t, { lines: 7, box: true });
       const ro = document.querySelector('.hero .readout');
       if (ro && ((t * 10) | 0) % 3 === 0) ro.textContent = `YAW ${(yaw * 57.3).toFixed(1).padStart(6)}°\nPITCH ${(pitch * 57.3).toFixed(1).padStart(5)}°\nSURFACES 5`;
@@ -327,15 +354,6 @@
   for (const cv of document.querySelectorAll('canvas[data-scene]')) { const f = scenes[cv.dataset.scene]; if (f) live(cv, f); }
   for (const cv of document.querySelectorAll('canvas[data-icon]')) { const f = icons[cv.dataset.icon], col = C('t-' + cv.dataset.icon); if (f) live(cv, (ctx, st, t) => f(ctx, st, t, col)); } // one steady speed, hovered or not
 
-  // ---- the start-up test pattern: colour bars that clear in rows, like an LED wall coming on. Once a visit. ----
-  const boot = document.querySelector('.boot');
-  if (boot) {
-    let seen = false;
-    try { seen = sessionStorage.getItem('e3boot') === '1'; sessionStorage.setItem('e3boot', '1'); } catch (e) { /* storage blocked */ }
-    if (STILL || seen) boot.remove();
-    else { setTimeout(() => boot.classList.add('go'), 650); setTimeout(() => boot.remove(), 1700); }
-  }
-
   // ---- headings wipe in behind a scan line, blocks rise in as they come into view ----
   // a clipped heading counts as hidden to the observer, so its parent is watched and the heading revealed with it
   const seenOnce = new IntersectionObserver((es) => {
@@ -366,6 +384,7 @@
   const slides = tour ? [...tour.querySelectorAll('.slide')] : [];
   const pips = tour ? [...tour.querySelectorAll('.rail i')] : [];
   const tourNum = tour && tour.querySelector('.rail b');
+  const heroText = document.querySelector('.hero .wrap');
   let lastChap = -1, ticking = false;
   const pinned = () => tour && getComputedStyle(tour).getPropertyValue('--pin').trim() === '1';
   function onScroll() {
@@ -396,7 +415,51 @@
       pips.forEach((pp, i) => pp.classList.toggle('on', i <= k));
       if (tourNum) tourNum.textContent = `${String(k + 1).padStart(2, '0')} / ${String(slides.length).padStart(2, '0')}`;
     } else if (track) track.style.transform = '';
+    turnRing();
+    placeFx();
+    // the hero's text fades as the camera walks into the cube
+    if (heroText) { const v = clamp(1 - heroWalk() * 3.5, 0, 1); heroText.style.opacity = v.toFixed(3); heroText.style.visibility = v === 0 ? 'hidden' : ''; }
   }
+  // ---- the feature cards on a ring: the section is pinned and scrolling turns the ring, one card at a time ----
+  const deck = document.querySelector('.deck');
+  const ring = deck && deck.querySelector('.ring');
+  const cards = ring ? [...ring.querySelectorAll('.card')] : [];
+  const deckCount = deck && deck.querySelector('.deck-count');
+  const deckPinned = () => deck && getComputedStyle(deck).getPropertyValue('--pin').trim() === '1';
+  if (ring) { ring.style.setProperty('--n', cards.length); cards.forEach((c, i) => c.style.setProperty('--i', i)); }
+  function turnRing() {
+    if (!ring) return;
+    if (!deckPinned()) { ring.style.transform = ''; cards.forEach((c) => c.classList.remove('front')); return; }
+    const r = deck.getBoundingClientRect(), span = deck.offsetHeight - innerHeight;
+    const p = clamp(-r.top / Math.max(1, span), 0, 1);
+    const k = p * (cards.length - 1);
+    ring.style.transform = `translateZ(calc(var(--r) * -1)) rotateY(${(-k * 360) / cards.length}deg)`;
+    const front = Math.round(k);
+    cards.forEach((c, i) => c.classList.toggle('front', i === front));
+    if (deckCount) deckCount.textContent = `${String(front + 1).padStart(2, '0')} / ${String(cards.length).padStart(2, '0')}`;
+  }
+
+  // ---- blocks of boxes that come into place as they scroll in, each kind its own way ----
+  // tilt: tips up out of the distance. swing: swings in from the sides. stair: rises up one step after another.
+  const FX = {
+    tilt: (q, i) => `translate3d(0, ${q * 60}px, ${-q * 380}px) rotateX(${q * 58}deg)`,
+    swing: (q, i) => `translate3d(${(i % 2 ? 1 : -1) * q * 120}px, 0, ${-q * 260}px) rotateY(${(i % 2 ? -1 : 1) * q * 62}deg)`,
+    stair: (q, i) => `translate3d(0, ${q * (90 + i * 50)}px, ${-q * (160 + i * 160)}px)`,
+  };
+  const fxBlocks = STILL ? [] : [...document.querySelectorAll('[data-fx]')].map((el) => ({ el, kind: el.dataset.fx, items: [...el.children] }));
+  for (const b of fxBlocks) for (const it of b.items) it.classList.remove('rev');
+  function placeFx() {
+    for (const { el, kind, items } of fxBlocks) {
+      const top = el.getBoundingClientRect().top;
+      const p = clamp((innerHeight - top) / (innerHeight * 0.75), 0, 1.6);
+      items.forEach((it, i) => {
+        const q = 1 - ease(clamp(p * 1.3 - (i % 8) * 0.07, 0, 1));
+        it.style.transform = q > 0.001 ? FX[kind](q, i) : '';
+        it.style.opacity = (1 - q * 0.9).toFixed(3);
+      });
+    }
+  }
+
   // the tour's section is as tall as the sideways run is wide, so scrolling down moves it across
   function sizeTour() { if (!tour) return; tour.style.height = pinned() ? `${track.scrollWidth - innerWidth + innerHeight}px` : ''; onScroll(); }
   addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
