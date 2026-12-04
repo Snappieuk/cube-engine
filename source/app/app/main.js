@@ -301,19 +301,42 @@ function webSize(width, height) {
   const f = Math.min(1, 10240 / w, 5120 / h, Math.sqrt(2.0e7 / (w * h)));
   return [Math.round(w * f), Math.round(h * f)];
 }
-function createWeb(frame, { id, url, width, height, zoom }) {
+// A page's zoom: the layer's own zoom, times how far a streamed page had to be shrunk to fit a window.
+function applyWebZoom(entry) { try { entry.win.webContents.setZoomFactor(entry.zoom * entry.fit); } catch (e) { /* the page has gone */ } }
+// Sizes a streamed page's window. The system may not allow a window as large as was asked for, usually no larger than
+// the desktop. The window then keeps the shape that was asked for at a smaller size, and the page is zoomed out by the
+// same amount so it lays itself out as it would have at full size.
+function fitStreamWindow(entry, width, height) {
+  entry.win.setContentSize(width, height);
+  const [gotW, gotH] = entry.win.getContentSize();
+  entry.fit = Math.min(1, gotW / width, gotH / height);
+  entry.w = Math.max(16, Math.round(width * entry.fit)); entry.h = Math.max(16, Math.round(height * entry.fit));
+  if (entry.fit < 1) entry.win.setContentSize(entry.w, entry.h);
+  applyWebZoom(entry);
+}
+// A hidden page reaches the canvas in one of two ways.
+// stream: the page is an ordinary hidden window, and the canvas records it as a video stream (web:stream below). The
+//   picture stays on the graphics card all the way.
+// frames: the page is drawn off screen and each changed part is sent to the canvas as raw pixels (web:frame). This
+//   copies every picture through the processor. It is kept for when a stream cannot be started.
+function createWeb(frame, { id, url, width, height, zoom, stream }) {
   const owner = ownerOf(frame), key = ownerKey(owner) + ':' + id;
   destroyWeb(key);
   const [w, h] = webSize(width, height);
   const win = new BrowserWindow({
-    show: false, width: w, height: h, useContentSize: true, frame: false, enableLargerThanScreen: true,
-    webPreferences: { offscreen: true, backgroundThrottling: false, contextIsolation: true, sandbox: true, autoplayPolicy: 'no-user-gesture-required' },
+    show: false, width: w, height: h, useContentSize: true, frame: false, enableLargerThanScreen: true, skipTaskbar: true,
+    webPreferences: { offscreen: !stream, backgroundThrottling: false, contextIsolation: true, sandbox: true, autoplayPolicy: 'no-user-gesture-required' },
   });
-  const entry = { win, w, h, full: true, zoom: zoom || 1, owner };
-  win.webContents.on('did-finish-load', () => { try { win.webContents.setZoomFactor(entry.zoom); } catch (e) { /* ignore */ } });
+  const entry = { win, w, h, full: true, zoom: zoom || 1, fit: 1, owner, stream: !!stream };
+  win.webContents.on('did-finish-load', () => applyWebZoom(entry));
   webs.set(key, entry);
-  win.webContents.setFrameRate(30);
   win.webContents.setWindowOpenHandler(({ url: u }) => { win.loadURL(u); return { action: 'deny' }; });
+  if (stream) {
+    fitStreamWindow(entry, w, h);
+    win.loadURL(url).catch(() => {});
+    return { ok: true, width: entry.w, height: entry.h, stream: true };
+  }
+  win.webContents.setFrameRate(30);
   // Flow control: one frame in flight at a time. Repaints while the canvas is busy are merged into one pending
   // area, and the newest picture of it is sent once the canvas says it has used the last one.
   entry.busy = false; entry.pend = null; entry.img = null; entry.sentAt = 0;
@@ -403,14 +426,21 @@ ipcMain.handle('web:destroy', (ev, id) => destroyWeb(ownerKey(ownerOf(ev.senderF
 ipcMain.handle('web:resize', (ev, { id, width, height }) => {
   const e = webOf(ev, id); if (!e) return null;
   [e.w, e.h] = webSize(width, height);
-  e.win.setContentSize(e.w, e.h); e.full = true; e.win.webContents.invalidate();
+  if (e.stream) fitStreamWindow(e, e.w, e.h);
+  else { e.win.setContentSize(e.w, e.h); e.full = true; e.win.webContents.invalidate(); }
   return { width: e.w, height: e.h };
+});
+// The id the asking window uses to record a streamed page (with getUserMedia and chromeMediaSource 'tab'). It only
+// works for the window that asked, and for a few seconds.
+ipcMain.handle('web:stream', (ev, id) => {
+  const e = webOf(ev, id);
+  return e && e.stream ? e.win.webContents.getMediaSourceId(ev.sender) : null;
 });
 ipcMain.handle('web:zoom', (ev, { id, zoom }) => {
   const e = webOf(ev, id); if (!e) return false;
   e.zoom = Math.max(0.25, Math.min(5, +zoom || 1));
-  try { e.win.webContents.setZoomFactor(e.zoom); } catch (err) { /* ignore */ }
-  e.full = true; e.win.webContents.invalidate();
+  applyWebZoom(e);
+  if (!e.stream) { e.full = true; e.win.webContents.invalidate(); }
   return true;
 });
 ipcMain.handle('web:nav', (ev, { id, action, url }) => {
@@ -429,7 +459,7 @@ ipcMain.on('web:input', (msg, { id, ev }) => {
     e.win.webContents.sendInputEvent(ev);
   } catch (err) { /* bad event */ }
 });
-ipcMain.on('web:invalidate', (ev, id) => { const e = webOf(ev, id); if (e) { e.full = true; e.win.webContents.invalidate(); } });
+ipcMain.on('web:invalidate', (ev, id) => { const e = webOf(ev, id); if (e && !e.stream) { e.full = true; e.win.webContents.invalidate(); } });
 
 // ------------------------------------------------------------ start
 app.whenReady().then(async () => {

@@ -1,17 +1,17 @@
 {
   "engine": {
-    "version": "1.8.3",
-    "file": "engine/1.8.3.tar.gz",
-    "sha256": "77c31df74a6ad13f3c02e4ee56921c3a1ce8143498d7776eea2b8eeb1aa15925",
+    "version": "1.8.4",
+    "file": "engine/1.8.4.tar.gz",
+    "sha256": "395dde8ec00179d1c1d442d17a855b1631226b150c339b9ddd27ea4bb894ae80",
     "minShell": "1.1.0",
-    "size": 2015640
+    "size": 2016084
   },
   "shell": {
-    "version": "1.4.4",
-    "file": "shell/1.4.4.tar.gz",
-    "sha256": "4a7513ab974d304d95197032d071f129f67b14ea201ebe65dcd799107713d48a",
-    "size": 39720
+    "version": "1.5.0",
+    "file": "shell/1.5.0.tar.gz",
+    "sha256": "63056e01ba16cff4e4168786f469cfd537ca9b381468feca05a573668f50e870",
+    "size": 40396
   },
-  "published": "2026-12-04T23:33:32.054Z",
-  "notes": "Quality settings now shrink only the costly things. On Balanced, pictures, video and text are drawn at full sharpness, and 3D models, visuals and 360 pictures at 75%. Fastest still draws the whole canvas at half size. A video file larger than the screens can show now gets a warning in its settings. Fixes a one-pixel black line between screens that share a display."
+  "published": "2026-12-04T23:41:07.787Z",
+  "notes": "Web pages on curved, mapped or turned screens now reach the canvas as a video stream that stays on the graphics card. If a stream cannot start, the page falls back to the old way by itself. Needs app 1.5.0. The Performance log says which way each page is using."
 }

@@ -28,6 +28,7 @@ if (own) contextBridge.exposeInMainWorld('cubeShell', {
   // web page layers
   webCreate: (o) => ipcRenderer.invoke('web:create', o),
   webDestroy: (id) => ipcRenderer.invoke('web:destroy', id),
+  webStream: (id) => ipcRenderer.invoke('web:stream', id),
   webResize: (id, width, height) => ipcRenderer.invoke('web:resize', { id, width, height }),
   webZoom: (id, zoom) => ipcRenderer.invoke('web:zoom', { id, zoom }),
   webNav: (id, action, url) => ipcRenderer.invoke('web:nav', { id, action, url }),

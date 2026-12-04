@@ -1017,7 +1017,7 @@ function disposeRt(r) {
   if (r.tex) r.tex.dispose();
   if (r.slides) r.slides.texs.forEach((t) => t && t.dispose && t.dispose());
   if (r.iframe) r.iframe.remove();
-  if (r.web) { if (!SPLIT || LEAD) window.cubeShell.webDestroy(r.id); r.web = null; }
+  if (r.web) { stopWebStream(r); if (!SPLIT || LEAD) window.cubeShell.webDestroy(r.id); r.web = null; }
   if (r.pivot) { r.pivot.parent && r.pivot.parent.remove(r.pivot); r.pivot.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
   dirty = true;
 }
@@ -1055,14 +1055,19 @@ async function createRt(d) {
       await createPanoPage(d, r);
       if (r.dead) return;
     } else if (d.type === 'web') {
-      // the page is rendered off-screen by the app and its pixels arrive as frames, so it can go anywhere on the canvas
+      // the page runs in a hidden window of the app and arrives here as a picture, so it can go anywhere on the canvas
       if (!WEB) throw new Error('Web pages need the Engine³ desktop app.');
       const [pw, ph] = webPageSize(d);
-      r.web = { w: pw, h: ph, url: pageUrl(d), zoom: d.zoom || 100 };
+      r.web = { w: pw, h: ph, url: pageUrl(d), zoom: d.zoom || 100, stream: null };
       r.tex = makeWebTexture(pw, ph);
       r.aspect = pw / ph; r.kind = 'flat'; r.swap = 1;
-      // with several canvas windows the lead makes the page and the app sends its pictures to all of them
-      if (!SPLIT || LEAD) await window.cubeShell.webCreate({ id: d.id, url: r.web.url, width: pw, height: ph, zoom: r.web.zoom / 100 });
+      // with several canvas windows the lead makes the page, and every window shows its picture
+      const page = { id: d.id, url: r.web.url, width: pw, height: ph, zoom: r.web.zoom / 100 };
+      if (!SPLIT || LEAD) await window.cubeShell.webCreate({ ...page, stream: WEB_STREAM });
+      if (WEB_STREAM && !(await startWebStream(d.id, r)) && !r.dead && (!SPLIT || LEAD)) {
+        await window.cubeShell.webCreate({ ...page, stream: false });   // no stream: have the app send raw frames
+      }
+      if (r.dead) return;
       r.loaded = true;
     } else if (d.type === 'cube' && !buildsFit(cfg)) {
       throw new Error('Cube builds were made for the older one-wall layout and do not run on this setup yet.');
@@ -1783,7 +1788,9 @@ function setLayers(newDefs) {
             const res = await window.cubeShell.webResize(d.id, pw, ph);
             if (!res || r.dead) return;
             r.web.w = res.width; r.web.h = res.height; r.aspect = res.width / res.height;
-            r.tex.dispose(); r.tex = makeWebTexture(res.width, res.height); dirty = true;
+            if (r.web.stream) await startWebStream(d.id, r);   // a stream keeps the size it started at: start it again
+            else { r.tex.dispose(); r.tex = makeWebTexture(res.width, res.height); }
+            dirty = true;
           }, 400);
         }
       }
@@ -1815,6 +1822,46 @@ function webPageSize(d) {
   w *= f; h *= f;
   return [Math.round(clamp(w, 160, 10240)), Math.round(clamp(h, 120, 5120))];
 }
+// ---- a hidden page as a video stream
+// The app can run the page as an ordinary hidden window, which this window records as a video stream. The picture
+// then stays on the graphics card from the page to the canvas. Without a stream, the app sends each changed part of
+// the page as raw pixels (onWebFrame below), which copies every picture through the processor.
+const WEB_STREAM = WEB && !!window.cubeShell.webStream;
+const WEB_STREAM_WAIT_MS = 4000;   // how long to wait for the page to exist and for its first picture
+function stopWebStream(r) {
+  if (!r.web || !r.web.stream) return;
+  r.web.stream.getTracks().forEach((track) => track.stop());
+  r.web.stream = null;
+}
+// Starts (or restarts) the stream of layer r's page and shows it as the layer's picture. False if there is no stream.
+async function startWebStream(id, r) {
+  stopWebStream(r);
+  const giveUpAt = performance.now() + WEB_STREAM_WAIT_MS;
+  try {
+    let source = null;   // with several canvas windows the lead may not have made the page yet: ask until it has
+    while (!(source = await window.cubeShell.webStream(id))) {
+      if (r.dead || performance.now() > giveUpAt) return false;
+      await new Promise((done) => setTimeout(done, 200));
+    }
+    const { w, h } = r.web;
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: false,
+      video: { mandatory: { chromeMediaSource: 'tab', chromeMediaSourceId: source, minWidth: w, maxWidth: w, minHeight: h, maxHeight: h, maxFrameRate: 30 } } });
+    const video = Object.assign(document.createElement('video'), { muted: true, playsInline: true, srcObject: stream });
+    const firstPicture = new Promise((seen) => video.requestVideoFrameCallback(() => seen(true)));
+    await video.play();
+    const shown = await Promise.race([firstPicture, new Promise((late) => setTimeout(() => late(false), Math.max(0, giveUpAt - performance.now())))]);
+    if (!shown || r.dead || !r.web) { stream.getTracks().forEach((track) => track.stop()); return false; }
+    const redraw = () => { if (r.web && r.web.stream === stream) { dirty = true; video.requestVideoFrameCallback(redraw); } };
+    video.requestVideoFrameCallback(redraw);
+    r.web.stream = stream;
+    if (r.tex) r.tex.dispose();
+    r.tex = new THREE.VideoTexture(video);
+    r.tex.generateMipmaps = false; r.tex.minFilter = THREE.LinearFilter; r.tex.colorSpace = THREE.NoColorSpace;
+    r.swap = 0;   // a stream's colours arrive the right way round, raw frames arrive with red and blue swapped
+    dirty = true;
+    return true;
+  } catch (e) { return false; }
+}
 function makeWebTexture(w, h) {
   const t = new THREE.DataTexture(new Uint8Array(w * h * 4), w, h, THREE.RGBAFormat);
   t.flipY = true; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.magFilter = THREE.LinearFilter;
@@ -1827,7 +1874,7 @@ if (WEB) {
   window.cubeShell.onWebFrame((f) => {
     ack(f.id);
     const r = rt.get(f.id);
-    if (!r || !r.web || !r.tex) return;
+    if (!r || !r.web || !r.tex || r.web.stream) return;
     const img = r.tex.image;
     if (f.W !== img.width || f.H !== img.height) {     // page size changed: start a fresh texture and ask for a full frame
       r.tex.dispose(); r.tex = makeWebTexture(f.W, f.H); r.web.w = f.W; r.web.h = f.H; r.aspect = f.W / f.H;
@@ -3168,6 +3215,7 @@ function showingSummary() {
     let what = d.type;
     if (r.video) what = `${r.kind === 'pano' ? '360 video' : 'video'} ${r.video.videoWidth}×${r.video.videoHeight}`;
     else if (r.vis) what = `visual ${visualSize(d).map(Math.round).join('×')}`;
+    else if (r.web) what = r.web.stream ? 'web page as a stream' : 'web page as raw frames';
     else if (r.kind === 'model') what = '3D model';
     else if (r.kind === 'pano') what = '360 picture';
     counts.set(what, (counts.get(what) || 0) + 1);
