@@ -3,7 +3,7 @@ import { createNodeEditor } from './nodeeditor.js';
 import { OPS, FAMS, nodeName, graphFromVisual, MAT_CODE, CODE_START } from './ops.js';
 import { LAYOUTS, contentUrl, newId, mergeConfig, eyeOf, surfacePx, autoAssign, screenInfo, matchScreen,
   canvasDims, presets, layerFromItem, MODEL_DEFAULTS, PERF, panoCoverage, youtubeId, resolveProj,
-  rigOf, rigNames, rigMaster, surfLabel, presetKeys, tiledFractions, rigToSurfs, surfAxes, surfBand, halfCubeTemplate, groupSubs, inStep, MODEL_EXT , patchPoint, mapHandles, moveMapHandle, patchOutline, bowsAreFlat } from './shared.js';
+  rigOf, rigNames, rigMaster, surfLabel, presetKeys, tiledFractions, rigToSurfs, surfAxes, surfBand, halfCubeTemplate, groupSubs, inStep, MODEL_EXT , patchPoint, mapHandles, moveMapHandle, patchOutline, bowsAreFlat, BOW_POSITIONS } from './shared.js';
 import { GETTING_STARTED, LAYER_HELP, SHORTCUTS } from './help.js';
 
 const chan = new BroadcastChannel('cube-engine');
@@ -1770,11 +1770,11 @@ function deriveGroupMaps() {
       const m = {};
       if (um.pins || bowed) m.pins = corners.map(loc);
       if (bowed) {
-        // three points along each of this screen's edges (bottom, right, top, left): where each really is on the
+        // the points along each of this screen's edges (bottom, right, top, left): where each really is on the
         // shared patch, against the straight line between this screen's own corners
         const along = [(t) => [x0 + (x1 - x0) * t, y1], (t) => [x1, y1 + (y0 - y1) * t], (t) => [x0 + (x1 - x0) * t, y0], (t) => [x0, y1 + (y0 - y1) * t]];
         const ends = [[0, 1], [1, 2], [3, 2], [0, 3]];   // the corners each edge runs between, in the direction t runs
-        m.bows = along.map((edge, e) => [0.25, 0.5, 0.75].map((t) => {
+        m.bows = along.map((edge, e) => BOW_POSITIONS.map((t) => {
           const on = at(...edge(t)), a = corners[ends[e][0]], b = corners[ends[e][1]];
           return [(on[0] - (a[0] + (b[0] - a[0]) * t)) / sb[2], (on[1] - (a[1] + (b[1] - a[1]) * t)) / sb[3]];
         }));

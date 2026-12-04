@@ -18,7 +18,7 @@ import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { mergeConfig, eyeOf, cornersFor, buildParams, contentUrl, stackLayout, tiledLayout,
   drawSurfaceLabels, canvasDims, MODEL_DEFAULTS, PERF, panoCoverage, resolveProj, presets,
-  rigOf, rigNames, rigMaster, surfacePx, surfacePos, buildsFit, withBackWall, surfaceCanvas, stAxes, stAt, pinsOf, bowsOf, patchPoint, mapHandles, moveMapHandle, patchOutline, surfLabel } from './shared.js';
+  rigOf, rigNames, rigMaster, surfacePx, surfacePos, buildsFit, withBackWall, surfaceCanvas, stAxes, stAt, pinsOf, bowsOf, BOW_POINTS, edgeCurvePieces, patchPoint, mapHandles, moveMapHandle, patchOutline, surfLabel } from './shared.js';
 
 const chan = new BroadcastChannel('cube-engine');
 const Q = new URLSearchParams(location.search);
@@ -69,13 +69,14 @@ const blankTex = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
 blankTex.needsUpdate = true;
 
 // ============================================================ shaders
+const BOW_PIECES = BOW_POINTS + 1;   // each edge's curve is cut into this many pieces
 const UNFOLD = /* glsl */`
 // The screen being drawn. A pixel of its display area (vUv) goes through the screen's corner pins (mapping) and its
 // turn to the screen's own coordinates st (s across, t up). The screen is flat (O, U, V) or part of a cylinder.
 uniform int uSurf, uShape, uWarp; uniform vec3 uO, uU, uV; uniform vec4 uCyl; uniform vec3 uCyl2;
 uniform vec4 uCR; uniform vec2 uCM; uniform float uTop;
 uniform vec2 uSTA, uSTB, uSTC, uPin0, uPin1, uPin2, uPin3; uniform vec4 uCut;
-uniform int uBowed; uniform vec2 uBows[12];   // three bows along each of the bottom, right, top and left edges
+uniform int uBowed; uniform vec2 uBows[${BOW_PIECES * 16}];   // the curve of the bottom, right, top and left edges, as edgeCurvePieces in shared.js gives it
 float cr2(vec2 a, vec2 b){ return a.x * b.y - a.y * b.x; }
 vec2 invBilinear(vec2 p, vec2 a, vec2 b, vec2 c, vec2 d){
   vec2 e = b - a, f = d - a, g = a - b + c - d, h = p - a;
@@ -93,17 +94,14 @@ vec2 invBilinear(vec2 p, vec2 a, vec2 b, vec2 c, vec2 d){
   vec2 dd = e + g * v; u = abs(dd.x) > abs(dd.y) ? (h.x - f.x * v) / dd.x : (h.y - f.y * v) / dd.y;
   return vec2(u, v);
 }
-// How far edge e is pulled off straight at t along it: a smooth curve through its three bows, zero at both corners
-// (the same Catmull-Rom spline as edgeOffset in shared.js).
+// How far edge e is pulled off straight at t along it: the piece of the edge that t falls on, added up from its four values
+// (the same curve as edgeOffset in shared.js).
 vec2 edgeOffset(int e, float t){
-  vec2 a = uBows[e * 3], b = uBows[e * 3 + 1], c = uBows[e * 3 + 2], z = vec2(0.0);
-  float x = clamp(t, 0.0, 1.0) * 4.0, f;
-  vec2 p0, p1, p2, p3;
-  if(x < 1.0){ f = x; p0 = -a; p1 = z; p2 = a; p3 = b; }
-  else if(x < 2.0){ f = x - 1.0; p0 = z; p1 = a; p2 = b; p3 = c; }
-  else if(x < 3.0){ f = x - 2.0; p0 = a; p1 = b; p2 = c; p3 = z; }
-  else { f = x - 3.0; p0 = b; p1 = c; p2 = z; p3 = -c; }
-  return 0.5 * (2.0 * p1 + (p2 - p0) * f + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * f * f + (3.0 * p1 - p0 - 3.0 * p2 + p3) * f * f * f);
+  float x = clamp(t, 0.0, 1.0) * float(${BOW_PIECES});
+  int piece = min(int(floor(x)), ${BOW_PIECES - 1});
+  float f = x - float(piece);
+  int at = (e * ${BOW_PIECES} + piece) * 4;
+  return uBows[at] + f * (uBows[at + 1] + f * (uBows[at + 2] + f * uBows[at + 3]));
 }
 // the point of the mapping patch at q: the four pins, plus the curve of each edge (the same sum as patchPoint in shared.js)
 vec2 patchPoint(vec2 q){
@@ -148,7 +146,7 @@ function surfUniforms() {
     uCyl: { value: new THREE.Vector4() }, uCyl2: { value: new THREE.Vector3() }, uCut: { value: new THREE.Vector4() },
     uCR: { value: new THREE.Vector4(0, 0, 1, 1) }, uCM: { value: new THREE.Vector2(8, 11.25) }, uTop: { value: 2.25 },
     uSTA: v2(), uSTB: v2(1, 0), uSTC: v2(0, 1), uPin0: v2(0, 0), uPin1: v2(1, 0), uPin2: v2(1, 1), uPin3: v2(0, 1),
-    uBowed: { value: 0 }, uBows: { value: Array.from({ length: 12 }, () => new THREE.Vector2()) } };
+    uBowed: { value: 0 }, uBows: { value: Array.from({ length: BOW_PIECES * 16 }, () => new THREE.Vector2()) } };
 }
 const quadVS = `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.0,1.0); }`;
 
@@ -2691,7 +2689,7 @@ function setSurfaceUniforms(u, n, i, c) {
   if (pins) { u.uPin0.value.fromArray(pins[0]); u.uPin1.value.fromArray(pins[1]); u.uPin2.value.fromArray(pins[2]); u.uPin3.value.fromArray(pins[3]); }
   const bows = pins && bowsOf(cfg, n);
   u.uBowed.value = bows ? 1 : 0;
-  if (bows) bows.flat().forEach((bow, i) => u.uBows.value[i].fromArray(bow));
+  if (bows) edgeCurvePieces(bows).forEach((value, i) => u.uBows.value[i].fromArray(value));
 }
 // screens drawn through the cubemap: curved ones, and any screen whose corners have been mapped
 function complexSurface(n) { return rigOf(cfg).geo[n].shape === 'cyl' || (!PREVIEW && !!pinsOf(cfg, n)); }

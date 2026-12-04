@@ -112,8 +112,9 @@ export function mergeConfig(c) {
     const m = {};
     if (Array.isArray(v.pins) && v.pins.length === 4 && v.pins.every(pt)) m.pins = v.pins.map(pt);
     if (Array.isArray(v.bows) && v.bows.length === 4) {
-      const edge = (e) => (pt(e) ? [0.75, 1, 0.75].map((k) => [e[0] * k, e[1] * k])   // 1.7.0 saved one bow per edge: the same arc as three points
-        : Array.isArray(e) && e.length === BOW_POINTS && e.every(pt) ? e.map(pt) : null);
+      // 1.7.0 saved one bow per edge and 1.7.2 saved three: both are redrawn as the same curve with today's points
+      const edge = (e) => (pt(e) ? resampleBows([0.75, 1, 0.75].map((k) => [e[0] * k, e[1] * k]))
+        : Array.isArray(e) && e.length >= 1 && e.length <= 9 && e.every(pt) ? resampleBows(e.map(pt)) : null);
       if (v.bows.every(edge)) m.bows = v.bows.map(edge);
     }
     if (Array.isArray(v.mask) && v.mask.length >= 1 && v.mask.every(pt)) m.mask = v.mask.map(pt).slice(0, 64);   // used once it has 3 points
@@ -494,20 +495,40 @@ export function invBilinear(p, a, b, c, d) {
 }
 // ---- mapping: the patch a screen's picture is fitted to ----
 // A screen's picture is fitted to four corner pins. Each edge between two pins can also curve, for a screen with a
-// curved edge such as a floor that meets a curved wall. An edge has three points along it, a quarter, a half and
-// three quarters of the way, and each one's bow is how far it is pulled away from the straight line between the
+// curved edge such as a floor that meets a curved wall. An edge has five points spaced evenly along it,
+// and each one's bow is how far it is pulled away from the straight line between the
 // corners. Pins run lower-left, lower-right, upper-right, upper-left and edges run bottom, right, top, left.
 // Everything is saved in the screen's display area with y DOWN.
 export const DEFAULT_PINS = [[0, 1], [1, 1], [1, 0], [0, 0]];
-export const BOW_POINTS = 3;
+export const BOW_POINTS = 5;
 const noBows = () => Array.from({ length: 4 }, () => Array.from({ length: BOW_POINTS }, () => [0, 0]));
-// How far an edge is pulled off straight at t along it (0 to 1): a smooth curve through its three bows, which is
-// zero at both corners. (A Catmull-Rom spline over five evenly spaced points: corner, three bows, corner.)
+// How far an edge is pulled off straight at t along it (0 to 1): a smooth curve through its bows, which is zero
+// at both corners. (A Catmull-Rom spline over evenly spaced points: corner, each bow, corner.)
 function edgeOffset(bows, t, k) {
-  const x = Math.max(0, Math.min(1, t)) * (BOW_POINTS + 1), i = Math.min(Math.floor(x), BOW_POINTS), f = x - i;
-  const at = (j) => (j < 0 ? -bows[0][k] : j === 0 || j === BOW_POINTS + 1 ? 0 : j > BOW_POINTS + 1 ? -bows[BOW_POINTS - 1][k] : bows[j - 1][k]);
+  const count = bows.length;
+  const x = Math.max(0, Math.min(1, t)) * (count + 1), i = Math.min(Math.floor(x), count), f = x - i;
+  const at = (j) => (j < 0 ? -bows[0][k] : j === 0 || j === count + 1 ? 0 : j > count + 1 ? -bows[count - 1][k] : bows[j - 1][k]);
   const p0 = at(i - 1), p1 = at(i), p2 = at(i + 1), p3 = at(i + 2);
   return 0.5 * (2 * p1 + (p2 - p0) * f + (2 * p0 - 5 * p1 + 4 * p2 - p3) * f * f + (3 * p1 - p0 - 3 * p2 + p3) * f * f * f);
+}
+// The same curves as numbers the canvas shader can add up quickly. Each edge is cut into BOW_POINTS + 1 pieces, and
+// on each piece the offset is c0 + c1 f + c2 f² + c3 f³, with f running 0 to 1 along the piece. Returns the four
+// [x, y] values of every piece, edge after edge.
+export function edgeCurvePieces(bows) {
+  const out = [];
+  for (const edge of bows) {
+    const count = edge.length;
+    const at = (j, k) => (j < 0 ? -edge[0][k] : j === 0 || j === count + 1 ? 0 : j > count + 1 ? -edge[count - 1][k] : edge[j - 1][k]);
+    for (let i = 0; i <= count; i++) {
+      const piece = [[0, 0], [0, 0], [0, 0], [0, 0]];
+      for (const k of [0, 1]) {
+        const p0 = at(i - 1, k), p1 = at(i, k), p2 = at(i + 1, k), p3 = at(i + 2, k);
+        piece[0][k] = p1; piece[1][k] = 0.5 * (p2 - p0); piece[2][k] = 0.5 * (2 * p0 - 5 * p1 + 4 * p2 - p3); piece[3][k] = 0.5 * (3 * p1 - p0 - 3 * p2 + p3);
+      }
+      out.push(...piece);
+    }
+  }
+  return out;
 }
 // The point of the patch at (u, v): u runs across from the left edge, v runs from the bottom edge to the top.
 // It works the same whichever way up the pins and bows are given, as long as both agree.
@@ -539,7 +560,13 @@ export function patchInverse(p, pins, bows) {
 // where the point t along each edge is on the patch: bottom, right, top, left
 const EDGE_AT = [(t) => [t, 0], (t) => [1, t], (t) => [t, 1], (t) => [0, t]];
 const bowAt = (point) => (point + 1) / (BOW_POINTS + 1);   // how far along its edge each bow point sits
-// The points you can drag when mapping a screen: its four corners, then three along each edge.
+export const BOW_POSITIONS = Array.from({ length: BOW_POINTS }, (_, point) => bowAt(point));
+// An edge saved with a different number of bows, as the same curve with today's number.
+function resampleBows(edge) {
+  if (edge.length === BOW_POINTS) return edge;
+  return BOW_POSITIONS.map((t) => [edgeOffset(edge, t, 0), edgeOffset(edge, t, 1)]);
+}
+// The points you can drag when mapping a screen: its four corners, then five along each edge.
 export function mapHandles(m) {
   const pins = (m && m.pins) || DEFAULT_PINS, bows = (m && m.bows) || null, out = [...pins];
   for (const edge of EDGE_AT) for (let point = 0; point < BOW_POINTS; point++) out.push(patchPoint(pins, bows, ...edge(bowAt(point))));
@@ -555,7 +582,7 @@ export function moveMapHandle(m, index, p) {
   m.bows[edge][point] = [p[0] - straight[0], p[1] - straight[1]];
 }
 // The outline of the patch as a list of points, following any bowed edges.
-export function patchOutline(m, stepsPerEdge = 24) {
+export function patchOutline(m, stepsPerEdge = 48) {
   const pins = (m && m.pins) || DEFAULT_PINS, bows = (m && m.bows) || null, out = [];
   const round = [(t) => [t, 0], (t) => [1, t], (t) => [1 - t, 1], (t) => [0, 1 - t]];   // once round the patch
   for (const edge of round) for (let i = 0; i < stepsPerEdge; i++) out.push(patchPoint(pins, bows, ...edge(i / stepsPerEdge)));

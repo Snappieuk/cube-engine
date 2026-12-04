@@ -1,10 +1,10 @@
 {
   "engine": {
-    "version": "1.7.2",
-    "file": "engine/1.7.2.tar.gz",
-    "sha256": "9373d45cc1a11c67156cf4d6ea14d678180e63ab809614ffa498355cb60a762f",
+    "version": "1.7.3",
+    "file": "engine/1.7.3.tar.gz",
+    "sha256": "6ca0ce3ece34381193742cb1951518687cb6580fe36dabc6dbf94fe3a8b910fe",
     "minShell": "1.1.0",
-    "size": 2004828
+    "size": 2005074
   },
   "shell": {
     "version": "1.4.3",
@@ -12,6 +12,6 @@
     "sha256": "9d730413ce1564fd8f38481d81ecde23ccf46e917faddfd83f053e179d6aca16",
     "size": 39274
   },
-  "published": "2026-12-04T16:37:36.915Z",
-  "notes": "Engine 1.7.2: three handles along each edge in mapping, so an edge can follow an uneven curve. The mapping steps no longer ask about hidden parts, because everything outside the border is already black."
+  "published": "2026-12-04T17:26:08.534Z",
+  "notes": "Mapping: five round handles along each edge, up from three. Curves you already set keep their shape. Curved edges are also lighter for the graphics card to draw."
 }
