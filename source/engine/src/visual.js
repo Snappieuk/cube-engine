@@ -8,6 +8,33 @@ import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { OPS, MAT_CODE, insOf, graphFromVisual } from './ops.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
+// The graphics card's complaint about code, in plain words. The result is the explanation, then a line "Details:" and the
+// card's own wording, so the code panel can show the first and keep the second out of the way. Line numbers count from
+// the first line of the code box.
+const SHADER_SAYS = [
+  [/'([^']+)'\s*:\s*undeclared identifier/, (m) => `"${m[1]}" isn't defined. Check the spelling, or define it before this line.`],
+  [/'([^']+)'\s*:\s*no matching overloaded function found/, (m) => `"${m[1]}" can't take these values. Check how many there are and whether they are numbers or vectors.`],
+  [/cannot convert from '(?:const )?(?:highp |mediump |lowp )?([^']+)' to '(?:highp |mediump |lowp )?([^']+)'/, (m) => `This mixes a ${kindOf(m[1])} with a ${kindOf(m[2])}. Wrap one so they match, for example vec3(x) for a colour.`],
+  [/'(?:\+|-|\*|\/)' : wrong operand types/, () => 'The two sides of this sum are different kinds of value, such as a vec2 and a vec3.'],
+  [/function return is not matching type/, () => 'The function gives back the wrong kind of value. art() must return a vec3 colour.'],
+  [/'([^']+)'\s*:\s*function must have a return statement|must return a value/, () => 'The function needs a return line at the end.'],
+  [/'([^']+)'\s*:\s*redefinition/, (m) => `"${m[1]}" is defined twice. Rename one of them.`],
+  [/syntax error/, () => 'Something is missing or extra here, often a semicolon ; at the end of the line before, or a bracket.'],
+  [/'([^']+)'\s*:\s*illegal character|invalid character/, (m) => `There's a character the graphics card can't read${m[1] ? ` ("${m[1]}")` : ''}. Retype it, as copied text sometimes brings odd quotes or spaces.`],
+  [/'(\w+)'\s*:\s*l-value required/, (m) => `"${m[1]}" can't be changed here. Copy it into a new variable first.`],
+];
+const kindOf = (t) => t.replace(/(\d)-component vector of float/, 'vec$1').replace(/^float$/, 'number').replace(/^int$/, 'whole number');
+export function explainShader(log, start) {
+  const raw = log.split('\n').filter((ln) => /ERROR/.test(ln)).slice(0, 4);
+  if (!raw.length) return 'The code could not be used.';
+  const plain = raw.slice(0, 3).map((ln) => {
+    const n = /ERROR:\s*\d+:(\d+):/.exec(ln), line = n ? Math.max(1, +n[1] - start + 1) : 0;
+    const text = ln.replace(/^.*?ERROR:\s*\d+:\d+:\s*/, '');
+    const hit = SHADER_SAYS.map(([re, say]) => { const m = re.exec(text); return m ? say(m) : null; }).find(Boolean);
+    return (line ? `Line ${line}: ` : '') + (hit || text.replace(/'/g, '"'));
+  });
+  return [...new Set(plain)].join('\n') + '\nDetails:\n' + raw.map((ln) => ln.replace(/ERROR:\s*\d+:(\d+):/, (x, k) => `Line ${Math.max(1, +k - start + 1)}:`)).join('\n');
+}
 export function createVisual() {
   const v = { t: 0, last: 0, error: '', graph: null, tex0: null, simpleKey: '', simple: null };
   // a simple style is a one-box graph, so every visual is drawn the same way
@@ -144,7 +171,7 @@ function createGraphRunner() {
       const log = (gl.getShaderInfoLog(fs) || '') + (gl.getProgramInfoLog(program) || '');
       const src = (gl.getShaderSource(fs) || '').split('\n');
       const start = src.findIndex((ln) => ln.includes('---- your code ----')) + 2;
-      err = log.split('\n').filter((ln) => /ERROR/.test(ln)).slice(0, 3).map((ln) => ln.replace(/ERROR:\s*\d+:(\d+):/, (m, n) => `Line ${Math.max(1, +n - start + 1)}:`)).join('\n') || 'The code could not be used.';
+      err = explainShader(log, start);
     };
     try { const probe = new THREE.WebGLRenderTarget(4, 4); const keep = renderer.getRenderTarget(); renderer.setRenderTarget(probe); G.quad.material = mat; G.quad.render(renderer); renderer.setRenderTarget(keep); probe.dispose(); } catch (e) { err = err || String(e.message || e); }
     renderer.debug.onShaderError = prev;
@@ -278,7 +305,7 @@ function createGraphRunner() {
         renderer.debug.onShaderError = (gl, program, vs, fs) => {
           const log = (gl.getShaderInfoLog(fs) || '') + (gl.getProgramInfoLog(program) || '');
           const src = (gl.getShaderSource(fs) || '').split('\n'), start = src.findIndex((ln) => ln.includes('---- your code ----')) + 2;
-          m.err = log.split('\n').filter((ln) => /ERROR/.test(ln)).slice(0, 3).map((ln) => ln.replace(/ERROR:\s*\d+:(\d+):/, (x, k) => `Line ${Math.max(1, +k - start + 1)}:`)).join('\n') || 'The code could not be used.';
+          m.err = explainShader(log, start);
         };
         try { const probe = new THREE.WebGLRenderTarget(4, 4), sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(); sc.add(new THREE.Mesh(pv.ball, m)); const k = renderer.getRenderTarget(); renderer.setRenderTarget(probe); renderer.render(sc, cam); renderer.setRenderTarget(k); probe.dispose(); } catch (err) { m.err = m.err || String(err.message || err); }
         renderer.debug.onShaderError = prev;

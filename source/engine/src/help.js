@@ -1,0 +1,69 @@
+// The Help tab: getting started, a check that each screen shows the right part the right way up, what each kind of
+// layer is for, and every keyboard shortcut. Plain text kept here so it is easy to keep up to date.
+
+export const GETTING_STARTED = [
+  ['Connect the displays', 'Plug in every screen, projector or HDMI input of the room. Windows should list them all under Display settings.'],
+  ['Tell Engine³ the room', 'In Settings, pick the kind of room (half-cube, curved wall, a row of screens) and which display is which surface. Assign automatically gets most setups right.'],
+  ['Open the canvas', 'Press Open canvas at the top. The canvas fills the room\'s displays, and Esc on the canvas hides it again.'],
+  ['Check the room', 'Use Check the room below. It shows a labelled test pattern on every surface and asks whether each one looks right.'],
+  ['Add content', 'Double-click anything in the library, or use + Add for files, YouTube, web pages, text, colours and visuals. Sample content has ready-made things to try.'],
+  ['Arrange it', 'Drag boxes in the preview to move them and drag a corner to resize. The layer settings on the right change the rest.'],
+  ['Save a session', 'Save at the bottom keeps everything on the canvas as a session to open again later. History gets back earlier versions.'],
+];
+
+// [id, title, what it is for, tips]
+export const LAYER_HELP = [
+  ['pano', '360 pictures and videos', 'Fill the whole room from where people stand. Drag on the canvas, or use Aim left/right and Aim up/down, to choose which way is forward.', [
+    'Field of view fits more of the picture on the screens at once.',
+    'A picture that only covers part of the room, like a phone panorama, can be set to what it covers under More.',
+    'A 3D model above it uses it as its surroundings.']],
+  ['flat', 'Pictures and videos', 'Sit in a box on any surface. They can fold across a corner onto the floor or ceiling.', [
+    'Place on puts it on a whole surface in one click.',
+    'Size chooses whether it fits inside the box, fills it, or stretches.',
+    'Space plays and pauses the video on top.']],
+  ['slides', 'Slides', 'PDFs and PowerPoint decks, one slide at a time.', [
+    'The arrow keys or Page Up and Page Down change slide, here or on the canvas.',
+    'Without PowerPoint on this PC, decks are drawn by Engine³ and may look slightly different.']],
+  ['web', 'Web pages', 'Any website, shown live and usable with the mouse and keyboard.', [
+    'Zoom makes the page\'s text bigger.',
+    'Pages that fill the room (360 pages and the Igloo games) wrap round the screens.']],
+  ['cube', 'Cube builds', 'Pages made for the half-cube that draw every surface from where you stand.', [
+    'Only one cube build shows at a time.']],
+  ['model', '3D models', 'glTF, OBJ, FBX and other models, to turn and look at or walk round.', [
+    'Drag to turn it, scroll to zoom. Walk mode uses W, A, S and D.',
+    'A 360 picture below it becomes its surroundings.']],
+  ['visual', 'Visuals', 'Moving generative art made from connected boxes in the node editor.', [
+    'Pick a simple style here, or open the node editor for full control.',
+    'Whole room wraps it round every screen. A box keeps it in one place.',
+    'Save to library in the node editor keeps a network to use again.']],
+  ['text', 'Text', 'Titles and captions placed anywhere on the canvas.', []],
+  ['colour', 'Colours', 'A solid colour or gradient, behind or over other layers. Lower opacity tints what is underneath.', []],
+  ['camera', 'Cameras', 'A webcam or HDMI capture card, live.', [
+    'A 360 camera in webcam mode can show as 360.']],
+  ['screen', 'Screen capture', 'A window or a whole display of this PC, live: PowerPoint, a browser, an app or a game.', [
+    'Game warp wraps a game\'s own view round the room. Set the field of view to match the game.',
+    'Keep the window open and not minimised.']],
+];
+
+// [keys, what they do, where]
+export const SHORTCUTS = [
+  ['Ctrl+Z', 'Undo the last change on this tab (canvas, library or settings)', 'Control panel'],
+  ['Ctrl+Y or Ctrl+Shift+Z', 'Redo', 'Control panel'],
+  ['Space', 'Play or pause the video on top', 'Control panel and canvas'],
+  ['Arrow keys, Page Up, Page Down', 'Change slide, or step through the session', 'Control panel and canvas'],
+  ['T', 'Show or hide the test pattern on the screens', 'Control panel and canvas'],
+  ['Delete', 'Delete the selected layer', 'Preview'],
+  ['W A S D, arrow keys, Q E', 'Walk or turn in a 3D model or 360 picture', 'Preview and canvas'],
+  ['Esc', 'Unlock the mouse, then hide the canvas', 'Canvas'],
+  ['Shift+Esc', 'Send Esc to the page instead', 'Canvas'],
+  ['M', 'Switch between Interact and Arrange', 'Canvas'],
+  ['Ctrl+L', 'Switch between Capture and Drag for looking round', 'Canvas'],
+  ['Ctrl+Alt+C', 'Show or hide the canvas from anywhere in Windows', 'Anywhere'],
+  ['Tab or right-click', 'Add a box', 'Node editor'],
+  ['Ctrl+C, Ctrl+V, Ctrl+D', 'Copy, paste and duplicate boxes', 'Node editor'],
+  ['Ctrl+A', 'Select every box', 'Node editor'],
+  ['Space or middle button + drag', 'Move round the network', 'Node editor'],
+  ['Delete', 'Delete the selected boxes', 'Node editor'],
+  ['Ctrl+Enter', 'Apply shader code', 'Code boxes'],
+  ['Q, E (Shift for 90°)', 'Turn the picked screen in the room view', 'Settings'],
+];

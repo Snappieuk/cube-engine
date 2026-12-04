@@ -206,11 +206,8 @@ function writeJsonAtomic(file, data) {
   fs.renameSync(tmp, file);
 }
 
-// start the server; resolves with { server, port }
 // content browser helpers
 const crypto = require('crypto');
-let electronShell = null;
-try { electronShell = require('electron').shell; } catch (e) { electronShell = null; }
 const thumbKey = (id) => crypto.createHash('sha1').update(String(id)).digest('hex');
 // what deleting or moving an item really means on disk: a model kept in its own folder with its textures goes as a whole folder
 function itemTarget(contentDir, id) {
@@ -233,21 +230,38 @@ const SAMPLES_BASE = (process.env.CUBE_UPDATE_BASE || 'https://raw.githubusercon
 let sampleList = null, sampleAt = 0;
 async function samples() {
   if (sampleList && Date.now() - sampleAt < 10 * 60 * 1000) return sampleList;
-  const r = await fetch(SAMPLES_BASE + 'index.json', { cache: 'no-store' });
-  if (!r.ok) throw new Error('The sample list could not be loaded (' + r.status + ').');
+  let r;
+  try { r = await fetch(SAMPLES_BASE + 'index.json', { cache: 'no-store' }); } catch (e) { throw new Error('The sample list needs the internet, and this PC could not reach it.'); }
+  if (!r.ok) throw new Error('The sample list could not be loaded right now. Check the internet connection and try again in a minute.');
   sampleList = await r.json(); sampleAt = Date.now();
   return sampleList;
 }
 const sampleUrl = (f) => (/^https?:\/\//.test(f) ? f : SAMPLES_BASE + f.split('/').map(encodeURIComponent).join('/'));
-async function download(url, file) {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error('Download failed (' + r.status + ').');
+const progress = new Map();   // sample id -> { got, total } while it downloads
+async function download(url, file, id) {
+  let r;
+  try { r = await fetch(url); } catch (e) { throw new Error('The download could not start. Check the internet connection and try again.'); }
+  if (r.status === 404) throw new Error('That file is no longer where the sample list says. Open Sample content again to refresh the list.');
+  if (!r.ok) throw new Error('The download did not finish. Try again in a minute.');
   const tmp = file + '.part';
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(tmp, Buffer.from(await r.arrayBuffer()));
+  // read it in pieces, so the Content tab can show how far it has got
+  const total = +r.headers.get('content-length') || 0, parts = [];
+  let got = 0;
+  const reader = r.body.getReader();
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(Buffer.from(value)); got += value.length;
+      if (id) progress.set(id, { got, total });
+    }
+  } finally { if (id) progress.delete(id); }
+  fs.writeFileSync(tmp, Buffer.concat(parts));
   fs.renameSync(tmp, file);
 }
 
+// start the server; resolves with { server, port }
 function startServer({ engineDir: engineDirOpt, dataDir, port = 8765, host = '127.0.0.1', onConfig }) {
   // the engine folder can change while running (updates): a function is asked each time
   const ED = () => (typeof engineDirOpt === 'function' ? engineDirOpt() : engineDirOpt);
@@ -261,6 +275,22 @@ function startServer({ engineDir: engineDirOpt, dataDir, port = 8765, host = '12
   // the network remote: commands go to the control panel, the state goes back to every remote
   const remote = { clients: new Set(), state: null };
   const relay = (role, body) => { for (const c of remote.clients) if (c.role === role) { try { c.res.write('data: ' + body.replace(/\n/g, ' ') + '\n\n'); } catch (e) { /* gone */ } } };
+  // deleted content waits here for 30 days; earlier versions of each session are kept (the last 30)
+  const binDir = path.join(dataDir, 'Deleted content');
+  function purgeBin() {
+    for (const stamp of fs.existsSync(binDir) ? fs.readdirSync(binDir) : []) if (/^\d+$/.test(stamp) && Date.now() - +stamp > 30 * 864e5) fs.rmSync(path.join(binDir, stamp), { recursive: true, force: true });
+  }
+  const historyDir = (name) => { const f = sessionPath(sessionsDir, name); return f ? path.join(sessionsDir, '_history', path.basename(f, '.json')) : null; };
+  function keepVersion(f) {
+    if (!fs.existsSync(f)) return;
+    const dir = path.join(sessionsDir, '_history', path.basename(f, '.json'));
+    fs.mkdirSync(dir, { recursive: true });
+    const prev = fs.readdirSync(dir).filter((x) => x.endsWith('.json')).sort();
+    // saves less than a minute apart keep only the first version, so a run of small edits doesn't push older ones out
+    if (prev.length && Date.now() - +prev[prev.length - 1].slice(0, -5) < 60000) return;
+    fs.copyFileSync(f, path.join(dir, Date.now() + '.json'));
+    while (prev.length >= 30) fs.unlinkSync(path.join(dir, prev.shift()));
+  }
   const handler = async (req, res) => {
     try {
       const url = new URL(req.url, 'http://x');
@@ -301,6 +331,24 @@ function startServer({ engineDir: engineDirOpt, dataDir, port = 8765, host = '12
           return sendFile(req, res, f, true);
         }
         if (p === '/api/config') return sendJson(res, loadConfig());
+        if (p === '/api/bin') {
+          purgeBin();
+          const items = [];
+          for (const stamp of fs.existsSync(binDir) ? fs.readdirSync(binDir) : []) {
+            try { const m = JSON.parse(fs.readFileSync(path.join(binDir, stamp, '_item.json'), 'utf8')); items.push({ id: stamp, from: m.from, at: m.at, name: path.basename(m.from, path.extname(m.from)) }); } catch (e) { /* not ours */ }
+          }
+          items.sort((a, b) => b.at - a.at);
+          return sendJson(res, { items });
+        }
+        if (p === '/api/samples/progress') return sendJson(res, progress.get(url.searchParams.get('id')) || {});
+        if (p.startsWith('/api/sessionHistory/')) {
+          // earlier versions of a session: newest first, or one of them
+          const [name, ver] = p.slice(20).split('/').map(decodeURIComponent);
+          const dir = historyDir(name); if (!dir) return sendJson(res, { error: 'bad name' }, 400);
+          if (ver) { const f = path.join(dir, path.basename(ver) + '.json'); return fs.existsSync(f) ? sendJson(res, JSON.parse(fs.readFileSync(f, 'utf8'))) : sendJson(res, { error: 'not found' }, 404); }
+          const list = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => +f.slice(0, -5)).sort((a, b) => b - a) : [];
+          return sendJson(res, { versions: list });
+        }
         if (p === '/api/sessions') {
           const list = fs.readdirSync(sessionsDir).filter((f) => f.endsWith('.json') && !f.startsWith('_')).sort(byNatural)
             .map((f) => ({ name: f.slice(0, -5), modified: fs.statSync(path.join(sessionsDir, f)).mtimeMs / 1000 }));
@@ -327,9 +375,24 @@ function startServer({ engineDir: engineDirOpt, dataDir, port = 8765, host = '12
           if (onConfig) onConfig(data);
           return sendJson(res, { ok: true });
         }
+        if (p === '/api/bin/restore' || p === '/api/bin/empty') {
+          const { id } = JSON.parse(await readBody(req, 4096) || '{}');
+          if (p === '/api/bin/empty') { fs.rmSync(binDir, { recursive: true, force: true }); return sendJson(res, { ok: true }); }
+          const dir = path.join(binDir, path.basename(String(id || '')));
+          let m; try { m = JSON.parse(fs.readFileSync(path.join(dir, '_item.json'), 'utf8')); } catch (e) { return sendJson(res, { ok: false, error: 'That item is no longer in the bin.' }, 404); }
+          const src = path.join(dir, ...m.from.split('/'));
+          const want = safeJoin(contentDir, m.from); if (!want) return sendJson(res, { ok: false, error: 'bad name' }, 400);
+          fs.mkdirSync(path.dirname(want), { recursive: true });
+          const ext = m.dir ? '' : path.extname(want);
+          const dst = fs.existsSync(want) ? freePath(path.dirname(want), path.basename(want, ext), ext) : want;
+          fs.renameSync(src, dst);
+          fs.rmSync(dir, { recursive: true, force: true });
+          return sendJson(res, { ok: true, id: path.relative(contentDir, dst).split(path.sep).join('/') });
+        }
         if (p.startsWith('/api/sessions/')) {
           const f = sessionPath(sessionsDir, p.slice(14));
           if (!f) return sendJson(res, { ok: false, error: 'bad name' }, 400);
+          keepVersion(f);
           writeJsonAtomic(f, JSON.parse(await readBody(req) || '{}'));
           return sendJson(res, { ok: true });
         }
@@ -364,14 +427,13 @@ function startServer({ engineDir: engineDirOpt, dataDir, port = 8765, host = '12
           if (!target) return sendJson(res, { ok: false, error: 'That item was not found.' }, 404);
           const relOf = (f) => path.relative(contentDir, f).split(path.sep).join('/');
           if (p === '/api/content/delete') {
-            if (electronShell && electronShell.trashItem) await electronShell.trashItem(target);
-            else {
-              const bin = path.join(dataDir, 'Deleted content');
-              fs.mkdirSync(bin, { recursive: true });
-              const ext = path.extname(target);
-              fs.renameSync(target, freePath(bin, path.basename(target, ext), ext));
-            }
-            return sendJson(res, { ok: true });
+            // into Engine³'s own bin, where it can be put back from the Content tab (kept for 30 days)
+            const stamp = String(Date.now());
+            const from = relOf(target), dst = path.join(binDir, stamp, ...from.split('/'));
+            fs.mkdirSync(path.dirname(dst), { recursive: true });
+            fs.renameSync(target, dst);
+            writeJsonAtomic(path.join(binDir, stamp, '_item.json'), { from, at: Date.now(), dir: fs.statSync(dst).isDirectory() });
+            return sendJson(res, { ok: true, bin: stamp });
           }
           if (p === '/api/content/rename') {
             const isDir = fs.statSync(target).isDirectory();
@@ -425,7 +487,7 @@ function startServer({ engineDir: engineDirOpt, dataDir, port = 8765, host = '12
             if (!dst) return sendJson(res, { ok: false, error: 'bad name' }, 400);
             // a link (like the Igloo games launcher, which must stay on its own site) is saved as a shortcut
             if (it.link) { fs.mkdirSync(path.dirname(dst), { recursive: true }); fs.writeFileSync(dst, '[InternetShortcut]\r\nURL=' + it.link + '\r\n'); }
-            else await download(sampleUrl(it.file), dst);
+            else await download(sampleUrl(it.file), dst, it.id);
             if (it.thumb && it.kind === 'visual') { try { await download(sampleUrl(it.thumb), dst.replace(/\.cubenodes$/, path.extname(it.thumb))); } catch (e) { /* no picture */ } }
             return sendJson(res, { ok: true, path: path.relative(contentDir, dst).split(path.sep).join('/') });
           } catch (e) { return sendJson(res, { ok: false, error: String(e && e.message || e) }, 502); }
@@ -449,7 +511,7 @@ function startServer({ engineDir: engineDirOpt, dataDir, port = 8765, host = '12
         }
       } else if (req.method === 'DELETE' && p.startsWith('/api/sessions/')) {
         const f = sessionPath(sessionsDir, p.slice(14));
-        if (f && fs.existsSync(f)) fs.unlinkSync(f);
+        if (f && fs.existsSync(f)) { keepVersion(f); fs.unlinkSync(f); }
         return sendJson(res, { ok: true });
       }
       res.writeHead(404); res.end('Not found');

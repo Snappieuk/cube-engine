@@ -310,6 +310,32 @@
   input[type=range]::-webkit-slider-thumb{appearance:none;width:8px;height:14px;margin-top:-6px;background:#9aa7b4;border:1px solid #000;border-radius:1px}
   .hint{color:var(--dim);font-size:11px;margin:6px 8px 6px 104px;line-height:1.45}
   .hint.ok{color:var(--chop)} .hint.err{color:#e06c6c}
+  #help{max-width:900px;padding:18px 22px 40px}
+  #help h2{font-size:17px;margin:22px 0 8px;padding-bottom:6px;border-bottom:1px solid var(--gap)}
+  #help h2:first-child{margin-top:0}
+  #help h3{font-size:13px;margin:14px 0 4px}
+  #help p,#help li{color:var(--dim);line-height:1.5;margin:0 0 6px}
+  #help ol.steps{padding-left:22px;margin:0}
+  #help ol.steps li b{color:var(--text)}
+  #help .lh{border:1px solid var(--gap);background:linear-gradient(#1a1a1c,#151517);padding:8px 12px;margin:6px 0}
+  #help .lh.hl{border-color:#8a8a86}
+  #help table{border-collapse:collapse;width:100%;font-size:12px}
+  #help td,#help th{border:1px solid var(--gap);padding:5px 8px;text-align:left;vertical-align:top}
+  #help th{color:var(--dim);font-weight:600}
+  #help kbd,.ctx kbd{font:600 11px "JetBrains Mono",Consolas,monospace;color:var(--text)}
+  #help .check{border:1px solid var(--gap);background:linear-gradient(#1c1c1f,#161618);padding:12px 14px}
+  #help .check .q{color:var(--text);font-size:14px;margin-bottom:10px}
+  #help .check .btns{display:flex;flex-wrap:wrap;gap:6px}
+  .ophead .qhelp{margin-left:auto;min-width:22px;height:20px;padding:0 6px;font-size:12px}
+  details.more{margin:6px 0 2px;border-top:1px solid var(--gap)}
+  details.more>summary{cursor:pointer;color:var(--dim);font-size:12px;padding:6px 0;list-style:none}
+  details.more>summary::before{content:'▸ '}
+  details.more[open]>summary::before{content:'▾ '}
+  .codeerr{margin:6px 0;padding:8px 10px;border:1px solid #5a2a2a;background:linear-gradient(#2a1414,#1f1010);color:#e8c4c4;font-size:12px;line-height:1.45}
+  .codeerr p{margin:0 0 4px}
+  .codeerr .mini{margin-right:4px}
+  .codeerr summary{cursor:pointer;color:var(--dim);margin-top:4px}
+  .codeerr pre{margin:4px 0 0;white-space:pre-wrap;font:11px/1.4 "JetBrains Mono",Consolas,monospace;color:#c9a0a0}
   #props > .hint:first-child{margin-left:8px}
 
   /* setup */
@@ -625,7 +651,7 @@
     <span class="brand"><span class="logo"><i><b></b><b></b><b></b><b></b><b></b><b></b></i></span>ENGINE<sup>3</sup><span id="verlbl" class="ver"></span></span>
     <span id="outstatus" class="pill off">Canvas closed</span>
     <span class="sp"></span>
-    <button id="openout" class="primary" title="Opens the canvas window on the displays chosen in Settings.">Open canvas</button>
+    <button id="openout" class="primary" title="Opens the canvas window on the displays chosen in Settings. Esc on the canvas hides it, and Ctrl+Alt+C shows or hides it from anywhere.">Open canvas</button>
     <button id="closeout" title="Closes the canvas window. The preview in this window carries on playing everything.">Close</button>
     <button id="updbtn" class="primary upd" hidden></button>
     <span id="saved"></span>
@@ -657,13 +683,14 @@
       <div id="library" class="scroll"></div>
     </section>
     <section class="pane" id="viewpane">
-      <div class="ph tabs"><button id="tab-canvas" class="tab on">Canvas</button><button id="tab-nodes" class="tab" hidden title="The node editor for the selected visual layer">Nodes</button><button id="tab-content" class="tab">Content</button><button id="tab-setup" class="tab">Settings</button><span class="sp"></span><div id="mousemode" class="seg mm canvasonly"><button data-m="interact" title="INTERACT|Clicks are passed to the content, so you can use games and web pages, play and pause videos and look around 360 pictures. Press M on the canvas to switch modes.">Interact</button><button data-m="arrange" title="ARRANGE|Clicks are used for moving and resizing items, and are not passed to the content. Drag an item to move it and scroll over it to change its size. Press M on the canvas to switch modes.">Arrange</button></div><div id="lookmode" class="seg mm canvasonly"><button data-l="capture" title="CAPTURE|Clicking on a 360 picture or 3D model locks the mouse to the canvas. Moving the mouse then turns the view, as in a first-person game, and clicks go to the dot in the middle of the screen. Press Esc to unlock the mouse, or Ctrl+L to switch modes.">Capture</button><button data-l="drag" title="DRAG|The mouse is not locked. To turn the view, hold the left button and drag. Dragging with the right button turns the view in either mode. Press Ctrl+L to switch modes.">Drag</button></div><span class="dim canvasonly" id="canvashint">Unfolded</span><div id="viewmode" class="seg vm canvasonly"><button data-v="flat" class="on" title="FLAT|Shows the whole canvas laid out flat, with the screens side by side.">Flat</button><button data-v="3d" title="3D|Shows the screens as a 3D model with the content on them. You can click on the content here as well.">3D</button><button data-v="live" title="LIVE|Shows exactly what the canvas window is showing on the real screens, and lets you use it from here: click, drag, scroll and type as if you were in front of the cube.">Live</button></div></div>
+      <div class="ph tabs"><button id="tab-canvas" class="tab on">Canvas</button><button id="tab-nodes" class="tab" hidden title="The node editor for the selected visual layer">Nodes</button><button id="tab-content" class="tab">Content</button><button id="tab-setup" class="tab">Settings</button><button id="tab-help" class="tab">Help</button><span class="sp"></span><div id="mousemode" class="seg mm canvasonly"><button data-m="interact" title="INTERACT|Clicks are passed to the content, so you can use games and web pages, play and pause videos and look around 360 pictures. Press M on the canvas to switch modes.">Interact</button><button data-m="arrange" title="ARRANGE|Clicks are used for moving and resizing items, and are not passed to the content. Drag an item to move it and scroll over it to change its size. Press M on the canvas to switch modes.">Arrange</button></div><div id="lookmode" class="seg mm canvasonly"><button data-l="capture" title="CAPTURE|Clicking on a 360 picture or 3D model locks the mouse to the canvas. Moving the mouse then turns the view, as in a first-person game, and clicks go to the dot in the middle of the screen. Press Esc to unlock the mouse, or Ctrl+L to switch modes.">Capture</button><button data-l="drag" title="DRAG|The mouse is not locked. To turn the view, hold the left button and drag. Dragging with the right button turns the view in either mode. Press Ctrl+L to switch modes.">Drag</button></div><span class="dim canvasonly" id="canvashint">Unfolded</span><div id="viewmode" class="seg vm canvasonly"><button data-v="flat" class="on" title="FLAT|Shows the whole canvas laid out flat, with the screens side by side.">Flat</button><button data-v="3d" title="3D|Shows the screens as a 3D model with the content on them. You can click on the content here as well.">3D</button><button data-v="live" title="LIVE|Shows exactly what the canvas window is showing on the real screens, and lets you use it from here: click, drag, scroll and type as if you were in front of the cube.">Live</button></div></div>
       <div id="page-canvas">
         <div id="pvwrap"><div id="pvbox"><iframe id="pvframe" allow="camera; autoplay; fullscreen" src="/output?role=preview&aa=1" tabindex="-1" title="Live preview"></iframe><canvas id="preview" tabindex="0" data-tipoff="1"></canvas></div><div id="pv3d" hidden></div><div id="pvlive" hidden tabindex="0"><canvas id="livecv"></canvas><div id="livenote"></div></div></div>
         <div class="vfoot">
           <select id="sessions"></select>
           <button id="savesess">Save</button>
           <button id="saveas">Save as…</button>
+          <button id="sesshist" title="Earlier saved versions of this session">History…</button>
           <button id="delsess">Delete</button>
           <button id="clear">Clear canvas</button>
           <span id="sessnote"></span>
@@ -685,6 +712,7 @@
         </div>
       </div>
       <div id="page-setup" class="scroll" style="display:none"><div id="setup"></div></div>
+      <div id="page-help" class="scroll" style="display:none"><div id="help"></div></div>
     </section>
     <section class="pane" id="rightpane">
       <div class="ph"><span class="ptl">Layers</span><span class="sp"></span><span class="dim">top is in front</span><button class="fold" id="sidefold" title="Fold this side away">»</button></div>

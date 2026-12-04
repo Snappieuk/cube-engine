@@ -1811,6 +1811,13 @@ const isVisBox = (id) => { const d = defs.find((x) => x.id === id); return !!(d 
 const captures = (d) => (d.type === 'visual' ? d.capture === true : d.capture !== false);
 function lookTarget() { if (arranging() || cfg.lookMode === 'drag' || fromAfar) return null; const t = turnTarget(); return t && captures(t) ? t : null; }
 function crosshair() { const R = wallRect(); return [R.x + R.w / 2, R.y + R.h / 2]; }
+// a hint shown on the canvas the first few times something happens, then not again
+function hintOnce(key, msg) {
+  if (!LEAD) return;
+  let n = 0; try { n = +localStorage.getItem('hint.' + key) || 0; localStorage.setItem('hint.' + key, String(n + 1)); } catch (e) { /* no storage */ }
+  if (n < 3) toast(msg, 4000);
+}
+document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement) hintOnce('lock', 'The mouse is locked to the canvas. Esc unlocks it'); });
 function lockLook() { try { const p = document.body.requestPointerLock({ unadjustedMovement: true }); if (p && p.catch) p.catch(() => document.body.requestPointerLock()); } catch (e) { document.body.requestPointerLock(); } }
 if (MASTER) {
   document.addEventListener('pointerlockchange', () => {
@@ -2935,6 +2942,7 @@ addEventListener('resize', resize);
   // a hidden canvas window stops drawing, but keeps saying it is there, so the preview does not start a second copy
   if (MASTER) setInterval(() => { if (performance.now() - statusAt > 900) postStatus(); }, 1000);
   if (LEAD) addEventListener('pagehide', () => chan.postMessage({ t: 'canvasBye' }));
+  if (MASTER) setTimeout(() => hintOnce('open', 'Esc hides the canvas. Ctrl+Alt+C shows it again'), 2500);
 })();
 
 window.__visThumbs = (id, tw = 128, th = 64, bw = 0, bh = 0, only = null) => { const r = rt.get(id); if (!(r && r.vis && r.vis.graph)) return null; const x = r.vis.graph.thumbs(renderer, tw, th, bw, bh, only); return { thumbs: x.thumbs, chops: x.chops, big: x.big, errors: r.vis.graph.errors }; };

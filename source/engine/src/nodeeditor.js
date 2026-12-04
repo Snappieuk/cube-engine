@@ -456,9 +456,10 @@ export function createNodeEditor(host, api) {
         for (let y = 0; y < t.h; y++) img.data.set(t.data.subarray((t.h - 1 - y) * t.w * 4, (t.h - y) * t.w * 4), y * t.w * 4);
         ctx.putImageData(img, 0, 0);
       }
+      if (res && api.errors) api.errors(res.errors || {});
       if (res) for (const [id, b] of E.boxes) {
         const err = res.errors && res.errors[id];
-        b.box.classList.toggle('err', !!err); b.box.title = err || '';
+        b.box.classList.toggle('err', !!err); b.box.title = err ? err.split('\nDetails:\n')[0] : '';
         const ch = res.chops && res.chops[id];
         if (ch) { if (b.cv.width !== tw) { b.cv.width = tw; b.cv.height = Math.round(tw * b.cv.clientHeight / Math.max(1, b.cv.clientWidth)); } drawChop(b.cv, ch); continue; }
         const t = res.thumbs[id];

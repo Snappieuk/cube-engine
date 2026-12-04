@@ -1,17 +1,17 @@
 {
   "engine": {
-    "version": "1.5.1",
-    "file": "engine/1.5.1.tar.gz",
-    "sha256": "d69c49ac435c283fddf4b3c95dfaca050d8570ad177b38f1f29186322617f9eb",
+    "version": "1.6.0",
+    "file": "engine/1.6.0.tar.gz",
+    "sha256": "838088217dfd0420d1cd154df01cffb1da1220c7d983c731811fca293f6a816a",
     "minShell": "1.1.0",
-    "size": 1996650
+    "size": 2001470
   },
   "shell": {
-    "version": "1.3.1",
-    "file": "shell/1.3.1.tar.gz",
-    "sha256": "1d19a4280d308901e21286075da8d1234fb8b3dbc8d868f74b9e12c565910ea8",
-    "size": 37085
+    "version": "1.4.0",
+    "file": "shell/1.4.0.tar.gz",
+    "sha256": "0f447bbcf1fb9a8e6dfa50562b28950962dd70d9563bbd2c0fb5fb590def2368",
+    "size": 38252
   },
-  "published": "2026-12-04T09:40:19.090Z",
-  "notes": "Live view laid out like the room. Node editor box pictures work while the canvas is open."
+  "published": "2026-12-04T10:10:56.443Z",
+  "notes": "Engine 1.6.0: undo for the library and Settings, Recently deleted bin, session history, Reset this layer, plain code errors with line links, Help tab with room check, layer help and shortcuts, first-time hints, Aim labels, More folds, frame-rate and close-canvas checks, shared-display warning, download progress and loading labels"
 }

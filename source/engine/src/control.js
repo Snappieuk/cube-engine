@@ -4,6 +4,7 @@ import { OPS, FAMS, nodeName, graphFromVisual, MAT_CODE, CODE_START } from './op
 import { LAYOUTS, contentUrl, newId, mergeConfig, eyeOf, surfacePx, autoAssign, screenInfo, matchScreen,
   canvasDims, presets, layerFromItem, MODEL_DEFAULTS, PERF, panoCoverage, youtubeId, resolveProj,
   rigOf, rigNames, rigMaster, surfLabel, presetKeys, tiledFractions, rigToSurfs, surfAxes, surfBand, halfCubeTemplate, groupSubs, inStep, MODEL_EXT } from './shared.js';
+import { GETTING_STARTED, LAYER_HELP, SHORTCUTS } from './help.js';
 
 const chan = new BroadcastChannel('cube-engine');
 // Engine³ runs inside its desktop app. Opened anywhere else (a browser on this PC), the panel says so and stops.
@@ -72,13 +73,13 @@ function reopenCanvasSoon() {
   reopenT = setTimeout(async () => { const st = await window.cubeShell.canvasState(); if (st.open) { await saveNow(); window.cubeShell.refreshCanvas(); } }, 600);
 }
 // ------------------------------------------------------------ undo
-// Two separate histories, so undoing never mixes them: the canvas content (layers), and the screen layout
-// (screens, displays, mapping, orientation, kept together because they belong together). Ctrl+Z undoes the
-// layout on the Setup tab and the content everywhere else.
+// Three separate histories, so undoing never mixes them: the canvas content (layers, node networks included),
+// the settings, and the library (renames, moves and deletes). Ctrl+Z undoes whichever belongs to the tab on show:
+// settings on Settings, the library on Content, and the canvas content on Canvas and Nodes.
 const undo = { content: { past: [], future: [], last: null }, layout: { past: [], future: [], last: null }, t: 0, busy: false };
 const snapOf = {
   content: () => JSON.stringify(layers),
-  layout: () => JSON.stringify({ rig: cfg.rig, eye: cfg.eye, sub: cfg.sub, map: cfg.map, rot: cfg.rot, flip: cfg.flip, screens: cfg.screens }),
+  layout: () => { const { canvas, ...rest } = cfg; return JSON.stringify(rest); },   // eslint-disable-line no-unused-vars
 };
 function undoBaseline() { for (const k of ['content', 'layout']) undo[k].last = snapOf[k](); }
 function noteChange() {
@@ -104,6 +105,7 @@ function restoreState(k, json) {
     chan.postMessage({ t: 'state', layers: shown() });
     saveConfig();
     renderLayers(); renderProps();
+    if (nodeEd) { if (layers.some((l) => l.id === nodeEdFor)) nodeEd.render(); else showTab('canvas'); }
   } else {
     Object.assign(cfg, st);
     chan.postMessage({ t: 'cfg', cfg: { ...cfg, canvas: { layers } } });
@@ -113,8 +115,18 @@ function restoreState(k, json) {
   }
   undo.busy = false;
 }
+// the library's history: each step knows how to undo and redo itself on disk
+const libHist = { past: [], future: [] };
+function libDone(step) { libHist.past.push(step); if (libHist.past.length > 50) libHist.past.shift(); libHist.future = []; }
+async function libStep(dir) {
+  const from = dir < 0 ? libHist.past : libHist.future, to = dir < 0 ? libHist.future : libHist.past;
+  const step = from.pop(); if (!step) return;
+  try { await (dir < 0 ? step.undo() : step.redo()); to.push(step); await loadLibrary(); impStatus((dir < 0 ? 'Undone: ' : 'Redone: ') + step.label + '.'); }
+  catch (e) { impStatus((dir < 0 ? 'Could not undo: ' : 'Could not redo: ') + (e.message || e), true); }
+}
 function undoStep(dir, area) {
-  const k = area || ($('page-setup').style.display !== 'none' ? 'layout' : 'content');
+  if (!area && $('page-content').style.display !== 'none') { libStep(dir); return; }
+  const k = area || ($('page-setup').style.display !== 'none' || $('page-help').style.display !== 'none' ? 'layout' : 'content');
   const u = undo[k];
   clearTimeout(undo.t);
   // first catch up with anything not recorded yet
@@ -123,6 +135,7 @@ function undoStep(dir, area) {
   if (!from.length) return;
   to.push(u.last);
   restoreState(k, from.pop());
+  if (k === 'layout' && roomCheck) renderHelp();
 }
 addEventListener('keydown', (e) => {
   if (!(e.ctrlKey || e.metaKey)) return;
@@ -316,10 +329,12 @@ function renderBrowser() {
     nav.append(h('button', { class: cbFolder === k ? 'on' : '', onclick: () => { cbFolder = k; renderBrowser(); } }, title, h('span', { class: 'n' }, String(count(k)))));
   }
   nav.append(h('div', { class: 'fh' }, 'Get more'),
-    h('button', { class: cbFolder === '@samples' ? 'on' : '', onclick: () => { cbFolder = '@samples'; renderBrowser(); } }, 'Sample content'));
+    h('button', { class: cbFolder === '@samples' ? 'on' : '', onclick: () => { cbFolder = '@samples'; renderBrowser(); } }, 'Sample content'),
+    h('button', { class: cbFolder === '@bin' ? 'on' : '', onclick: () => { cbFolder = '@bin'; renderBrowser(); } }, 'Recently deleted'));
   const grid = $('cbgrid');
   grid.innerHTML = '';
   if (cbFolder === '@samples') { renderSamples(grid); return; }
+  if (cbFolder === '@bin') { renderBin(grid); return; }
   const list = cbItems();
   if (!list.length) grid.append(h('div', { class: 'cbempty' }, library.length ? 'Nothing here. Try another folder or search.' : 'No content yet. Press "+ Add" or drag files onto this window.'));
   for (const it of list) {
@@ -339,6 +354,30 @@ function renderBrowser() {
   }
   renderCbInfo();
 }
+// Recently deleted: Engine³'s bin, kept for 30 days
+async function renderBin(grid) {
+  $('cbinfo').innerHTML = '';
+  $('cbinfo').append(h('div', { class: 'empty' }, 'Deleted content stays here for 30 days. Put it back to return it to its folder in the library.'));
+  let items = [];
+  try { items = (await (await fetch('/api/bin', { cache: 'no-store' })).json()).items || []; } catch (e) { /* none */ }
+  if (cbFolder !== '@bin') return;
+  grid.innerHTML = '';
+  if (!items.length) { grid.append(h('div', { class: 'cbempty' }, 'Nothing has been deleted.')); return; }
+  grid.append(h('div', { class: 'cbgroup' }, h('b', {}, `${items.length} deleted`),
+    h('button', { onclick: async () => {
+      if (!await ask('Empty the bin? Everything in it is deleted for good and cannot be put back.', { ok: 'Empty bin' })) return;
+      await fetch('/api/bin/empty', { method: 'POST', body: '{}' }); renderBrowser();
+    } }, 'Empty bin')));
+  for (const it of items) {
+    const when = new Date(it.at), days = Math.floor((Date.now() - it.at) / 864e5);
+    grid.append(h('div', { class: 'card sample' },
+      h('div', { class: 'cn' }, it.name),
+      h('div', { class: 'sd' }, `From ${it.from.includes('/') ? it.from.split('/')[0] : 'the library'}, deleted ${days ? days + (days === 1 ? ' day' : ' days') + ' ago' : 'today at ' + when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`),
+      h('div', { class: 'sa' }, h('button', { class: 'primary', onclick: async () => {
+        try { await binRestore(it.id); await loadLibrary(); impStatus(`"${it.name}" is back in the library.`); renderBrowser(); } catch (e) { impStatus(e.message, true); }
+      } }, 'Put back'))));
+  }
+}
 // Sample content: ready-made items listed in the Engine³ repo, downloaded into the library when added
 let sampleCache = null;
 async function renderSamples(grid) {
@@ -351,7 +390,7 @@ async function renderSamples(grid) {
     grid.innerHTML = '';
   }
   if (!sampleCache.ok) {
-    grid.append(h('div', { class: 'cbempty' }, 'The sample list could not be loaded. It needs the internet. ', h('button', { onclick: () => { sampleCache = null; renderBrowser(); } }, 'Try again')));
+    grid.append(h('div', { class: 'cbempty' }, (sampleCache.error || 'The sample list could not be loaded.') + ' ', h('button', { onclick: () => { sampleCache = null; renderBrowser(); } }, 'Try again')));
     sampleCache = null;
     return;
   }
@@ -370,13 +409,17 @@ async function renderSamples(grid) {
         e.stopPropagation();
         if (it.have) { const x = library.find((y) => y.id === it.folder + '/' + it.save); if (x) showItem(x); return; }
         btn.disabled = true; btn.textContent = 'Downloading…';
+        const poll = setInterval(async () => {
+          try { const pr = await (await fetch('/api/samples/progress?id=' + encodeURIComponent(it.id), { cache: 'no-store' })).json(); if (pr.got) btn.textContent = pr.total ? `Downloading ${Math.floor(pr.got / pr.total * 100)}%` : `Downloading ${fmtSize(pr.got)}`; } catch (e) { /* next time */ }
+        }, 400);
         try {
           const r = await fetch('/api/samples/add', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: it.id }) });
+          clearInterval(poll);
           const j = await r.json(); if (!j.ok) throw new Error(j.error || 'The download failed.');
           it.have = true; await loadLibrary();
           impStatus(`${it.name} is in the library now.`);
           btn.disabled = false; btn.className = ''; btn.textContent = 'Show on canvas';
-        } catch (err) { btn.disabled = false; btn.textContent = 'Add to library'; impStatus(`${it.name}: ${err.message || err}`, true); }
+        } catch (err) { clearInterval(poll); btn.disabled = false; btn.textContent = 'Add to library'; impStatus(`${it.name}: ${err.message || err}`, true); }
       });
       grid.append(h('div', { class: 'card sample', title: it.desc },
         h('div', { class: 'thumb ' + bc }, h('span', { class: 'ph' }, it.thumbUrl ? '' : bt), img, h('span', { class: 'bd' }, bt)),
@@ -415,7 +458,7 @@ function renderCbInfo() {
     MOVE_TO.filter(([k]) => k !== (it.folder || '').toLowerCase()).map(([k, t]) => h('option', { value: k }, t)));
   moveSel.addEventListener('change', async () => {
     const folder = moveSel.value; if (!folder) return;
-    try { const j = await contentAction('move', { id: it.id, folder }); relinkLayers(it.id, j.id); cbSel = j.id; await loadLibrary(); } catch (e) { impStatus(e.message, true); }
+    moveItem(it, folder);
   });
   const where = it.url ? it.url : 'content/' + it.id;
   box.append(h('div', { class: 'det' },
@@ -458,6 +501,13 @@ function showItem(it) {
 // every way of adding content (library, add menu, links, uploads, the remote) comes here
 function addItem(it) {
   if (needsGraph(it)) { withGraph(it).then((x) => x && addItem(x)); return null; }
+  // adding something that keeps redrawing while the canvas is already struggling: ask first
+  const heavy = ['visual', 'cube', 'web', 'model', 'youtube'].includes(it.kind) || it.media === 'video';
+  if (heavy && !it.sure && outputOpen() && status && status.fps > 0 && status.fps < 25 && layers.length) {
+    ask(`The canvas is drawing ${status.fps} frames a second at the moment, so adding "${it.name || 'this'}" may make it jerky. Add it anyway? Hiding or removing another moving layer first helps.`, { ok: 'Add it' })
+      .then((ok) => { if (ok) addItem({ ...it, sure: true }); });
+    return null;
+  }
   const l = stepNew(layerFromItem(it, cfg));
   if (l.type === 'cube') layers = layers.filter((x) => x.type !== 'cube');
   // things that fill the room go underneath, everything else on top
@@ -478,6 +528,19 @@ function moveLayer(id, dir) {
   pushLayers();
 }
 // one action on a layer, from the right-click menu here or on the canvas window
+// back to how the layer was when it was added: same content, default place, look and settings. Ctrl+Z undoes it.
+function resetLayer(l) {
+  const it = library.find((x) => x.id === l.src) || {
+    kind: l.type === 'auto' ? 'auto' : l.type, name: l.name, src: l.src, media: l.media, url: l.url, yt: l.yt,
+    value: l.text ? l.text.value : l.value, source: l.source, device: l.device, deviceLabel: l.deviceLabel, files: l.files,
+  };
+  const fresh = layerFromItem({ ...it, graph: l.type === 'visual' && l.visual ? l.visual.graph : undefined }, cfg);
+  if (l.type === 'text' && l.text) fresh.text = { ...fresh.text, value: l.text.value };
+  const i = layers.indexOf(l);
+  layers[i] = { ...fresh, id: l.id, name: l.name, step: l.step, visible: l.visible };
+  pushLayers(); renderLayers(); renderProps();
+  impStatus(`Reset "${l.name}". Ctrl+Z puts it back.`);
+}
 function layerAction(id, a) {
   const l = layers.find((x) => x.id === id); if (!l) return;
   if (a === 'delete') { removeLayer(id); return; }
@@ -485,12 +548,14 @@ function layerAction(id, a) {
   if (a === 'front' || a === 'back') { layers = layers.filter((x) => x !== l); if (a === 'front') layers.push(l); else layers.unshift(l); }
   if (a === 'dup') { const c = JSON.parse(JSON.stringify(l)); c.id = newId(); c.name = l.name + ' copy'; layers.splice(layers.indexOf(l) + 1, 0, c); sel = c.id; }
   if (a === 'reload') { cmd(id, 'reload'); return; }
+  if (a === 'reset') { resetLayer(l); return; }
   if (a === 'select') { if (sel !== id) { sel = id; renderLayers(); renderProps(); } return; }
   pushLayers(); renderLayers(); renderProps();
 }
 function layerMenuItems(l) {
   const items = [['front', 'Bring to front'], ['back', 'Send to back'], ['hide', l.visible === false ? 'Show' : 'Hide'], ['dup', 'Duplicate']];
   if (l.type === 'web') items.push(['reload', 'Reload page']);
+  items.push(['reset', 'Reset this layer']);
   items.push(null, ['delete', 'Delete', 'Del']);
   return items;
 }
@@ -513,23 +578,52 @@ function openCtx(x, y, l) {
   openMenu(x, y, { tag: ft, fc, name: l.name }, layerMenuItems(l).map((it) => it && [it[1], () => layerAction(l.id, it[0]), it[2], it[0] === 'delete']));
 }
 // library items: the same actions as the Content tab
+// rename or move an item, keeping layers that use it pointing at it; returns its new id
+async function renameTo(id, name) { const j = await contentAction('rename', { id, name }); relinkLayers(id, j.id); if (cbSel === id) cbSel = j.id; return j.id; }
+async function moveTo(id, folder) { const j = await contentAction('move', { id, folder }); relinkLayers(id, j.id); if (cbSel === id) cbSel = j.id; return j.id; }
 async function renameItem(it) {
   const name = ((await ask('New name:', { input: it.name, ok: 'Rename' })) || '').trim();
   if (!name || name === it.name) return;
-  try { const j = await contentAction('rename', { id: it.id, name }); relinkLayers(it.id, j.id); if (cbSel === it.id) cbSel = j.id; await loadLibrary(); } catch (e) { impStatus(e.message, true); }
+  try {
+    const at = { id: await renameTo(it.id, name) }, old = it.name;
+    libDone({ label: `renamed "${old}"`, undo: async () => { at.id = await renameTo(at.id, old); }, redo: async () => { at.id = await renameTo(at.id, name); } });
+    await loadLibrary();
+  } catch (e) { impStatus(e.message, true); }
 }
 async function moveItem(it, folder) {
-  try { const j = await contentAction('move', { id: it.id, folder }); relinkLayers(it.id, j.id); if (cbSel === it.id) cbSel = j.id; await loadLibrary(); } catch (e) { impStatus(e.message, true); }
+  try {
+    const at = { id: await moveTo(it.id, folder) }, old = it.folder || '';
+    libDone({ label: `moved "${it.name}"`, undo: async () => { at.id = await moveTo(at.id, old); }, redo: async () => { at.id = await moveTo(at.id, folder); } });
+    await loadLibrary();
+  } catch (e) { impStatus(e.message, true); }
+}
+// deleting puts the item in Engine³'s bin (Content tab, Recently deleted) and takes its layers off the canvas.
+// Undo puts both back.
+async function binRestore(id) {
+  const r = await fetch('/api/bin/restore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
+  const j = await r.json(); if (!j.ok) throw new Error(j.error || 'It could not be put back.');
+  return j.id;
 }
 async function deleteItem(it) {
-  if (!await ask(`Move "${it.name}" to the Recycle Bin?`, { ok: 'Delete' })) return;
+  if (!await ask(`Delete "${it.name}"? It goes to Recently deleted in the Content tab, where it can be put back for 30 days.`, { ok: 'Delete' })) return;
   try {
-    await contentAction('delete', { id: it.id });
-    const before = layers.length;
-    layers = layers.filter((l) => !(l.src === it.id || (l.files && l.files.some((f) => f === it.id || f.startsWith(it.id + '/')))));
-    if (layers.length !== before) { if (!layers.find((l) => l.id === sel)) sel = layers.length ? layers[layers.length - 1].id : null; pushLayers(); }
+    const j = await contentAction('delete', { id: it.id });
+    const uses = (l) => l.src === it.id || (l.files && l.files.some((f) => f === it.id || f.startsWith(it.id + '/')));
+    const gone = layers.map((l, i) => [i, l]).filter(([, l]) => uses(l));
+    if (gone.length) { layers = layers.filter((l) => !uses(l)); if (!layers.find((l) => l.id === sel)) sel = layers.length ? layers[layers.length - 1].id : null; pushLayers(); }
     if (cbSel === it.id) cbSel = null;
+    const at = { bin: j.bin, id: it.id };
+    libDone({
+      label: `deleted "${it.name}"`,
+      undo: async () => {
+        at.id = await binRestore(at.bin);
+        for (const [i, l] of gone) if (!layers.some((x) => x.id === l.id)) layers.splice(Math.min(i, layers.length), 0, { ...l, src: l.src === it.id ? at.id : l.src });
+        if (gone.length) pushLayers();
+      },
+      redo: async () => { const k = await contentAction('delete', { id: at.id }); at.bin = k.bin; if (gone.length) { layers = layers.filter((l) => !gone.some(([, g]) => g.id === l.id)); pushLayers(); } },
+    });
     await loadLibrary();
+    impStatus(`Deleted "${it.name}". Press Ctrl+Z on this tab, or open Recently deleted, to put it back.`);
   } catch (e) { impStatus(e.message, true); }
 }
 function openItemMenu(x, y, it) {
@@ -568,7 +662,7 @@ function renderLayers() {
   if (!layers.length) { box.append(h('div', { class: 'empty' }, 'The canvas is empty. Press a name in the library to show it, or "+ Add" to stack layers.')); return; }
   [...layers].reverse().forEach((l) => {
     const st = lstat(l.id);
-    const state = st.error ? h('span', { class: 'lerr', title: st.error }, 'error') : st.loaded === false ? h('span', { class: 'lload' }, 'loading') : null;
+    const state = st.error ? h('span', { class: 'lerr', title: String(st.error).split('\nDetails:\n')[0] }, 'error') : st.loaded === false ? h('span', { class: 'lload' }, 'loading') : null;
     const [ft, fc] = famOf(kindOf(l), l.media, l.type === 'web' && l.as === 'pano' ? 'web360' : l.type);
     const outOfStep = stepsOn() && !inStep(l, curStep());
     box.append(h('div', { class: 'layer ' + fc + (l.id === sel ? ' on' : '') + (l.visible === false || outOfStep ? ' off' : ''), title: outOfStep ? 'Not in this step' : '', onclick: (e) => { if (e.target.closest('button,input')) return; sel = l.id; renderLayers(); renderProps(); },
@@ -659,12 +753,13 @@ function renderProps(force) {
   const st = lstat(l.id);
   const kind = kindOf(l);
   const [ft, fc] = famOf(kind, l.media);
-  box.append(h('div', { class: 'ophead ' + fc }, h('span', { class: 'tag' }, ft), h('span', { class: 'ptitle' }, l.name)));
-  if (st.error) box.append(h('p', { class: 'hint err' }, st.error));
+  box.append(h('div', { class: 'ophead ' + fc }, h('span', { class: 'tag' }, ft), h('span', { class: 'ptitle' }, l.name),
+    h('button', { class: 'qhelp', title: 'Help for this kind of layer', onclick: () => openHelp(helpIdOf(l, kind)) }, '?')));
+  if (st.error && !(l.type === 'visual' && l.visual && l.visual.style === 'custom' && !l.visual.graph)) box.append(h('p', { class: 'hint err' }, String(st.error).split('\nDetails:\n')[0]));
   if (nodesOpen() && nodeEdFor !== l.id) { if (hasGraph(l)) openNodes(); else showTab('canvas'); }
   if (nodesOpen() && nodeSel && l.type === 'visual' && l.visual && l.visual.graph) {
     const n = l.visual.graph.nodes.find((x) => x.id === nodeSel);
-    if (n) { box.innerHTML = ''; renderNodeProps(box, l, n); return; }
+    if (n) { box.innerHTML = ''; renderNodeProps(box, l, n); showNodeErrors(); return; }
   }
   if (stepsOn()) box.append(stepsRow(l));
   if (kind === 'pano' || kind === 'model') box.append(captureRow(l));
@@ -682,7 +777,7 @@ function renderProps(force) {
     box.append(h('div', { class: 'row' }, h('label', {}, 'Format'),
       h('div', { class: 'chips' }, [['auto', 'Auto'], ['equi', '360 (2:1)'], ['eac', '360 (16:9)'], ['3d', '3D 360'], ['eac3d', '3D 360 (16:9)'], ['flat', 'Non-360']]
         .map(([k, t]) => h('button', { class: k === fmtv ? 'on' : '', onclick: () => updateLayer(l.id, F[k], true) }, t)))));
-    if (l.as !== 'flat') box.append(seg('Turn', [['auto', 'Auto'], ['0', '0°'], ['1', '90°'], ['2', '180°'], ['3', '270°']], l.rot === undefined ? 'auto' : String(l.rot),
+    if (l.as !== 'flat') box.append(seg('Rotate picture', [['auto', 'Auto'], ['0', '0°'], ['1', '90°'], ['2', '180°'], ['3', '270°']], l.rot === undefined ? 'auto' : String(l.rot),
       (v) => updateLayer(l.id, { rot: v === 'auto' ? undefined : +v }, true)),
     h('p', { class: 'hint' }, 'If the picture is on its side or upside down, turn it here. Auto turns YouTube\'s 3D cubemaps the right way.'));
     if (st.loaded) {
@@ -713,10 +808,14 @@ function renderProps(force) {
       h('span', { class: 'muted' }, st.slides ? `Slide ${st.slide + 1} of ${st.slides}` : ''),
       h('button', { onclick: () => cmd(l.id, 'slide', { delta: 1 }) }, 'Next ▶')));
   }
+  if (l.type === 'text') renderTextProps(box, l);
+  if (l.type === 'colour') renderColourProps(box, l);
+  if (l.type === 'visual') renderVisualProps(box, l);
+  if (l.type === 'camera' || l.type === 'screen') renderLiveProps(box, l);
   // where a flat layer sits, the same rows for every kind of layer
   if (kind === 'flat' || kind === 'web') {
     const P = presets(cfg);
-    box.append(h('div', { class: 'row' }, h('label', {}, 'Place on'),
+    box.append(head('Place'), h('div', { class: 'row' }, h('label', {}, 'Place on'),
       h('div', { class: 'chips' }, presetKeys(cfg).map((k) => h('button', { onclick: () => updateLayer(l.id, { rect: P[k].rect.slice() }, true) }, P[k].label)))));
     if (kind === 'flat' && !['text', 'colour', 'visual'].includes(l.type)) {
       box.append(seg('Size', [['fit', 'Fit'], ['fill', 'Fill'], ['stretch', 'Stretch']], l.fit || 'fit', (v) => updateLayer(l.id, { fit: v }, true)),
@@ -741,23 +840,19 @@ function renderProps(force) {
     const prj = resolveProj(l, st.aspect || 2);
     const auto = prj.proj === 'eac' || l.type === 'youtube' ? [360, 180] : panoCoverage(prj.eyeAspect);
     const hf = l.hfov || auto[0], vf = l.vfov || auto[1];
-    box.append(slider('Turn', -180, 180, 1, l.yaw || 0, (v) => updateLayer(l.id, { yaw: v }), '°'),
-      slider('Tilt', -45, 45, 1, l.pitch || 0, (v) => updateLayer(l.id, { pitch: v }), '°'),
+    box.append(head('Aim'), slider('Aim left/right', -180, 180, 1, l.yaw || 0, (v) => updateLayer(l.id, { yaw: v }), '°'),
+      slider('Aim up/down', -45, 45, 1, l.pitch || 0, (v) => updateLayer(l.id, { pitch: v }), '°'),
       h('div', { class: 'row' }, h('label', {}, 'Field of view'),
         h('div', { class: 'seg' }, h('button', { class: l.fov ? '' : 'on', onclick: () => updateLayer(l.id, { fov: undefined }, true) }, 'Auto'))),
       slider('', 30, 400, 5, l.fov || 100, (v) => updateLayer(l.id, { fov: v }), '%'),
       h('p', { class: 'hint' }, 'Auto suits the screens you have. Higher values fit more of the picture on at once.'));
     if (l.type !== 'web' && l.type !== 'visual') box.append(
-      slider('Covers across', 30, 360, 1, hf, (v) => updateLayer(l.id, { hfov: v }), '°'),
-      slider('Covers up/down', 10, 180, 1, vf, (v) => updateLayer(l.id, { vfov: v }), '°'),
-      h('div', { class: 'transport' }, h('button', { onclick: () => updateLayer(l.id, { hfov: null, vfov: null }, true) }, 'Detect from picture shape')),
-      h('p', { class: 'hint' }, 'How much of the view the picture covers. A full 360° picture is 360° × 180°. A phone panorama usually covers about 360° × 60°. Any part it doesn\'t cover is shown as black.'),
-      h('p', { class: 'hint' }, 'Drag in the preview to turn the 360° picture. Put a 3D model above it to use it as the model\'s surroundings.'));
+      h('p', { class: 'hint' }, 'Drag in the preview to turn the 360° picture. Put a 3D model above it to use it as the model\'s surroundings.'),
+      more('cover', slider('Covers across', 30, 360, 1, hf, (v) => updateLayer(l.id, { hfov: v }), '°'),
+        slider('Covers up/down', 10, 180, 1, vf, (v) => updateLayer(l.id, { vfov: v }), '°'),
+        h('div', { class: 'transport' }, h('button', { onclick: () => updateLayer(l.id, { hfov: null, vfov: null }, true) }, 'Detect from picture shape')),
+        h('p', { class: 'hint' }, 'How much of the view the picture covers. A full 360° picture is 360° × 180°. A phone panorama usually covers about 360° × 60°. Any part it doesn\'t cover is shown as black.')));
   }
-  if (l.type === 'text') renderTextProps(box, l);
-  if (l.type === 'colour') renderColourProps(box, l);
-  if (l.type === 'visual') renderVisualProps(box, l);
-  if (l.type === 'camera' || l.type === 'screen') renderLiveProps(box, l);
   if (kind === 'model') renderModelProps(box, l, st);
   if (['flat', 'pano', 'web'].includes(kind) && l.type !== 'colour' && !st.direct) renderAdjust(box, l, kind);   // a page shown direct is drawn by the browser, so colour changes don't reach it
   if (kind === 'cube') box.append(h('p', { class: 'hint' }, 'While a cube build is visible it fills the back wall, ceiling and floor. Click on the cube displays to play it.'));
@@ -771,6 +866,12 @@ function colourRow(label, value, onpick) {
     h('div', { class: 'swatches' }, SWATCH.map((c) => h('button', { class: 'sw' + (c === value ? ' on' : ''), style: `background:${c}`, title: c, onclick: () => onpick(c, true) })), inp));
 }
 function head(text) { return h('div', { class: 'psub' }, text); }
+const moreOpen = new Set();
+function more(key, ...kids) {
+  const d = h('details', { class: 'more', open: moreOpen.has(key) || undefined }, h('summary', {}, 'More'), ...kids.flat().filter(Boolean));
+  d.addEventListener('toggle', () => { if (d.open) moreOpen.add(key); else moreOpen.delete(key); });
+  return d;
+}
 function renderTextProps(box, l) {
   const t = l.text || {};
   const set = (patch, re) => updateLayer(l.id, { text: { ...l.text, ...patch } }, re);
@@ -819,7 +920,7 @@ function renderVisualProps(box, l) {
       ta.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); apply(); } if (e.key === 'Tab') { e.preventDefault(); ta.setRangeText('  ', ta.selectionStart, ta.selectionEnd, 'end'); } });
       const err = lstat(l.id).error;
       box.append(ta, h('div', { class: 'transport' }, h('button', { onclick: apply }, 'Apply'), h('span', { class: 'muted' }, 'Ctrl+Enter'), h('button', { onclick: () => { ta.value = CODE_START; apply(); } }, 'Start again')),
-        ...(err ? [h('p', { class: 'hint err' }, err)] : []),
+        ...(err ? [codeError(err, ta)] : []),
         h('p', { class: 'hint' }, 'Write art(p, uv, t) returning a colour. Shadertoy shaders with mainImage also work. The node editor has a Shader code box too, for mixing code with other boxes.'));
     }
     box.append(h('div', { class: 'transport' }, h('button', { onclick: () => editInNodes(l) }, 'Open node editor')),
@@ -891,11 +992,13 @@ function openNodes() {
         impStatus(`Saved "${base}" to the library, in Visuals.`);
       } catch (e) { impStatus('Could not save it to the library: ' + (e.message || e), true); }
     },
+    errors: (m) => { const a = JSON.stringify(m); if (a !== JSON.stringify(nodeErrors)) { nodeErrors = m; showNodeErrors(); } },
     thumbs: async (bw, bh, ids, tw, th) => { try { const w = $('pvframe').contentWindow; return w.__visThumbs ? w.__visThumbs(nodeEdFor, tw || 128, th || 64, bw, bh, ids) : null; } catch (e) { return null; } },
   });
 }
 function closeNodes() { if (nodeEd) { nodeEd.destroy(); nodeEd = null; nodeEdFor = null; chan.postMessage({ t: 'nodeFocus', id: null }); } }
 function editInNodes(l) {
+  if (!l) return;
   nodeLayer = l.id; sel = l.id;
   if (!(l.visual && l.visual.graph)) updateLayer(l.id, { visual: { ...l.visual, graph: graphFromVisual(l.visual || {}) } });
   nodeSel = null; closeNodes(); showTab('nodes');
@@ -934,6 +1037,7 @@ function renderNodeProps(box, l, n) {
       const apply = () => setP('code', ta.value, true);
       ta.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); apply(); } if (e.key === 'Tab') { e.preventDefault(); ta.setRangeText('  ', ta.selectionStart, ta.selectionEnd, 'end'); } });
       box.append(ta, h('div', { class: 'transport' }, h('button', { onclick: apply }, 'Apply'), h('span', { class: 'muted' }, 'Ctrl+Enter')),
+        h('div', { class: 'codeerr-slot', 'data-node': n.id }),
         h('p', { class: 'hint' }, op.codeHint || 'Write art(P, uv, t) returning a colour, or paste a Shadertoy shader. tex0(uv) and tex1(uv) read the connected pictures.'));
     }
   }
@@ -962,8 +1066,8 @@ function renderLiveProps(box, l) {
     seg('Measured', [['h', 'Across'], ['v', 'Up and down']], l.gfovAxis === 'v' ? 'v' : 'h', (v) => updateLayer(l.id, { gfovAxis: v }, true)),
     h('p', { class: 'hint' }, 'Set this to the field of view in the game\'s settings. Some games measure it across the picture and some up and down. Check the game\'s settings or try both.'),
     h('p', { class: 'hint' }, 'To line it up, stand where the room is viewed from and look at a long straight edge in the game, like a horizon or a wall, where it crosses a corner of the room. Move the slider until the edge runs straight round the corner.'),
-    slider('Turn', -180, 180, 1, l.yaw || 0, (v) => updateLayer(l.id, { yaw: v }), '°'),
-    slider('Tilt', -45, 45, 1, l.pitch || 0, (v) => updateLayer(l.id, { pitch: v }), '°'),
+    slider('Aim left/right', -180, 180, 1, l.yaw || 0, (v) => updateLayer(l.id, { yaw: v }), '°'),
+    slider('Aim up/down', -45, 45, 1, l.pitch || 0, (v) => updateLayer(l.id, { pitch: v }), '°'),
     h('p', { class: 'hint' }, 'Run the game in borderless windowed mode on a display that isn\'t part of the canvas, and keep it focused so it gets the keyboard and mouse. A wider field of view reaches further round the walls. Parts the game doesn\'t draw, like behind you, stay black.'));
 }
 function renderPageProps(box, l, st) {
@@ -987,16 +1091,18 @@ function renderAdjust(box, l, kind) {
   if (kind === 'flat' || kind === 'pano') {
     const c = l.crop || [0, 0, 0, 0];
     const setC = (i, v) => { const n = (l.crop || [0, 0, 0, 0]).slice(); n[i] = v; updateLayer(l.id, { crop: n }); };
-    if (kind === 'flat') box.append(slider('Crop left', 0, 45, 1, c[0], (v) => setC(0, v), '%'), slider('Crop top', 0, 45, 1, c[1], (v) => setC(1, v), '%'),
-      slider('Crop right', 0, 45, 1, c[2], (v) => setC(2, v), '%'), slider('Crop bottom', 0, 45, 1, c[3], (v) => setC(3, v), '%'));
     const k = l.key || {};
     const setK = (patch, re) => updateLayer(l.id, { key: { ...l.key, ...patch } }, re);
-    box.append(check('Chroma key', !!k.on, (v) => setK({ on: v }, true)));
-    if (k.on) box.append(colourRow('Key colour', k.color || '#00ff00', (cc, re) => setK({ color: cc }, re)),
-      slider('Similarity', 1, 50, 1, k.sim ?? 12, (v) => setK({ sim: v }), '%'), slider('Smoothness', 0, 40, 1, k.smooth ?? 8, (v) => setK({ smooth: v }), '%'),
-      h('p', { class: 'hint' }, kind === 'pano' ? 'Makes one colour see-through, so a 360 layer underneath shows through. A black key colour goes by brightness instead, which suits dark backgrounds.' : 'Makes one colour see-through, for a green or blue screen. Put the layer above a 360 or another picture.'));
+    box.append(more('adjust',
+      kind === 'flat' ? [slider('Crop left', 0, 45, 1, c[0], (v) => setC(0, v), '%'), slider('Crop top', 0, 45, 1, c[1], (v) => setC(1, v), '%'),
+        slider('Crop right', 0, 45, 1, c[2], (v) => setC(2, v), '%'), slider('Crop bottom', 0, 45, 1, c[3], (v) => setC(3, v), '%')] : [],
+      check('Chroma key', !!k.on, (v) => setK({ on: v }, true)),
+      k.on ? [colourRow('Key colour', k.color || '#00ff00', (cc, re) => setK({ color: cc }, re)),
+        slider('Similarity', 1, 50, 1, k.sim ?? 12, (v) => setK({ sim: v }), '%'), slider('Smoothness', 0, 40, 1, k.smooth ?? 8, (v) => setK({ smooth: v }), '%'),
+        h('p', { class: 'hint' }, kind === 'pano' ? 'Makes one colour see-through, so a 360 layer underneath shows through. A black key colour goes by brightness instead, which suits dark backgrounds.' : 'Makes one colour see-through, for a green or blue screen. Put the layer above a 360 or another picture.')] : []));
   }
-  box.append(h('div', { class: 'transport' }, h('button', { onclick: () => updateLayer(l.id, { adj: null, crop: null, key: null }, true) }, 'Reset adjustments')));
+  box.append(h('div', { class: 'transport' }, h('button', { onclick: () => updateLayer(l.id, { adj: null, crop: null, key: null }, true) }, 'Reset adjustments'),
+    h('button', { onclick: () => resetLayer(l), title: 'Puts the layer back to how it was when it was added: the same content with the default place, look and settings' }, 'Reset this layer')));
 }
 async function listCameras() {
   try {
@@ -1196,6 +1302,15 @@ function drawPreview() {
       pctx.fillText(l.name, u * Wp + 4 * dpr, Math.max(13 * dpr, v * Hp - 3 * dpr));
     }
   }
+  // content still starting up says so where it will appear
+  pctx.font = `600 ${12 * dpr}px system-ui`; pctx.textAlign = 'center'; pctx.textBaseline = 'middle';
+  for (const l of shown()) {
+    if (l.visible === false || lstat(l.id).loaded !== false) continue;
+    const r = (kindOf(l) === 'flat' || kindOf(l) === 'web') && l.rect ? l.rect : [0, 0, 1, 1];
+    const t = `Loading ${l.name || ''}…`, tx = (r[0] + r[2] / 2) * Wp, ty = (r[1] + r[3] / 2) * Hp, tw = pctx.measureText(t).width + 16 * dpr;
+    pctx.fillStyle = 'rgba(10,10,12,0.75)'; pctx.fillRect(tx - tw / 2, ty - 11 * dpr, tw, 22 * dpr);
+    pctx.fillStyle = 'rgba(230,230,226,0.9)'; pctx.fillText(t, tx, ty);
+  }
   const s = selLayer();
   if (s && (kindOf(s) === 'model' || kindOf(s) === 'pano')) {
     pctx.font = `600 ${11 * dpr}px system-ui`; pctx.fillStyle = '#c9a866'; pctx.textAlign = 'center'; pctx.textBaseline = 'bottom';
@@ -1372,6 +1487,79 @@ function ask(text, { input = null, ok = 'OK', noCancel = false } = {}) {
   });
 }
 
+// ------------------------------------------------------------ help tab
+const helpIdOf = (l, kind) => (l.media === 'slides' ? 'slides' : ['web', 'cube', 'visual', 'text', 'colour', 'camera', 'screen'].includes(l.type) ? l.type : kind === 'model' ? 'model' : kind === 'pano' ? 'pano' : 'flat');
+function openHelp(id) {
+  showTab('help');
+  const el = id && document.getElementById('help-' + id);
+  if (el) { el.scrollIntoView({ block: 'start' }); el.classList.add('hl'); setTimeout(() => el.classList.remove('hl'), 1500); }
+}
+let roomCheck = null;   // the room check: { i: surface index }
+function renderHelp() {
+  const box = $('help');
+  box.innerHTML = '';
+  box.append(h('h2', {}, 'Getting started'),
+    h('ol', { class: 'steps' }, GETTING_STARTED.map(([t, d]) => h('li', {}, h('b', {}, t + '. '), d))));
+  box.append(h('h2', { id: 'help-check' }, 'Check the room'), renderCheck());
+  box.append(h('h2', {}, 'Kinds of layer'),
+    h('p', {}, 'The ? beside a layer\'s name in its settings opens its part of this list.'),
+    ...LAYER_HELP.map(([id, t, d, tips]) => h('div', { class: 'lh', id: 'help-' + id }, h('h3', {}, t), h('p', {}, d), tips.length ? h('ul', {}, tips.map((x) => h('li', {}, x))) : null)));
+  box.append(h('h2', { id: 'help-keys' }, 'Keyboard shortcuts'),
+    h('table', {}, h('tr', {}, h('th', {}, 'Keys'), h('th', {}, 'What it does'), h('th', {}, 'Where')),
+      SHORTCUTS.map(([k, d, w]) => h('tr', {}, h('td', {}, h('kbd', {}, k)), h('td', {}, d), h('td', {}, w)))));
+}
+// The room check shows the test pattern and goes through the surfaces one at a time, fixing what can be fixed here.
+function renderCheck() {
+  const wrap = h('div', { class: 'check' });
+  const names = rigNames(cfg);
+  if (!roomCheck) {
+    wrap.append(h('p', {}, 'Shows a labelled test pattern on every screen, then asks about each surface in turn. Wrong turns and mirroring are fixed as you answer.'),
+      h('div', { class: 'btns' }, h('button', { class: 'primary', onclick: async () => {
+        if (!outputOpen()) { await openOutput(); await new Promise((r) => setTimeout(r, 1500)); }
+        roomCheck = { i: 0 }; chan.postMessage({ t: 'test', on: true }); renderHelp();
+      } }, outputOpen() ? 'Start the check' : 'Open the canvas and start')));
+    return wrap;
+  }
+  const n = names[roomCheck.i];
+  if (!n) {
+    wrap.append(h('p', { class: 'q' }, 'All surfaces checked.'), h('div', { class: 'btns' }, h('button', { onclick: () => { roomCheck = null; chan.postMessage({ t: 'test', on: false }); renderHelp(); } }, 'Finish and hide the test pattern')));
+    return wrap;
+  }
+  const label = surfLabel(cfg, n);
+  const fix = (patch, again) => { patch(); pushCfg(); if (!again) roomCheck.i++; renderHelp(); };
+  const turn = (d) => { cfg.rot = cfg.rot || {}; cfg.rot[n] = (((cfg.rot[n] || 0) + d) % 360 + 360) % 360; };
+  wrap.append(h('p', {}, `Surface ${roomCheck.i + 1} of ${names.length}`),
+    h('p', { class: 'q' }, `Look at the ${label.toLowerCase()}. Does it show "${label.toUpperCase()}", the right way up and reading normally?`),
+    h('div', { class: 'btns' },
+      h('button', { class: 'primary', onclick: () => { roomCheck.i++; renderHelp(); } }, 'Yes, it looks right'),
+      h('button', { onclick: () => fix(() => turn(180), true) }, 'It\'s upside down'),
+      h('button', { onclick: () => fix(() => turn(90), true) }, 'It\'s on its side'),
+      h('button', { onclick: () => fix(() => { cfg.flip = cfg.flip || {}; cfg.flip[n] = !cfg.flip[n]; }, true) }, 'It reads backwards'),
+      h('button', { onclick: () => { roomCheck = null; chan.postMessage({ t: 'test', on: false }); showTab('setup'); impStatus(`The ${label.toLowerCase()} is on the wrong display. Pick the right display for it here, then run the check again from Help.`); } }, 'It\'s on a different screen'),
+      h('button', { onclick: () => { roomCheck = null; chan.postMessage({ t: 'test', on: false }); renderHelp(); } }, 'Stop')),
+    h('p', {}, 'After a fix, look again: the same question stays until you say it looks right.'));
+  return wrap;
+}
+
+// ------------------------------------------------------------ code errors
+// what went wrong with shader code, in plain words: each "Line n" jumps to that line in the box, and the graphics card's
+// own wording is kept under Details
+function codeError(err, ta) {
+  if (!err) return null;
+  const [plain, raw] = String(err).replace(/^Custom code: /, '').split('\nDetails:\n');
+  const goLine = (n) => { const lines = ta.value.split('\n'); const at = lines.slice(0, n - 1).join('\n').length + (n > 1 ? 1 : 0); ta.focus(); ta.setSelectionRange(at, at + (lines[n - 1] || '').length); ta.scrollTop = Math.max(0, (n - 4) * 15); };
+  return h('div', { class: 'codeerr' },
+    ...plain.split('\n').map((ln) => { const m = /^Line (\d+): (.*)$/.exec(ln); return h('p', {}, m ? h('button', { class: 'mini', onclick: () => goLine(+m[1]) }, 'Line ' + m[1]) : null, m ? ' ' + m[2] : ln); }),
+    raw ? h('details', {}, h('summary', {}, 'Details'), h('pre', {}, raw)) : null);
+}
+let nodeErrors = {};
+function showNodeErrors() {
+  const box = document.querySelector('.codeerr-slot'); if (!box) return;
+  box.innerHTML = '';
+  const el = codeError(nodeErrors[box.dataset.node], box.previousElementSibling.previousElementSibling);
+  if (el) box.append(el);
+}
+
 // ------------------------------------------------------------ sessions
 async function loadSessions() {
   let list = [];
@@ -1404,6 +1592,28 @@ async function openSession(name) {
   sessionName = name; $('sessnote').textContent = `Loaded "${name}"`;
   pushLayers();
 }
+// earlier versions of a session (kept each time it is saved or deleted): open one on the canvas, then Save to keep it
+async function sessionHistory(btn) {
+  const name = $('sessions').value || sessionName;
+  const b = btn.getBoundingClientRect();
+  if (!name) { openMenu(b.left, b.top - 8, { name: 'History' }, [['Choose a saved session first', () => {}, '', false]]); aboveBtn(b); return; }
+  let versions = [];
+  try { versions = (await (await fetch('/api/sessionHistory/' + encodeURIComponent(name), { cache: 'no-store' })).json()).versions || []; } catch (e) { /* none */ }
+  const when = (t) => { const d = new Date(t); return d.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ', ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
+  const items = versions.length ? versions.map((v) => ['As it was before ' + when(v), async () => {
+    const r = await fetch(`/api/sessionHistory/${encodeURIComponent(name)}/${v}`, { cache: 'no-store' });
+    if (!r.ok) return;
+    const st = await r.json();
+    layers = Array.isArray(st.layers) ? st.layers : []; cues = Array.isArray(st.cues) ? st.cues : [];
+    renderCues(); sel = layers.length ? layers[layers.length - 1].id : null; sessionName = name;
+    $('sessnote').textContent = `Opened "${name}" as it was before ${when(v)}. Press Save to keep this version.`;
+    pushLayers();
+  }]) : [['No earlier versions yet', () => {}]];
+  openMenu(b.left, b.top - 8, { name: 'History of ' + name }, items);
+  aboveBtn(b);
+}
+// a menu opened from a button sits just above it, so it never covers the button
+function aboveBtn(b) { if (ctxEl) ctxEl.style.top = Math.max(4, b.top - ctxEl.getBoundingClientRect().height - 4) + 'px'; }
 async function deleteSession() {
   const name = $('sessions').value;
   if (!name || !(await ask(`Delete the session "${name}"?`, { ok: 'Delete' }))) return;
@@ -1423,6 +1633,11 @@ function renderSetup() {
   const sec = h('section', {}, h('h3', {}, 'Output'), h('div', { class: 'row' }, h('label', {}, 'Layout'), layoutSel));
   if (cfg.layout === 'span') {
     sec.append(h('p', { class: 'hint' }, 'One borderless canvas window covers all the displays, like Igloo Core Engine. Tell the engine which display is which.'));
+    // two surfaces on one display only works on purpose (split into areas): say so plainly
+    const byKey = {};
+    for (const [n, sc] of Object.entries(cfg.screens || {})) if (sc && sc.key && rigNames(cfg).includes(n)) (byKey[sc.key] = byKey[sc.key] || []).push(n);
+    const shared = Object.values(byKey).filter((ns) => ns.length > 1 && !ns.every((n) => cfg.sub && cfg.sub[n]));
+    for (const ns of shared) sec.append(h('p', { class: 'hint err' }, `${ns.map((n) => surfLabel(cfg, n)).join(' and ')} are both on the same display, so they will show on top of each other. Pick a different display for one of them, or split the display into areas.`));
     const list = detected || [];
     sec.append(h('div', { class: 'row' }, h('label', {}, 'Displays'),
       h('button', { onclick: async () => { await screenDetails(); renderSetup(); } }, list.length ? 'Detect again' : 'Detect displays'),
@@ -2490,8 +2705,9 @@ function renderHeader() {
 function showTab(name) {
   $('app').dataset.tab = name;
   // the node editor belongs to a visual layer: its tab only shows while a visual layer is selected
-  for (const t of ['canvas', 'nodes', 'content', 'setup']) $('tab-' + t).classList.toggle('on', t === name);
-  for (const t of ['canvas', 'content', 'setup', 'nodes']) $('page-' + t).style.display = t === name ? (t === 'setup' ? '' : 'flex') : 'none';
+  for (const t of ['canvas', 'nodes', 'content', 'setup', 'help']) $('tab-' + t).classList.toggle('on', t === name);
+  for (const t of ['canvas', 'content', 'setup', 'nodes', 'help']) $('page-' + t).style.display = t === name ? (t === 'setup' || t === 'help' ? '' : 'flex') : 'none';
+  if (name === 'help') renderHelp();
   if (name === 'nodes') openNodes(); else closeNodes();
   if (name === 'setup') renderSetup();
   if (name === 'content') renderBrowser();
@@ -2563,7 +2779,12 @@ addEventListener('keydown', (e) => {
 });
 
 $('openout').addEventListener('click', openOutput);
-$('closeout').addEventListener('click', closeOutputs);
+$('closeout').addEventListener('click', async () => {
+  // closing the canvas in the middle of a video stops it on the screens: check first
+  const playing = layers.find((l) => lstat(l.id).playing);
+  if (playing && !(await ask(`"${playing.name}" is playing on the screens. Close the canvas anyway?`, { ok: 'Close canvas' }))) return;
+  closeOutputs();
+});
 document.querySelectorAll('#mousemode button').forEach((b) => b.addEventListener('click', () => setMouseMode(b.dataset.m)));
 document.querySelectorAll('#lookmode button').forEach((b) => b.addEventListener('click', () => setLookMode(b.dataset.l)));
 $('refresh').addEventListener('click', loadLibrary);
@@ -2793,6 +3014,7 @@ try { if (localStorage.getItem('cubeSideFold')) setSideFold(true); } catch (e) {
 $('search').addEventListener('input', (e) => { filter = e.target.value; renderLibrary(); });
 $('tab-canvas').addEventListener('click', () => showTab('canvas'));
 $('tab-nodes').addEventListener('click', () => { const l = selLayer(); if (l && l.type === 'visual') editInNodes(l); });
+$('tab-help').addEventListener('click', () => showTab('help'));
 $('tab-setup').addEventListener('click', () => showTab('setup'));
 $('tab-content').addEventListener('click', () => showTab('content'));
 $('clear').addEventListener('click', async () => { if (!layers.length || await ask('Remove every layer from the canvas?', { ok: 'Clear canvas' })) { layers = []; sel = null; sessionName = ''; pushLayers(); } });
@@ -2800,6 +3022,7 @@ $('sessions').addEventListener('change', (e) => openSession(e.target.value));
 $('savesess').addEventListener('click', () => saveSession(false));
 $('saveas').addEventListener('click', () => saveSession(true));
 $('delsess').addEventListener('click', deleteSession);
+$('sesshist').addEventListener('click', (e) => sessionHistory(e.currentTarget));
 addEventListener('resize', drawPreview);
 
 (async () => {
@@ -2826,5 +3049,5 @@ addEventListener('resize', drawPreview);
 window.__ctl = {
   get status() { return status; }, get cfg() { return cfg; }, get library() { return library; }, get layers() { return layers; },
   get sel() { return sel; },
-  openOutput, closeOutputs, showItem, addItem, openSession, updateLayer, editInNodes, get cues() { return cues; },
+  openOutput, closeOutputs, showItem, addItem, openSession, updateLayer, editInNodes, deleteItem, renameItem, resetLayer, saveSession, showTab, get cues() { return cues; },
 };
