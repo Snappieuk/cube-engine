@@ -2,43 +2,21 @@
 
 The public website for Engine³: the home page, the download page, the docs, and the routes kept free for the online remote and accounts.
 
-It is a static site. `build.mjs` writes it to `site/dist`.
+It is a static site. `build.mjs` writes it to `site/dist` from:
 
-## Where things are
+- `source/engine/src/help.js`, the same text as the app's Help tab, for the docs
+- `latest.json`, for the version and release notes
 
-| Folder           | Holds                                                                             |
-| ---------------- | --------------------------------------------------------------------------------- |
-| `src/content/`   | The words on the home page                                                        |
-| `src/pages/`     | The layout of each page. The docs text is in `docs.mjs`                           |
-| `src/layout.mjs` | The head, header tabs and footer every page shares                                |
-| `src/styles/`    | `tokens.css` holds every colour, size and font. The other files use only those    |
-| `src/scripts/`   | The page scripts, one job per file, bundled into one file by esbuild              |
-| `src/assets/`    | The logo, the screenshots of the app and the pictures of the sample visuals       |
-| `deploy/`        | The Docker and nginx setup                                                        |
-| `tools/`         | `standalone.mjs` makes one self-contained copy of the home page to open from disk |
+When the page loads it also asks GitHub for the newest release, so the download button stays right between rebuilds.
 
-The scripts:
-
-- `room-geometry.js`, `room-shaders.js`, `room-view.js`: the WebGL cube at the top of the home page
-- `hero.js`: its pager and switches
-- `scroll-effects.js`: the transitions tied to the scroll position. Add one by adding a line to `EFFECTS` and putting `data-scroll-effect="name"` on an element
-- `app-viewer.js`: the tabs over the screenshots
-- `room-drawings.js`: the small turning wireframes
-- `releases.js`: asks GitHub for the newest release, so the download button stays right between rebuilds
-
-The docs pages take getting started, the layer help and the shortcuts from `source/engine/src/help.js`, the same text as the app's Help tab. The version and release notes come from `latest.json`.
-
-## Build, check and preview
+## Build and preview
 
 ```
-cd site
-npm ci
-npm run build
-npm run serve
-npm run check
+node site/build.mjs
+node site/serve.mjs 8080
 ```
 
-`npm run serve` previews on http://localhost:8080 with the same security headers as the nginx setup. `npm run check` runs Prettier and ESLint with the rules in the repo root. The built pages load their styles and scripts from `/assets`, so opening `dist/index.html` straight from disk shows it unstyled. Use the preview server, or `npm run standalone` for a single file that works on its own.
+Then open http://localhost:8080. The preview server sends the same security headers as the nginx setup.
 
 ## Host it
 
@@ -66,15 +44,16 @@ The relay will run as another container on the same network. It will be routed i
 
 ## Routes
 
-| Path           | Now                                     | Later                                                           |
-| -------------- | --------------------------------------- | --------------------------------------------------------------- |
-| `/`            | Home                                    |                                                                 |
-| `/download/`   | Download, install steps, older versions |                                                                 |
-| `/docs/...`    | Docs                                    |                                                                 |
-| `/remote/`     | Holding page                            | The online remote, or a redirect to `remote.engine3.snappie.uk` |
-| `/account/...` | 404                                     | Sign-in and account pages                                       |
-| `/api/...`     | 404                                     | The relay's API                                                 |
-| `/health`      | `ok`                                    |                                                                 |
+| Path | Now | Later |
+| --- | --- | --- |
+| `/` | Home | |
+| `/download/` | Download, install steps, older versions | |
+| `/docs/...` | Docs | |
+| `/remote/` | Holding page | The online remote, or a redirect to `remote.engine3.snappie.uk` |
+| `/account/...` | 404 | Sign-in and account pages |
+| `/api/...` | 404 | The relay's API |
+| `/health` | `ok` | |
+
 
 ## Security headers
 

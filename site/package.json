@@ -6,7 +6,6 @@
   "scripts": {
     "build": "node build.mjs",
     "serve": "node serve.mjs",
-    "standalone": "node tools/standalone.mjs",
     "format": "prettier --write .",
     "lint": "eslint .",
     "check": "prettier --check . && eslint ."
