@@ -1,10 +1,10 @@
 {
   "engine": {
-    "version": "1.5.0",
-    "file": "engine/1.5.0.tar.gz",
-    "sha256": "b5e78f3a9b0840e77c778cf0785d0af459a15e9068ee70ab866672343be0fd3e",
+    "version": "1.5.1",
+    "file": "engine/1.5.1.tar.gz",
+    "sha256": "d69c49ac435c283fddf4b3c95dfaca050d8570ad177b38f1f29186322617f9eb",
     "minShell": "1.1.0",
-    "size": 1996165
+    "size": 1996650
   },
   "shell": {
     "version": "1.3.1",
@@ -12,6 +12,6 @@
     "sha256": "1d19a4280d308901e21286075da8d1234fb8b3dbc8d868f74b9e12c565910ea8",
     "size": 37085
   },
-  "published": "2026-12-03T20:45:21.207Z",
-  "notes": "Game warp: a Screen or Camera layer can wrap a game's own view round the room from its field of view. Screen capture now runs at up to 60 fps."
+  "published": "2026-12-04T09:40:19.090Z",
+  "notes": "Live view laid out like the room. Node editor box pictures work while the canvas is open."
 }

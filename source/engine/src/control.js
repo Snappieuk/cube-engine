@@ -870,6 +870,7 @@ function openNodes() {
   }
   if (nodeSel && !l.visual.graph.nodes.some((x) => x.id === nodeSel)) nodeSel = null;
   nodeEdFor = l.id;
+  chan.postMessage({ t: 'nodeFocus', id: l.id });
   nodeEd = createNodeEditor(host, {
     name: () => (layers.find((x) => x.id === nodeEdFor) || {}).name || '',
     back: () => showTab('canvas'),
@@ -893,7 +894,7 @@ function openNodes() {
     thumbs: async (bw, bh, ids, tw, th) => { try { const w = $('pvframe').contentWindow; return w.__visThumbs ? w.__visThumbs(nodeEdFor, tw || 128, th || 64, bw, bh, ids) : null; } catch (e) { return null; } },
   });
 }
-function closeNodes() { if (nodeEd) { nodeEd.destroy(); nodeEd = null; nodeEdFor = null; } }
+function closeNodes() { if (nodeEd) { nodeEd.destroy(); nodeEd = null; nodeEdFor = null; chan.postMessage({ t: 'nodeFocus', id: null }); } }
 function editInNodes(l) {
   nodeLayer = l.id; sel = l.id;
   if (!(l.visual && l.visual.graph)) updateLayer(l.id, { visual: { ...l.visual, graph: graphFromVisual(l.visual || {}) } });
@@ -1644,7 +1645,7 @@ document.querySelectorAll('#viewmode button').forEach((b) => b.addEventListener(
 // here are passed to the canvas window, the same as using it in person.
 // The canvas can be one window or several (one per group of touching displays). Each window is captured, and the Live
 // view stitches them side by side in their order on the desk, leaving out any unused display between them.
-const live = { on: false, caps: new Map(), down: null, raf: 0 };   // caps: group -> { src, stream, video, bounds, at }
+const live = { on: false, caps: new Map(), raf: 0 };   // caps: group -> { src, stream, video, bounds, at }
 window.__canvasVideos = {};   // the preview mirrors each window from these
 function liveNote(html) { $('livenote').innerHTML = ''; if (html) $('livenote').append(...html); }
 function dropCap(g) {
@@ -1679,22 +1680,51 @@ async function liveConnect() {
   for (const c of [...live.caps.values()].sort((a, b) => a.bounds.x - b.bounds.x)) { c.at = [x0, c.bounds.y - top]; x0 += c.bounds.width; }
   liveNote(failed && !live.caps.size ? ['The canvas window could not be shown here.'] : null);
 }
-function liveSize() {
-  let w = 0, hh = 0;
-  for (const c of live.caps.values()) if (c.at) { w = Math.max(w, c.at[0] + c.bounds.width); hh = Math.max(hh, c.at[1] + c.bounds.height); }
-  return [w, hh];
+// The Live view is laid out like the room itself (the unfolded canvas: ceiling above the wall, floor below, side walls
+// beside it), whatever order the displays are in. Each canvas window says where each of its surfaces' corners are in its
+// own pixels, and the surface is copied from that window's capture into its place, turned the right way up.
+const liveLay = new Map();   // canvas window group -> { win, map: { surface: [top-left, top-right, bottom-left] } }
+function liveFit() {
+  const box = $('pvlive'), { W, T } = canvasDims(cfg);
+  const k = Math.min(box.clientWidth / W, box.clientHeight / T);
+  return { cw: Math.max(1, Math.round(W * k)), ch: Math.max(1, Math.round(T * k)) };
 }
 function liveDraw() {
   live.raf = 0;
   if (!live.on) return;
-  const cv = $('livecv'), box = $('pvlive'), [W, H] = liveSize();
-  if (W && H) {
-    const k = Math.min(box.clientWidth / W, box.clientHeight / H), dpr = devicePixelRatio;
-    const cw = Math.round(W * k), chh = Math.round(H * k);
-    if (cv.width !== cw * dpr || cv.height !== chh * dpr) { cv.width = cw * dpr; cv.height = chh * dpr; cv.style.width = cw + 'px'; cv.style.height = chh + 'px'; }
-    const x = cv.getContext('2d');
-    x.fillStyle = '#000'; x.fillRect(0, 0, cv.width, cv.height);
-    for (const c of live.caps.values()) if (c.at && c.video.readyState >= 2) x.drawImage(c.video, c.at[0] * k * dpr, c.at[1] * k * dpr, c.bounds.width * k * dpr, c.bounds.height * k * dpr);
+  const cv = $('livecv'), dpr = devicePixelRatio, { cw, ch } = liveFit();
+  if (cv.width !== cw * dpr || cv.height !== ch * dpr) { cv.width = cw * dpr; cv.height = ch * dpr; cv.style.width = cw + 'px'; cv.style.height = ch + 'px'; }
+  const x = cv.getContext('2d'), CW = cv.width, CH = cv.height, geo = rigOf(cfg).geo;
+  x.setTransform(1, 0, 0, 1, 0, 0);
+  x.fillStyle = '#000'; x.fillRect(0, 0, CW, CH);
+  for (const [g, L] of liveLay) {
+    const c = live.caps.get(g), v = c && c.video;
+    if (!v || v.readyState < 2 || !v.videoWidth) continue;
+    const s = v.videoWidth / L.win[0];   // the capture can be in device pixels
+    for (const [n, P] of Object.entries(L.map)) {
+      const r = geo[n] && geo[n].canvas; if (!r) continue;
+      const D0 = [r[0] * CW, r[1] * CH], D1 = [(r[0] + r[2]) * CW, r[1] * CH], D2 = [r[0] * CW, (r[1] + r[3]) * CH];
+      const S0 = [P[0][0] * s, P[0][1] * s], S1 = [P[1][0] * s, P[1][1] * s], S2 = [P[2][0] * s, P[2][1] * s];
+      // the affine map that takes the surface's corners in the capture onto its place in the room
+      const sa = [S1[0] - S0[0], S1[1] - S0[1]], sb = [S2[0] - S0[0], S2[1] - S0[1]];
+      const da = [D1[0] - D0[0], D1[1] - D0[1]], db = [D2[0] - D0[0], D2[1] - D0[1]];
+      const det = sa[0] * sb[1] - sb[0] * sa[1]; if (!det) continue;
+      const i00 = sb[1] / det, i01 = -sb[0] / det, i10 = -sa[1] / det, i11 = sa[0] / det;
+      const a = da[0] * i00 + db[0] * i10, cc = da[0] * i01 + db[0] * i11;
+      const b = da[1] * i00 + db[1] * i10, d = da[1] * i01 + db[1] * i11;
+      x.save();
+      x.beginPath(); x.rect(D0[0], D0[1], r[2] * CW, r[3] * CH); x.clip();
+      x.setTransform(a, b, cc, d, D0[0] - (a * S0[0] + cc * S0[1]), D0[1] - (b * S0[0] + d * S0[1]));
+      x.drawImage(v, 0, 0);
+      x.restore();
+    }
+  }
+  // the surfaces' outlines and names, faintly, so the room's shape reads even where a surface is dark
+  x.strokeStyle = 'rgba(255,255,255,.16)'; x.lineWidth = dpr; x.fillStyle = 'rgba(255,255,255,.45)'; x.font = `600 ${10 * dpr}px system-ui`;
+  for (const n of rigNames(cfg)) {
+    const r = geo[n] && geo[n].canvas; if (!r) continue;
+    x.strokeRect(r[0] * CW + 0.5, r[1] * CH + 0.5, r[2] * CW - 1, r[3] * CH - 1);
+    x.fillText(surfLabel(cfg, n).toUpperCase(), r[0] * CW + 6 * dpr, r[1] * CH + 14 * dpr);
   }
   live.raf = requestAnimationFrame(liveDraw);
 }
@@ -1705,25 +1735,12 @@ function liveView(on) {
 }
 // the captures run whenever the canvas is open, so the preview can mirror it
 setInterval(liveConnect, 2000);
-// a point on the Live view: which canvas window it is over, and where in that window's own pixels
-function livePoint(e) {
-  const cv = $('livecv'), r = cv.getBoundingClientRect(), [W] = liveSize();
-  if (!W || !r.width) return null;
-  const k = r.width / W, px = (e.clientX - r.left) / k, py = (e.clientY - r.top) / k;
-  for (const [g, c] of live.caps) {
-    if (!c.at || px < c.at[0] || px > c.at[0] + c.bounds.width || py < c.at[1] || py > c.at[1] + c.bounds.height) continue;
-    return { group: g, x: px - c.at[0], y: py - c.at[1], k: 1 / k };
-  }
-  return null;
-}
+// a point on the Live view is a point in the unfolded room (canvas units), which the canvas windows place themselves
 function liveSend(type, e, extra = {}) {
-  let p = livePoint(e);
-  // a drag that started over one window stays with it
-  if (live.down && (!p || p.group !== live.down.group)) { const c = live.caps.get(live.down.group), r = $('livecv').getBoundingClientRect(), k = r.width / liveSize()[0]; if (c) p = { group: live.down.group, x: (e.clientX - r.left) / k - c.at[0], y: (e.clientY - r.top) / k - c.at[1], k: 1 / k }; }
-  if (!p) return;
-  if (type === 'down') live.down = p;
-  if (type === 'up') live.down = null;
-  chan.postMessage({ t: 'cpointer', group: p.group, type, x: p.x, y: p.y, button: e.button || 0, buttons: e.buttons || 0, mx: (e.movementX || 0) * p.k, my: (e.movementY || 0) * p.k, ...extra });
+  const r = $('livecv').getBoundingClientRect(); if (!r.width) return;
+  const cu = (e.clientX - r.left) / r.width, cv = (e.clientY - r.top) / r.height;
+  const k = canvasDims(cfg).W / r.width;   // canvas units per pixel here, for mouse movement
+  chan.postMessage({ t: 'vpointer', to: 'canvas', type, cu, cv, button: e.button || 0, buttons: e.buttons || 0, mx: (e.movementX || 0) * k, my: (e.movementY || 0) * k, ...extra });
 }
 {
   const el = $('pvlive'), cv = $('livecv');
@@ -2482,9 +2499,11 @@ function showTab(name) {
 }
 let lastKey = '';
 chan.onmessage = (e) => {
+  if (e.data && e.data.t === 'cvlayout' && e.data.map) liveLay.set(e.data.group || 0, { win: e.data.win, map: e.data.map });
+  if (e.data && e.data.t === 'canvasBye') liveLay.clear();
   const m = e.data;
   if (!m) return;
-  if (m.t === 'hello' && m.from !== 'control') { chan.postMessage({ t: 'cfg', cfg: { ...cfg, canvas: { layers } } }); chan.postMessage({ t: 'state', layers: shown() }); }
+  if (m.t === 'hello' && m.from !== 'control') { chan.postMessage({ t: 'cfg', cfg: { ...cfg, canvas: { layers } } }); chan.postMessage({ t: 'state', layers: shown() }); if (nodeEdFor) chan.postMessage({ t: 'nodeFocus', id: nodeEdFor }); }
   if (m.t === 'pstatus') {
     // redraw only when something meaningful changes. The play position just moves the timeline.
     const key = JSON.stringify(Object.entries(m.layers || {}).map(([id, s2]) => [id, s2.loaded, s2.error, s2.kind, s2.playing, s2.slide, s2.muted, !!s2.size, s2.ad, s2.title]));

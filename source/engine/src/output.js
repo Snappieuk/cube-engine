@@ -1421,22 +1421,25 @@ function drawMirror(n) {
 }
 // The preview plays content only while the canvas window is closed. Just after it starts it waits a moment to hear
 // from an open canvas, so it never starts a second copy of a game or video alongside it.
+// The one exception is the visual open in the node editor: its boxes' pictures are drawn from it, so the preview keeps
+// running it (without showing it) while the canvas is open.
+let nodeFocus = null;
+const previewWants = (d) => !canvasOpen() || (d.type === 'visual' && d.id === nodeFocus);
 async function previewPlays(r) {
   while (performance.now() - previewBorn < 1500 && !canvasOpen()) await new Promise((res) => setTimeout(res, 100));
-  r.previewPlays = !canvasOpen();
+  const d = defs.find((x) => x.id === r.id);
+  r.previewPlays = d ? previewWants(d) : !canvasOpen();
   return r.previewPlays;
 }
-// when the canvas opens or closes, the preview drops or loads its own copy of everything
-if (PREVIEW) {
-  setInterval(() => {
-    const open = canvasOpen();
-    for (const d of defs) {
-      const r = rt.get(d.id);
-      if (!r || r.previewPlays === undefined || r.dead) continue;
-      if (r.previewPlays === open) { disposeRt(r); rt.delete(d.id); createRt(d); }
-    }
-  }, 1000);
+// when the canvas opens or closes, or another visual is opened in the node editor, the preview drops or loads its copies
+function recheckPreview() {
+  for (const d of defs) {
+    const r = rt.get(d.id);
+    if (!r || r.previewPlays === undefined || r.dead) continue;
+    if (r.previewPlays !== previewWants(d)) { disposeRt(r); rt.delete(d.id); createRt(d); }
+  }
 }
+if (PREVIEW) setInterval(recheckPreview, 1000);
 async function createYouTube(d, r) {
   r.ytId = d.yt;
   const id = encodeURIComponent(d.yt);
@@ -1733,22 +1736,31 @@ let cvDrag = null, cvSendT = 0, wheelT = null;
 const canvasLocked = () => cfg.canvasMouse !== 'arrange';
 const arranging = () => cfg.canvasMouse === 'arrange';
 // the other way: a canvas point -> where it is in this window (the control panel's 3D view clicks through this)
-function clientOfCanvas(cu, cv) {
+// A point in canvas units (the unfolded room) to this window's pixels, on the surface it falls on. A drag that started
+// on one of this window's surfaces keeps following that surface when it leaves it.
+let vpSurf = null;
+function clientOfCanvas(cu, cv, keep) {
   const geo = rigOf(cfg).geo;
   for (const v of ptrRegions()) {
     const c = geo[v.name] && geo[v.name].canvas;
     if (!c || cu < c[0] || cu > c[0] + c[2] || cv < c[1] || cv > c[1] + c[3]) continue;
-    const st = [(cu - c[0]) / c[2], 1 - (cv - c[1]) / c[3]];
-    const ax = stAxes(PREVIEW ? NOROT() : cfg, v.name);
-    // st = A + x B + y C: solve for the display-area point (x, y)
-    const det = ax.B[0] * ax.C[1] - ax.B[1] * ax.C[0], dx = st[0] - ax.A[0], dy = st[1] - ax.A[1];
-    let q = [(dx * ax.C[1] - dy * ax.C[0]) / det, (ax.B[0] * dy - ax.B[1] * dx) / det];
-    const pins = !PREVIEW && pinsOf(cfg, v.name);
-    if (pins) { const [u, w] = q; q = [0, 1].map((k) => (1 - u) * (1 - w) * pins[0][k] + u * (1 - w) * pins[1][k] + u * w * pins[2][k] + (1 - u) * w * pins[3][k]); }
-    const R = v.rect;
-    return [R.x + q[0] * R.w, R.y + (1 - q[1]) * R.h];
+    if (keep !== undefined) vpSurf = keep ? v.name : null;
+    return surfPoint(v, cu, cv);
   }
-  return null;
+  const v = keep === false && vpSurf && ptrRegions().find((x) => x.name === vpSurf);
+  return v ? surfPoint(v, cu, cv) : null;
+}
+function surfPoint(v, cu, cv) {
+  const c = rigOf(cfg).geo[v.name].canvas;
+  const st = [(cu - c[0]) / c[2], 1 - (cv - c[1]) / c[3]];
+  const ax = stAxes(PREVIEW ? NOROT() : cfg, v.name);
+  // st = A + x B + y C: solve for the display-area point (x, y)
+  const det = ax.B[0] * ax.C[1] - ax.B[1] * ax.C[0], dx = st[0] - ax.A[0], dy = st[1] - ax.A[1];
+  let q = [(dx * ax.C[1] - dy * ax.C[0]) / det, (ax.B[0] * dy - ax.B[1] * dx) / det];
+  const pins = !PREVIEW && pinsOf(cfg, v.name);
+  if (pins) { const [u, w] = q; q = [0, 1].map((k) => (1 - u) * (1 - w) * pins[0][k] + u * (1 - w) * pins[1][k] + u * w * pins[2][k] + (1 - u) * w * pins[3][k]); }
+  const R = v.rect;
+  return [R.x + q[0] * R.w, R.y + (1 - q[1]) * R.h];
 }
 function canvasPoint(x, y) {
   for (const v of ptrRegions()) {
@@ -2209,7 +2221,9 @@ function postStatus() {
   if (!MASTER) return;
   statusAt = performance.now();
   // every canvas window says where its screens are, so the preview can mirror each one from its own capture
-  chan.postMessage({ t: 'cvlayout', group: GROUP, win: [innerWidth, innerHeight], vis: visible.map((v) => [v.name, v.rect.x, v.rect.y, v.rect.w, v.rect.h]) });
+  const geo = rigOf(cfg).geo, map = {};
+  for (const v of visible) { const c = geo[v.name] && geo[v.name].canvas; if (c) map[v.name] = [surfPoint(v, c[0], c[1]), surfPoint(v, c[0] + c[2], c[1]), surfPoint(v, c[0], c[1] + c[3])]; }
+  chan.postMessage({ t: 'cvlayout', group: GROUP, win: [innerWidth, innerHeight], vis: visible.map((v) => [v.name, v.rect.x, v.rect.y, v.rect.w, v.rect.h]), map });
   if (!LEAD) return;
   const layers = {};
   for (const d of defs) {
@@ -2310,13 +2324,14 @@ const commands = {
   vpointer: (m) => {
     // to the canvas window when it is open, else to the preview, which is then playing everything itself
     if (m.to === 'preview' ? !PREVIEW : !MASTER) return;
-    const p = clientOfCanvas(m.cu, m.cv); if (!p) return;
+    const p = clientOfCanvas(m.cu, m.cv, m.type === 'down' ? true : m.type === 'move' || m.type === 'up' ? false : undefined);
+    if (m.type === 'up') vpSurf = null;
+    if (!p) return;
     if (m.remote) remoteCursor(p);
     pointAt(m, p);
   },
-  // the Live view in the control panel: a point in this window's own pixels
   gsync: (m) => takeSync(m),
-  cpointer: (m) => { if (!MASTER || (m.group || 0) !== GROUP) return; pointAt(m, [+m.x || 0, +m.y || 0]); },
+  nodeFocus: (m) => { if (PREVIEW) { nodeFocus = m.id || null; recheckPreview(); } },
   // keys from the network remote, played here as if typed on this PC
   rkey: (m) => {
     if (m.to === 'preview' ? !PREVIEW : !LEAD) return;
