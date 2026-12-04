@@ -125,7 +125,7 @@ write('/', page({
   url: '/', tab: '/', home: true, title: 'Engine³ · map visuals onto any LED volume',
   desc: 'Software for mapping visuals onto any LED volume, from one PC.',
   body: `
-<div class="hero-scroll" data-stop data-out="fold" data-nofit>
+<div class="hero-scroll" data-stop data-out="tilt" data-nofit>
 <section class="hero" aria-label="Engine³">
   <canvas data-scene="hero" aria-hidden="true"></canvas>
   <div class="wrap">
@@ -158,7 +158,7 @@ write('/', page({
   <p class="lit">${words('Any number of *screens. One *canvas, run from one PC, with a remote in your hand.')}</p>
 </div></section>
 
-<section class="tour" data-stop data-out="turn" data-nofit data-chapter="The app" aria-label="Screenshots of the app">
+<section class="tour" data-stop data-out="orbit" data-nofit data-chapter="The app" aria-label="Screenshots of the app">
   <div class="stick">
     <div class="track">
       <div class="intro rev">
@@ -177,20 +177,14 @@ ${SHOTS.map(([f, bar, t, d], i) => `      <figure class="slide">
 </section>
 
 
-<section class="deck" data-stop data-out="burst" data-nofit data-chapter="Features" aria-label="What Engine³ does">
-  <canvas class="deck-lines" data-scene="waves" aria-hidden="true"></canvas>
-  <div class="stick">
-    <div class="wrap deck-head">
-      <div><span class="label">03 · Features</span><h2>What it does</h2></div>
-      <p>The main things Engine³ does, in no particular order. <span class="mono deck-count" aria-hidden="true">01 / ${String(FEATURES.length).padStart(2, '0')}</span></p>
-    </div>
-    <div class="ring-stage"><ol class="ring">
-${FEATURES.map(([name, d], i) => `      <li class="card">${cardLines()}<b>${String(i + 1).padStart(2, '0')}</b><h3>${esc(name)}</h3><p>${esc(d)}</p></li>`).join('\n')}
-    </ol></div>
-  </div>
-</section>
+<section class="band deck" data-stop data-out="focus" data-chapter="Features" aria-label="What Engine³ does"><div class="wrap">
+  <div class="head"><div><span class="label">03 · Features</span><h2>What it does</h2></div><p>The main things Engine³ does, in no particular order.</p></div>
+  <ol class="cards" data-fx="settle">
+${FEATURES.map(([name, d], i) => `    <li class="card">${cardLines()}<b>${String(i + 1).padStart(2, '0')}</b><h3>${esc(name)}</h3><p>${esc(d)}</p></li>`).join('\n')}
+  </ol>
+</div></section>
 
-<div class="band dark" data-stop data-out="flip" data-chapter="Content"><div class="wrap">
+<div class="band dark" data-stop data-out="flyover" data-chapter="Content"><div class="wrap">
   <div class="head"><div><span class="label">04 · Content</span><h2>What it plays</h2></div><p>Drop files into the library or add them with + Add. Every kind of content is a layer, and layers stack like they do in an image editor.</p></div>
   <div class="grid" data-fx="tilt">
 ${LAYER_HELP.map(([id, title, d]) => `    <div class="cell rev" data-hover><span class="tag t-${id}">${KIND_TAG[id]}</span><canvas data-icon="${id}" aria-hidden="true"></canvas><h3>${esc(title)}</h3><p>${esc(d)}</p></div>`).join('\n')}
@@ -209,7 +203,7 @@ ${LAYER_HELP.map(([id, title, d]) => `    <div class="cell rev" data-hover><span
   <div class="head"></div>
 </div></div>
 
-<div class="band dark" data-stop data-out="iris" data-chapter="Visuals"><div class="wrap"><div class="split flip">
+<div class="band dark" data-stop data-out="dolly" data-chapter="Visuals"><div class="wrap"><div class="split flip">
   <div class="vis" data-hover><canvas class="fill" data-scene="nodes" aria-label="Boxes in the node editor passing values along wires to a moving pattern"></canvas><span class="label">Node editor</span></div>
   <div class="rev">
     <span class="label">06 · Visuals</span>
@@ -219,7 +213,7 @@ ${LAYER_HELP.map(([id, title, d]) => `    <div class="cell rev" data-hover><span
   </div>
 </div></div></div>
 
-<div class="band" data-stop data-out="shutter" data-chapter="Shows"><div class="wrap"><div class="split">
+<div class="band" data-stop data-out="pullback" data-chapter="Shows"><div class="wrap"><div class="split">
   <div class="rev">
     <span class="label">07 · Shows</span>
     <h2>Run a show</h2>
@@ -251,19 +245,11 @@ ${LAYER_HELP.map(([id, title, d]) => `    <div class="cell rev" data-hover><span
     <li class="rev"><b>Run Cube Engine.exe.</b> Then pick your layout in Settings and press Open canvas.</li>
   </ol>
   <div class="btns">${dlButton()}<a class="btn" href="/download/">Older versions and notes</a></div>
-  <div class="stats">
-    <div><b data-count="${LAYER_HELP.length}">${LAYER_HELP.length}</b><span>Kinds of content</span></div>
-    <div><b data-count="3">3</b><span>Built-in layouts</span></div>
-    <div><b data-count="${SHORTCUTS.length}">${SHORTCUTS.length}</b><span>Keyboard shortcuts</span></div>
-    <div><b data-count="30">30</b><span>Days in Recently deleted</span></div>
-  </div>
   <div class="head"></div>
 </div></div>
 
 <canvas class="scene-art" data-scene-art aria-hidden="true"></canvas>
 <div class="scene-track" data-scene-track aria-hidden="true"></div>
-<div class="iris-ring" aria-hidden="true"></div>
-<div class="shutter" aria-hidden="true">${'<i></i>'.repeat(8)}</div>
 `,
 }));
 

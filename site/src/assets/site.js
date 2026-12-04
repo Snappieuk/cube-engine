@@ -449,35 +449,17 @@
       pips.forEach((pp, i) => pp.classList.toggle('on', i <= k));
       if (tourNum) tourNum.textContent = `${String(k + 1).padStart(2, '0')} / ${String(slides.length).padStart(2, '0')}`;
     } else if (track) track.style.transform = '';
-    turnRing();
     placeFx();
     // the hero's text fades as the camera walks into the cube
     if (heroText) { const v = clamp(1 - heroWalk() * 3.5, 0, 1); heroText.style.opacity = v.toFixed(3); heroText.style.visibility = v === 0 ? 'hidden' : ''; }
   }
-  // ---- the feature cards on a ring: the section is pinned and scrolling turns the ring, one card at a time ----
-  const deck = document.querySelector('.deck');
-  const ring = deck && deck.querySelector('.ring');
-  const cards = ring ? [...ring.querySelectorAll('.card')] : [];
-  const deckCount = deck && deck.querySelector('.deck-count');
-  const deckPinned = () => deck && getComputedStyle(deck).getPropertyValue('--pin').trim() === '1';
-  if (ring) { ring.style.setProperty('--n', cards.length); cards.forEach((c, i) => c.style.setProperty('--i', i)); }
-  function turnRing() {
-    if (!ring) return;
-    if (!deckPinned()) { ring.style.transform = ''; cards.forEach((c) => c.classList.remove('front')); return; }
-    const r = deck.getBoundingClientRect(), span = deck.offsetHeight - innerHeight;
-    const p = clamp(-r.top / Math.max(1, span), 0, 1);
-    const k = p * (cards.length - 1);
-    ring.style.transform = `translateZ(calc(var(--r) * -1)) rotateY(${(-k * 360) / cards.length}deg)`;
-    const front = Math.round(k);
-    cards.forEach((c, i) => c.classList.toggle('front', i === front));
-    if (deckCount) deckCount.textContent = `${String(front + 1).padStart(2, '0')} / ${String(cards.length).padStart(2, '0')}`;
-  }
-
   // ---- blocks of boxes that come into place as they scroll in, each kind its own way ----
   // tilt: tips up out of the distance. swing: swings in from the sides. stair: rises up one step after another.
+  // settle: comes forward a little and settles, one after another.
   const FX = {
     tilt: (q, i) => `translate3d(0, ${q * 60}px, ${-q * 380}px) rotateX(${q * 58}deg)`,
     swing: (q, i) => `translate3d(${(i % 2 ? 1 : -1) * q * 120}px, 0, ${-q * 260}px) rotateY(${(i % 2 ? -1 : 1) * q * 62}deg)`,
+    settle: (q) => `translate3d(0, ${q * 26}px, ${-q * 180}px)`,
     stair: (q, i) => `translate3d(0, ${q * (90 + i * 50)}px, ${-q * (160 + i * 160)}px)`,
   };
   const fxBlocks = STILL ? [] : [...document.querySelectorAll('[data-fx]')].map((el) => ({ el, kind: el.dataset.fx, items: [...el.children] }));
@@ -558,8 +540,6 @@
     const stops = [...document.querySelectorAll('[data-stop]')];
     const track = document.querySelector('[data-scene-track]');
     const art = document.querySelector('[data-scene-art]');
-    const ringEl = document.querySelector('.iris-ring');
-    const shutterRows = [...document.querySelectorAll('.shutter i')];
     const chapNumEl = document.querySelector('.chap .cn'), chapNameEl = document.querySelector('.chap .ct');
     const heroTextEl = document.querySelector('.hero > .wrap');
     const rnd = (i, k) => { const v = Math.sin(i * 91.7 + k * 47.3) * 24634.6345; return v - Math.floor(v); };
@@ -587,8 +567,6 @@
     const tourSlides = tourEl ? [...tourEl.querySelectorAll('.slide')] : [], tourPips = tourEl ? [...tourEl.querySelectorAll('.rail i')] : [];
     const tourCount = tourEl && tourEl.querySelector('.rail b');
     const litEl = document.querySelector('.lit'), litSpans = litEl ? [...litEl.querySelectorAll('span')] : [];
-    const deckEl = document.querySelector('.deck'), ringList = deckEl && deckEl.querySelector('.ring');
-    const deckCards = ringList ? [...ringList.querySelectorAll('.card')] : [], deckNum = deckEl && deckEl.querySelector('.deck-count');
     const REST = {
       statement: (p) => { const n = Math.round(clamp(p * 1.3, 0, 1) * litSpans.length); litSpans.forEach((w, i) => w.classList.toggle('on', i < n)); },
       tour: (p) => {
@@ -598,16 +576,8 @@
         tourPips.forEach((pp, i) => pp.classList.toggle('on', i <= k));
         if (tourCount) tourCount.textContent = `${String(k + 1).padStart(2, '0')} / ${String(tourSlides.length).padStart(2, '0')}`;
       },
-      deck: (p) => {
-        if (!ringList) return;
-        const k = p * (deckCards.length - 1);
-        ringList.style.transform = `translateZ(calc(var(--r) * -1)) rotateY(${(-k * 360) / deckCards.length}deg)`;
-        const front = Math.round(k);
-        deckCards.forEach((c, i) => c.classList.toggle('front', i === front));
-        if (deckNum) deckNum.textContent = `${String(front + 1).padStart(2, '0')} / ${String(deckCards.length).padStart(2, '0')}`;
-      },
     };
-    const restKind = (stop) => (stop === tourEl ? 'tour' : stop === deckEl ? 'deck' : stop.classList.contains('statement') ? 'statement' : '');
+    const restKind = (stop) => (stop === tourEl ? 'tour' : stop.classList.contains('statement') ? 'statement' : '');
 
     // the boxes in a stop come into place as it arrives, each block its own way (FX above)
     function arriveFx(stop, p) {
@@ -623,16 +593,23 @@
     }
 
     // ---- the transitions. Each gets the stop leaving (a), the stop arriving (b) and how far along it is (0 to 1) ----
+    // Each transition is a camera move. The section leaving and the one arriving move as if they sit in the same
+    // space as the lines behind them, and the lines move with them (art holds how far the art camera is moved).
+    const art0 = () => ({ yaw: 0, pitch: 0, x: 0, z: 0 });
+    let artMove = art0();
     const OUT = {
-      // the section folds down flat like a wall of the cube hinging onto the floor
-      fold(a, b, p) {
+      // the camera tilts down onto the field of lines, and the next section rises up out of it
+      tilt(a, b, p) {
+        const e = ease(p);
         a.style.transformOrigin = '50% 100%';
-        a.style.transform = `${P3}rotateX(${ease(p) * 86}deg)`;
-        a.style.opacity = (1 - clamp((p - 0.6) / 0.4, 0, 1)).toFixed(3);
-        b.style.transform = `${P3}translateZ(${-(1 - ease(p)) * 500}px)`;
-        b.style.opacity = clamp((p - 0.45) / 0.4, 0, 1).toFixed(3);
+        a.style.transform = `${P3}translateY(${-e * 70}%) translateZ(${-e * 300}px) rotateX(${-e * 35}deg)`;
+        a.style.opacity = (1 - clamp((p - 0.35) / 0.4, 0, 1)).toFixed(3);
+        b.style.transformOrigin = '50% 0%';
+        b.style.transform = `${P3}translateY(${(1 - e) * 70}%) translateZ(${-(1 - e) * 300}px) rotateX(${(1 - e) * 35}deg)`;
+        b.style.opacity = clamp((p - 0.35) / 0.4, 0, 1).toFixed(3);
+        artMove = { yaw: 0, pitch: Math.sin(Math.PI * p) * 0.45, x: 0, z: e * 0.8 };
       },
-      // the words fly apart past you, and the next section comes up out of the distance
+      // the camera moves forward through the words, which pass it on all sides
       scatter(a, b, p) {
         const e = ease(p);
         litSpans.forEach((w, i) => {
@@ -642,38 +619,40 @@
         a.style.opacity = (1 - clamp((p - 0.5) / 0.5, 0, 1)).toFixed(3);
         b.style.transform = `${P3}translateZ(${-(1 - e) * 900}px)`;
         b.style.opacity = clamp((p - 0.25) / 0.5, 0, 1).toFixed(3);
+        artMove = { yaw: 0, pitch: 0, x: 0, z: e * 2.2 };
       },
-      // the view turns to the next face, like the cube rotating
-      turn(a, b, p) {
-        const e = ease(p), back = Math.sin(Math.PI * p) * 380;
-        a.style.transformOrigin = '100% 50%';
-        a.style.transform = `${P3}translateZ(${-back}px) translateX(${-e * 100}%) rotateY(${-e * 90}deg)`;
-        b.style.transformOrigin = '0% 50%';
-        b.style.transform = `${P3}translateZ(${-back}px) translateX(${(1 - e) * 100}%) rotateY(${(1 - e) * 90}deg)`;
+      // the camera orbits round a point deep behind the screen, from one section to the next
+      orbit(a, b, p) {
+        // the pivot is 1400px behind the screen: move there, turn, move back, so the camera itself stays put
+        const e = ease(p), around = (deg) => `${P3}translateZ(-1400px) rotateY(${deg}deg) translateZ(1400px)`;
+        a.style.transform = around(-e * 42);
+        a.style.opacity = (1 - clamp((p - 0.3) / 0.45, 0, 1)).toFixed(3);
+        b.style.transform = around((1 - e) * 42);
+        b.style.opacity = clamp((p - 0.25) / 0.45, 0, 1).toFixed(3);
+        artMove = { yaw: e * 0.75, pitch: 0, x: 0, z: 0 };
       },
-      // the ring of cards bursts outward past you
-      burst(a, b, p) {
+      // a focus pull: the section goes soft and drifts forward as the next one comes into focus behind it
+      focus(a, b, p) {
         const e = ease(p);
-        if (ringList) ringList.style.setProperty('--r', `${860 + e * 2600}px`);
-        const head = a.querySelector('.deck-head');
-        if (head) head.style.opacity = (1 - clamp(p * 2.5, 0, 1)).toFixed(3);
-        a.style.opacity = (1 - clamp((p - 0.55) / 0.45, 0, 1)).toFixed(3);
-        b.style.transform = `${P3}translateZ(${-(1 - e) * 1100}px)`;
-        b.style.opacity = clamp((p - 0.2) / 0.5, 0, 1).toFixed(3);
-        arriveFx(b, clamp((p - 0.2) / 0.8, 0, 1));
+        a.style.filter = `blur(${e * 14}px)`;
+        a.style.transform = `scale(${1 + e * 0.07})`;
+        a.style.opacity = (1 - clamp((p - 0.2) / 0.5, 0, 1)).toFixed(3);
+        b.style.filter = `blur(${(1 - e) * 14}px)`;
+        b.style.transform = `scale(${0.95 + e * 0.05})`;
+        b.style.opacity = clamp((p - 0.3) / 0.45, 0, 1).toFixed(3);
+        artMove = { yaw: 0, pitch: 0, x: 0, z: e * 0.6 };
       },
-      // the grid flips over tile by tile in a wave across it
-      flip(a, b, p) {
-        const cells = [...a.querySelectorAll('.grid > *')];
-        cells.forEach((c, i) => {
-          const q = clamp(p * 1.7 - ((i % 4) + Math.floor(i / 4)) * 0.11, 0, 1);
-          c.style.transform = `perspective(900px) rotateY(${ease(q) * 180}deg)`;
-        });
-        const head = a.querySelector('.head');
-        if (head) head.style.opacity = (1 - clamp(p * 2, 0, 1)).toFixed(3);
-        a.style.opacity = (1 - clamp((p - 0.75) / 0.25, 0, 1)).toFixed(3);
-        b.style.opacity = clamp((p - 0.35) / 0.4, 0, 1).toFixed(3);
-        arriveFx(b, clamp((p - 0.35) / 0.65, 0, 1));
+      // the camera rises and flies over the section, which tips away below, and comes down to the next one ahead
+      flyover(a, b, p) {
+        const e = ease(p);
+        a.style.transformOrigin = '50% 100%';
+        a.style.transform = `${P3}translateY(${e * 55}%) translateZ(${-e * 700}px) rotateX(${e * 62}deg)`;
+        a.style.opacity = (1 - clamp((p - 0.3) / 0.45, 0, 1)).toFixed(3);
+        b.style.transformOrigin = '50% 0%';
+        b.style.transform = `${P3}translateY(${-(1 - e) * 45}%) translateZ(${-(1 - e) * 900}px) rotateX(${-(1 - e) * 50}deg)`;
+        b.style.opacity = clamp((p - 0.4) / 0.4, 0, 1).toFixed(3);
+        arriveFx(b, clamp((p - 0.4) / 0.6, 0, 1));
+        artMove = { yaw: 0, pitch: -Math.sin(Math.PI * p) * 0.35, x: 0, z: e * 1.6 };
       },
       // a dive into the curved wall drawing, which opens out into the next section
       dive(a, b, p) {
@@ -687,31 +666,28 @@
         b.style.transformOrigin = origin;
         b.style.transform = `scale(${0.12 + 0.88 * ease(clamp((p - 0.45) / 0.55, 0, 1))})`;
         b.style.opacity = clamp((p - 0.45) / 0.3, 0, 1).toFixed(3);
+        artMove = { yaw: 0, pitch: 0, x: 0, z: e * 3 };
       },
-      // a gold ring opens like an aperture and the next section is inside it
-      iris(a, b, p) {
-        const e = ease(p), radius = e * Math.hypot(innerWidth, innerHeight) * 0.55;
-        b.style.clipPath = `circle(${radius}px at 50% 50%)`;
-        b.style.background = '#0b0b0d'; // solid inside the ring, so the section behind doesn't show through
-        a.style.transform = `scale(${1 - e * 0.08})`;
-        a.style.opacity = (1 - e * 0.7).toFixed(3);
-        if (ringEl) {
-          ringEl.style.width = ringEl.style.height = `${radius * 2}px`;
-          ringEl.style.opacity = (p > 0.01 && p < 0.99 ? 1 : 0).toString();
-        }
+      // the camera tracks sideways past the section to the next one, the near side moving faster than the far
+      dolly(a, b, p) {
+        const e = ease(p);
+        a.style.transformOrigin = '0% 50%';
+        a.style.transform = `${P3}translateX(${-e * 115}%) translateZ(${-Math.sin(Math.PI * p) * 250}px) rotateY(${e * 18}deg)`;
+        a.style.opacity = (1 - clamp((p - 0.45) / 0.4, 0, 1)).toFixed(3);
+        b.style.transformOrigin = '100% 50%';
+        b.style.transform = `${P3}translateX(${(1 - e) * 115}%) translateZ(${-Math.sin(Math.PI * p) * 250}px) rotateY(${-(1 - e) * 18}deg)`;
+        b.style.opacity = clamp(p / 0.5, 0, 1).toFixed(3);
+        artMove = { yaw: 0, pitch: 0, x: e * 3.2, z: 0 };
       },
-      // rows slide across like an LED wall switching over, then slide away to the other side
-      shutter(a, b, p) {
-        const closing = p < 0.5;
-        shutterRows.forEach((row, i) => {
-          const local = clamp((closing ? p / 0.5 : (p - 0.5) / 0.5) * 1.35 - i * 0.045, 0, 1);
-          const side = i % 2 ? 1 : -1;
-          const x = closing ? side * (1 - ease(local)) * 101 : -side * ease(local) * 101;
-          row.style.transform = `translateX(${x}%)`;
-        });
-        a.style.visibility = closing ? 'visible' : 'hidden';
-        b.style.visibility = closing ? 'hidden' : 'visible';
-        if (!closing) arriveFx(b, clamp((p - 0.5) / 0.5, 0, 1));
+      // the camera pulls back: the section shrinks away into the distance while the next comes past from behind you
+      pullback(a, b, p) {
+        const e = ease(p);
+        a.style.transform = `${P3}translateZ(${-e * 2200}px)`;
+        a.style.opacity = (1 - clamp((p - 0.3) / 0.5, 0, 1)).toFixed(3);
+        b.style.transform = `${P3}translateZ(${(1 - e) * 450}px)`;
+        b.style.opacity = clamp((p - 0.55) / 0.35, 0, 1).toFixed(3);
+        arriveFx(b, clamp((p - 0.45) / 0.55, 0, 1));
+        artMove = { yaw: 0, pitch: 0, x: 0, z: -e * 2.4 };
       },
     };
 
@@ -721,10 +697,10 @@
       if (i === 0) {
         segments.push({ stop, kind: 'rest', len: 0.25 }, { stop, kind: 'walk', len: 1.5 }, { stop, kind: 'rest', len: 0.6, after: true });
       } else {
-        const len = stop === tourEl ? Math.max(1, tourSlides.length * 0.75) : stop === deckEl ? 3.2 : stop.classList.contains('statement') ? 1 : 0.6;
+        const len = stop === tourEl ? Math.max(1, tourSlides.length * 0.75) : stop.classList.contains('statement') ? 1 : 0.6;
         segments.push({ stop, kind: 'rest', len });
       }
-      if (i < stops.length - 1 && stop.dataset.out) segments.push({ stop, next: stops[i + 1], kind: stop.dataset.out, len: stop.dataset.out === 'turn' ? 1.3 : 1.1 });
+      if (i < stops.length - 1 && stop.dataset.out) segments.push({ stop, next: stops[i + 1], kind: stop.dataset.out, len: stop.dataset.out === 'orbit' ? 1.3 : 1.1 });
     });
     const total = segments.reduce((sum, seg) => sum + seg.len, 0);
     const sizeTrack = () => { track.style.height = `${(total * innerHeight + innerHeight).toFixed(0)}px`; };
@@ -742,12 +718,9 @@
     function resetAll() {
       for (const stop of stops) {
         stop.classList.remove('shown');
-        for (const k of ['transform', 'transformOrigin', 'opacity', 'clipPath', 'visibility', 'background']) stop.style[k] = '';
-        for (const el of stop.querySelectorAll('.lit span, .grid > *, [data-fx] > *, .deck-head, .head')) { el.style.transform = ''; el.style.opacity = ''; }
+        for (const k of ['transform', 'transformOrigin', 'opacity', 'filter', 'visibility', 'background']) stop.style[k] = '';
+        for (const el of stop.querySelectorAll('.lit span, [data-fx] > *')) { el.style.transform = ''; el.style.opacity = ''; }
       }
-      if (ringList) ringList.style.removeProperty('--r');
-      if (ringEl) ringEl.style.opacity = '0';
-      for (const row of shutterRows) row.style.transform = 'translateX(-101%)';
     }
     function show(stop) {
       if (stop.classList.contains('shown')) return;
@@ -758,7 +731,13 @@
     let current = null;
     function apply(position) {
       const { seg, p } = at(position);
-      if (seg !== current) { resetAll(); current = seg; }
+      if (seg !== current) {
+        // keep the art where the last transition left it, so it carries on from there instead of jumping back
+        if (current && current.kind !== 'rest' && current.kind !== 'walk') { artBase.yaw += artMove.yaw; artBase.x += artMove.x; artBase.z += artMove.z; }
+        artMove = art0();
+        resetAll();
+        current = seg;
+      }
       const { stop } = seg;
       show(stop);
       const chapter = (el) => el.closest('[data-chapter]') || el.querySelector('[data-chapter]');
@@ -786,6 +765,7 @@
     // ---- the art behind everything: a field of gold and white lines, flown over as you scroll ----
     const artCtx = art.getContext('2d');
     let artW = 0, artH = 0, artT = 0;
+    const artBase = art0();
     function sizeArt() {
       const dpr = Math.min(2, devicePixelRatio || 1);
       artW = art.clientWidth; artH = art.clientHeight;
@@ -796,12 +776,16 @@
       if (!artW) return;
       artCtx.clearRect(0, 0, artW, artH);
       const st = { w: artW, h: artH };
-      const P = cam(st, 0.5 * Math.sin(position * 0.31 + artT * 0.03), 0.22 + 0.12 * Math.sin(position * 0.47), 4.4, [0, -0.6, 1.4], 1, 0.62);
-      const rows = 22, drift = (position * 0.9 + artT * 0.05) % 0.42;
+      const yaw = 0.25 * Math.sin(artT * 0.03) + artBase.yaw + artMove.yaw;
+      const pitch = 0.24 + artMove.pitch; // tilts always come back level
+      const travel = artBase.z + artMove.z + artT * 0.05, side = artBase.x + artMove.x;
+      const P = cam(st, yaw, pitch, 4.4, [0, -0.6, 1.4], 1, 0.62);
+      const rows = 22, spacing = 0.42, drift = ((travel % spacing) + spacing) % spacing, first = Math.floor(travel / spacing);
       for (let r = 0; r < rows; r++) {
-        const z = 4.2 - r * 0.42 + drift, gold = (r + Math.floor((position * 0.9 + artT * 0.05) / 0.42)) % 4 === 0, fade = clamp(1 - r / rows, 0, 1) * clamp((4.6 - z) * 1.5, 0, 1);
+        const z = 4.2 - r * spacing + drift, gold = (((r - first) % 4) + 4) % 4 === 0;
+        const fade = clamp(1 - r / rows, 0, 1) * clamp((4.6 - z) * 1.5, 0, 1);
         artCtx.beginPath();
-        path(artCtx, P, range(90, (u) => { const x = -7 + 14 * u; return [x, 0.24 * Math.sin(x * 1.05 + artT * 0.5 + r * 0.6 + position * 1.3) + 0.09 * Math.sin(x * 2.9 - artT * 0.35 + r), z]; }));
+        path(artCtx, P, range(90, (u) => { const x = -7 + 14 * u; return [x, 0.24 * Math.sin((x + side) * 1.05 + artT * 0.5 + (r - first) * 0.6) + 0.09 * Math.sin((x + side) * 2.9 - artT * 0.35 + r), z]; }));
         stroke(artCtx, gold ? HI : '#ebebeb', gold ? 1.2 : 1, (gold ? 0.55 : 0.16) * fade);
       }
     }
