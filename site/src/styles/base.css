@@ -297,3 +297,8 @@ kbd {
     cursor: pointer;
   }
 }
+
+/* the hidden attribute wins over display rules like inline-flex */
+[hidden] {
+  display: none !important;
+}
