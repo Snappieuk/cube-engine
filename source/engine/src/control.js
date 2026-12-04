@@ -203,7 +203,7 @@ async function openOutput() {
   if ($('page-setup').style.display !== 'none') renderSetup();
 }
 // the canvas is gone: say so straight away, so the status and the preview do not wait to notice
-function canvasGone() { lastSeen = 0; perfLog.closed(); perfView.refresh(); chan.postMessage({ t: 'canvasBye' }); renderHeader(); }
+function canvasGone() { lastSeen = 0; live.copies.clear(); perfLog.closed(); perfView.refresh(); chan.postMessage({ t: 'canvasBye' }); renderHeader(); }
 function closeOutputs() { window.cubeShell.closeCanvas(); canvasGone(); }
 
 // ------------------------------------------------------------ library
@@ -1862,17 +1862,34 @@ document.querySelectorAll('#viewmode button').forEach((b) => b.addEventListener(
 // ------------------------------------------------------------ Live: the canvas window itself, mirrored here
 // For a desk that faces away from the cube: this shows what is really on the screens, and the mouse and keyboard
 // here are passed to the canvas window, the same as using it in person.
-// The canvas can be one window or several (one per group of touching displays). Each window is captured, and the Live
-// view stitches them side by side in their order on the desk, leaving out any unused display between them.
-const LARGE_CANVAS_PIXELS = 10e6;      // a canvas window with more pixels than this is not captured for the preview
-const LARGE_CANVAS_CAPTURE_FPS = 8;    // and is captured this often while the Live view is open
-const live = { on: false, caps: new Map(), raf: 0 };   // caps: group -> { src, stream, video, bounds, at }
-window.__canvasVideos = {};   // the preview mirrors each window from these
+// The canvas can be one window or several (one per group of touching displays). Each window sends a small copy of its
+// finished picture about twenty times a second (canvascopy.js), and the preview and the Live view both show that.
+// A web page or game shown as its own page on top of the canvas is not in that picture. While one is showing, the
+// window is screen-captured instead, which is far heavier, so a large canvas is then only captured for the Live view.
+const LARGE_CANVAS_PIXELS = 10e6;      // a canvas window with more pixels than this is only captured while the Live view is open
+const LARGE_CANVAS_CAPTURE_FPS = 8;    // and then this often
+const live = { on: false, caps: new Map(), copies: new Map(), raf: 0 };   // caps: group -> { src, stream, video, bounds }, copies: group -> canvas
+const copyChan = new BroadcastChannel('cube-engine-canvas-copy');
+copyChan.onmessage = (e) => {
+  const m = e.data;
+  let copy = live.copies.get(m.group);
+  if (!copy) { copy = document.createElement('canvas'); live.copies.set(m.group, copy); }
+  if (copy.width !== m.width || copy.height !== m.height) { copy.width = m.width; copy.height = m.height; }
+  copy.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(m.pixels), m.width, m.height), 0, 0);
+  copy.dataset.copyNo = String((+copy.dataset.copyNo || 0) + 1);   // the preview redraws when this changes
+};
+// The picture of one canvas window to show: its capture while there is one, otherwise its latest copy.
+function canvasPicture(g) {
+  const c = live.caps.get(g);
+  if (c && c.video.readyState >= 2 && c.video.videoWidth) return c.video;
+  return live.copies.get(g) || null;
+}
+window.__canvasPicture = canvasPicture;   // the preview shows the same pictures
 function liveNote(html) { $('livenote').innerHTML = ''; if (html) $('livenote').append(...html); }
 function dropCap(g) {
   const c = live.caps.get(g); if (!c) return;
   if (c.stream) c.stream.getTracks().forEach((t) => t.stop());
-  c.video.srcObject = null; live.caps.delete(g); delete window.__canvasVideos[g];
+  c.video.srcObject = null; live.caps.delete(g);
 }
 async function liveConnect() {
   let st = null; try { st = await window.cubeShell.canvasState(); } catch (e) { /* not ready */ }
@@ -1881,15 +1898,17 @@ async function liveConnect() {
     liveNote(['The canvas window is closed.', h('br'), h('button', { onclick: () => $('openout').click() }, 'Open canvas')]);
     return;
   }
+  if (!(status && status.pageOnTop)) {   // the copies show everything: no capture needed
+    for (const g of [...live.caps.keys()]) dropCap(g);
+    liveNote(null);
+    return;
+  }
   let list = []; try { list = await window.cubeShell.canvasSources(); } catch (e) { /* not ready */ }
   if (!list || !list.length) { liveNote(['The canvas window could not be shown here.']); return; }
   for (const g of [...live.caps.keys()]) if (!list.some((x) => x.group === g)) dropCap(g);
   let failed = false;
   for (const x of list) {
     let c = live.caps.get(x.group);
-    // Capturing a window copies every frame of it back from the graphics card. For a very large canvas that copy is
-    // slow enough to drag the canvas itself down, so a large window is only captured while the Live view needs it,
-    // and then a few times a second. The preview draws the canvas itself the rest of the time.
     const large = (x.pixels || 0) > LARGE_CANVAS_PIXELS;
     if (large && !live.on) { if (c) dropCap(x.group); continue; }
     const frameRate = large ? LARGE_CANVAS_CAPTURE_FPS : 20;
@@ -1899,12 +1918,9 @@ async function liveConnect() {
     try {
       c.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: x.id, maxWidth: 2560, maxHeight: 1440, maxFrameRate: frameRate } } });
       c.video.srcObject = c.stream; c.video.play().catch(() => {});
-      live.caps.set(x.group, c); window.__canvasVideos[x.group] = c.video;
+      live.caps.set(x.group, c);
     } catch (e) { failed = true; }
   }
-  // side by side in their order on the desk, keeping their heights and vertical offsets
-  let x0 = 0; const top = Math.min(...[...live.caps.values()].map((c) => c.bounds.y));
-  for (const c of [...live.caps.values()].sort((a, b) => a.bounds.x - b.bounds.x)) { c.at = [x0, c.bounds.y - top]; x0 += c.bounds.width; }
   liveNote(failed && !live.caps.size ? ['The canvas window could not be shown here.'] : null);
 }
 // The Live view is laid out like the room itself (the unfolded canvas: ceiling above the wall, floor below, side walls
@@ -1925,9 +1941,9 @@ function liveDraw() {
   x.setTransform(1, 0, 0, 1, 0, 0);
   x.fillStyle = '#000'; x.fillRect(0, 0, CW, CH);
   for (const [g, L] of liveLay) {
-    const c = live.caps.get(g), v = c && c.video;
-    if (!v || v.readyState < 2 || !v.videoWidth) continue;
-    const s = v.videoWidth / L.win[0];   // the capture can be in device pixels
+    const v = canvasPicture(g);
+    if (!v) continue;
+    const s = (v.videoWidth || v.width) / L.win[0];   // the picture is smaller or larger than the window itself
     for (const [n, P] of Object.entries(L.map)) {
       const r = geo[n] && geo[n].canvas; if (!r) continue;
       const D0 = [r[0] * CW, r[1] * CH], D1 = [(r[0] + r[2]) * CW, r[1] * CH], D2 = [r[0] * CW, (r[1] + r[3]) * CH];
@@ -1961,7 +1977,7 @@ function liveView(on) {
   if (on) { if (!live.raf) live.raf = requestAnimationFrame(liveDraw); setTimeout(() => $('pvlive').focus(), 50); }
   liveConnect();   // starts or stops capturing a large canvas straight away
 }
-// the captures run whenever the canvas is open, so the preview can mirror it
+// checks every two seconds whether a capture is needed, and starts or stops it
 setInterval(liveConnect, 2000);
 // a point on the Live view is a point in the unfolded room (canvas units), which the canvas windows place themselves
 function liveSend(type, e, extra = {}) {
@@ -2784,7 +2800,7 @@ chan.onmessage = (e) => {
     if ($('page-setup').style.display !== 'none') renderSetup();
     return;
   }
-  if (m.t === 'canvasBye') { lastSeen = 0; perfLog.closed(); perfView.refresh(); return; }
+  if (m.t === 'canvasBye') { lastSeen = 0; live.copies.clear(); perfLog.closed(); perfView.refresh(); return; }
   if (m.t === 'layerAction') { layerAction(m.id, m.action); return; }
   if (m.t === 'status') {
     status = m; lastSeen = Date.now();

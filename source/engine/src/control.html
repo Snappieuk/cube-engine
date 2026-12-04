@@ -664,6 +664,11 @@
   table.perflog tr.note td{text-align:left;color:var(--dim);white-space:normal;font-family:inherit}
   table.perflog tr.warn td{color:#d8a73a}
   @media (max-width:1300px){.perfnow{grid-template-columns:repeat(3,1fr)}}
+  /* a narrower window: tighter tabs and tool buttons, so the view buttons at the end of the row stay in view */
+  @media (max-width:1600px){
+    #viewpane .ph.tabs .tab{padding:0 10px}
+    #viewpane .ph #mousemode.mm button,#viewpane .ph #lookmode.mm button{min-width:0;padding:0 8px}
+  }
 </style>
 </head>
 <body>

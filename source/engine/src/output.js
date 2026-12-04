@@ -5,6 +5,7 @@
 //                    window, so the preview is exactly what the screens show. While it is closed it plays everything itself.
 import * as THREE from 'three';
 import { createPerfSampler } from './perfsample.js';
+import { createCanvasCopier } from './canvascopy.js';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { createVisual, setVisualMouse } from './visual.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -57,6 +58,9 @@ const GPU_NAME = (() => {
   const gl = renderer.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info');
   return String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
 })();
+// a small copy of the finished picture, sent to the control panel for its preview and Live view (canvascopy.js)
+const canvasCopier = MASTER ? createCanvasCopier(renderer.getContext()) : null;
+const copyChan = MASTER ? new BroadcastChannel('cube-engine-canvas-copy') : null;
 // how the canvas is keeping up, measured once a second for the Performance tab (the preview is not measured)
 const perfSampler = PREVIEW ? null : createPerfSampler(renderer.getContext());
 let perfSample = null, surroundDrawn = false, contextLosses = 0, videoFramesSeen = 0, videoDropsSeen = 0;
@@ -1459,15 +1463,16 @@ const mirrorMat = new THREE.ShaderMaterial({
   depthTest: false, depthWrite: false,
 });
 const mirrorQuad = new FullScreenQuad(mirrorMat);
-// The control panel captures each canvas window; the preview plays the same streams in its own video elements.
-// True while there is a capture to show.
-const mirrorEls = new Map();   // group -> video
+// The control panel holds a picture of each canvas window: the small copy the window sends, or a capture of the
+// window while a web page or game is on top of it. The preview shows that picture in place of drawing the content.
+const mirrorVideos = new Map();   // group -> this page's own video element playing a capture
 function mirrorEl(g) {
-  let src = null; try { const c = window.parent.__canvasVideos; src = c && c[g] && c[g].srcObject; } catch (e) { return null; }
-  if (!src) return null;
-  let el = mirrorEls.get(g);
-  if (!el) { el = Object.assign(document.createElement('video'), { muted: true, autoplay: true, playsInline: true }); mirrorEls.set(g, el); }
-  if (el.srcObject !== src) { el.srcObject = src; el.play().catch(() => {}); }
+  let picture = null; try { picture = window.parent.__canvasPicture && window.parent.__canvasPicture(g); } catch (e) { return null; }
+  if (!picture) return null;
+  if (picture.tagName === 'CANVAS') return picture;
+  let el = mirrorVideos.get(g);
+  if (!el) { el = Object.assign(document.createElement('video'), { muted: true, autoplay: true, playsInline: true }); mirrorVideos.set(g, el); }
+  if (el.srcObject !== picture.srcObject) { el.srcObject = picture.srcObject; el.play().catch(() => {}); }
   return el.readyState >= 2 && el.videoWidth ? el : null;
 }
 function mirrorVideo() {
@@ -1492,7 +1497,12 @@ function drawMirror(n) {
   for (const [k, lay] of canvasLayouts) if (lay.vis.has(n)) { g = k; L = lay; break; }
   const v = g === null ? null : mirrorEl(g); if (!v) return false;
   let tex = mirrorTex.get(g);
-  if (!tex || tex.image !== v) { if (tex) tex.dispose(); tex = new THREE.VideoTexture(v); tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.colorSpace = THREE.NoColorSpace; mirrorTex.set(g, tex); }
+  if (!tex || tex.image !== v) {
+    if (tex) tex.dispose();
+    tex = v.tagName === 'CANVAS' ? new THREE.CanvasTexture(v) : new THREE.VideoTexture(v);
+    tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.colorSpace = THREE.NoColorSpace; mirrorTex.set(g, tex);
+  }
+  if (v.tagName === 'CANVAS' && tex.userData.copyNo !== v.dataset.copyNo) { tex.userData.copyNo = v.dataset.copyNo; tex.needsUpdate = true; }
   const R = L.vis.get(n), [W, H] = L.win, u = mirrorMat.uniforms, Q = mirrorCorners(n);
   u.uTex.value = tex; u.uRect.value.set(R[0] / W, R[1] / H, R[2] / W, R[3] / H);
   u.uQ0.value.fromArray(Q[0]); u.uQ1.value.fromArray(Q[1]); u.uQ2.value.fromArray(Q[2]); u.uQ3.value.fromArray(Q[3]);
@@ -2353,7 +2363,7 @@ function postStatus() {
     t: 'status', role: ROLE, layers, test: testOn, windows: +Q.get('windows') || 1,
     outRes: [Math.round(innerWidth * devicePixelRatio), Math.round(innerHeight * devicePixelRatio)],
     hidden: document.visibilityState === 'hidden',
-    render: renderer.getSize(new THREE.Vector2()).toArray(), fps: Math.round(fpsNow), perf: cfg.perf, gpu: GPU_NAME, stats: perfSample,
+    render: renderer.getSize(new THREE.Vector2()).toArray(), fps: Math.round(fpsNow), perf: cfg.perf, gpu: GPU_NAME, stats: perfSample, pageOnTop: pageOnTop(),
     gamepad: !!([...(navigator.getGamepads ? navigator.getGamepads() : [])].find((p) => p && p.connected)),
   });
 }
@@ -2490,7 +2500,7 @@ const commands = {
   walkStart: (m) => { if (!hosting()) return; const r = rt.get(m.id); const d = defs.find((x) => x.id === m.id); if (r && d && r.loaded) resetWalk(d, r); },
   volume: (m) => { cfg.volume = m.v; if (hosting()) for (const r of rt.values()) if (r.video) r.video.volume = m.v; },
   test: (m) => { testOn = !!m.on; placeFrames(); if (MASTER) postStatus(); dirty = true; },
-  hello: () => postStatus(),
+  hello: () => { postStatus(); if (MASTER) dirty = true; },   // a control panel that has just opened needs a fresh copy of the picture
 };
 chan.onmessage = (e) => { const m = e.data; if (m && commands[m.t]) commands[m.t](m); };
 
@@ -2981,6 +2991,7 @@ function frame(now) {
     if (fade < 0.999) { dimMat.opacity = 1 - fade; dimQuad.render(renderer); }   // dip to black for cue changes
   });
   renderer.setScissorTest(false);
+  if (canvasCopier && canvasCopier.due(now)) canvasCopier.capture(size.x, size.y, now);
   if (perfSampler) perfSampler.drawEnd();
   fpsN++; fpsFrame++;
   tick(dt);
@@ -3048,9 +3059,20 @@ function takePerfSample() {
     videoFrames: video.frames, videoDrops: video.drops, memory: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null };
   surroundDrawn = false;
 }
+// True while a web page or a game is shown as its own page on top of the canvas. That part is not in the canvas
+// picture, so the small copy does not have it and the control panel captures the window to show it.
+function pageOnTop() {
+  if (activeCube() && !testOn) return true;
+  return defs.some((d) => { const r = rt.get(d.id); return !!(r && r.direct && r.loaded && d.visible !== false); });
+}
+function sendCanvasCopy() {
+  const copy = canvasCopier && canvasCopier.collect();
+  if (copy) copyChan.postMessage({ group: GROUP, width: copy.width, height: copy.height, pixels: copy.pixels.buffer });
+}
 function tick(dt) {
   sendSync(dt);
   takePerfSample();
+  sendCanvasCopy();
   fpsAcc += dt;
   if (fpsAcc >= 1) { fpsNow = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
   statusAcc += dt;

@@ -1,10 +1,10 @@
 {
   "engine": {
-    "version": "1.7.6",
-    "file": "engine/1.7.6.tar.gz",
-    "sha256": "fca3056569e7f910a5082fe2a76750566287da75fc0e4430f7dc13bab0b37b4d",
+    "version": "1.7.7",
+    "file": "engine/1.7.7.tar.gz",
+    "sha256": "96e2c8535e9ef152d084904083d9e4c476b9650c45e2e9c3a327885141cb4ce1",
     "minShell": "1.1.0",
-    "size": 2010813
+    "size": 2012039
   },
   "shell": {
     "version": "1.4.4",
@@ -12,6 +12,6 @@
     "sha256": "4a7513ab974d304d95197032d071f129f67b14ea201ebe65dcd799107713d48a",
     "size": 39720
   },
-  "published": "2026-12-04T18:00:10.806Z",
-  "notes": "Faster canvas: each layer is now drawn only inside its own box, not across every screen it touches. The canvas no longer keeps a depth layer it did not use."
+  "published": "2026-12-04T18:11:52.408Z",
+  "notes": "Live view and the preview now show a small copy sent by the canvas window, in place of a screen capture of it. This costs almost nothing however large the canvas is. The tab row is tighter on narrower windows so Live stays in view."
 }
