@@ -1,4 +1,13 @@
 {
+  "name": "engine3-engine",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "lint": "eslint --ext .js,.mjs src test build.mjs",
+    "test": "node --test \"test/*.test.mjs\"",
+    "check": "npm run lint && npm test"
+  },
   "dependencies": {
     "chart.js": "^4.4.1",
     "esbuild": "^0.28.2",

@@ -1,0 +1,210 @@
+{
+ "rig": {
+  "surfs": [
+   {
+    "n": "ceiling",
+    "label": "Ceiling",
+    "shape": "flat",
+    "x": 0,
+    "y": 2.25,
+    "z": 1.059,
+    "yaw": 0,
+    "pitch": 90,
+    "roll": 0,
+    "w": 3.765,
+    "h": 2.118,
+    "bend": 90,
+    "trim": "",
+    "group": null
+   },
+   {
+    "n": "wl",
+    "label": "Wall (left)",
+    "shape": "flat",
+    "x": -1.882,
+    "y": 1.125,
+    "z": 1.059,
+    "yaw": 90,
+    "pitch": 0,
+    "roll": 0,
+    "w": 2.118,
+    "h": 2.25,
+    "bend": 90,
+    "trim": "",
+    "group": "wall"
+   },
+   {
+    "n": "wall",
+    "label": "Wall (back)",
+    "shape": "flat",
+    "x": 0,
+    "y": 1.125,
+    "z": 0,
+    "yaw": 0,
+    "pitch": 0,
+    "roll": 0,
+    "w": 3.765,
+    "h": 2.25,
+    "bend": 90,
+    "trim": "",
+    "group": "wall"
+   },
+   {
+    "n": "wr",
+    "label": "Wall (right)",
+    "shape": "flat",
+    "x": 1.882,
+    "y": 1.125,
+    "z": 1.059,
+    "yaw": -90,
+    "pitch": 0,
+    "roll": 0,
+    "w": 2.118,
+    "h": 2.25,
+    "bend": 90,
+    "trim": "",
+    "group": "wall"
+   },
+   {
+    "n": "floor",
+    "label": "Floor",
+    "shape": "flat",
+    "x": 0,
+    "y": 0,
+    "z": 1.059,
+    "yaw": 0,
+    "pitch": -90,
+    "roll": 0,
+    "w": 3.765,
+    "h": 2.118,
+    "bend": 90,
+    "trim": "",
+    "group": null
+   }
+  ],
+  "master": "wall",
+  "basic": "halfcube",
+  "wallOuts": 1,
+  "kind": "custom",
+  "count": 3,
+  "angle": 0,
+  "align": "centre",
+  "dist": 1,
+  "scale": {},
+  "walls": 2,
+  "arc": 120,
+  "floor": true,
+  "ceiling": true
+ },
+ "sub": {
+  "wl": [
+   0,
+   0,
+   0.264717,
+   1
+  ],
+  "wall": [
+   0.264717,
+   0,
+   0.470566,
+   1
+  ],
+  "wr": [
+   0.735283,
+   0,
+   0.264717,
+   1
+  ]
+ },
+ "map": {},
+ "room": {
+  "W": 8,
+  "H": 4.5,
+  "D": 4.5
+ },
+ "eye": {
+  "x": 0,
+  "y": 1.35,
+  "z": 1.165
+ },
+ "layout": "span",
+ "screens": {
+  "wl": {
+   "key": "1600,0,640x360",
+   "label": "H9 output 1",
+   "left": 1600,
+   "top": 0,
+   "width": 640,
+   "height": 360,
+   "dpr": 1,
+   "primary": false,
+   "num": 0
+  },
+  "wall": {
+   "key": "1600,0,640x360",
+   "label": "H9 output 1",
+   "left": 1600,
+   "top": 0,
+   "width": 640,
+   "height": 360,
+   "dpr": 1,
+   "primary": false,
+   "num": 0
+  },
+  "wr": {
+   "key": "1600,0,640x360",
+   "label": "H9 output 1",
+   "left": 1600,
+   "top": 0,
+   "width": 640,
+   "height": 360,
+   "dpr": 1,
+   "primary": false,
+   "num": 0
+  },
+  "ceiling": {
+   "key": "2240,0,640x360",
+   "label": "H9 output 2",
+   "left": 2240,
+   "top": 0,
+   "width": 640,
+   "height": 360,
+   "dpr": 1,
+   "primary": false,
+   "num": 0
+  },
+  "floor": {
+   "key": "2880,0,640x360",
+   "label": "H9 output 3",
+   "left": 2880,
+   "top": 0,
+   "width": 640,
+   "height": 360,
+   "dpr": 1,
+   "primary": false,
+   "num": 0
+  }
+ },
+ "perf": "balanced",
+ "autoOpen": false,
+ "rot": {},
+ "flip": {},
+ "volume": 0.8,
+ "items": [],
+ "canvas": {
+  "layers": []
+ },
+ "roomManual": false,
+ "canvasMouse": "interact",
+ "showCues": false,
+ "showStats": false,
+ "cueLoop": false,
+ "cueSteps": 1,
+ "cueStep": 1,
+ "cueTrans": "fade",
+ "cueDur": 0.8,
+ "cueAuto": 0,
+ "updateAuto": false,
+ "lookMode": "capture",
+ "ytQuality": "hd2160"
+}
