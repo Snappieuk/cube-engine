@@ -770,6 +770,10 @@ function renderProps(force) {
     box.append(h('div', { class: 'row' }, h('label', {}, 'Format'),
       h('div', { class: 'chips' }, [['auto', 'Auto'], ['equi', '360 (2:1)'], ['eac', '360 (16:9)'], ['3d', '3D 360'], ['eac3d', '3D 360 (16:9)'], ['flat', 'Non-360']]
         .map(([k, t]) => h('button', { class: k === fmtv ? 'on' : '', onclick: () => updateLayer(l.id, F[k], true) }, t)))));
+    box.append(h('div', { class: 'row' }, h('label', {}, 'Resolution'),
+      h('div', { class: 'chips' }, [['', 'Auto'], ['hd720', '720p'], ['hd1080', '1080p'], ['hd1440', '1440p'], ['hd2160', '4K'], ['highres', '8K']]
+        .map(([k, t]) => h('button', { class: k === (l.ytQuality || '') ? 'on' : '', onclick: () => updateLayer(l.id, { ytQuality: k || undefined }, true) }, t)))),
+      h('p', { class: 'hint' }, 'The most this video may use. Auto follows YouTube quality in Settings. Lower it if this video stutters, or if it is shown small.'));
     if (l.as !== 'flat') box.append(seg('Rotate picture', [['auto', 'Auto'], ['0', '0°'], ['1', '90°'], ['2', '180°'], ['3', '270°']], l.rot === undefined ? 'auto' : String(l.rot),
       (v) => updateLayer(l.id, { rot: v === 'auto' ? undefined : +v }, true)),
     h('p', { class: 'hint' }, 'If the picture is on its side or upside down, turn it here. Auto turns YouTube\'s 3D cubemaps the right way.'));

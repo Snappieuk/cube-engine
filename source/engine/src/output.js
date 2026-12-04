@@ -39,6 +39,9 @@ const GROUP = +Q.get('group') || 0;
 const SPLIT = MASTER && Q.get('split') === '1';
 const LEAD = MASTER && Q.get('lead') !== '0';
 let cfg = mergeConfig({});
+// Goes up by one every time the settings change. Anything worked out from the settings remembers the number it was
+// worked out at, and works it out again only when the number has moved on.
+let settingsVersion = 0;
 const $ = (id) => document.getElementById(id);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const EYE = new THREE.Vector3();
@@ -63,7 +66,7 @@ const canvasCopier = MASTER ? createCanvasCopier(renderer.getContext()) : null;
 const copyChan = MASTER ? new BroadcastChannel('cube-engine-canvas-copy') : null;
 // how the canvas is keeping up, measured once a second for the Performance tab (the preview is not measured)
 const perfSampler = PREVIEW ? null : createPerfSampler(renderer.getContext());
-let perfSample = null, surroundDrawn = false, contextLosses = 0, videoFramesSeen = 0, videoDropsSeen = 0;
+let perfSample = null, contextLosses = 0, videoFramesSeen = 0, videoDropsSeen = 0;
 renderer.domElement.addEventListener('webglcontextlost', () => { contextLosses++; });
 renderer.setClearColor(0x000000, 1);
 renderer.autoClear = false;
@@ -229,7 +232,7 @@ const flatMat = new THREE.ShaderMaterial({
 });
 const flatQuad = new FullScreenQuad(flatMat);
 // curved or mapped screens: the 3D scene comes from a cubemap rendered at the viewer, looked up by direction
-// The 3D scene is drawn into a texture first and then put on the screen (cubeMat and sceneMat below). The texture
+// The 3D scene is drawn into a texture first and then put on the screen (sceneMat and sliceMat below). The texture
 // keeps the scene's light as it is. SCENE_TO_SCREEN then gives it the exposure curve and colours a screen shows,
 // so a model looks the same whichever way it reaches the screen. The 3D library only does this by itself when it
 // draws straight onto the canvas, so it is written out here and also works inside a mapped screen's flat picture.
@@ -239,26 +242,6 @@ const SCENE_TO_SCREEN = /* glsl */`
   // the texture holds colour already multiplied by how solid it is
   gl_FragColor = sRGBTransferOETF(vec4(ACESFilmicToneMapping(c.rgb / c.a), c.a));`;
 const sceneExposure = { value: 1 };   // shared by both materials below, set from the model's exposure every frame
-const cubeRT = new THREE.WebGLCubeRenderTarget(1024, { type: THREE.HalfFloatType, generateMipmaps: false, minFilter: THREE.LinearFilter });
-const cubeCam = new THREE.CubeCamera(0.05, 2000, cubeRT);
-const cubeMat = new THREE.ShaderMaterial({
-  uniforms: { ...surfUniforms(), uCube: { value: cubeRT.texture }, uEye: { value: new THREE.Vector3() }, toneMappingExposure: sceneExposure },
-  vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.0,1.0); }`,
-  fragmentShader: /* glsl */`
-  precision highp float;
-  uniform samplerCube uCube; uniform vec3 uEye;
-  varying vec2 vUv;
-  ${UNFOLD}
-  ${SCENE_TO_SCREEN_SETUP}
-  void main(){
-    vec2 st = stOf(vUv);
-    if(!stInside(st)) discard;
-    vec4 c = textureCube(uCube, normalize(posOf(st) - uEye));
-    ${SCENE_TO_SCREEN}
-  }`,
-  transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
-});
-const cubeQuad = new FullScreenQuad(cubeMat);
 // flat screens: the 3D scene is drawn for that screen with smoothed edges, then put on the canvas
 const sceneMat = new THREE.ShaderMaterial({
   uniforms: { uScene: { value: null }, toneMappingExposure: sceneExposure },
@@ -275,26 +258,119 @@ const sceneMat = new THREE.ShaderMaterial({
   transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
 });
 const sceneQuad = new FullScreenQuad(sceneMat);
-const sceneTargets = new Map();   // one per flat screen showing a 3D model, the size of that screen on the canvas
+const sceneTargets = new Map();   // the 3D scene as drawn for each flat screen, and for each slice of a curved one
 function sceneTargetFor(name, width, height) {
   let target = sceneTargets.get(name);
   if (target && (target.width !== width || target.height !== height)) { target.dispose(); target = null; }
   if (!target) { target = new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType, samples: MODEL_SAMPLES }); sceneTargets.set(name, target); }
   return target;
 }
-function freeSceneTargets() { for (const target of sceneTargets.values()) target.dispose(); sceneTargets.clear(); }
-// Draws the 3D scene for one flat screen, as its viewer sees it, onto the canvas area set for that screen.
-function drawSceneFlat(name, region, corners) {
-  const camera = surfCam(name), clearAlpha = renderer.getClearAlpha(), drawingTo = renderer.getRenderTarget();
-  surfaceCamera(camera, V(corners.pa), V(corners.pb), V(corners.pc), EYE);
-  renderer.setRenderTarget(sceneTargetFor(name, region.w, region.h));
+function freeSceneTargets() { for (const target of sceneTargets.values()) target.dispose(); sceneTargets.clear(); sceneDrawnOn.clear(); }
+// Draws the 3D scene into its texture `key`, as the viewer sees it through the flat window with corners pa (bottom
+// left), pb (bottom right) and pc (top left). Leaves the canvas, or the flat picture being drawn, as the place to draw.
+// A texture already drawn this frame is used again, which happens when two displays show parts of one screen.
+const sceneCamera = new THREE.PerspectiveCamera(), sceneDrawnOn = new Map();   // key -> the frame it was last drawn on
+function drawSceneThrough(key, width, height, pa, pb, pc) {
+  if (sceneDrawnOn.get(key) === fpsFrame && sceneTargets.has(key)) return sceneTargets.get(key).texture;
+  sceneDrawnOn.set(key, fpsFrame);
+  const clearAlpha = renderer.getClearAlpha(), drawingTo = renderer.getRenderTarget(), target = sceneTargetFor(key, width, height);
+  surfaceCamera(sceneCamera, pa, pb, pc, EYE);
+  renderer.setRenderTarget(target);
   renderer.setClearColor(0x000000, 0);
   renderer.clear();
-  renderer.render(scene, camera);
+  renderer.render(scene, sceneCamera);
   renderer.setClearColor(0x000000, clearAlpha);
-  renderer.setRenderTarget(drawingTo);   // back to the canvas, or to this screen's flat picture
-  sceneMat.uniforms.uScene.value = sceneTargets.get(name).texture;
+  renderer.setRenderTarget(drawingTo);
+  return target.texture;
+}
+// A flat screen is itself the window: one drawing, the size of the screen.
+function drawSceneFlat(name, region, corners) {
+  sceneMat.uniforms.uScene.value = drawSceneThrough(name, region.w, region.h, V(corners.pa), V(corners.pb), V(corners.pc));
   sceneQuad.render(renderer);
+}
+
+// ---- 3D models on a curved screen
+// A camera looks through a flat window, and one flat window cannot wrap round a curve. So a curved screen is covered
+// by a few flat windows side by side ("slices"), each facing its own part of the curve and only as tall as the
+// screen. The scene is drawn once through each, and every pixel of the screen reads from the slice that faces it.
+// Nothing is drawn that does not end up on the screen.
+const SLICE_MAX_ANGLE = Math.PI / 3;   // one slice covers at most 60 degrees of the curve, to keep its edges sharp
+const SLICE_OUTLINE_STEPS = 8;         // points checked along a slice's top and bottom edge to size its window
+const SLICE_MARGIN = 0.01;             // each window is drawn a little larger than needed, so neighbours meet cleanly
+const sliceMat = new THREE.ShaderMaterial({
+  uniforms: { ...surfUniforms(), uScene: { value: null }, uEye: { value: new THREE.Vector3() }, toneMappingExposure: sceneExposure,
+    uFrom: { value: 0 }, uTo: { value: 1 }, uWinO: { value: new THREE.Vector3() }, uWinU: { value: new THREE.Vector3() }, uWinV: { value: new THREE.Vector3() }, uWinN: { value: new THREE.Vector3() } },
+  vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.0,1.0); }`,
+  fragmentShader: /* glsl */`
+  precision highp float;
+  uniform sampler2D uScene; uniform vec3 uEye;
+  uniform float uFrom, uTo;                 // the part of the screen, across, that this slice faces
+  uniform vec3 uWinO, uWinU, uWinV, uWinN;  // the slice's window: a corner, its two sides (divided by their length squared) and its facing
+  varying vec2 vUv;
+  ${UNFOLD}
+  ${SCENE_TO_SCREEN_SETUP}
+  void main(){
+    vec2 st = stOf(vUv);
+    if(!stInside(st) || st.x < uFrom || st.x >= uTo) discard;
+    // where the line from the viewer to this point of the screen passes through the slice's window
+    vec3 ray = posOf(st) - uEye;
+    vec3 onWindow = uEye + ray * (dot(uWinO - uEye, uWinN) / dot(ray, uWinN)) - uWinO;
+    vec4 c = texture2D(uScene, vec2(dot(onWindow, uWinU), dot(onWindow, uWinV)));
+    ${SCENE_TO_SCREEN}
+  }`,
+  transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
+});
+const sliceQuad = new FullScreenQuad(sliceMat);
+// The window for the part of curved screen `geo` between `from` and `to` across (0 to 1): the smallest upright
+// rectangle, standing on the straight line between the part's two ends, that the viewer sees the whole part through.
+// Null when the viewer stands in the plane of that rectangle and cannot look through it.
+function sliceWindow(geo, from, to) {
+  const start = V(surfacePos(geo, from, 0)), end = V(surfacePos(geo, to, 0));
+  const up = new THREE.Vector3(0, 1, 0), along = end.clone().sub(start).setY(0).normalize();
+  const facing = new THREE.Vector3().crossVectors(along, up);
+  let left = Infinity, right = -Infinity, bottom = Infinity, top = -Infinity;
+  for (let i = 0; i <= SLICE_OUTLINE_STEPS; i++) for (const t of [0, 1]) {
+    const ray = V(surfacePos(geo, from + (to - from) * i / SLICE_OUTLINE_STEPS, t)).sub(EYE);
+    const reach = start.clone().sub(EYE).dot(facing) / ray.dot(facing);
+    if (!(reach > 0) || !Number.isFinite(reach)) return null;
+    const seen = EYE.clone().addScaledVector(ray, reach).sub(start);
+    left = Math.min(left, seen.dot(along)); right = Math.max(right, seen.dot(along));
+    bottom = Math.min(bottom, seen.y); top = Math.max(top, seen.y);
+  }
+  const marginX = (right - left) * SLICE_MARGIN, marginY = (top - bottom) * SLICE_MARGIN;
+  left -= marginX; right += marginX; bottom -= marginY; top += marginY;
+  const corner = (x, y) => start.clone().addScaledVector(along, x).addScaledVector(up, y);
+  // the camera must look at the window's front: if the viewer is behind it, the window is taken from its other side
+  const viewerInFront = EYE.clone().sub(start).dot(facing) > 0;
+  return viewerInFront ? { pa: corner(left, bottom), pb: corner(right, bottom), pc: corner(left, top) }
+    : { pa: corner(right, bottom), pb: corner(left, bottom), pc: corner(right, top) };
+}
+// Draws the 3D scene onto a curved screen, slice by slice, onto the area set for that screen.
+function drawSceneCurved(name, index, region, corners) {
+  const geo = rigOf(cfg).geo[name], u = sliceMat.uniforms;
+  const slices = Math.max(1, Math.ceil(Math.abs(geo.cyl.a1 - geo.cyl.a0) / SLICE_MAX_ANGLE));
+  // each slice is drawn at the screen's own sharpness: its share of the screen's pixels across, and all of them up
+  const quality = (PERF[cfg.perf] || PERF.balanced).wall, pixels = surfacePx(cfg, name);
+  const width = PREVIEW ? Math.ceil(region.w / slices) : Math.ceil(pixels[0] * quality / slices), height = PREVIEW ? region.h : Math.ceil(pixels[1] * quality);
+  // the part of the screen, across, that this display shows: slices outside it are not drawn
+  const ax = stAxes(PREVIEW ? NOROT() : cfg, name), ends = [ax.A[0], ax.A[0] + ax.B[0], ax.A[0] + ax.C[0], ax.A[0] + ax.B[0] + ax.C[0]];
+  const shownFrom = Math.min(...ends), shownTo = Math.max(...ends);
+  setSurfaceUniforms(u, name, index, corners);
+  u.uEye.value.copy(EYE);
+  for (let i = 0; i < slices; i++) {
+    const from = i / slices, to = (i + 1) / slices;
+    if (to <= shownFrom || from >= shownTo) continue;
+    const win = sliceWindow(geo, from, to);
+    if (!win) continue;
+    const across = win.pb.clone().sub(win.pa), upward = win.pc.clone().sub(win.pa);
+    u.uScene.value = drawSceneThrough(`${name}/${i}`, width, height, win.pa, win.pb, win.pc);
+    u.uFrom.value = from; u.uTo.value = i === slices - 1 ? 1.001 : to;
+    u.uWinO.value.copy(win.pa);
+    u.uWinU.value.copy(across).divideScalar(across.lengthSq());
+    u.uWinV.value.copy(upward).divideScalar(upward.lengthSq());
+    u.uWinN.value.crossVectors(across, upward).normalize();
+    sliceQuad.render(renderer);
+  }
 }
 // black where a mapped screen has no picture, or a floor or ceiling corner falls behind a curved wall
 const cutMat = new THREE.ShaderMaterial({
@@ -573,9 +649,7 @@ grid.material.transparent = true; grid.material.opacity = 0.35;
 roomGroup.add(groundShadow, stage);
 world.add(grid);
 
-// cameras: one off-axis camera per surface
-const surfCams = {};
-const surfCam = (n) => (surfCams[n] = surfCams[n] || new THREE.PerspectiveCamera());
+// a camera that looks through a flat window from where the viewer stands
 function surfaceCamera(cam, pa, pb, pc, pe, n = 0.03, f = 3000) {
   const vr = pb.clone().sub(pa).normalize(), vu = pc.clone().sub(pa).normalize();
   const vn = new THREE.Vector3().crossVectors(vr, vu).normalize();
@@ -766,11 +840,10 @@ async function startCue(m) {
 // Field of view for 360 layers: 100% is true perspective. Auto keeps true perspective when the screens surround the
 // viewer (a room), and on flatter setups (a desk, a single wall) fits about 70 degrees top to bottom on the main
 // screen, close to what YouTube's own player or the Igloo shows, so the picture does not look zoomed in.
-let surroundKey = '', surroundVal = false;
+let surroundAt = -1, surroundVal = false;
 function surrounds() {
-  const key = JSON.stringify([cfg.rig, cfg.eye]);
-  if (key === surroundKey) return surroundVal;
-  surroundKey = key;
+  if (surroundAt === settingsVersion) return surroundVal;
+  surroundAt = settingsVersion;
   // how far round the viewer the screens reach, from the left-most to the right-most edge
   const rg = rigOf(cfg), az = [];
   for (const n of rg.names) {
@@ -807,7 +880,8 @@ function coveredScreens(rect) {
 }
 function directSafe(d) {
   const ns = coveredScreens(directRect(d));
-  return ns.length > 0 && ns.every((n) => !complexSurface(n) && !(((cfg.rot && cfg.rot[n]) || 0) % 360) && !(cfg.flip && cfg.flip[n]));
+  // a page shown as itself cannot be bent, turned or flipped, so the screens under it must be flat, unmapped and upright
+  return ns.length > 0 && ns.every((n) => !curvedSurface(n) && !pinsOf(cfg, n) && !(((cfg.rot && cfg.rot[n]) || 0) % 360) && !(cfg.flip && cfg.flip[n]));
 }
 // A web layer is an ordinary page, or a 360 game (an Igloo-style page). A 360 game is played as a flat game in its
 // own desktop mode, or as 360 wrapped round the room. Auto: 360 when the screens surround the viewer, else flat.
@@ -1242,7 +1316,7 @@ let cullGen = 1;
 const bandCache = new Map();
 function panoBand(d) {
   const zoom = fovK(d), yaw = (d.yaw || 0) * Math.PI / 180, pitch = (d.pitch || 0) * Math.PI / 180;
-  const key = JSON.stringify([cfg.rig, cfg.eye, cfg.sub, zoom, yaw, pitch]);
+  const key = `${settingsVersion}:${zoom}:${yaw}:${pitch}`;
   if (bandCache.has(key)) return bandCache.get(key);
   const rg = rigOf(cfg), lons = [];
   let la0 = 9, la1 = -9;
@@ -1556,7 +1630,7 @@ async function createYouTube(d, r) {
   if (r.dead) return;
   ytStyle(f);
   ytUse(r, v);
-  ytQuality(r);
+  ytQuality(r, d);
   r.yt.poll = setInterval(() => ytPoll(d.id), 500);
   r.loaded = true;
 }
@@ -1621,13 +1695,14 @@ function ytDetect(r) {
   if (D.unsure >= 8 && D.eac + D.equi < 3) return { proj: 'eac' };   // no clear answer: most YouTube 360 streams are cubemaps
   return verdict();
 }
-function ytQuality(r) {
+function ytQuality(r, d) {
   const p = ytPlayer(r);
   try {
-    // YouTube picks a stream for the player's size and the connection. Ask for the best one up to the chosen
-    // limit (Setup > Performance), and again whenever it drops. 8K is too heavy for most PCs to play smoothly.
+    // YouTube picks a stream for the player's size and the connection. Ask for the best one up to the limit, and
+    // again whenever it drops. The limit is the layer's own Resolution if it has one, otherwise YouTube quality in
+    // Settings. 8K is too heavy for most PCs to play smoothly.
     const ORDER = ['highres', 'hd2880', 'hd2160', 'hd1440', 'hd1080', 'hd720', 'large', 'medium', 'small', 'tiny'];
-    const cap = ORDER.indexOf(cfg.ytQuality || 'hd2160');
+    const cap = ORDER.indexOf(d.ytQuality || cfg.ytQuality || 'hd2160');
     const lv = p && p.getAvailableQualityLevels && p.getAvailableQualityLevels().filter((q) => ORDER.indexOf(q) >= cap);
     if (!lv || !lv.length) return;
     const want = lv.sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b))[0];
@@ -1650,7 +1725,7 @@ function ytPoll(id) {
   const asp = r.video && r.video.videoWidth ? r.video.videoWidth / r.video.videoHeight : r.aspect;
   const title = ((p && p.getVideoData && p.getVideoData() || {}).title) || '';
   const changed = ad !== r.yt.ad || Math.abs(asp - r.aspect) > 0.01 || title !== r.yt.title;
-  if ((ad !== r.yt.ad && !ad) || (!ad && (r.yt.qn = (r.yt.qn || 0) + 1) % 6 === 0)) ytQuality(r);
+  if ((ad !== r.yt.ad && !ad) || (!ad && (r.yt.qn = (r.yt.qn || 0) + 1) % 6 === 0)) ytQuality(r, d);
   r.yt.ad = ad; r.aspect = asp; r.yt.title = title;
   if (!ad && r.video && !r.video.paused) {
     const pj = ytDetect(r);
@@ -2389,7 +2464,7 @@ function postStatus() {
 function setConfig(c) {
   const geo = () => JSON.stringify({ r: cfg.room, g: cfg.rig, u: cfg.sub, e: cfg.eye, l: cfg.layout, ro: cfg.rot, f: cfg.flip, s: cfg.screens, p: cfg.perf });
   const before = geo();
-  cfg = mergeConfig(c);
+  cfg = mergeConfig(c); settingsVersion++;
   computeLayout();
   for (const r of rt.values()) if (r.video && MASTER) r.video.volume = cfg.volume;
   if (MASTER && before !== geo()) for (const d of defs) { const r = rt.get(d.id); if (d.type === 'cube' && r && r.iframe) r.iframe.src = cubeSrc(d); }
@@ -2711,7 +2786,7 @@ function mapHit(x, y) {
   }
   return null;
 }
-function mapSave(n) { chan.postMessage({ t: 'mapEdit', name: n, map: JSON.parse(JSON.stringify(cfg.map[n] || {})) }); }
+function mapSave(n) { settingsVersion++; chan.postMessage({ t: 'mapEdit', name: n, map: JSON.parse(JSON.stringify(cfg.map[n] || {})) }); }
 if (MASTER) {
   const cap = { capture: true };
   addEventListener('pointerdown', (e) => {
@@ -2753,6 +2828,7 @@ if (MASTER) {
     const R = v.rect, p = [clamp((e.clientX - R.x) / R.w, -0.25, 1.25), clamp((e.clientY - R.y) / R.h, -0.25, 1.25)];
     const m = mapOf(g.n);
     if (g.mask) m.mask[g.i] = [clamp(p[0], 0, 1), clamp(p[1], 0, 1)]; else moveMapHandle(m, g.i, p);
+    settingsVersion++;
     drawOverlay(); dirty = true;
   }, cap);
   addEventListener('pointerup', (e) => {
@@ -2764,6 +2840,7 @@ if (MASTER) {
 }
 
 // ============================================================ render loop (only draws when something changed)
+let shadowDrawnFor = '';   // what the shadow was last worked out for (see the frame loop)
 let fpsFrame = 0, fpsAcc = 0, fpsN = 0, last = performance.now(), statusAcc = 0, beat = 0, overlayKey = '';
 function setSurfaceUniforms(u, n, i, c) {
   if (u.uPa) { u.uPa.value.fromArray(c.pa); u.uPb.value.fromArray(c.pb); u.uPc.value.fromArray(c.pc); }
@@ -2791,7 +2868,7 @@ const warpMat = new THREE.ShaderMaterial({
   depthTest: false, depthWrite: false,
 });
 const warpCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);   // not used by the material, which places the grid itself
-const flatPictures = new Map();   // screen name -> { target, mesh, shape }
+const flatPictures = new Map();   // screen name -> { target, mesh, shapedAt: the settings version its grid was shaped at }
 function warpGrid() {
   const points = WARP_STEPS + 1, uv = new Float32Array(points * points * 2), index = [];
   for (let row = 0; row < points; row++) for (let col = 0; col < points; col++) uv.set([col / WARP_STEPS, row / WARP_STEPS], (row * points + col) * 2);
@@ -2820,12 +2897,11 @@ function flatPictureFor(name, width, height, pins, bows) {
   if (!picture) {
     const mesh = new THREE.Mesh(warpGrid(), warpMat);
     mesh.frustumCulled = false;
-    picture = { target: new THREE.WebGLRenderTarget(width, height, { depthBuffer: false }), mesh, shape: '' };
+    picture = { target: new THREE.WebGLRenderTarget(width, height, { depthBuffer: false }), mesh, shapedAt: -1 };
     flatPictures.set(name, picture);
   }
   if (picture.target.width !== width || picture.target.height !== height) picture.target.setSize(width, height);
-  const shape = JSON.stringify([pins, bows]);
-  if (shape !== picture.shape) { shapeWarpGrid(picture.mesh.geometry, pins, bows); picture.shape = shape; }
+  if (picture.shapedAt !== settingsVersion) { shapeWarpGrid(picture.mesh.geometry, pins, bows); picture.shapedAt = settingsVersion; }
   return picture;
 }
 function freeFlatPicturesExcept(namesInUse) {
@@ -2834,46 +2910,8 @@ function freeFlatPicturesExcept(namesInUse) {
     picture.target.dispose(); picture.mesh.geometry.dispose(); flatPictures.delete(name);
   }
 }
-// curved screens show 3D models through the surround picture (the cubemap). Flat screens draw them directly.
-function complexSurface(n) { return rigOf(cfg).geo[n].shape === 'cyl'; }
-let cubeFrame = -1, cubeSizeKey = '', cubeSizeVal = 1024;
-// Each cube face covers 90°. Make it as sharp as the sharpest curved or mapped screen: its pixels per degree times 90.
-function cubeSize() {
-  const key = JSON.stringify([cfg.rig, cfg.screens, cfg.sub, cfg.perf, cfg.map, cfg.eye]);
-  if (key === cubeSizeKey) return cubeSizeVal;
-  cubeSizeKey = key;
-  const P = PERF[cfg.perf] || PERF.balanced, rg = rigOf(cfg), eye = eyeOf(cfg);
-  let need = 1024;
-  for (const n of rg.names) {
-    if (!complexSurface(n)) continue;
-    const g = rg.geo[n], px = surfacePx(cfg, n), sub = (cfg.sub && cfg.sub[n]) || [0, 0, 1, 1];
-    const wpx = px[0] * sub[2] * P.wall;
-    const dir = (p) => { const v = [p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]], l = Math.hypot(...v) || 1; return v.map((c) => c / l); };
-    const a = dir(surfacePos(g, 0, 0.5)), m = dir(surfacePos(g, 0.5, 0.5)), b = dir(surfacePos(g, 1, 0.5));
-    const ang = (p, q) => Math.acos(Math.max(-1, Math.min(1, p[0] * q[0] + p[1] * q[1] + p[2] * q[2])));
-    const deg = (ang(a, m) + ang(m, b)) * 180 / Math.PI;
-    if (deg > 1) need = Math.max(need, wpx / deg * 90);
-  }
-  const cap = Math.min(renderer.capabilities.maxCubemapSize || 4096, P.wall >= 1 ? 4096 : P.wall >= 0.75 ? 3072 : 2048);
-  cubeSizeVal = Math.min(cap, Math.ceil(need / 256) * 256);
-  return cubeSizeVal;
-}
-function updateCube(frameNo) {
-  if (cubeFrame === frameNo) return;
-  cubeFrame = frameNo;
-  surroundDrawn = true;
-  const size = cubeSize();
-  if (cubeRT.width !== size) cubeRT.setSize(size, size);
-  const sc = renderer.getScissorTest(), drawingTo = renderer.getRenderTarget();
-  renderer.setScissorTest(false);
-  const cc = renderer.getClearAlpha();
-  renderer.setClearColor(0x000000, 0);
-  cubeCam.position.copy(EYE);
-  cubeCam.update(renderer, scene);
-  renderer.setClearColor(0x000000, cc);
-  renderer.setScissorTest(sc);
-  renderer.setRenderTarget(drawingTo);   // back to the canvas, or to the flat picture of the screen being drawn
-}
+// a curved screen (part of a cylinder), as against a flat one
+function curvedSurface(n) { return rigOf(cfg).geo[n].shape === 'cyl'; }
 // new video frames, as each playing video gets them
 let videoFresh = false, lastVideoDraw = 0, lastPvDraw = 0, dirtyLater = false;
 function hookVideo(v) {
@@ -2939,7 +2977,7 @@ function frame(now) {
   if (MASTER) { $('stage').style.visibility = cubeShowing ? 'hidden' : 'visible'; $('world').style.visibility = cubeShowing ? 'visible' : 'hidden'; }
   else $('stage').style.visibility = showFeed ? 'hidden' : 'visible';
 
-  const okey = JSON.stringify([testOn, defs.some((d) => d.visible !== false), innerWidth, innerHeight, cfg.room, cfg.rig, cfg.rot, cfg.flip, cfg.map, cfg.sub, mapping.on, mapping.tool, mapping.focus, mapping.key, mapping.wizard]);
+  const okey = [testOn, defs.some((d) => d.visible !== false), innerWidth, innerHeight, settingsVersion, mapping.on, mapping.tool, (mapping.focus || []).join('+'), mapping.key, mapping.wizard].join('|');
   if (okey !== overlayKey) { overlayKey = okey; drawOverlay(); }
 
   if ((cubeShowing && !mirroring) || (!animating && !dirty)) { tick(dt); return; }
@@ -2975,7 +3013,12 @@ function frame(now) {
     if (showcase) { stage.scale.setScalar(mo.size * 1.6); stage.position.set(model.r.pivot.position.x, 0.002, model.r.pivot.position.z); }
     grid.visible = mo.ground && !showcase;
   } else { groundShadow.visible = false; stage.visible = false; grid.visible = false; scene.environment = null; }
-  renderer.shadowMap.needsUpdate = !!model && sun.castShadow;
+  // The shadow is worked out again only when something that casts or shapes it has changed: the model's position
+  // and turn, a moving part of an animated model, the light, or the shadow settings.
+  if (model) scene.updateMatrixWorld();   // so the model's place this frame can be compared with the last
+  const shadowNow = model && sun.castShadow ? [model.d.id, model.r.mixer ? fpsFrame : 0, ...model.r.obj.matrixWorld.elements, ...sun.position.toArray(), sun.shadow.camera.right, sun.shadow.mapSize.x].join(',') : '';
+  renderer.shadowMap.needsUpdate = shadowNow !== '' && shadowNow !== shadowDrawnFor;
+  shadowDrawnFor = shadowNow;
   if (!model && sceneTargets.size) freeSceneTargets();
 
   // ---- draw in layer order: flat layers below the 3D content, then the 3D scene, then flat layers above it
@@ -3009,7 +3052,7 @@ function frame(now) {
     wholeArea.set(box.x, boxHeight - (box.y + box.h), box.w, box.h);
     renderer.clear();
     const drawScreen = () => {
-    const cutIt = () => { if (complexSurface(n) || rigOf(cfg).geo[n].cut) { setSurfaceUniforms(cutMat.uniforms, n, i, c); cutQuad.render(renderer); } };
+    const cutIt = () => { if (curvedSurface(n) || rigOf(cfg).geo[n].cut) { setSurfaceUniforms(cutMat.uniforms, n, i, c); cutQuad.render(renderer); } };
     if (PREVIEW && !mapping.on && mirrorVideo() && drawMirror(n)) { cutIt(); return; }
     if (testOn || empty) {
       setSurfaceUniforms(baseMat.uniforms, n, i, c);
@@ -3060,11 +3103,8 @@ function frame(now) {
       overs.forEach(drawOver);
     } else {
       if (skyShows) drawSky();
-      if (complexSurface(n)) {
-        updateCube(fpsFrame);
-        setSurfaceUniforms(cubeMat.uniforms, n, i, c); cubeMat.uniforms.uEye.value.copy(EYE);
-        cubeQuad.render(renderer);
-      } else drawSceneFlat(n, r, c);
+      if (curvedSurface(n)) drawSceneCurved(n, i, box, c);
+      else drawSceneFlat(n, box, c);
       renderer.shadowMap.needsUpdate = false;
       overs.filter((o) => roomText(o.d)).forEach(drawOver);
     }
@@ -3145,9 +3185,8 @@ function takePerfSample() {
   const sample = perfSampler && perfSampler.take(performance.now());
   if (!sample) return;
   const video = videoDropsSinceLast();
-  perfSample = { ...sample, showing: showingSummary(), surround: surroundDrawn ? cubeSizeVal : 0, lost: contextLosses,
+  perfSample = { ...sample, showing: showingSummary(), lost: contextLosses,
     videoFrames: video.frames, videoDrops: video.drops, memory: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null };
-  surroundDrawn = false;
 }
 // True while a web page or a game is shown as its own page on top of the canvas. That part is not in the canvas
 // picture, so the small copy does not have it and the control panel captures the window to show it.

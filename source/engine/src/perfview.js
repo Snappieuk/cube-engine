@@ -114,7 +114,7 @@ function reportText(log, status, graphics, versions) {
   if (status) lines.push(`Drawn by: ${status.gpu}`, `Canvas: ${(status.render || []).join('×')} drawn into a ${(status.outRes || []).join('×')} window, ${status.windows} window(s), ${QUALITY_NAMES[status.perf] || status.perf} quality`);
   for (const [label, value] of cardLines(graphics)) lines.push(`${label}: ${value}`);
   lines.push('', COLUMNS.map(([name]) => name).join(' | '));
-  for (const row of log.rows) lines.push(row.kind === 'note' ? `${clock(row.at)} | ${row.warn ? '! ' : ''}${row.text}` : COLUMNS.map(([, value]) => value(row)).join(' | ') + (row.surround ? ` | surround ${row.surround}` : ''));
+  for (const row of log.rows) lines.push(row.kind === 'note' ? `${clock(row.at)} | ${row.warn ? '! ' : ''}${row.text}` : COLUMNS.map(([, value]) => value(row)).join(' | '));
   return lines.join('\n');
 }
 

@@ -1,10 +1,10 @@
 {
   "engine": {
-    "version": "1.8.1",
-    "file": "engine/1.8.1.tar.gz",
-    "sha256": "d01fb2ae35bc8cd664ea349f4105d4675f2a1ff00f8c04448e3525023989ad37",
+    "version": "1.8.2",
+    "file": "engine/1.8.2.tar.gz",
+    "sha256": "19961c44f2fee66e2ac237e147e4bd1746484ff34b72c8cad0cf57dd9a587ef4",
     "minShell": "1.1.0",
-    "size": 2014506
+    "size": 2015245
   },
   "shell": {
     "version": "1.4.4",
@@ -12,6 +12,6 @@
     "sha256": "4a7513ab974d304d95197032d071f129f67b14ea201ebe65dcd799107713d48a",
     "size": 39720
   },
-  "published": "2026-12-04T22:52:32.079Z",
-  "notes": "Faster mapped screens: a mapped screen is now drawn flat and its finished picture is bent into shape once, in place of working out the mapping for every pixel of every layer. 3D models on a mapped flat screen are drawn once and sharp, not through the six-sided surround picture."
+  "published": "2026-12-04T23:14:01.868Z",
+  "notes": "3D models on a curved wall are now drawn only where the wall is, in a few flat views, in place of six pictures all round the viewer. Shadows are only worked out again when the model or light moves. YouTube layers have their own Resolution setting. Fixes web pages not following a mapped screen's shape since 1.8.1."
 }
