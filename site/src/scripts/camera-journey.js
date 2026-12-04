@@ -19,16 +19,16 @@ import { mix, mixPoints, easeInOut, clamp } from './matrix.js';
 
 const POSES = [
   null, // the hero
-  { name: 'back wall', inside: 1, yaw: 0, pitch: 0, fov: 88, fold: 1, dim: 0.34, sway: 0.25 },
-  { name: 'ceiling', inside: 1, yaw: 0.2, pitch: 0.8, fov: 96, fold: 1, dim: 0.3, sway: 0.2 },
-  { name: 'left wall', inside: 1, yaw: 0.95, pitch: 0.05, fov: 100, fold: 1, dim: 0.28, sway: 0.15 },
-  { name: 'unfolded', inside: 0, yaw: -0.25, pitch: 0.1, distance: 6.2, fov: 40, fold: 0, shift: [-0.35, 0], dim: 0.42, sway: 0.25 },
-  { name: 'from above', inside: 0, yaw: 0.6, pitch: 1.15, distance: 5, fov: 40, fold: 1, dim: 0.34, sway: 0.3 },
-  { name: 'floor', inside: 1, yaw: -0.5, pitch: -0.75, fov: 96, fold: 1, dim: 0.32, sway: 0.2 },
-  { name: 'far away', inside: 0, yaw: -1.05, pitch: 0.32, distance: 10, fov: 38, fold: 0.55, dim: 0.55, sway: 0.4 },
-  { name: 'low corner', inside: 0, yaw: 1.15, pitch: -0.12, distance: 3.4, fov: 52, fold: 1, dim: 0.4, sway: 0.2 },
-  { name: 'flat, from below', inside: 0, yaw: 0.15, pitch: -0.35, distance: 7, fov: 40, fold: 0, dim: 0.38, sway: 0.25 },
-  { name: 'front', inside: 0, yaw: 0.35, pitch: 0.16, distance: 4.4, fov: 40, fold: 1, shift: [0, 0.32], dim: 0.6, sway: 0.5 },
+  { name: 'back wall', inside: 1, yaw: 0, pitch: 0, fov: 88, fold: 1, dim: 0.27, sway: 0.12 },
+  { name: 'ceiling', inside: 1, yaw: 0.2, pitch: 0.8, fov: 96, fold: 1, dim: 0.24, sway: 0.1 },
+  { name: 'left wall', inside: 1, yaw: 0.95, pitch: 0.05, fov: 100, fold: 1, dim: 0.22, sway: 0.07 },
+  { name: 'unfolded', inside: 0, yaw: -0.25, pitch: 0.1, distance: 6.2, fov: 40, fold: 0, shift: [-0.35, 0], dim: 0.34, sway: 0.12 },
+  { name: 'from above', inside: 0, yaw: 0.6, pitch: 1.15, distance: 5, fov: 40, fold: 1, dim: 0.27, sway: 0.15 },
+  { name: 'floor', inside: 1, yaw: -0.5, pitch: -0.75, fov: 96, fold: 1, dim: 0.26, sway: 0.1 },
+  { name: 'far away', inside: 0, yaw: -1.05, pitch: 0.32, distance: 10, fov: 38, fold: 0.55, dim: 0.44, sway: 0.2 },
+  { name: 'low corner', inside: 0, yaw: 1.15, pitch: -0.12, distance: 3.4, fov: 52, fold: 1, dim: 0.32, sway: 0.1 },
+  { name: 'flat, from below', inside: 0, yaw: 0.15, pitch: -0.35, distance: 7, fov: 40, fold: 0, dim: 0.3, sway: 0.12 },
+  { name: 'front', inside: 0, yaw: 0.35, pitch: 0.16, distance: 4.4, fov: 40, fold: 1, shift: [0, 0.32], dim: 0.48, sway: 0.25 },
 ];
 
 const ROOM_CENTRE = [0, ROOM.height / 2, ROOM.depth / 2];

@@ -1,18 +1,15 @@
 // The wireframe corridor behind the home page's stations, drawn in thin lines on a 2D canvas.
 //
-// Every station has a frame hanging in space, one behind another down a long corridor. The frame of the station
-// in front of you sits just inside the edge of the window. The next ones show small in the distance, so you can
-// see where the page goes next without any of their text showing through. Rails join the frames' corners and a
-// grid runs along the corridor floor. Scrolling flies the camera down the corridor, and loose specks of light
-// stretch into streaks the faster you go.
+// Every station has a frame hanging in space, one behind another down a corridor, with rails joining their
+// corners and specks of light that stretch into streaks the faster you go. It only shows while you are moving
+// between stations and fades away as a station settles, so the page is calm while you read.
 
 import { clamp, mix } from './matrix.js';
 
 const LINE = '235, 235, 235';
 const ACCENT = '224, 184, 74';
-const FRAMES_AHEAD = 4; // how many frames are drawn in front of the camera
-const SPECKS = 260;
-const FLOOR_DIVISIONS = 6; // grid lines across the floor between two frames
+const FRAMES_AHEAD = 2; // how many frames are drawn in front of the camera
+const SPECKS = 120;
 const STREAK_LENGTH = 0.9; // how long a speck's streak is for each station per second of speed
 
 /**
@@ -36,6 +33,7 @@ export function createDepthField(canvas, stationCount) {
     size: mix(0.6, 1.6, random(i, 4)),
   }));
   const view = { context: canvas.getContext('2d'), width: 0, height: 0, pixelRatio: 1 };
+  let shown = 0; // how strongly the corridor shows, following the speed of the flight
 
   function fit() {
     view.pixelRatio = Math.min(2, window.devicePixelRatio || 1);
@@ -52,8 +50,13 @@ export function createDepthField(canvas, stationCount) {
       if (canvas.clientWidth !== view.width || canvas.clientHeight !== view.height) fit();
       view.context.setTransform(view.pixelRatio, 0, 0, view.pixelRatio, 0, 0);
       view.context.clearRect(0, 0, view.width, view.height);
+      const goal = clamp(Math.abs(speed) * 0.9, 0, 1);
+      shown = mix(shown, goal, goal > shown ? 0.08 : 0.15);
+      if (shown < 0.02) return;
+      view.context.globalAlpha = shown;
       drawSpecks(view, specks, cameraAt, speed, seconds);
       drawCorridor(view, stationCount, cameraAt);
+      view.context.globalAlpha = 1;
     },
   };
 }
@@ -130,26 +133,11 @@ function drawCorridor(view, stationCount, cameraAt) {
   for (let index = first; index <= last; index++) {
     const corners = drawFrame(view, index, cameraAt);
     if (previous && previous.every(Boolean) && corners.every(Boolean)) {
-      // rails from each corner to the same corner of the next frame, and the floor grid between them
+      // rails from each corner to the same corner of the next frame
       const alpha = fadeWithDepth(index - 0.5 - cameraAt) * 0.16;
       for (let i = 0; i < 4; i++) line(view, previous[i], corners[i], { alpha });
-      drawFloor(view, index - 1, cameraAt, alpha);
     }
     previous = corners;
-  }
-}
-
-/** Lines across the corridor floor between frame `index` and the next one. */
-function drawFloor(view, index, cameraAt, alpha) {
-  const from = framePlacement(index);
-  const to = framePlacement(index + 1);
-  for (let step = 1; step < FLOOR_DIVISIONS; step++) {
-    const along = step / FLOOR_DIVISIONS;
-    const placement = { roll: mix(from.roll, to.roll, along), x: mix(from.x, to.x, along), y: mix(from.y, to.y, along) };
-    const ends = [-1, 1].map((side) =>
-      project(view, ...turnedPoint(placement, side * FRAME_SIZE[0], -FRAME_SIZE[1]), index + along - cameraAt),
-    );
-    line(view, ends[0], ends[1], { alpha: alpha * 0.8 });
   }
 }
 

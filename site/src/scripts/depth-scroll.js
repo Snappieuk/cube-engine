@@ -26,13 +26,13 @@ const FIT_MARGIN = 64; // pixels kept clear above and below a station when it is
  * its transform and the point it turns about.
  */
 const MOVES = {
-  fly: (a) => ({ transform: `translate3d(0, 0, ${-a * 1600}px)` }),
-  tilt: (a) => ({ transform: `translate3d(0, ${a * 120}px, ${-a * 500}px) rotateX(${a * 72}deg)`, origin: '50% 100%' }),
-  drop: (a) => ({ transform: `translate3d(0, ${-a * 160}px, ${-a * 500}px) rotateX(${-a * 72}deg)`, origin: '50% 0%' }),
-  'swing-left': (a) => ({ transform: `translate3d(${-a * 200}px, 0, ${-a * 600}px) rotateY(${-a * 78}deg)`, origin: '0% 50%' }),
-  'swing-right': (a) => ({ transform: `translate3d(${a * 200}px, 0, ${-a * 600}px) rotateY(${a * 78}deg)`, origin: '100% 50%' }),
-  spin: (a) => ({ transform: `translate3d(0, 0, ${-a * 1800}px) rotateZ(${a * 32}deg)` }),
-  zoom: (a) => ({ transform: `translate3d(0, 0, ${-a * 3200}px)` }),
+  fly: (a) => ({ transform: `translate3d(0, 0, ${-a * 500}px)` }),
+  tilt: (a) => ({ transform: `translate3d(0, ${a * 50}px, ${-a * 220}px) rotateX(${a * 26}deg)`, origin: '50% 100%' }),
+  drop: (a) => ({ transform: `translate3d(0, ${-a * 50}px, ${-a * 220}px) rotateX(${-a * 26}deg)`, origin: '50% 0%' }),
+  'swing-left': (a) => ({ transform: `translate3d(${-a * 80}px, 0, ${-a * 220}px) rotateY(${-a * 28}deg)`, origin: '0% 50%' }),
+  'swing-right': (a) => ({ transform: `translate3d(${a * 80}px, 0, ${-a * 220}px) rotateY(${a * 28}deg)`, origin: '100% 50%' }),
+  spin: (a) => ({ transform: `translate3d(0, 0, ${-a * 500}px) rotateZ(${a * 8}deg)` }),
+  zoom: (a) => ({ transform: `translate3d(0, 0, ${-a * 700}px)` }),
 };
 
 let depthMode = false;
@@ -44,19 +44,18 @@ function placeStation(station, distance) {
   let transform;
   let opacity;
   if (distance >= 0) {
-    // arriving: invisible while it is a whole station away, so the text of the next station never shows
-    // through the one you are reading, then fading up as it comes in
+    // arriving: invisible until the station before has gone, so two stations never show over each other
     const a = easeInOut(clamp(distance, 0, 1));
     const arriving = (MOVES[move] ?? MOVES.fly)(a);
     transform = arriving.transform;
     station.element.style.transformOrigin = arriving.origin ?? '50% 50%';
-    opacity = clamp(1.12 - distance * 1.25, 0, 1);
+    opacity = clamp((0.65 - distance) / 0.5, 0, 1);
   } else {
     // passing: rushes at the camera and is gone
     const b = clamp(-distance, 0, 1);
-    transform = `translate3d(0, ${b * 40}px, ${b * 900}px)`;
+    transform = `translate3d(0, ${b * 20}px, ${b * 300}px)`;
     station.element.style.transformOrigin = '50% 50%';
-    opacity = clamp(1 - b * 1.8, 0, 1);
+    opacity = clamp(1 - b * 3, 0, 1);
   }
   station.element.style.transform = `${transform} scale(${fit})`;
   station.element.style.opacity = opacity.toFixed(3);
@@ -70,13 +69,13 @@ function placeStation(station, distance) {
 function placeParts({ layers, cascades, scatters }, distance) {
   const spread = clamp(Math.abs(distance), 0, 1);
   for (const element of layers) {
-    element.style.transform = `translateZ(${Number(element.dataset.layer) * spread * 1.6}px)`;
+    element.style.transform = `translateZ(${Number(element.dataset.layer) * spread * 0.5}px)`;
   }
   for (const items of cascades) {
     // later items lag behind, so the list builds up one item after another
     items.forEach((item, i) => {
-      const lag = clamp(spread * (1 + i * 0.22), 0, 1);
-      item.style.transform = `translate3d(0, ${lag * 30}px, ${-lag * 700}px) rotateX(${lag * 24}deg)`;
+      const lag = clamp(spread * (1 + i * 0.12), 0, 1);
+      item.style.transform = `translate3d(0, ${lag * 16}px, ${-lag * 220}px) rotateX(${lag * 8}deg)`;
       item.style.opacity = (1 - lag).toFixed(3);
     });
   }
@@ -117,10 +116,10 @@ function readStation(element, index) {
     scatters: [...element.querySelectorAll('[data-scatter]')].map((grid) =>
       [...grid.children].map((tile, i) => ({
         element: tile,
-        x: (random(i, 1) - 0.5) * 1400,
-        y: (random(i, 2) - 0.5) * 700,
-        z: mix(-1800, 400, random(i, 3)),
-        turn: (random(i, 4) - 0.5) * 90,
+        x: (random(i, 1) - 0.5) * 500,
+        y: (random(i, 2) - 0.5) * 260,
+        z: mix(-600, 150, random(i, 3)),
+        turn: (random(i, 4) - 0.5) * 30,
       })),
     ),
     headings: [...element.querySelectorAll('h2, .section-head .label, .split-text .label')],
