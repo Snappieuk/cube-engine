@@ -542,25 +542,6 @@ function edgeOffset(bows, t, k) {
   const p0 = at(i - 1), p1 = at(i), p2 = at(i + 1), p3 = at(i + 2);
   return 0.5 * (2 * p1 + (p2 - p0) * f + (2 * p0 - 5 * p1 + 4 * p2 - p3) * f * f + (3 * p1 - p0 - 3 * p2 + p3) * f * f * f);
 }
-// The same curves as numbers the canvas shader can add up quickly. Each edge is cut into BOW_POINTS + 1 pieces, and
-// on each piece the offset is c0 + c1 f + c2 f² + c3 f³, with f running 0 to 1 along the piece. Returns the four
-// [x, y] values of every piece, edge after edge.
-export function edgeCurvePieces(bows) {
-  const out = [];
-  for (const edge of bows) {
-    const count = edge.length;
-    const at = (j, k) => (j < 0 ? -edge[0][k] : j === 0 || j === count + 1 ? 0 : j > count + 1 ? -edge[count - 1][k] : edge[j - 1][k]);
-    for (let i = 0; i <= count; i++) {
-      const piece = [[0, 0], [0, 0], [0, 0], [0, 0]];
-      for (const k of [0, 1]) {
-        const p0 = at(i - 1, k), p1 = at(i, k), p2 = at(i + 1, k), p3 = at(i + 2, k);
-        piece[0][k] = p1; piece[1][k] = 0.5 * (p2 - p0); piece[2][k] = 0.5 * (2 * p0 - 5 * p1 + 4 * p2 - p3); piece[3][k] = 0.5 * (3 * p1 - p0 - 3 * p2 + p3);
-      }
-      out.push(...piece);
-    }
-  }
-  return out;
-}
 // The point of the patch at (u, v): u runs across from the left edge, v runs from the bottom edge to the top.
 // It works the same whichever way up the pins and bows are given, as long as both agree.
 export function patchPoint(pins, bows, u, v) {

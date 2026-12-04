@@ -20,7 +20,7 @@ import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { mergeConfig, eyeOf, cornersFor, buildParams, contentUrl, stackLayout, tiledLayout,
   drawSurfaceLabels, canvasDims, MODEL_DEFAULTS, PERF, panoCoverage, resolveProj, presets,
-  rigOf, rigNames, rigMaster, surfacePx, surfacePos, buildsFit, withBackWall, surfaceCanvas, stAxes, stAt, pinsOf, bowsOf, BOW_POINTS, edgeCurvePieces, patchPoint, mapHandles, moveMapHandle, patchOutline, surfLabel, roomTextCovers, roomTextMoved } from './shared.js';
+  rigOf, rigNames, rigMaster, surfacePx, surfacePos, buildsFit, withBackWall, surfaceCanvas, stAxes, stAt, pinsOf, bowsOf, patchPoint, mapHandles, moveMapHandle, patchOutline, surfLabel, roomTextCovers, roomTextMoved } from './shared.js';
 
 const chan = new BroadcastChannel('cube-engine');
 const Q = new URLSearchParams(location.search);
@@ -82,65 +82,14 @@ const blankTex = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
 blankTex.needsUpdate = true;
 
 // ============================================================ shaders
-const BOW_PIECES = BOW_POINTS + 1;   // each edge's curve is cut into this many pieces
 const UNFOLD = /* glsl */`
-// The screen being drawn. A pixel of its display area (vUv) goes through the screen's corner pins (mapping) and its
-// turn to the screen's own coordinates st (s across, t up). The screen is flat (O, U, V) or part of a cylinder.
-uniform int uSurf, uShape, uWarp; uniform vec3 uO, uU, uV; uniform vec4 uCyl; uniform vec3 uCyl2;
+// The screen being drawn. A pixel of its display area (vUv) goes through the screen's turn to the screen's own
+// coordinates st (s across, t up). The screen is flat (O, U, V) or part of a cylinder. Mapping is not done here:
+// a mapped screen is drawn flat like any other and its finished picture is bent afterwards (see "mapped screens").
+uniform int uSurf, uShape; uniform vec3 uO, uU, uV; uniform vec4 uCyl; uniform vec3 uCyl2;
 uniform vec4 uCR; uniform vec2 uCM; uniform float uTop;
-uniform vec2 uSTA, uSTB, uSTC, uPin0, uPin1, uPin2, uPin3; uniform vec4 uCut;
-uniform int uBowed; uniform vec2 uBows[${BOW_PIECES * 16}];   // the curve of the bottom, right, top and left edges, as edgeCurvePieces in shared.js gives it
-float cr2(vec2 a, vec2 b){ return a.x * b.y - a.y * b.x; }
-vec2 invBilinear(vec2 p, vec2 a, vec2 b, vec2 c, vec2 d){
-  vec2 e = b - a, f = d - a, g = a - b + c - d, h = p - a;
-  float k2 = cr2(g, f), k1 = cr2(e, f) + cr2(h, g), k0 = cr2(h, e);
-  float v, u;
-  if(abs(k2) < 1e-7){ v = -k0 / k1; }
-  else {
-    float w = k1 * k1 - 4.0 * k0 * k2;
-    if(w < 0.0) return vec2(-1.0);
-    w = sqrt(w);
-    v = (-k1 - w) / (2.0 * k2);
-    vec2 dd = e + g * v; u = abs(dd.x) > abs(dd.y) ? (h.x - f.x * v) / dd.x : (h.y - f.y * v) / dd.y;
-    if(u < 0.0 || u > 1.0 || v < 0.0 || v > 1.0) v = (-k1 + w) / (2.0 * k2);
-  }
-  vec2 dd = e + g * v; u = abs(dd.x) > abs(dd.y) ? (h.x - f.x * v) / dd.x : (h.y - f.y * v) / dd.y;
-  return vec2(u, v);
-}
-// How far edge e is pulled off straight at t along it: the piece of the edge that t falls on, added up from its four values
-// (the same curve as edgeOffset in shared.js).
-vec2 edgeOffset(int e, float t){
-  float x = clamp(t, 0.0, 1.0) * float(${BOW_PIECES});
-  int piece = min(int(floor(x)), ${BOW_PIECES - 1});
-  float f = x - float(piece);
-  int at = (e * ${BOW_PIECES} + piece) * 4;
-  return uBows[at] + f * (uBows[at + 1] + f * (uBows[at + 2] + f * uBows[at + 3]));
-}
-// the point of the mapping patch at q: the four pins, plus the curve of each edge (the same sum as patchPoint in shared.js)
-vec2 patchPoint(vec2 q){
-  return (1.0 - q.x) * (1.0 - q.y) * uPin0 + q.x * (1.0 - q.y) * uPin1 + q.x * q.y * uPin2 + (1.0 - q.x) * q.y * uPin3
-    + (1.0 - q.y) * edgeOffset(0, q.x) + q.y * edgeOffset(2, q.x) + (1.0 - q.x) * edgeOffset(3, q.y) + q.x * edgeOffset(1, q.y);
-}
-// which point of the patch lands on uv. Straight edges have a formula; bowed edges start from it and correct it a few times.
-vec2 patchInverse(vec2 uv){
-  vec2 q = invBilinear(uv, uPin0, uPin1, uPin2, uPin3);
-  if(uBowed == 0) return q;
-  if(q.x < -1.0 || q.x > 2.0 || q.y < -1.0 || q.y > 2.0) q = vec2(0.5);
-  const float e = 0.001;
-  for(int i = 0; i < 6; i++){
-    vec2 at = patchPoint(q);
-    vec2 du = (patchPoint(q + vec2(e, 0.0)) - at) / e, dv = (patchPoint(q + vec2(0.0, e)) - at) / e;
-    float det = du.x * dv.y - dv.x * du.y;
-    if(abs(det) < 1e-9) break;
-    vec2 miss = uv - at;
-    q += vec2(dv.y * miss.x - dv.x * miss.y, du.x * miss.y - du.y * miss.x) / det;
-  }
-  return q;
-}
-vec2 stOf(vec2 uv){
-  if(uWarp == 1) uv = patchInverse(uv);
-  return uSTA + uv.x * uSTB + uv.y * uSTC;
-}
+uniform vec2 uSTA, uSTB, uSTC; uniform vec4 uCut;
+vec2 stOf(vec2 uv){ return uSTA + uv.x * uSTB + uv.y * uSTC; }
 bool stInside(vec2 st){ return st.x >= -0.0005 && st.x <= 1.0005 && st.y >= -0.0005 && st.y <= 1.0005; }
 vec3 posOf(vec2 st){
   if(uShape == 1){ float a = mix(uCyl.w, uCyl2.x, st.x); return vec3(uCyl.x + uCyl.z * sin(a), uCyl2.y + st.y * uCyl2.z, uCyl.y - uCyl.z * cos(a)); }
@@ -155,11 +104,10 @@ float gridLine(vec2 c){
 `;
 function surfUniforms() {
   const v2 = (x = 0, y = 0) => ({ value: new THREE.Vector2(x, y) });
-  return { uSurf: { value: 1 }, uShape: { value: 0 }, uWarp: { value: 0 }, uO: { value: new THREE.Vector3() }, uU: { value: new THREE.Vector3(1, 0, 0) }, uV: { value: new THREE.Vector3(0, 1, 0) },
+  return { uSurf: { value: 1 }, uShape: { value: 0 }, uO: { value: new THREE.Vector3() }, uU: { value: new THREE.Vector3(1, 0, 0) }, uV: { value: new THREE.Vector3(0, 1, 0) },
     uCyl: { value: new THREE.Vector4() }, uCyl2: { value: new THREE.Vector3() }, uCut: { value: new THREE.Vector4() },
     uCR: { value: new THREE.Vector4(0, 0, 1, 1) }, uCM: { value: new THREE.Vector2(8, 11.25) }, uTop: { value: 2.25 },
-    uSTA: v2(), uSTB: v2(1, 0), uSTC: v2(0, 1), uPin0: v2(0, 0), uPin1: v2(1, 0), uPin2: v2(1, 1), uPin3: v2(0, 1),
-    uBowed: { value: 0 }, uBows: { value: Array.from({ length: BOW_PIECES * 16 }, () => new THREE.Vector2()) } };
+    uSTA: v2(), uSTB: v2(1, 0), uSTC: v2(0, 1) };
 }
 const quadVS = `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.0,1.0); }`;
 
@@ -282,45 +230,49 @@ const flatMat = new THREE.ShaderMaterial({
 const flatQuad = new FullScreenQuad(flatMat);
 // curved or mapped screens: the 3D scene comes from a cubemap rendered at the viewer, looked up by direction
 // The 3D scene is drawn into a texture first and then put on the screen (cubeMat and sceneMat below). The texture
-// keeps the scene's light as it is. SCENE_TO_SCREEN then gives it the same exposure curve and colours the screen
-// would have given it, so a model looks the same whichever way it reaches the screen.
+// keeps the scene's light as it is. SCENE_TO_SCREEN then gives it the exposure curve and colours a screen shows,
+// so a model looks the same whichever way it reaches the screen. The 3D library only does this by itself when it
+// draws straight onto the canvas, so it is written out here and also works inside a mapped screen's flat picture.
+const SCENE_TO_SCREEN_SETUP = THREE.ShaderChunk.tonemapping_pars_fragment;   // the exposure curves, and toneMappingExposure
 const SCENE_TO_SCREEN = /* glsl */`
   if(c.a < 0.004) discard;
-  gl_FragColor = vec4(c.rgb / c.a, c.a);   // the texture holds colour already multiplied by how solid it is
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>`;
+  // the texture holds colour already multiplied by how solid it is
+  gl_FragColor = sRGBTransferOETF(vec4(ACESFilmicToneMapping(c.rgb / c.a), c.a));`;
+const sceneExposure = { value: 1 };   // shared by both materials below, set from the model's exposure every frame
 const cubeRT = new THREE.WebGLCubeRenderTarget(1024, { type: THREE.HalfFloatType, generateMipmaps: false, minFilter: THREE.LinearFilter });
 const cubeCam = new THREE.CubeCamera(0.05, 2000, cubeRT);
 const cubeMat = new THREE.ShaderMaterial({
-  uniforms: { ...surfUniforms(), uCube: { value: cubeRT.texture }, uEye: { value: new THREE.Vector3() } },
+  uniforms: { ...surfUniforms(), uCube: { value: cubeRT.texture }, uEye: { value: new THREE.Vector3() }, toneMappingExposure: sceneExposure },
   vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.0,1.0); }`,
   fragmentShader: /* glsl */`
   precision highp float;
   uniform samplerCube uCube; uniform vec3 uEye;
   varying vec2 vUv;
   ${UNFOLD}
+  ${SCENE_TO_SCREEN_SETUP}
   void main(){
     vec2 st = stOf(vUv);
     if(!stInside(st)) discard;
     vec4 c = textureCube(uCube, normalize(posOf(st) - uEye));
     ${SCENE_TO_SCREEN}
   }`,
-  transparent: true, depthTest: false, depthWrite: false,
+  transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
 });
 const cubeQuad = new FullScreenQuad(cubeMat);
 // flat screens: the 3D scene is drawn for that screen with smoothed edges, then put on the canvas
 const sceneMat = new THREE.ShaderMaterial({
-  uniforms: { uScene: { value: null } },
+  uniforms: { uScene: { value: null }, toneMappingExposure: sceneExposure },
   vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.0,1.0); }`,
   fragmentShader: /* glsl */`
   precision highp float;
   uniform sampler2D uScene;
   varying vec2 vUv;
+  ${SCENE_TO_SCREEN_SETUP}
   void main(){
     vec4 c = texture2D(uScene, vUv);
     ${SCENE_TO_SCREEN}
   }`,
-  transparent: true, depthTest: false, depthWrite: false,
+  transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
 });
 const sceneQuad = new FullScreenQuad(sceneMat);
 const sceneTargets = new Map();   // one per flat screen showing a 3D model, the size of that screen on the canvas
@@ -333,14 +285,14 @@ function sceneTargetFor(name, width, height) {
 function freeSceneTargets() { for (const target of sceneTargets.values()) target.dispose(); sceneTargets.clear(); }
 // Draws the 3D scene for one flat screen, as its viewer sees it, onto the canvas area set for that screen.
 function drawSceneFlat(name, region, corners) {
-  const camera = surfCam(name), clearAlpha = renderer.getClearAlpha();
+  const camera = surfCam(name), clearAlpha = renderer.getClearAlpha(), drawingTo = renderer.getRenderTarget();
   surfaceCamera(camera, V(corners.pa), V(corners.pb), V(corners.pc), EYE);
   renderer.setRenderTarget(sceneTargetFor(name, region.w, region.h));
   renderer.setClearColor(0x000000, 0);
   renderer.clear();
   renderer.render(scene, camera);
   renderer.setClearColor(0x000000, clearAlpha);
-  renderer.setRenderTarget(null);
+  renderer.setRenderTarget(drawingTo);   // back to the canvas, or to this screen's flat picture
   sceneMat.uniforms.uScene.value = sceneTargets.get(name).texture;
   sceneQuad.render(renderer);
 }
@@ -1883,37 +1835,37 @@ function clientOfCanvas(cu, cv, keep) {
   const v = keep === false && vpSurf && ptrRegions().find((x) => x.name === vpSurf);
   return v ? surfPoint(v, cu, cv) : null;
 }
-// Where a point of the canvas (cu, cv) lands in a screen's display area: x across and y UP, both 0 to 1,
-// after the screen's turn and its mapping.
-function displayPointOf(name, cu, cv) {
+// Where a point of the canvas (cu, cv) lands in a screen's flat picture: x across and y UP, both 0 to 1, after
+// the screen's turn and before its mapping.
+function flatPointOf(name, cu, cv) {
   const c = rigOf(cfg).geo[name].canvas;
   const st = [(cu - c[0]) / c[2], 1 - (cv - c[1]) / c[3]];
   const ax = stAxes(PREVIEW ? NOROT() : cfg, name);
-  // st = A + x B + y C: solve for the display-area point (x, y)
+  // st = A + x B + y C: solve for the point (x, y)
   const det = ax.B[0] * ax.C[1] - ax.B[1] * ax.C[0], dx = st[0] - ax.A[0], dy = st[1] - ax.A[1];
-  const q = [(dx * ax.C[1] - dy * ax.C[0]) / det, (ax.B[0] * dy - ax.B[1] * dx) / det];
-  const pins = !PREVIEW && pinsOf(cfg, name);
+  return [(dx * ax.C[1] - dy * ax.C[0]) / det, (ax.B[0] * dy - ax.B[1] * dx) / det];
+}
+// The same point on the display itself, after the screen's mapping.
+function displayPointOf(name, cu, cv) {
+  const q = flatPointOf(name, cu, cv), pins = !PREVIEW && pinsOf(cfg, name);
   return pins ? patchPoint(pins, bowsOf(cfg, name), q[0], q[1]) : q;
 }
 function surfPoint(v, cu, cv) {
   const q = displayPointOf(v.name, cu, cv), R = v.rect;
   return [R.x + q[0] * R.w, R.y + (1 - q[1]) * R.h];
 }
-// The part of a screen's area on the canvas (region, in pixels from the top left) that a layer's box can reach,
-// as [x, y, width, height]. Null when the box misses the screen. The box's outline is followed round, so a turned
-// screen or one mapped with curved edges gets the right area.
-const BOX_OUTLINE_STEPS = 12, BOX_MARGIN_PX = 2;
+// The part of a screen's picture (region, in pixels from the top left) that a layer's box covers, as
+// [x, y, width, height]. Null when the box misses the screen. Layers are drawn before mapping, where a box is
+// still a straight-sided shape, so its four corners are enough.
+const BOX_MARGIN_PX = 2;
 function layerAreaOn(name, region, box) {
   const c = rigOf(cfg).geo[name].canvas;
   const x0 = Math.max(box[0], c[0]), y0 = Math.max(box[1], c[1]), x1 = Math.min(box[0] + box[2], c[0] + c[2]), y1 = Math.min(box[1] + box[3], c[1] + c[3]);
   if (x1 <= x0 || y1 <= y0) return null;
   let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
-  for (let i = 0; i < BOX_OUTLINE_STEPS; i++) {
-    const t = i / BOX_OUTLINE_STEPS, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t;
-    for (const [cu, cv] of [[x, y0], [x1, y], [x1 - (x - x0), y1], [x0, y1 - (y - y0)]]) {   // once round the box
-      const q = displayPointOf(name, cu, cv), px = region.x + q[0] * region.w, py = region.y + (1 - q[1]) * region.h;
-      left = Math.min(left, px); right = Math.max(right, px); top = Math.min(top, py); bottom = Math.max(bottom, py);
-    }
+  for (const [cu, cv] of [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]) {
+    const q = flatPointOf(name, cu, cv), px = region.x + q[0] * region.w, py = region.y + (1 - q[1]) * region.h;
+    left = Math.min(left, px); right = Math.max(right, px); top = Math.min(top, py); bottom = Math.max(bottom, py);
   }
   left = Math.max(region.x, Math.floor(left) - BOX_MARGIN_PX); top = Math.max(region.y, Math.floor(top) - BOX_MARGIN_PX);
   right = Math.min(region.x + region.w, Math.ceil(right) + BOX_MARGIN_PX); bottom = Math.min(region.y + region.h, Math.ceil(bottom) + BOX_MARGIN_PX);
@@ -2825,15 +2777,65 @@ function setSurfaceUniforms(u, n, i, c) {
   const sc = PREVIEW ? NOROT() : cfg;
   const ax = stAxes(sc, n);
   u.uSTA.value.fromArray(ax.A); u.uSTB.value.fromArray(ax.B); u.uSTC.value.fromArray(ax.C);
-  const pins = !PREVIEW && pinsOf(cfg, n);
-  u.uWarp.value = pins ? 1 : 0;
-  if (pins) { u.uPin0.value.fromArray(pins[0]); u.uPin1.value.fromArray(pins[1]); u.uPin2.value.fromArray(pins[2]); u.uPin3.value.fromArray(pins[3]); }
-  const bows = pins && bowsOf(cfg, n);
-  u.uBowed.value = bows ? 1 : 0;
-  if (bows) edgeCurvePieces(bows).forEach((value, i) => u.uBows.value[i].fromArray(value));
 }
-// screens drawn through the cubemap: curved ones, and any screen whose corners have been mapped
-function complexSurface(n) { return rigOf(cfg).geo[n].shape === 'cyl' || (!PREVIEW && !!pinsOf(cfg, n)); }
+// ---- mapped screens
+// A screen whose corners or edges have been moved in mapping is first drawn flat into a picture of its own, exactly
+// as an unmapped screen is drawn onto the canvas. The finished picture is then stretched over a grid of triangles
+// in the shape of the mapping. The graphics card stretches a picture over triangles for almost nothing, so mapping
+// costs the same however many layers the screen has and however many points shape its edges.
+const WARP_STEPS = 48;   // triangles along each side of the grid: enough for a curved edge to look smooth
+const warpMat = new THREE.ShaderMaterial({
+  uniforms: { uPicture: { value: null } },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+  fragmentShader: `precision highp float; uniform sampler2D uPicture; varying vec2 vUv; void main(){ gl_FragColor = vec4(texture2D(uPicture, vUv).rgb, 1.0); }`,
+  depthTest: false, depthWrite: false,
+});
+const warpCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);   // not used by the material, which places the grid itself
+const flatPictures = new Map();   // screen name -> { target, mesh, shape }
+function warpGrid() {
+  const points = WARP_STEPS + 1, uv = new Float32Array(points * points * 2), index = [];
+  for (let row = 0; row < points; row++) for (let col = 0; col < points; col++) uv.set([col / WARP_STEPS, row / WARP_STEPS], (row * points + col) * 2);
+  for (let row = 0; row < WARP_STEPS; row++) for (let col = 0; col < WARP_STEPS; col++) {
+    const at = row * points + col;
+    index.push(at, at + 1, at + points, at + 1, at + points + 1, at + points);
+  }
+  const grid = new THREE.BufferGeometry();
+  grid.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  grid.setAttribute('position', new THREE.BufferAttribute(new Float32Array(points * points * 3), 3));
+  grid.setIndex(index);
+  return grid;
+}
+// moves the grid's points to where the mapping puts them on the display
+function shapeWarpGrid(grid, pins, bows) {
+  const position = grid.getAttribute('position'), points = WARP_STEPS + 1;
+  for (let row = 0; row < points; row++) for (let col = 0; col < points; col++) {
+    const q = patchPoint(pins, bows, col / WARP_STEPS, row / WARP_STEPS);
+    position.setXYZ(row * points + col, q[0] * 2 - 1, q[1] * 2 - 1, 0);
+  }
+  position.needsUpdate = true;
+}
+// The flat picture and shaped grid for a mapped screen, made or resized as needed.
+function flatPictureFor(name, width, height, pins, bows) {
+  let picture = flatPictures.get(name);
+  if (!picture) {
+    const mesh = new THREE.Mesh(warpGrid(), warpMat);
+    mesh.frustumCulled = false;
+    picture = { target: new THREE.WebGLRenderTarget(width, height, { depthBuffer: false }), mesh, shape: '' };
+    flatPictures.set(name, picture);
+  }
+  if (picture.target.width !== width || picture.target.height !== height) picture.target.setSize(width, height);
+  const shape = JSON.stringify([pins, bows]);
+  if (shape !== picture.shape) { shapeWarpGrid(picture.mesh.geometry, pins, bows); picture.shape = shape; }
+  return picture;
+}
+function freeFlatPicturesExcept(namesInUse) {
+  for (const [name, picture] of flatPictures) {
+    if (namesInUse.has(name)) continue;
+    picture.target.dispose(); picture.mesh.geometry.dispose(); flatPictures.delete(name);
+  }
+}
+// curved screens show 3D models through the surround picture (the cubemap). Flat screens draw them directly.
+function complexSurface(n) { return rigOf(cfg).geo[n].shape === 'cyl'; }
 let cubeFrame = -1, cubeSizeKey = '', cubeSizeVal = 1024;
 // Each cube face covers 90°. Make it as sharp as the sharpest curved or mapped screen: its pixels per degree times 90.
 function cubeSize() {
@@ -2862,15 +2864,15 @@ function updateCube(frameNo) {
   surroundDrawn = true;
   const size = cubeSize();
   if (cubeRT.width !== size) cubeRT.setSize(size, size);
-  const sc = renderer.getScissorTest(), vp = renderer.getViewport(new THREE.Vector4()), scs = renderer.getScissor(new THREE.Vector4());
+  const sc = renderer.getScissorTest(), drawingTo = renderer.getRenderTarget();
   renderer.setScissorTest(false);
   const cc = renderer.getClearAlpha();
   renderer.setClearColor(0x000000, 0);
   cubeCam.position.copy(EYE);
   cubeCam.update(renderer, scene);
   renderer.setClearColor(0x000000, cc);
-  renderer.setRenderTarget(null);
-  renderer.setViewport(vp); renderer.setScissor(scs); renderer.setScissorTest(sc);
+  renderer.setScissorTest(sc);
+  renderer.setRenderTarget(drawingTo);   // back to the canvas, or to the flat picture of the screen being drawn
 }
 // new video frames, as each playing video gets them
 let videoFresh = false, lastVideoDraw = 0, lastPvDraw = 0, dirtyLater = false;
@@ -2952,7 +2954,7 @@ function frame(now) {
     setSkyUniforms(skyUniforms, pano);
   } else skyUniforms.uMode.value = mo && mo.light === 'outdoor' ? 3 : 2;
   if (mo) {
-    renderer.toneMappingExposure = mo.exposure;
+    renderer.toneMappingExposure = mo.exposure; sceneExposure.value = mo.exposure;
     const usePano = mo.light === 'pano' && pano && !pano.r.video;
     if (usePano && panoEnvSrc !== pano.r.tex) {
       if (panoEnv) panoEnv.dispose();
@@ -2991,13 +2993,22 @@ function frame(now) {
   renderer.setViewport(0, 0, size.x, size.y);
   renderer.clear();
   renderer.setScissorTest(true);
+  const mappedNames = new Set(), layerArea = new THREE.Vector4(), wholeArea = new THREE.Vector4();
   rigNames(cfg).forEach((n, i) => {
     const r = regions[n];
     if (!r) return;
     const c = cornersOf(n);
     const glY = size.y - (r.y + r.h);
-    renderer.setViewport(r.x, glY, r.w, r.h); renderer.setScissor(r.x, glY, r.w, r.h);
+    // A mapped screen is drawn into its own flat picture, and that picture is bent onto the canvas at the end.
+    // Any other screen is drawn straight onto its area of the canvas. "box" is where this screen is being drawn.
+    const pins = !PREVIEW && pinsOf(cfg, n);
+    const picture = pins ? flatPictureFor(n, r.w, r.h, pins, bowsOf(cfg, n)) : null;
+    const box = picture ? { x: 0, y: 0, w: r.w, h: r.h } : r, boxHeight = picture ? r.h : size.y;
+    if (picture) { mappedNames.add(n); renderer.setRenderTarget(picture.target); }
+    else { renderer.setViewport(r.x, glY, r.w, r.h); renderer.setScissor(r.x, glY, r.w, r.h); }
+    wholeArea.set(box.x, boxHeight - (box.y + box.h), box.w, box.h);
     renderer.clear();
+    const drawScreen = () => {
     const cutIt = () => { if (complexSurface(n) || rigOf(cfg).geo[n].cut) { setSurfaceUniforms(cutMat.uniforms, n, i, c); cutQuad.render(renderer); } };
     if (PREVIEW && !mapping.on && mirrorVideo() && drawMirror(n)) { cutIt(); return; }
     if (testOn || empty) {
@@ -3013,7 +3024,7 @@ function frame(now) {
       // only on the screens it touches, and only the part of each screen its box covers. A glow spreads past the
       // box, so a glowing layer keeps the whole screen.
       const fr = lr.yt && lr.yt.ad ? presets(cfg).main.rect : d.rect || [0, 0, 1, 1];
-      const area = d.glow ? [r.x, r.y, r.w, r.h] : layerAreaOn(n, r, fr);
+      const area = d.glow ? [box.x, box.y, box.w, box.h] : layerAreaOn(n, box, fr);
       if (!area) return;
       const u = flatMat.uniforms;
       setSurfaceUniforms(u, n, i, c);
@@ -3027,9 +3038,10 @@ function frame(now) {
       u.uGlow.value = d.glow ? 1 : 0; u.uOpacity.value = (d.opacity ?? 1); u.uSwap.value = lr.swap ? 1 : 0;
       const bl = blendOf(d);
       if (bl !== 'normal') setBlend(flatMat, bl);
-      renderer.setScissor(area[0], size.y - (area[1] + area[3]), area[2], area[3]);
+      renderer.state.setScissorTest(true);
+      renderer.state.scissor(layerArea.set(area[0], boxHeight - (area[1] + area[3]), area[2], area[3]));
       flatQuad.render(renderer);
-      renderer.setScissor(r.x, glY, r.w, r.h);
+      renderer.state.scissor(wholeArea);
       if (bl !== 'normal') setBlend(flatMat, 'normal');
     };
     flatsBelow.forEach(drawFlat);
@@ -3058,8 +3070,16 @@ function frame(now) {
     }
     flatsAbove.forEach(drawFlat);
     cutIt();
+    };
+    drawScreen();
     if (fade < 0.999) { dimMat.opacity = 1 - fade; dimQuad.render(renderer); }   // dip to black for cue changes
+    if (!picture) return;
+    renderer.setRenderTarget(null);
+    renderer.setViewport(r.x, glY, r.w, r.h); renderer.setScissor(r.x, glY, r.w, r.h);
+    warpMat.uniforms.uPicture.value = picture.target.texture;
+    renderer.render(picture.mesh, warpCamera);
   });
+  freeFlatPicturesExcept(mappedNames);
   renderer.setScissorTest(false);
   if (canvasCopier && canvasCopier.due(now)) canvasCopier.capture(size.x, size.y, now);
   if (perfSampler) perfSampler.drawEnd();
