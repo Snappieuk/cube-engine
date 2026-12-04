@@ -75,7 +75,7 @@ const UNFOLD = /* glsl */`
 uniform int uSurf, uShape, uWarp; uniform vec3 uO, uU, uV; uniform vec4 uCyl; uniform vec3 uCyl2;
 uniform vec4 uCR; uniform vec2 uCM; uniform float uTop;
 uniform vec2 uSTA, uSTB, uSTC, uPin0, uPin1, uPin2, uPin3; uniform vec4 uCut;
-uniform int uBowed; uniform vec2 uBow0, uBow1, uBow2, uBow3;   // how far the bottom, right, top and left edges bow
+uniform int uBowed; uniform vec2 uBows[12];   // three bows along each of the bottom, right, top and left edges
 float cr2(vec2 a, vec2 b){ return a.x * b.y - a.y * b.x; }
 vec2 invBilinear(vec2 p, vec2 a, vec2 b, vec2 c, vec2 d){
   vec2 e = b - a, f = d - a, g = a - b + c - d, h = p - a;
@@ -93,11 +93,22 @@ vec2 invBilinear(vec2 p, vec2 a, vec2 b, vec2 c, vec2 d){
   vec2 dd = e + g * v; u = abs(dd.x) > abs(dd.y) ? (h.x - f.x * v) / dd.x : (h.y - f.y * v) / dd.y;
   return vec2(u, v);
 }
-// the point of the mapping patch at q: the four pins, plus the bow of each edge (the same sum as patchPoint in shared.js)
+// How far edge e is pulled off straight at t along it: a smooth curve through its three bows, zero at both corners
+// (the same Catmull-Rom spline as edgeOffset in shared.js).
+vec2 edgeOffset(int e, float t){
+  vec2 a = uBows[e * 3], b = uBows[e * 3 + 1], c = uBows[e * 3 + 2], z = vec2(0.0);
+  float x = clamp(t, 0.0, 1.0) * 4.0, f;
+  vec2 p0, p1, p2, p3;
+  if(x < 1.0){ f = x; p0 = -a; p1 = z; p2 = a; p3 = b; }
+  else if(x < 2.0){ f = x - 1.0; p0 = z; p1 = a; p2 = b; p3 = c; }
+  else if(x < 3.0){ f = x - 2.0; p0 = a; p1 = b; p2 = c; p3 = z; }
+  else { f = x - 3.0; p0 = b; p1 = c; p2 = z; p3 = -c; }
+  return 0.5 * (2.0 * p1 + (p2 - p0) * f + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * f * f + (3.0 * p1 - p0 - 3.0 * p2 + p3) * f * f * f);
+}
+// the point of the mapping patch at q: the four pins, plus the curve of each edge (the same sum as patchPoint in shared.js)
 vec2 patchPoint(vec2 q){
-  vec2 bump = 4.0 * q * (1.0 - q);
   return (1.0 - q.x) * (1.0 - q.y) * uPin0 + q.x * (1.0 - q.y) * uPin1 + q.x * q.y * uPin2 + (1.0 - q.x) * q.y * uPin3
-    + bump.x * ((1.0 - q.y) * uBow0 + q.y * uBow2) + bump.y * ((1.0 - q.x) * uBow3 + q.x * uBow1);
+    + (1.0 - q.y) * edgeOffset(0, q.x) + q.y * edgeOffset(2, q.x) + (1.0 - q.x) * edgeOffset(3, q.y) + q.x * edgeOffset(1, q.y);
 }
 // which point of the patch lands on uv. Straight edges have a formula; bowed edges start from it and correct it a few times.
 vec2 patchInverse(vec2 uv){
@@ -137,7 +148,7 @@ function surfUniforms() {
     uCyl: { value: new THREE.Vector4() }, uCyl2: { value: new THREE.Vector3() }, uCut: { value: new THREE.Vector4() },
     uCR: { value: new THREE.Vector4(0, 0, 1, 1) }, uCM: { value: new THREE.Vector2(8, 11.25) }, uTop: { value: 2.25 },
     uSTA: v2(), uSTB: v2(1, 0), uSTC: v2(0, 1), uPin0: v2(0, 0), uPin1: v2(1, 0), uPin2: v2(1, 1), uPin3: v2(0, 1),
-    uBowed: { value: 0 }, uBow0: v2(), uBow1: v2(), uBow2: v2(), uBow3: v2() };
+    uBowed: { value: 0 }, uBows: { value: Array.from({ length: 12 }, () => new THREE.Vector2()) } };
 }
 const quadVS = `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.0,1.0); }`;
 
@@ -2590,7 +2601,7 @@ function drawMapping() {
     octx.fillStyle = '#fff'; octx.font = '700 20px "Segoe UI", system-ui, sans-serif'; octx.textAlign = 'center'; octx.textBaseline = 'middle';
     octx.fillText(surfLabel(cfg, v.name).toUpperCase(), R.x + R.w / 2, R.y + R.h / 2 - 12);
     octx.font = '500 13px "Segoe UI", system-ui, sans-serif'; octx.fillStyle = '#e0b84a';
-    octx.fillText(mapping.tool === 'pins' ? 'Drag the corners to the edges of the picture. Drag a round handle to curve an edge' : 'Click round the edge. Right-click a point to remove it', R.x + R.w / 2, R.y + R.h / 2 + 14);
+    octx.fillText(mapping.tool === 'pins' ? 'Drag the corners to the edges of the picture. Drag the round handles to curve an edge' : 'Click round the edge. Right-click a point to remove it', R.x + R.w / 2, R.y + R.h / 2 + 14);
   }
 }
 // the nearest point of any screen within reach, else the screen under the pointer (to add an outline point)
@@ -2680,7 +2691,7 @@ function setSurfaceUniforms(u, n, i, c) {
   if (pins) { u.uPin0.value.fromArray(pins[0]); u.uPin1.value.fromArray(pins[1]); u.uPin2.value.fromArray(pins[2]); u.uPin3.value.fromArray(pins[3]); }
   const bows = pins && bowsOf(cfg, n);
   u.uBowed.value = bows ? 1 : 0;
-  if (bows) { u.uBow0.value.fromArray(bows[0]); u.uBow1.value.fromArray(bows[1]); u.uBow2.value.fromArray(bows[2]); u.uBow3.value.fromArray(bows[3]); }
+  if (bows) bows.flat().forEach((bow, i) => u.uBows.value[i].fromArray(bow));
 }
 // screens drawn through the cubemap: curved ones, and any screen whose corners have been mapped
 function complexSurface(n) { return rigOf(cfg).geo[n].shape === 'cyl' || (!PREVIEW && !!pinsOf(cfg, n)); }

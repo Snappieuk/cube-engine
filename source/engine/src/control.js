@@ -1765,13 +1765,19 @@ function deriveGroupMaps() {
       const bowed = !bowsAreFlat(um.bows);
       const at = (x, y) => patchPoint(Q, bowed ? um.bows : null, x, 1 - y);   // x across the display, y down
       const loc = (p) => [(p[0] - sb[0]) / sb[2], (p[1] - sb[1]) / sb[3]];
-      const [x0, y0, x1, y1] = [sb[0], sb[1], sb[0] + sb[2], sb[1] + sb[3]], xm = (x0 + x1) / 2, ym = (y0 + y1) / 2;
+      const [x0, y0, x1, y1] = [sb[0], sb[1], sb[0] + sb[2], sb[1] + sb[3]];
       const corners = [at(x0, y1), at(x1, y1), at(x1, y0), at(x0, y0)];
       const m = {};
       if (um.pins || bowed) m.pins = corners.map(loc);
       if (bowed) {
-        const middles = [at(xm, y1), at(x1, ym), at(xm, y0), at(x0, ym)];   // bottom, right, top, left
-        m.bows = middles.map((mid, e) => { const a = corners[e], b = corners[(e + 1) % 4]; return [(mid[0] - (a[0] + b[0]) / 2) / sb[2], (mid[1] - (a[1] + b[1]) / 2) / sb[3]]; });
+        // three points along each of this screen's edges (bottom, right, top, left): where each really is on the
+        // shared patch, against the straight line between this screen's own corners
+        const along = [(t) => [x0 + (x1 - x0) * t, y1], (t) => [x1, y1 + (y0 - y1) * t], (t) => [x0 + (x1 - x0) * t, y0], (t) => [x0, y1 + (y0 - y1) * t]];
+        const ends = [[0, 1], [1, 2], [3, 2], [0, 3]];   // the corners each edge runs between, in the direction t runs
+        m.bows = along.map((edge, e) => [0.25, 0.5, 0.75].map((t) => {
+          const on = at(...edge(t)), a = corners[ends[e][0]], b = corners[ends[e][1]];
+          return [(on[0] - (a[0] + (b[0] - a[0]) * t)) / sb[2], (on[1] - (a[1] + (b[1] - a[1]) * t)) / sb[3]];
+        }));
       }
       if (um.mask && um.mask.length) m.mask = um.mask.map(loc);
       if (m.pins || m.mask) cfg.map[n] = m; else delete cfg.map[n];
@@ -2325,7 +2331,9 @@ const DEF_PINS = () => [[0, 1], [1, 1], [1, 0], [0, 0]];   // lower-left, lower-
 let wiz = null;          // { i: step index, steps: [...], drag }
 function wizSteps() {
   const out = [{ kind: 'intro' }];
-  for (const u of displayUnits()) out.push({ kind: 'edges', n: u.key, u }, { kind: 'hidden', n: u.key, u });
+  // One step for each display: line its border up with the real screen. Everything outside the border is black
+  // already, so there is no separate step for hidden parts. (Outlines saved by older versions still apply.)
+  for (const u of displayUnits()) out.push({ kind: 'edges', n: u.key, u });
   out.push({ kind: 'done' });
   return out;
 }
@@ -2363,7 +2371,7 @@ function renderWizard() {
   chan.postMessage({ t: 'mapMode', on: true, focus: st.u ? st.u.names : null, key: st.n || null, label: st.u ? st.u.label : '', wizard: true, tool: st.kind === 'hidden' ? 'mask' : 'pins' });
   const head = h('div', { class: 'wizhead' },
     h('span', { class: 'wiztitle' }, 'Mapping'),
-    st.u ? h('span', { class: 'wizstep' }, `Display ${screenNo} of ${nScreens}: ${st.u.label}, ${st.kind === 'edges' ? 'edges' : 'hidden parts'}`) : null,
+    st.u ? h('span', { class: 'wizstep' }, `Display ${screenNo} of ${nScreens}: ${st.u.label}`) : null,
     h('span', { class: 'sp' }), h('button', { onclick: endWizard }, 'Close'));
   const body = h('div', { class: 'wizbody' });
   const nav = h('div', { class: 'wiznav' });
@@ -2371,8 +2379,8 @@ function renderWizard() {
   const next = (label = 'Next ▶') => h('button', { class: 'primary', onclick: () => { if (st.n) wizPush(st.n, true); wiz.i = Math.min(wiz.steps.length - 1, wiz.i + 1); renderWizard(); } }, label);
   if (st.kind === 'intro') {
     body.append(h('h2', {}, 'Line the picture up with the real screens'),
-      h('p', {}, 'Use this when the picture does not sit exactly on a screen, or a curve or frame hides part of it.'),
-      h('p', {}, `There are ${nScreens} displays to go through. On each, line up the yellow border, then black out anything hidden. Press Next to skip a step.`));
+      h('p', {}, 'Use this when the picture does not sit exactly on a screen, or a screen has a curved edge.'),
+      h('p', {}, `There are ${nScreens} displays to go through. On each, line up the yellow border with the edges of the real screen. Anything outside the border goes black. Press Next to skip a step.`));
     nav.append(h('span', { class: 'sp' }), next('Start ▶'));
   } else if (st.kind === 'done') {
     const list = units.map((u) => { const m = (cfg.map || {})[u.key] || {}; return `${u.label}: ${[m.pins ? 'edges adjusted' : '', m.mask && m.mask.length >= 3 ? 'hidden parts blacked out' : ''].filter(Boolean).join(', ') || 'no changes'}`; });
@@ -2387,7 +2395,7 @@ function renderWizard() {
     if (st.kind === 'edges') {
       body.append(h('p', { class: 'wizsay' }, `Look at ${label} in the room. The yellow border on it shows where the picture ends.`),
         h('p', { class: 'wizsay' }, 'Drag the yellow corners below until the border on the screen sits exactly on the screen\'s edges. If it already does, press Next.'),
-        h('p', { class: 'wizsay' }, 'If an edge of the screen is curved, like a floor or ceiling that meets a curved wall, drag the round handle in the middle of that edge until the border follows the curve.'));
+        h('p', { class: 'wizsay' }, 'If an edge of the screen is curved, like a floor or ceiling that meets a curved wall, drag the round handles along that edge until the border follows the curve.'));
     } else {
       const has = !!(m().mask && m().mask.length) || wiz.maskOn[n];
       body.append(h('p', { class: 'wizsay' }, `Is any part of ${label} missing or hidden? For example, a corner cut off by a curved wall, or covered by a frame.`),
@@ -2447,7 +2455,7 @@ function wizDiagram(cv, u, kind) {
     // the picture's border
     g.strokeStyle = '#e0b84a'; g.lineWidth = (kind === 'edges' ? 3 : 1.5) * dpr;
     g.beginPath(); patchOutline(m()).forEach((p, i) => (i ? g.lineTo : g.moveTo).apply(g, X(p))); g.closePath(); g.stroke();
-    // round handles on the middle of each edge: drag one to curve that edge
+    // round handles along each edge: drag them to curve that edge
     if (kind === 'edges') for (const p of mapHandles(m()).slice(4)) { const [x, y] = X(p); g.beginPath(); g.arc(x, y, 7 * dpr, 0, Math.PI * 2); g.fillStyle = '#e0b84a'; g.fill(); g.strokeStyle = '#000'; g.lineWidth = dpr; g.stroke(); }
     if (kind === 'edges') for (const p of pins) { const [x, y] = X(p); g.fillStyle = '#e0b84a'; g.fillRect(x - 8 * dpr, y - 8 * dpr, 16 * dpr, 16 * dpr); g.strokeStyle = '#000'; g.lineWidth = dpr; g.strokeRect(x - 8 * dpr, y - 8 * dpr, 16 * dpr, 16 * dpr); }
   };

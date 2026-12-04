@@ -1,10 +1,10 @@
 {
   "engine": {
-    "version": "1.7.1",
-    "file": "engine/1.7.1.tar.gz",
-    "sha256": "b21669ca271e171e6ec3117df51ad539281a907abc8ab414aa36cde3a634cc6b",
+    "version": "1.7.2",
+    "file": "engine/1.7.2.tar.gz",
+    "sha256": "9373d45cc1a11c67156cf4d6ea14d678180e63ab809614ffa498355cb60a762f",
     "minShell": "1.1.0",
-    "size": 2003896
+    "size": 2004828
   },
   "shell": {
     "version": "1.4.3",
@@ -12,6 +12,6 @@
     "sha256": "9d730413ce1564fd8f38481d81ecde23ccf46e917faddfd83f053e179d6aca16",
     "size": 39274
   },
-  "published": "2026-12-04T16:31:56.128Z",
-  "notes": "App 1.4.3 and engine 1.7.1: fixes for a very slow canvas on large setups. The app asks Windows for the powerful graphics card, no longer cuts the canvas window's shape, and no longer copies a very large canvas back for the preview. Settings shows which graphics card is drawing the canvas and warns if none is."
+  "published": "2026-12-04T16:37:36.915Z",
+  "notes": "Engine 1.7.2: three handles along each edge in mapping, so an edge can follow an uneven curve. The mapping steps no longer ask about hidden parts, because everything outside the border is already black."
 }
