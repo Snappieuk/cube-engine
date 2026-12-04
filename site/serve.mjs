@@ -1,4 +1,4 @@
-// Preview the built site on this PC with the same headers as the Caddy setup: node site/serve.mjs [port]
+// Preview the built site on this PC with the same headers as the nginx setup: node site/serve.mjs [port]
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';

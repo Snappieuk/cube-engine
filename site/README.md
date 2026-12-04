@@ -16,22 +16,31 @@ node site/build.mjs
 node site/serve.mjs 8080
 ```
 
-Then open http://localhost:8080. The preview server sends the same security headers as the Caddy setup.
+Then open http://localhost:8080. The preview server sends the same security headers as the nginx setup.
 
 ## Host it
 
-`site/deploy` holds a Dockerfile that builds the site and serves it with Caddy, plus a compose file.
+`site/deploy` holds a Dockerfile that builds the site and serves it with nginx on port 8080 as a non-root user. Nginx Proxy Manager sits in front and handles HTTPS.
 
-```
-cd site/deploy
-cp .env.example .env
-docker compose up -d --build
-```
+1. Copy `.env.example` to `.env` in `site/deploy`. Set `NPM_NETWORK` to the Docker network Nginx Proxy Manager is on. `docker network ls` lists them.
+2. Run `docker compose up -d --build` in `site/deploy`.
+3. In Nginx Proxy Manager, add a Proxy Host:
+   - **Details:**
+     - Domain `engine3.snappie.uk`, scheme `http`.
+     - Forward hostname `engine3-site`, port `8080`.
+     - Turn on Block Common Exploits and Websockets Support. The online remote will need websockets later.
+   - **SSL:**
+     - Request a new Let's Encrypt certificate.
+     - Turn on Force SSL, HTTP/2 and HSTS. The site leaves HSTS to Nginx Proxy Manager so the header isn't sent twice.
+4. Point an A record for `engine3.snappie.uk` at your public IP, or at Nginx Proxy Manager if it already serves other `snappie.uk` sites.
 
-- **Ports open at home:** leave `SITE_ADDRESS=engine3.snappie.uk`. Caddy gets a Let's Encrypt certificate itself. Point an A record for engine3.snappie.uk at your public IP and forward ports 80 and 443 to the host.
-- **Cloudflare Tunnel:** set `SITE_ADDRESS=:80` and point the tunnel's public hostname at `http://<host>:80`. Cloudflare handles HTTPS, and nothing needs opening on the router. The `ports` lines in the compose file can then be removed.
+If Nginx Proxy Manager runs on a different host, uncomment the `ports` lines in the compose file. Then forward to `<that host>:8081` instead of `engine3-site:8080`.
 
 To pick up a new release in the built-in text, run `git pull && docker compose up -d --build` again. A Semaphore job or a nightly cron works for this.
+
+### Later: the online remote
+
+The relay will run as another container on the same network. It will be routed in Nginx Proxy Manager, either as a Custom Location on this host (`/remote/ws` and `/api` to `engine3-relay:8080`) or, more safely, as its own Proxy Host for `remote.engine3.snappie.uk`. Keeping the remote on its own subdomain keeps its sign-in cookies and passkeys apart from the public pages.
 
 ## Routes
 
@@ -45,19 +54,16 @@ To pick up a new release in the built-in text, run `git pull && docker compose u
 | `/api/...` | 404 | The relay's API |
 | `/health` | `ok` | |
 
-The Caddyfile has the relay lines ready, commented out. Moving the remote to its own subdomain is the safer choice once sign-in exists, because it keeps the remote's cookies and passkeys apart from the public pages.
 
 ## Security headers
 
-Every response gets these headers:
+Every response from the site container gets these headers (`deploy/nginx/security.conf`):
 
 - A Content Security Policy that only allows the site's own scripts, styles and images, plus `api.github.com` for the release check. There are no inline scripts or styles, so it needs no exceptions.
-- HSTS.
+- HSTS, added by Nginx Proxy Manager.
 - `Referrer-Policy: no-referrer`.
 - `X-Frame-Options: DENY` and `frame-ancestors 'none'`.
 - `nosniff`.
 - A Permissions-Policy that turns off the camera, microphone and location.
-
-The logs drop cookies and authorisation headers and mask IP addresses.
 
 Keep the site free of third-party scripts, such as analytics or embeds, so the policy can stay this strict. That matters more once the remote shares the domain.
