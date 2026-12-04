@@ -1681,6 +1681,11 @@ function renderSetup() {
   sec.append(h('p', { class: 'hint' }, `Drawn at ${Math.round(P.wall * 100)}% of full resolution. `
     + `${P.shadow ? 'Shadows on' : 'Shadows off'}, smoothing ${P.aa ? 'on' : 'off'}. The canvas window reopens to apply changes.`
     + (status && status.render ? ` The main window is drawing ${status.render[0]}×${status.render[1]} at ${status.fps} fps.` : '')));
+  // which graphics card is drawing the canvas, once it is open
+  if (status && status.gpu) {
+    sec.append(h('div', { class: 'row' }, h('label', {}, 'Drawn by'), h('span', {}, status.gpu)));
+    if (softwareRenderer(status.gpu)) sec.append(h('p', { class: 'hint warn' }, 'The canvas is being drawn without the graphics card, which is very slow. Update the graphics driver, and in Windows Settings > System > Display > Graphics set Engine³ to High performance.'));
+  }
   sec.append(h('div', { class: 'row' }, h('label', {}, 'YouTube quality'),
     h('select', { onchange: (e) => { cfg.ytQuality = e.target.value; pushCfg(); } },
       [['hd1080', 'Up to 1080p'], ['hd1440', 'Up to 1440p'], ['hd2160', 'Up to 4K (recommended)'], ['highres', 'Up to 8K (needs a strong PC)']].map(([k, t]) => h('option', { value: k, selected: (cfg.ytQuality || 'hd2160') === k }, t)))),
@@ -1869,6 +1874,8 @@ document.querySelectorAll('#viewmode button').forEach((b) => b.addEventListener(
 // here are passed to the canvas window, the same as using it in person.
 // The canvas can be one window or several (one per group of touching displays). Each window is captured, and the Live
 // view stitches them side by side in their order on the desk, leaving out any unused display between them.
+const LARGE_CANVAS_PIXELS = 10e6;      // a canvas window with more pixels than this is not captured for the preview
+const LARGE_CANVAS_CAPTURE_FPS = 8;    // and is captured this often while the Live view is open
 const live = { on: false, caps: new Map(), raf: 0 };   // caps: group -> { src, stream, video, bounds, at }
 window.__canvasVideos = {};   // the preview mirrors each window from these
 function liveNote(html) { $('livenote').innerHTML = ''; if (html) $('livenote').append(...html); }
@@ -1890,11 +1897,17 @@ async function liveConnect() {
   let failed = false;
   for (const x of list) {
     let c = live.caps.get(x.group);
-    if (c && c.src === x.id && c.stream && c.stream.active) { c.bounds = x.bounds; continue; }
+    // Capturing a window copies every frame of it back from the graphics card. For a very large canvas that copy is
+    // slow enough to drag the canvas itself down, so a large window is only captured while the Live view needs it,
+    // and then a few times a second. The preview draws the canvas itself the rest of the time.
+    const large = (x.pixels || 0) > LARGE_CANVAS_PIXELS;
+    if (large && !live.on) { if (c) dropCap(x.group); continue; }
+    const frameRate = large ? LARGE_CANVAS_CAPTURE_FPS : 20;
+    if (c && c.src === x.id && c.frameRate === frameRate && c.stream && c.stream.active) { c.bounds = x.bounds; continue; }
     if (c) dropCap(x.group);
-    c = { src: x.id, bounds: x.bounds, stream: null, video: Object.assign(document.createElement('video'), { muted: true, autoplay: true, playsInline: true }) };
+    c = { src: x.id, bounds: x.bounds, frameRate, stream: null, video: Object.assign(document.createElement('video'), { muted: true, autoplay: true, playsInline: true }) };
     try {
-      c.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: x.id, maxWidth: 2560, maxHeight: 1440, maxFrameRate: 20 } } });
+      c.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: x.id, maxWidth: 2560, maxHeight: 1440, maxFrameRate: frameRate } } });
       c.video.srcObject = c.stream; c.video.play().catch(() => {});
       live.caps.set(x.group, c); window.__canvasVideos[x.group] = c.video;
     } catch (e) { failed = true; }
@@ -1955,7 +1968,8 @@ function liveDraw() {
 function liveView(on) {
   live.on = on;
   $('pvlive').hidden = !on;
-  if (on) { liveConnect(); if (!live.raf) live.raf = requestAnimationFrame(liveDraw); setTimeout(() => $('pvlive').focus(), 50); }
+  if (on) { if (!live.raf) live.raf = requestAnimationFrame(liveDraw); setTimeout(() => $('pvlive').focus(), 50); }
+  liveConnect();   // starts or stops capturing a large canvas straight away
 }
 // the captures run whenever the canvas is open, so the preview can mirror it
 setInterval(liveConnect, 2000);
@@ -2702,6 +2716,8 @@ function setMouseMode(m) {
   cfg.canvasMouse = m === 'arrange' ? 'arrange' : 'interact';
   pushModes(); renderHeader();
 }
+// true when the canvas is drawn in software instead of on a graphics card
+const softwareRenderer = (name) => /swiftshader|llvmpipe|software|basic render/i.test(name || '');
 function renderHeader() {
   document.querySelectorAll('#lookmode button').forEach((b) => b.classList.toggle('on', b.dataset.l === (cfg.lookMode === 'drag' ? 'drag' : 'capture')));
   document.querySelectorAll('#mousemode button').forEach((b) => b.classList.toggle('on', b.dataset.m === (cfg.canvasMouse === 'arrange' ? 'arrange' : 'interact')));
@@ -2709,6 +2725,7 @@ function renderHeader() {
   const pill = $('outstatus');
   if (!ok) { pill.className = 'pill off'; pill.textContent = 'Canvas closed'; }
   else { pill.className = 'pill ok'; pill.textContent = status.hidden || shellHidden ? 'Canvas hidden. Open canvas shows it' : (status.windows > 1 ? `Canvas open in ${status.windows} windows, ${status.fps} fps` : `Canvas window open, ${status.outRes[0]}×${status.outRes[1]}, ${status.fps} fps`); }
+  if (ok && softwareRenderer(status.gpu)) { pill.className = 'pill warn'; pill.textContent += '. Not using the graphics card, see Settings'; }
   // one button: Open canvas when it is closed or hidden, Close canvas when it is showing
   $('openout').hidden = ok && !(status.hidden || shellHidden);
   $('closeout').hidden = !ok;

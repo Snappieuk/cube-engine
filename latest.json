@@ -1,17 +1,17 @@
 {
   "engine": {
-    "version": "1.7.0",
-    "file": "engine/1.7.0.tar.gz",
-    "sha256": "86071f0d8ebe5eb38ef8525ee92e39c043070073474a39004076294184b59a91",
+    "version": "1.7.1",
+    "file": "engine/1.7.1.tar.gz",
+    "sha256": "b21669ca271e171e6ec3117df51ad539281a907abc8ab414aa36cde3a634cc6b",
     "minShell": "1.1.0",
-    "size": 2003461
+    "size": 2003896
   },
   "shell": {
-    "version": "1.4.2",
-    "file": "shell/1.4.2.tar.gz",
-    "sha256": "4e286393c1adb286ad560fc0761483e369f17173a99fa2c4961723e66a1864fa",
-    "size": 39095
+    "version": "1.4.3",
+    "file": "shell/1.4.3.tar.gz",
+    "sha256": "9d730413ce1564fd8f38481d81ecde23ccf46e917faddfd83f053e179d6aca16",
+    "size": 39274
   },
-  "published": "2026-12-04T16:27:32.103Z",
-  "notes": "Engine 1.7.0: mapping can curve the edges of a screen. In Settings > Start mapping, each edge now has a round handle in its middle. Drag it to bow that edge, for a floor or ceiling that meets a curved wall."
+  "published": "2026-12-04T16:31:56.128Z",
+  "notes": "App 1.4.3 and engine 1.7.1: fixes for a very slow canvas on large setups. The app asks Windows for the powerful graphics card, no longer cuts the canvas window's shape, and no longer copies a very large canvas back for the preview. Settings shows which graphics card is drawing the canvas and warns if none is."
 }

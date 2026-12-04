@@ -14,6 +14,8 @@ const { createUpdater } = require('./updater');
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
+// on a PC with two graphics cards (one built into the processor), draw on the powerful one
+app.commandLine.appendSwitch('force_high_performance_gpu');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('disable-background-timer-throttling');
 // YouTube layers: the canvas window reads the video inside YouTube's own embedded player, like Igloo's YouTube player does.
@@ -142,6 +144,12 @@ function canvasPlan(cfg) {
       if (sets[i].some((a) => sets[j].some((b) => touch(a, b)))) { sets[i].push(...sets.splice(j, 1)[0]); merged = true; }
     }
   }
+  // One window covers the whole rectangle round its displays. If a display that isn't part of the setup lies inside
+  // that rectangle, the window would cover it, so that group is split into one window for each of its displays.
+  // (Cutting the unwanted part out of one window's shape also works, but Windows then draws the window very slowly.)
+  const rectRound = (ds) => { const r = ds.map(physOf); const x0 = Math.min(...r.map((q) => q.x)), y0 = Math.min(...r.map((q) => q.y)); return { x0, y0, x1: Math.max(...r.map((q) => q.x + q.width)), y1: Math.max(...r.map((q) => q.y + q.height)) }; };
+  const coversOther = (ds) => { const b = rectRound(ds); return list.some((d) => { const r = physOf(d); return !ds.includes(d) && r.x < b.x1 && r.x + r.width > b.x0 && r.y < b.y1 && r.y + r.height > b.y0; }); };
+  for (let i = sets.length - 1; i >= 0; i--) if (sets[i].length > 1 && coversOther(sets[i])) sets.splice(i, 1, ...sets[i].map((d) => [d]));
   const leadDisp = (pairs.find((p) => p[0] === master) || pairs[0])[1];
   const groups = sets.map((ds) => {
     const x0 = Math.min(...ds.map((d) => d.left)), y0 = Math.min(...ds.map((d) => d.top));
@@ -151,9 +159,6 @@ function canvasPlan(cfg) {
     const px1 = Math.max(...ds.map((d) => physOf(d).x + physOf(d).width)), py1 = Math.max(...ds.map((d) => physOf(d).y + physOf(d).height));
     const g = { x: x0, y: y0, width: x1 - x0, height: y1 - y0, phys: { x: px0, y: py0, width: px1 - px0, height: py1 - py0 }, framed: false,
       lead: ds.includes(leadDisp), coversMain: ds.some((d) => d.isPrimary), assigned: pairs.filter((p) => ds.includes(p[1])) };
-    // a group that isn't a plain rectangle: whatever else lies inside its rectangle is cut out of the window
-    const inside = (d) => { const r = physOf(d); return r.x < px1 && r.x + r.width > px0 && r.y < py1 && r.y + r.height > py0; };
-    g.cut = list.some((d) => !ds.includes(d) && inside(d)) || ds.reduce((a, d) => a + physOf(d).width * physOf(d).height, 0) < g.phys.width * g.phys.height;
     return g;
   });
   groups.sort((a, b) => (b.lead - a.lead) || (a.x - b.x));   // the lead is group 0
@@ -258,14 +263,6 @@ function fitCanvas(c) {
     const off = (k) => Math.abs(now[k] - target[k]) > 1;
     if (off('x') || off('y') || off('width') || off('height')) { c.win.setPosition(want.x, want.y); c.win.setBounds(want); }
     c.placement = placementOf(c);
-    if (c.placement && g.cut && c.win.setShape) {
-      const [W, H] = c.placement.dip;
-      const rects = Object.values(c.placement.place).map(([x, y, w, h]) => {
-        const l = Math.max(0, Math.floor(x * W)), t = Math.max(0, Math.floor(y * H));
-        return { x: l, y: t, width: Math.ceil((x + w) * W) - l, height: Math.ceil((y + h) * H) - t };
-      });
-      try { c.win.setShape(rects); } catch (e) { /* not supported here */ }
-    }
     if (c.placement) c.win.webContents.send('shell:placement', c.placement.place);
     if (++tries < 8) setTimeout(fix, tries * 150);
   };
@@ -372,7 +369,8 @@ ipcMain.handle('shell:info', () => {
 });
 // the canvas window as a video source, for the Live view in the control panel
 // one capture source per canvas window, with where the window is
-ipcMain.handle('shell:canvasSources', () => liveWins().map((c, i) => ({ group: i, id: c.win.getMediaSourceId(), bounds: c.win.getBounds() })));
+// pixels: how many real pixels the window covers, so the control panel can skip capturing a very large one
+ipcMain.handle('shell:canvasSources', () => liveWins().map((c, i) => ({ group: i, id: c.win.getMediaSourceId(), bounds: c.win.getBounds(), pixels: c.g.phys ? c.g.phys.width * c.g.phys.height : 0 })));
 ipcMain.handle('shell:setAutoStart', (_e, on) => { app.setLoginItemSettings({ openAtLogin: !!on }); return app.getLoginItemSettings().openAtLogin; });
 ipcMain.handle('shell:openContentFolder', () => shell.openPath(path.join(DATA, 'content')));
 // windows and screens that can be shown on the cube (not the engine's own windows)

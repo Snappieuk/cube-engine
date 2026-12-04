@@ -46,6 +46,12 @@ if (PREVIEW) document.body.classList.add('preview');
 // the preview keeps its last frame, so the control panel's 3D view can copy it onto the screens
 const renderer = new THREE.WebGLRenderer({ antialias: Q.get('aa') !== '0', powerPreference: 'high-performance', preserveDrawingBuffer: PREVIEW });
 renderer.setPixelRatio(1);
+// which graphics card is drawing the canvas, for the control panel to show. A software renderer here means the
+// graphics card isn't being used at all, and everything will be very slow.
+const GPU_NAME = (() => {
+  const gl = renderer.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info');
+  return String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+})();
 renderer.setClearColor(0x000000, 1);
 renderer.autoClear = false;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -2274,7 +2280,7 @@ function postStatus() {
     t: 'status', role: ROLE, layers, test: testOn, windows: +Q.get('windows') || 1,
     outRes: [Math.round(innerWidth * devicePixelRatio), Math.round(innerHeight * devicePixelRatio)],
     hidden: document.visibilityState === 'hidden',
-    render: renderer.getSize(new THREE.Vector2()).toArray(), fps: Math.round(fpsNow), perf: cfg.perf,
+    render: renderer.getSize(new THREE.Vector2()).toArray(), fps: Math.round(fpsNow), perf: cfg.perf, gpu: GPU_NAME,
     gamepad: !!([...(navigator.getGamepads ? navigator.getGamepads() : [])].find((p) => p && p.connected)),
   });
 }
