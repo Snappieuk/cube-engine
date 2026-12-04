@@ -97,8 +97,13 @@ function displays() {
     id: d.id, label: d.label || `Display ${i + 1}`, left: d.bounds.x, top: d.bounds.y, width: d.bounds.width, height: d.bounds.height,
     availLeft: d.workArea.x, availTop: d.workArea.y, availWidth: d.workArea.width, availHeight: d.workArea.height,
     devicePixelRatio: d.scaleFactor, isPrimary: d.id === prim, num: winNumber(d),
+    // where the display really is, in physical pixels. Windows scaling (125%, 150%...) makes the sizes above smaller
+    // than this, and with different scaling on different displays they no longer line up edge to edge.
+    phys: screen.dipToScreenRect(null, d.bounds),
   }));
 }
+// a display's rectangle in physical pixels (the test displays have no scaling, so theirs is the same either way)
+const physOf = (d) => d.phys || { x: d.left, y: d.top, width: d.width, height: d.height };
 const keyOf = (s) => `${s.left},${s.top},${s.width}x${s.height}`;
 function matchDisplay(list, saved) {
   if (!saved) return null;
@@ -128,7 +133,8 @@ function canvasPlan(cfg) {
     return { framed: true, groups: [{ x: p.left + 60, y: p.top + 60, width: w, height: h, framed: true, lead: true, assigned: [] }] };
   }
   // displays that touch (edges or corners) go in one group
-  const touch = (a, b) => a.left <= b.left + b.width && b.left <= a.left + a.width && a.top <= b.top + b.height && b.top <= a.top + a.height;
+  // measured in physical pixels, so displays with different Windows scaling still count as touching
+  const touch = (da, db) => { const a = physOf(da), b = physOf(db); return a.x <= b.x + b.width && b.x <= a.x + a.width && a.y <= b.y + b.height && b.y <= a.y + a.height; };
   const sets = found.map((d) => [d]);
   for (let merged = true; merged;) {
     merged = false;
@@ -140,11 +146,14 @@ function canvasPlan(cfg) {
   const groups = sets.map((ds) => {
     const x0 = Math.min(...ds.map((d) => d.left)), y0 = Math.min(...ds.map((d) => d.top));
     const x1 = Math.max(...ds.map((d) => d.left + d.width)), y1 = Math.max(...ds.map((d) => d.top + d.height));
-    const g = { x: x0, y: y0, width: x1 - x0, height: y1 - y0, framed: false, lead: ds.includes(leadDisp),
-      coversMain: ds.some((d) => d.isPrimary), assigned: pairs.filter((p) => ds.includes(p[1])) };
+    // the rectangle the window has to cover, in physical pixels: this is what it is fitted to (see fitCanvas)
+    const px0 = Math.min(...ds.map((d) => physOf(d).x)), py0 = Math.min(...ds.map((d) => physOf(d).y));
+    const px1 = Math.max(...ds.map((d) => physOf(d).x + physOf(d).width)), py1 = Math.max(...ds.map((d) => physOf(d).y + physOf(d).height));
+    const g = { x: x0, y: y0, width: x1 - x0, height: y1 - y0, phys: { x: px0, y: py0, width: px1 - px0, height: py1 - py0 }, framed: false,
+      lead: ds.includes(leadDisp), coversMain: ds.some((d) => d.isPrimary), assigned: pairs.filter((p) => ds.includes(p[1])) };
     // a group that isn't a plain rectangle: whatever else lies inside its rectangle is cut out of the window
-    const inside = (d) => d.left < x1 && d.left + d.width > x0 && d.top < y1 && d.top + d.height > y0;
-    g.cut = list.some((d) => !ds.includes(d) && inside(d)) || ds.reduce((a, d) => a + d.width * d.height, 0) < g.width * g.height;
+    const inside = (d) => { const r = physOf(d); return r.x < px1 && r.x + r.width > px0 && r.y < py1 && r.y + r.height > py0; };
+    g.cut = list.some((d) => !ds.includes(d) && inside(d)) || ds.reduce((a, d) => a + physOf(d).width * physOf(d).height, 0) < g.phys.width * g.phys.height;
     return g;
   });
   groups.sort((a, b) => (b.lead - a.lead) || (a.x - b.x));   // the lead is group 0
@@ -241,8 +250,13 @@ function fitCanvas(c) {
   const g = c.g;
   const fix = () => {
     if (!c.win || c.win.isDestroyed()) return;
-    const b = c.win.getBounds();
-    if (b.x !== g.x || b.y !== g.y || b.width !== g.width || b.height !== g.height) { c.win.setPosition(g.x, g.y); c.win.setBounds({ x: g.x, y: g.y, width: g.width, height: g.height }); }
+    // The window is fitted in physical pixels. Its size in Windows' scaled units depends on which display Windows
+    // counts it as being on, and that can change as it moves, so ask again each time and repeat until it covers.
+    const want = FAKE ? { x: g.x, y: g.y, width: g.width, height: g.height } : screen.screenToDipRect(c.win, g.phys);
+    const now = FAKE ? c.win.getBounds() : screen.dipToScreenRect(c.win, c.win.getBounds());
+    const target = FAKE ? want : g.phys;
+    const off = (k) => Math.abs(now[k] - target[k]) > 1;
+    if (off('x') || off('y') || off('width') || off('height')) { c.win.setPosition(want.x, want.y); c.win.setBounds(want); }
     c.placement = placementOf(c);
     if (c.placement && g.cut && c.win.setShape) {
       const [W, H] = c.placement.dip;
@@ -253,7 +267,7 @@ function fitCanvas(c) {
       try { c.win.setShape(rects); } catch (e) { /* not supported here */ }
     }
     if (c.placement) c.win.webContents.send('shell:placement', c.placement.place);
-    if (++tries < 6) setTimeout(fix, tries * 150);
+    if (++tries < 8) setTimeout(fix, tries * 150);
   };
   fix();
 }

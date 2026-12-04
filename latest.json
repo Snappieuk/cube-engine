@@ -1,17 +1,17 @@
 {
   "engine": {
-    "version": "1.6.1",
-    "file": "engine/1.6.1.tar.gz",
-    "sha256": "8f335a254bdb0164849935a95b139df82ab87430cda0f8cc95a041c5b755b9d2",
+    "version": "1.6.2",
+    "file": "engine/1.6.2.tar.gz",
+    "sha256": "6b26e2478aa9c9b204546e424a03c10116c3cad8d56d3ef0edf4e2701f9a746d",
     "minShell": "1.1.0",
-    "size": 2001490
+    "size": 2001484
   },
   "shell": {
-    "version": "1.4.1",
-    "file": "shell/1.4.1.tar.gz",
-    "sha256": "c2b71127396178fb1c1d60bac3f63b9cb8670e42c496f147adedc4022474899c",
-    "size": 38573
+    "version": "1.4.2",
+    "file": "shell/1.4.2.tar.gz",
+    "sha256": "4e286393c1adb286ad560fc0761483e369f17173a99fa2c4961723e66a1864fa",
+    "size": 39095
   },
-  "published": "2026-12-04T13:45:07.920Z",
-  "notes": "App 1.4.1: with network access on, other devices can now only reach the remote. Settings, sessions and deleting content are only available on the engine PC."
+  "published": "2026-12-04T16:20:36.317Z",
+  "notes": "App 1.4.2: the canvas now covers its displays when Windows scaling is not 100%, including different scaling on different displays. Engine 1.6.2: the preview's copy of the canvas uses less of the graphics card."
 }

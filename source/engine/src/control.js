@@ -1885,7 +1885,7 @@ async function liveConnect() {
     if (c) dropCap(x.group);
     c = { src: x.id, bounds: x.bounds, stream: null, video: Object.assign(document.createElement('video'), { muted: true, autoplay: true, playsInline: true }) };
     try {
-      c.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: x.id, maxWidth: 3840, maxHeight: 2160, maxFrameRate: 30 } } });
+      c.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: x.id, maxWidth: 2560, maxHeight: 1440, maxFrameRate: 20 } } });
       c.video.srcObject = c.stream; c.video.play().catch(() => {});
       live.caps.set(x.group, c); window.__canvasVideos[x.group] = c.video;
     } catch (e) { failed = true; }
