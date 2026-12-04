@@ -614,6 +614,74 @@
     const OPEN = { eye: [0.2, 1.55, 6.2], yaw: 19, pitch: -9 };
     const OUTSIDE = { eye: [3.3, 2.4, 5.6], yaw: 36, pitch: -18 };
 
+    // ---- the camera along the timeline: every move between two surfaces is a different camera move ----
+    const bezier = (a, c, b, e) => add(add(mul(a, (1 - e) * (1 - e)), mul(c, 2 * e * (1 - e))), mul(b, e * e));
+    const turnTo = (a, b, e) => ({ yaw: a.yaw + (b.yaw - a.yaw) * e, pitch: a.pitch + (b.pitch - a.pitch) * e });
+    // a point on a circle round the cube's middle: angle round it, distance out from it and height
+    const around = (angle, radius, y) => [CENTRE[0] + Math.sin(angle) * radius, y, CENTRE[2] + Math.cos(angle) * radius];
+    const angleOf = (p) => Math.atan2(p[0] - CENTRE[0], p[2] - CENTRE[2]);
+    const radiusOf = (p) => Math.hypot(p[0] - CENTRE[0], p[2] - CENTRE[2]);
+    const MOVES = {
+      // straight in, curving gently: the zoom into the back wall
+      zoom(a, b, k) {
+        const e = ease(k), mid = lerp3(a.eye, b.eye, 0.5);
+        return { eye: bezier(a.eye, add(mid, mul(norm(sub(mid, CENTRE)), 0.4)), b.eye, e), ...turnTo(a, b, e) };
+      },
+      // a fast whip pan: the turn happens all at once in the middle, blurred, with a slight lean
+      whip(a, b, k) {
+        const snap = 1 / (1 + Math.exp(-16 * (k - 0.5)));
+        return { eye: lerp3(a.eye, b.eye, ease(k)), ...turnTo(a, b, snap), roll: Math.sin(Math.PI * k) * 7, blur: Math.sin(Math.PI * k) ** 4 * 7 };
+      },
+      // back out of the open front to see the whole room, then in to the other wall
+      pullout(a, b, k) {
+        const front = { eye: [0, CH * 0.55, CD + 1.5], yaw: 0, pitch: -6 };
+        if (k < 0.5) { const e = ease(k * 2); return { eye: lerp3(a.eye, front.eye, e), ...turnTo(a, front, e) }; }
+        const e = ease(k * 2 - 1);
+        return { eye: lerp3(front.eye, b.eye, e), ...turnTo(front, b, e) };
+      },
+      // drop to the floor and skim along it, then rise and look down
+      skim(a, b, k) {
+        const e = ease(k), low = [0.2, 0.06, 1.5];
+        const look = k < 0.55 ? turnTo(a, { yaw: 0, pitch: 4 }, ease(k / 0.55)) : turnTo({ yaw: 0, pitch: 4 }, b, ease((k - 0.55) / 0.45));
+        return { eye: bezier(a.eye, low, b.eye, e), ...look };
+      },
+      // a barrel roll from looking down at the floor to looking up at the ceiling
+      roll(a, b, k) {
+        const e = ease(k);
+        return { eye: lerp3(a.eye, b.eye, e), ...turnTo(a, b, e), roll: e * 360 };
+      },
+      // back out of the cube through the open front while the view widens and narrows again
+      vertigo(a, b, k) {
+        const e = ease(k);
+        return { eye: bezier(a.eye, [0.4, CH * 0.6, CD + 0.8], b.eye, e), ...turnTo(a, b, e), fov: FOV + Math.sin(Math.PI * k) * 38 };
+      },
+      // a long orbit round the outside, coming down as it goes
+      orbit(a, b, k) {
+        const e = ease(k), a0 = angleOf(a.eye), a1 = angleOf(b.eye);
+        const angle = a0 + (a1 - a0) * e, radius = radiusOf(a.eye) + (radiusOf(b.eye) - radiusOf(a.eye)) * e + Math.sin(Math.PI * k) * 1.4;
+        return { eye: around(angle, radius, a.eye[1] + (b.eye[1] - a.eye[1]) * e + Math.sin(Math.PI * k) * 0.8), ...turnTo(a, b, e), roll: -Math.sin(Math.PI * k) * 6 };
+      },
+      // straight through the cube: in through one wall and out of the back
+      through(a, b, k) {
+        const inside = [0, CH * 0.5, CD * 0.5];
+        const e = ease(k);
+        const eye = k < 0.5 ? lerp3(a.eye, inside, ease(k * 2)) : lerp3(inside, b.eye, ease(k * 2 - 1));
+        return { eye, ...turnTo(a, b, e) };
+      },
+      // up and over the top in a high arc, leaning into the turn
+      arc(a, b, k) {
+        const e = ease(k);
+        return { eye: bezier(a.eye, [0, CH + 3.2, CD * 0.4], b.eye, e), ...turnTo(a, b, e), roll: Math.sin(Math.PI * k) * -18 };
+      },
+      // a spiral up and round to look straight down on the top
+      helix(a, b, k) {
+        const e = ease(k), a0 = angleOf(a.eye), radius = radiusOf(a.eye) * (1 - e);
+        const eye = around(a0 + e * Math.PI * 1.5, radius + 0.001, a.eye[1] + (b.eye[1] - a.eye[1]) * e);
+        return { eye: lerp3(eye, b.eye, e * e), ...turnTo(a, b, e) };
+      },
+    };
+    const MOVE_ORDER = ['zoom', 'whip', 'pullout', 'skim', 'roll', 'vertigo', 'orbit', 'through', 'arc', 'helix'];
+    const travelCam = (t, k) => MOVES[t.move](t.from.cam, t.to.cam, k);
     // ---- the timeline: rest on the opening view, then travel and rest for each surface ----
     const REST = 0.7, TRAVEL = 1.25;
     const keys = [{ cam: OPEN, face: null }];
@@ -621,22 +689,12 @@
     const restOf = (k) => (k.pass ? 0 : k.face && k.face.el.classList.contains('tour') ? 2.6 : k.face && k.face.el.classList.contains('statement') ? 1 : REST);
     const timeline = [];
     keys.forEach((k, i) => {
-      if (i > 0) timeline.push({ kind: 'travel', from: keys[i - 1], to: k, len: k.pass || keys[i - 1].pass ? TRAVEL * 0.75 : TRAVEL });
+      if (i > 0) timeline.push({ kind: 'travel', from: keys[i - 1], to: k, move: MOVE_ORDER[(i - 1) % MOVE_ORDER.length], len: k.pass || keys[i - 1].pass ? TRAVEL * 0.8 : TRAVEL });
       const r = restOf(k);
       if (r) timeline.push({ kind: 'rest', key: k, len: r });
     });
     const total = timeline.reduce((sum, t) => sum + t.len, 0);
 
-    // ---- the camera along the timeline ----
-    // between two views the eye curves outwards from the middle of the cube, so it doesn't cut through a wall
-    function travelCam(a, b, k) {
-      const e = ease(k);
-      const mid = lerp3(a.eye, b.eye, 0.5), out = sub(mid, CENTRE);
-      const bow = Math.hypot(...out) > 0.3 ? mul(norm(out), Math.hypot(...sub(a.eye, b.eye)) * 0.25) : [0, 0, 0];
-      const ctrl = add(mid, bow);
-      const eye = add(add(mul(a.eye, (1 - e) * (1 - e)), mul(ctrl, 2 * e * (1 - e))), mul(b.eye, e * e));
-      return { eye, yaw: a.yaw + (b.yaw - a.yaw) * e, pitch: a.pitch + (b.pitch - a.pitch) * e };
-    }
     function at(position) {
       let start = 0;
       for (const t of timeline) {
@@ -648,8 +706,10 @@
 
     // ---- projecting points of the scene onto the window ----
     function projector(c) {
-      const f = forwardOf(c.yaw, c.pitch), up = upOf(c.yaw, c.pitch), right = cross(f, up);
-      const focal = vh / 2 / Math.tan((FOV / 2) * deg);
+      const f = forwardOf(c.yaw, c.pitch), up0 = upOf(c.yaw, c.pitch), right0 = cross(f, up0);
+      const r = (c.roll || 0) * deg;
+      const up = add(mul(up0, Math.cos(r)), mul(right0, Math.sin(r))), right = sub(mul(right0, Math.cos(r)), mul(up0, Math.sin(r)));
+      const focal = vh / 2 / Math.tan(((c.fov || FOV) / 2) * deg);
       return (p) => {
         const d = sub(p, c.eye), z = dot(d, f);
         return [vw / 2 + (dot(d, right) * focal) / z, vh / 2 - (dot(d, up) * focal) / z, z];
@@ -762,7 +822,7 @@
         if (current) flats.set(current, 1);
         whileResting(current, p);
       } else {
-        c = travelCam(t.from.cam, t.to.cam, p);
+        c = travelCam(t, p);
         // the section being left lifts off the window and settles onto its surface; the next one does the reverse
         if (t.from.face) flats.set(t.from.face, 1 - ease(clamp(p / 0.4, 0, 1)));
         if (t.to.face) flats.set(t.to.face, ease(clamp((p - 0.6) / 0.4, 0, 1)));
@@ -771,6 +831,8 @@
       const P = projector(c);
       drawScene(P);
       for (const face of FACES) placeFace(face, P, flats.get(face) || 0, c.eye);
+      const blur = c.blur > 0.2 ? `blur(${c.blur.toFixed(1)}px)` : '';
+      for (const face of FACES) if (face.el.style.filter !== blur) face.el.style.filter = blur;
       // the opening heading belongs to the opening view and goes as soon as the camera moves off it
       const opening = t.kind === 'rest' && t.key === keys[0] ? 1 : t.kind === 'travel' && t.from === keys[0] ? 1 - clamp(p * 3, 0, 1) : 0;
       if (heroText) { heroText.style.opacity = opening.toFixed(3); heroText.style.visibility = opening === 0 ? 'hidden' : ''; }

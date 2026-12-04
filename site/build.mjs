@@ -116,8 +116,8 @@ const FEATURES = [
   ['Frame rate warnings', 'If the canvas is running slowly, the app asks before adding another heavy layer.'],
   ['Updates itself', 'New versions download in the background and are checked against a SHA-256 hash before they are used.'],
 ];
-// the gold and white line strip at the top of each card: two copies side by side, slid along so it loops
-const cardLines = () => `<svg class="lines" viewBox="0 0 400 36" preserveAspectRatio="none" aria-hidden="true"><g>${[0, 1].map((k) => `<path d="M${k * 200} 18 q25 -14 50 0 t50 0 t50 0 t50 0" class="g"/><path d="M${k * 200} 12 q25 10 50 0 t50 0 t50 0 t50 0"/><path d="M${k * 200} 25 q25 -8 50 0 t50 0 t50 0 t50 0"/>`).join('')}</g></svg>`;
+// the gold and white line strip at the top of each card: three copies side by side, slid along by one copy so it loops without a gap
+const cardLines = () => `<svg class="lines" viewBox="0 0 400 36" preserveAspectRatio="none" aria-hidden="true"><g>${[0, 1, 2].map((k) => `<path d="M${k * 200} 18 q25 -14 50 0 t50 0 t50 0 t50 0" class="g"/><path d="M${k * 200} 12 q25 10 50 0 t50 0 t50 0 t50 0"/><path d="M${k * 200} 25 q25 -8 50 0 t50 0 t50 0 t50 0"/>`).join('')}</g></svg>`;
 const words = (txt) => txt.split(' ').map((w) => `<span${/^\*/.test(w) ? ' class="h"' : ''}>${esc(w.replace(/^\*/, ''))}</span>`).join(' ');
 const band = (dir, items) => `<div class="row" data-dir="${dir}" aria-hidden="true">${Array(3).fill(items.map(([w, c], i) => `<span class="${c}">${esc(w)}</span>`).join(' · ')).join(' · ')}</div>`;
 
