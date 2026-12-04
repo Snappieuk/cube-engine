@@ -33,7 +33,7 @@ ${noIndex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" hr
 <body>
 <a class="skip" href="#main">Skip to the content</a>
 <header class="site-header"><div class="wrap">
-  <a class="brand" href="/"><img src="${asset('logo.svg')}" alt="" width="22" height="22">ENGINE<sup>3</sup></a>
+  <a class="brand" href="/"><img src="${asset('logo.svg')}" alt="" width="22" height="22"><span class="wordmark">Engine<sup>3</sup></span></a>
   <button class="menu-button" type="button" data-menu aria-expanded="false" aria-controls="site-tabs">Menu</button>
   <nav class="site-tabs" id="site-tabs" data-site-tabs aria-label="Site">${tabs}</nav>
 </div></header>
@@ -41,7 +41,7 @@ ${noIndex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" hr
 ${body}
 </main>
 <footer class="site-footer"><div class="wrap">
-  <span>ENGINE³ <span data-ver>${release.version}</span></span>
+  <span><span class="wordmark">Engine<sup>3</sup></span> <span data-ver>${release.version}</span></span>
   <a href="https://github.com/${repo}">Source on GitHub</a>
   <a href="/docs/">Docs</a>
 </div></footer>

@@ -61,14 +61,17 @@ export function setUpScrollEffects(room, reducedMotion) {
   const updateHero = heroWalkIn(room);
   const elements = [...document.querySelectorAll('[data-scroll-effect]')];
   let updateQueued = false;
+  let stoodDown = false;
 
   function update() {
     updateQueued = false;
-    // in depth mode the stations do the moving, so these effects stand down and leave everything settled
+    // in depth mode the stations do the moving, so these effects stand down and leave everything to depth-scroll.js
     if (isDepthMode()) {
-      for (const element of elements) element.removeAttribute('style');
+      if (!stoodDown) for (const element of elements) element.removeAttribute('style');
+      stoodDown = true;
       return;
     }
+    stoodDown = false;
     updateHero();
     for (const element of elements) EFFECTS[element.dataset.scrollEffect]?.(element, settleProgress(element));
   }

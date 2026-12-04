@@ -40,6 +40,59 @@ html.depth {
   display: none;
 }
 
+/* the wireframe corridor (depth-field.js) sits over the room and behind the stations */
+.depth-field {
+  display: none;
+}
+.depth .depth-field {
+  display: block;
+  position: fixed;
+  inset: var(--header-height) 0 0 0;
+  width: 100%;
+  height: calc(100vh - var(--header-height));
+  z-index: 0;
+  pointer-events: none;
+}
+
+/* Parts of a station move in depth while it is in flight (data-layer, data-cascade, data-scatter), so each
+   station has its own perspective and the boxes between it and those parts pass the depth through. */
+.depth .station {
+  perspective: 1300px;
+}
+.depth .station .section,
+.depth .station .wrap,
+.depth .station .split,
+.depth .station .visual-wall-frame,
+.depth .station .numbers {
+  transform-style: preserve-3d;
+}
+.depth [data-cascade],
+.depth [data-scatter] {
+  perspective: 1100px;
+}
+.depth [data-layer],
+.depth [data-cascade] > *,
+.depth [data-scatter] > * {
+  will-change: transform;
+}
+/* the wall of visuals comes apart while in flight, so it can't be one grey box with gaps */
+.depth .visual-wall-frame {
+  overflow: visible;
+}
+.depth .visual-wall {
+  gap: 2px;
+  background: none;
+  border: 0;
+}
+.depth .visual-tile {
+  outline: var(--hairline) solid var(--colour-line-strong);
+}
+
+/* a heading being decoded keeps its finished size: the part not written yet is there but invisible */
+.not-decoded {
+  color: transparent;
+}
+
 /* stations are see-through, so the wireframe room shows behind them */
 .depth .section,
 .depth .numbers {
@@ -131,6 +184,17 @@ html.depth {
   gap: 2px;
   transform: translateY(-50%);
 }
+.depth-rail .rail-progress {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  width: var(--hairline);
+  background: var(--colour-accent);
+  transform-origin: 50% 0;
+  transform: scaleY(0);
+}
 .depth-rail button {
   display: grid;
   grid-template-columns: 22px auto;
@@ -156,6 +220,40 @@ html.depth {
 .depth-rail button[aria-current='true'] {
   color: var(--colour-accent);
   border-left-color: var(--colour-accent);
+}
+
+/* ---- the readout in the bottom left corner: depth, station and speed ---- */
+.depth-hud {
+  display: none;
+}
+.depth .depth-hud {
+  position: fixed;
+  left: var(--space-3);
+  bottom: var(--space-3);
+  z-index: 4;
+  display: grid;
+  gap: 4px;
+  font: var(--weight-label) 10px var(--font-mono);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--colour-text-faint);
+  white-space: pre;
+  pointer-events: none;
+}
+.depth-hud [data-hud-depth] {
+  color: var(--colour-text-dim);
+}
+.depth-hud .hud-speed {
+  width: 120px;
+  height: 3px;
+  border: var(--hairline) solid var(--colour-line-strong);
+}
+.depth-hud .hud-speed i {
+  display: block;
+  height: 100%;
+  background: var(--colour-accent);
+  transform-origin: 0 50%;
+  transform: scaleX(0);
 }
 
 /* shorter windows: drop the row of numbers and tighten the tallest stations so each still fits one screen */
