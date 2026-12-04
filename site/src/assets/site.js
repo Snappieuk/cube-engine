@@ -594,9 +594,18 @@
 
     // ---- the transitions. Each gets the stop leaving (a), the stop arriving (b) and how far along it is (0 to 1) ----
     // Each transition is a camera move. The section leaving and the one arriving move as if they sit in the same
-    // space as the lines behind them, and the lines move with them (art holds how far the art camera is moved).
-    const art0 = () => ({ yaw: 0, pitch: 0, x: 0, z: 0 });
-    let artMove = art0();
+    // space as the lines behind them, and the lines move with them: ART says how far each transition moves the
+    // camera over the lines by the time it is p of the way through. Pitch always comes back level.
+    const ART = {
+      tilt: (p) => ({ pitch: Math.sin(Math.PI * p) * 0.45, z: ease(p) * 0.8 }),
+      scatter: (p) => ({ z: ease(p) * 2.2 }),
+      orbit: (p) => ({ yaw: ease(p) * 0.75 }),
+      focus: (p) => ({ z: ease(p) * 0.6 }),
+      flyover: (p) => ({ pitch: -Math.sin(Math.PI * p) * 0.35, z: ease(p) * 1.6 }),
+      dive: (p) => ({ z: p * p * p * 3 }),
+      dolly: (p) => ({ x: ease(p) * 3.2 }),
+      pullback: (p) => ({ z: -ease(p) * 2.4 }),
+    };
     const OUT = {
       // the camera tilts down onto the field of lines, and the next section rises up out of it
       tilt(a, b, p) {
@@ -607,7 +616,6 @@
         b.style.transformOrigin = '50% 0%';
         b.style.transform = `${P3}translateY(${(1 - e) * 70}%) translateZ(${-(1 - e) * 300}px) rotateX(${(1 - e) * 35}deg)`;
         b.style.opacity = clamp((p - 0.35) / 0.4, 0, 1).toFixed(3);
-        artMove = { yaw: 0, pitch: Math.sin(Math.PI * p) * 0.45, x: 0, z: e * 0.8 };
       },
       // the camera moves forward through the words, which pass it on all sides
       scatter(a, b, p) {
@@ -619,7 +627,6 @@
         a.style.opacity = (1 - clamp((p - 0.5) / 0.5, 0, 1)).toFixed(3);
         b.style.transform = `${P3}translateZ(${-(1 - e) * 900}px)`;
         b.style.opacity = clamp((p - 0.25) / 0.5, 0, 1).toFixed(3);
-        artMove = { yaw: 0, pitch: 0, x: 0, z: e * 2.2 };
       },
       // the camera orbits round a point deep behind the screen, from one section to the next
       orbit(a, b, p) {
@@ -629,7 +636,6 @@
         a.style.opacity = (1 - clamp((p - 0.3) / 0.45, 0, 1)).toFixed(3);
         b.style.transform = around((1 - e) * 42);
         b.style.opacity = clamp((p - 0.25) / 0.45, 0, 1).toFixed(3);
-        artMove = { yaw: e * 0.75, pitch: 0, x: 0, z: 0 };
       },
       // a focus pull: the section goes soft and drifts forward as the next one comes into focus behind it
       focus(a, b, p) {
@@ -640,7 +646,6 @@
         b.style.filter = `blur(${(1 - e) * 14}px)`;
         b.style.transform = `scale(${0.95 + e * 0.05})`;
         b.style.opacity = clamp((p - 0.3) / 0.45, 0, 1).toFixed(3);
-        artMove = { yaw: 0, pitch: 0, x: 0, z: e * 0.6 };
       },
       // the camera rises and flies over the section, which tips away below, and comes down to the next one ahead
       flyover(a, b, p) {
@@ -652,7 +657,6 @@
         b.style.transform = `${P3}translateY(${-(1 - e) * 45}%) translateZ(${-(1 - e) * 900}px) rotateX(${-(1 - e) * 50}deg)`;
         b.style.opacity = clamp((p - 0.4) / 0.4, 0, 1).toFixed(3);
         arriveFx(b, clamp((p - 0.4) / 0.6, 0, 1));
-        artMove = { yaw: 0, pitch: -Math.sin(Math.PI * p) * 0.35, x: 0, z: e * 1.6 };
       },
       // a dive into the curved wall drawing, which opens out into the next section
       dive(a, b, p) {
@@ -666,7 +670,6 @@
         b.style.transformOrigin = origin;
         b.style.transform = `scale(${0.12 + 0.88 * ease(clamp((p - 0.45) / 0.55, 0, 1))})`;
         b.style.opacity = clamp((p - 0.45) / 0.3, 0, 1).toFixed(3);
-        artMove = { yaw: 0, pitch: 0, x: 0, z: e * 3 };
       },
       // the camera tracks sideways past the section to the next one, the near side moving faster than the far
       dolly(a, b, p) {
@@ -677,7 +680,6 @@
         b.style.transformOrigin = '100% 50%';
         b.style.transform = `${P3}translateX(${(1 - e) * 115}%) translateZ(${-Math.sin(Math.PI * p) * 250}px) rotateY(${-(1 - e) * 18}deg)`;
         b.style.opacity = clamp(p / 0.5, 0, 1).toFixed(3);
-        artMove = { yaw: 0, pitch: 0, x: e * 3.2, z: 0 };
       },
       // the camera pulls back: the section shrinks away into the distance while the next comes past from behind you
       pullback(a, b, p) {
@@ -687,7 +689,6 @@
         b.style.transform = `${P3}translateZ(${(1 - e) * 450}px)`;
         b.style.opacity = clamp((p - 0.55) / 0.35, 0, 1).toFixed(3);
         arriveFx(b, clamp((p - 0.45) / 0.55, 0, 1));
-        artMove = { yaw: 0, pitch: 0, x: 0, z: -e * 2.4 };
       },
     };
 
@@ -732,9 +733,6 @@
     function apply(position) {
       const { seg, p } = at(position);
       if (seg !== current) {
-        // keep the art where the last transition left it, so it carries on from there instead of jumping back
-        if (current && current.kind !== 'rest' && current.kind !== 'walk') { artBase.yaw += artMove.yaw; artBase.x += artMove.x; artBase.z += artMove.z; }
-        artMove = art0();
         resetAll();
         current = seg;
       }
@@ -765,20 +763,36 @@
     // ---- the art behind everything: a field of gold and white lines, flown over as you scroll ----
     const artCtx = art.getContext('2d');
     let artW = 0, artH = 0, artT = 0;
-    const artBase = art0();
     function sizeArt() {
       const dpr = Math.min(2, devicePixelRatio || 1);
       artW = art.clientWidth; artH = art.clientHeight;
       art.width = Math.round(artW * dpr); art.height = Math.round(artH * dpr);
       artCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
+    // where the art camera is at a point on the timeline. It depends on the position only, so scrolling back up or
+    // jumping ahead always lands in the same place.
+    function artAt(position) {
+      const out = { yaw: 0, pitch: 0, x: 0, z: 0 };
+      let start = 0;
+      for (const seg of segments) {
+        const move = ART[seg.kind];
+        if (move) {
+          const m = move(clamp((position - start) / seg.len, 0, 1));
+          for (const k in m) if (k !== 'pitch' || position < start + seg.len) out[k] += m[k];
+        }
+        start += seg.len;
+        if (start > position) break;
+      }
+      return out;
+    }
     function drawArt(position) {
       if (!artW) return;
+      const move = artAt(position);
       artCtx.clearRect(0, 0, artW, artH);
       const st = { w: artW, h: artH };
-      const yaw = 0.25 * Math.sin(artT * 0.03) + artBase.yaw + artMove.yaw;
-      const pitch = 0.24 + artMove.pitch; // tilts always come back level
-      const travel = artBase.z + artMove.z + artT * 0.05, side = artBase.x + artMove.x;
+      const yaw = 0.25 * Math.sin(artT * 0.03) + move.yaw;
+      const pitch = 0.24 + move.pitch;
+      const travel = move.z + artT * 0.05, side = move.x;
       const P = cam(st, yaw, pitch, 4.4, [0, -0.6, 1.4], 1, 0.62);
       const rows = 22, spacing = 0.42, drift = ((travel % spacing) + spacing) % spacing, first = Math.floor(travel / spacing);
       for (let r = 0; r < rows; r++) {
