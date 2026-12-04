@@ -1,0 +1,55 @@
+/* Design tokens: every colour, size and font the site uses. Nothing else in the styles writes these out by hand. */
+:root {
+  /* surfaces, darkest first */
+  --colour-page: #060607;
+  --colour-panel: #0e0e10;
+  --colour-raised: #17171a;
+  --colour-hover: #212125;
+  --colour-line: #25252a;
+  --colour-line-strong: #35353b;
+
+  /* text */
+  --colour-text: #ebebeb;
+  --colour-text-dim: #a9a9ad;
+  --colour-text-faint: #76767c;
+  --colour-on-light: #0b0b0c;
+
+  /* the one accent, used for what is selected or live */
+  --colour-accent: #e0b84a;
+
+  /* one colour per kind of content, the same as the tags in the app */
+  --colour-kind-pano: #8a62c4;
+  --colour-kind-flat: #5f9c6c;
+  --colour-kind-slides: #c08a3e;
+  --colour-kind-web: #c0618f;
+  --colour-kind-cube: #4fa3a0;
+  --colour-kind-model: #b9a53c;
+  --colour-kind-visual: #45a85f;
+  --colour-kind-text: #9a9a9a;
+  --colour-kind-colour: #c46262;
+  --colour-kind-camera: #7d8fb0;
+  --colour-kind-screen: #a07ad6;
+
+  --font-mono: 'Cascadia Mono', 'Consolas', 'DejaVu Sans Mono', ui-monospace, monospace;
+  --font-sans: 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+
+  /* type scale */
+  --size-label: 11px;
+  --size-small: 14px;
+  --size-body: 16px;
+  --size-lead: 19px;
+  --size-heading: clamp(26px, 3.2vw, 42px);
+  --size-display: clamp(52px, 9vw, 132px);
+
+  /* spacing scale */
+  --space-1: 6px;
+  --space-2: 12px;
+  --space-3: 20px;
+  --space-4: 32px;
+  --space-5: 56px;
+  --space-6: 96px;
+
+  --radius: 2px;
+  --page-width: 1240px;
+  --header-height: 52px;
+}

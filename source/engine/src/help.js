@@ -26,7 +26,7 @@ export const LAYER_HELP = [
     'Without PowerPoint on this PC, decks are drawn by Engine³ and may look slightly different.']],
   ['web', 'Web pages', 'Any website, shown live and usable with the mouse and keyboard.', [
     'Zoom makes the page\'s text bigger.',
-    'Pages that fill the room (360 pages and the Igloo games) wrap round the screens.']],
+    'Pages made to fill the room (360 pages) wrap round the screens.']],
   ['cube', 'Cube builds', 'Pages made for the cube that draw every surface from where you stand.', [
     'Only one cube build shows at a time.']],
   ['model', '3D models', 'glTF, OBJ, FBX and other models, to turn and look at or walk round.', [

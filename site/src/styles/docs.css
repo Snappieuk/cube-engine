@@ -1,0 +1,186 @@
+/* The docs pages and the download page: a side list and one column of text. */
+.docs {
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  min-height: 70vh;
+  border-left: 1px solid var(--colour-line);
+  border-right: 1px solid var(--colour-line);
+}
+.docs-side {
+  padding: var(--space-3) 0;
+  background: var(--colour-panel);
+  border-right: 1px solid var(--colour-line);
+}
+.docs-side a {
+  display: block;
+  padding: 9px 20px;
+  font: 600 var(--size-label) var(--font-mono);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  text-decoration: none;
+  color: var(--colour-text-dim);
+  border-left: 2px solid transparent;
+}
+.docs-side a:hover {
+  color: var(--colour-text);
+  background: var(--colour-raised);
+}
+.docs-side a[aria-current='page'] {
+  color: var(--colour-text);
+  background: var(--colour-page);
+  border-left-color: var(--colour-accent);
+}
+.docs-side a.sub {
+  padding: 5px 20px 5px 34px;
+  font: 13px var(--font-sans);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.docs-page {
+  max-width: 860px;
+  padding: var(--space-5) 44px 64px;
+}
+.docs-page h1 {
+  margin: var(--space-1) 0 var(--space-3);
+  font-size: var(--size-heading);
+}
+.docs-page h2 {
+  margin-bottom: var(--space-2);
+  font-size: 22px;
+}
+.docs-page h3 {
+  margin: var(--space-3) 0 var(--space-1);
+}
+.docs-page section {
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--colour-line);
+  scroll-margin-top: 70px;
+}
+.docs-page ul,
+.docs-page ol {
+  margin: 0 0 var(--space-2);
+  padding-left: 22px;
+  color: var(--colour-text-dim);
+}
+.docs-page li {
+  margin-bottom: var(--space-1);
+}
+.docs-page ol.steps {
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.docs-page ol.steps li {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  margin: 0;
+  padding: 14px 0;
+  border-top: 1px solid var(--colour-line);
+  counter-increment: step;
+}
+.docs-page ol.steps li::before {
+  content: counter(step, decimal-leading-zero);
+  font: 700 16px var(--font-mono);
+  color: var(--colour-accent);
+}
+.docs-page ol.steps b {
+  display: block;
+  font-weight: 600;
+  color: var(--colour-text);
+}
+.callout {
+  margin: 0 0 var(--space-3);
+  padding: 16px 18px;
+  background: var(--colour-panel);
+  border: 1px solid var(--colour-line-strong);
+  border-left: 3px solid var(--colour-accent);
+}
+.callout p:last-child {
+  margin: 0;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--size-small);
+}
+th,
+td {
+  padding: 10px 12px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--colour-line);
+}
+th {
+  font: 600 10px var(--font-mono);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--colour-text-faint);
+}
+td {
+  color: var(--colour-text-dim);
+}
+td:first-child {
+  color: var(--colour-text);
+  white-space: nowrap;
+}
+
+/* the box at the top of the download page */
+.download-box {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  margin: var(--space-5) 0;
+  border: 1px solid var(--colour-line-strong);
+}
+.download-box > div {
+  padding: var(--space-4);
+}
+.download-box h1 {
+  margin: var(--space-1) 0 0;
+  font: 700 var(--size-heading) var(--font-mono);
+}
+.download-box .drawing {
+  position: relative;
+  min-height: 280px;
+  padding: 0;
+  background: var(--colour-panel);
+  border-left: 1px solid var(--colour-line-strong);
+}
+.facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 20px;
+  margin: var(--space-3) 0;
+  font: 13px var(--font-mono);
+}
+.facts dt {
+  font-size: var(--size-label);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--colour-text-faint);
+}
+.facts dd {
+  margin: 0;
+}
+
+@media (max-width: 900px) {
+  .docs,
+  .download-box {
+    grid-template-columns: 1fr;
+  }
+  .docs-side {
+    padding: 8px 0;
+    border-right: 0;
+    border-bottom: 1px solid var(--colour-line);
+  }
+  .docs-side a.sub {
+    display: none;
+  }
+  .docs-page {
+    padding: var(--space-4) var(--space-3) 48px;
+  }
+  .download-box .drawing {
+    border-left: 0;
+    border-top: 1px solid var(--colour-line-strong);
+  }
+}

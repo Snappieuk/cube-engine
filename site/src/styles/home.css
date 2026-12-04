@@ -1,0 +1,428 @@
+/* The home page: the live room, the app viewer, the visuals wall, the content list, the rooms and the download. */
+
+/* ---- the room fills the first screen ---- */
+/* With scroll effects on, the hero stays pinned while this taller wrapper scrolls, and that scroll walks the
+   camera into the room. */
+.scroll-effects .hero-scroll {
+  height: 230vh;
+}
+.hero {
+  position: sticky;
+  top: var(--header-height);
+  height: calc(100vh - var(--header-height));
+  min-height: 600px;
+  border-bottom: 1px solid var(--colour-line);
+  overflow: hidden;
+}
+.hero canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.hero.no-webgl canvas,
+.hero.no-webgl .hero-controls {
+  display: none;
+}
+.hero-text {
+  position: absolute;
+  left: max(var(--space-4), calc((100vw - var(--page-width)) / 2 + var(--space-4)));
+  bottom: var(--space-5);
+  max-width: 520px;
+  pointer-events: none;
+}
+.hero-text > * {
+  pointer-events: auto;
+}
+.hero h1 {
+  font: 700 var(--size-display) / 0.9 var(--font-mono);
+  letter-spacing: 0.04em;
+  margin-left: -0.04em;
+}
+.hero h1 sup {
+  font-size: 0.4em;
+  vertical-align: 1em;
+  letter-spacing: 0;
+}
+.hero .lead {
+  margin: var(--space-3) 0;
+  font-size: var(--size-lead);
+  color: var(--colour-text);
+}
+.hero .meta {
+  margin-top: var(--space-2);
+  font: 12px var(--font-mono);
+  color: var(--colour-text-faint);
+}
+.hero-controls {
+  position: absolute;
+  right: max(var(--space-4), calc((100vw - var(--page-width)) / 2 + var(--space-4)));
+  bottom: var(--space-5);
+  display: grid;
+  gap: var(--space-2);
+  justify-items: end;
+}
+.pager {
+  display: flex;
+  border: 1px solid var(--colour-line-strong);
+  background: var(--colour-panel);
+}
+.pager button {
+  width: 44px;
+  height: 40px;
+  font: 600 13px var(--font-mono);
+  color: var(--colour-text-dim);
+  background: none;
+  border: 0;
+  border-right: 1px solid var(--colour-line-strong);
+  cursor: pointer;
+}
+.pager button:last-child {
+  border-right: 0;
+  width: auto;
+  padding: 0 14px;
+  font-size: var(--size-label);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.pager button:hover {
+  background: var(--colour-hover);
+  color: var(--colour-text);
+}
+.pager button[aria-pressed='true'] {
+  color: var(--colour-on-light);
+  background: var(--colour-accent);
+}
+.now-showing {
+  font: 600 var(--size-label) var(--font-mono);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--colour-text-dim);
+}
+.now-showing b {
+  color: var(--colour-text);
+  font-weight: 600;
+}
+.hero-controls .button {
+  height: 38px;
+}
+
+/* ---- sections ---- */
+.section {
+  padding: var(--space-6) 0;
+  border-bottom: 1px solid var(--colour-line);
+}
+.section.panel {
+  background: var(--colour-panel);
+}
+.section-head {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4);
+  align-items: end;
+  margin-bottom: var(--space-5);
+}
+.section-head .label {
+  display: block;
+  margin-bottom: var(--space-2);
+}
+.section-head p {
+  margin: 0;
+  font-size: var(--size-lead);
+}
+
+/* ---- the app viewer: the app's own tabs over a screenshot ---- */
+.app-viewer {
+  transform-origin: 50% 100%;
+  will-change: transform;
+}
+.app-viewer [role='tablist'] {
+  display: flex;
+  gap: 4px;
+  padding: 0 var(--space-2);
+  border-bottom: 1px solid var(--colour-line-strong);
+}
+.app-viewer [role='tab'] {
+  position: relative;
+  top: 1px;
+  padding: 10px 18px;
+  font: 600 var(--size-label) var(--font-mono);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--colour-text-dim);
+  background: var(--colour-raised);
+  border: 1px solid var(--colour-line-strong);
+  cursor: pointer;
+}
+.app-viewer [role='tab']:hover {
+  background: var(--colour-hover);
+  color: var(--colour-text);
+}
+.app-viewer [role='tab'][aria-selected='true'] {
+  color: var(--colour-text);
+  background: var(--colour-page);
+  border-top: 2px solid var(--colour-accent);
+  border-bottom-color: var(--colour-page);
+}
+.app-viewer [role='tabpanel'] {
+  border: 1px solid var(--colour-line-strong);
+  border-top: 0;
+  background: var(--colour-page);
+}
+.app-viewer img {
+  width: 100%;
+  height: auto;
+}
+.app-viewer .caption {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--colour-line-strong);
+}
+.app-viewer .caption p {
+  margin: 0;
+  max-width: 72ch;
+}
+
+/* ---- the visuals wall: tiles edge to edge ---- */
+.visual-wall {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  border-top: 1px solid var(--colour-line);
+}
+.visual-wall-frame {
+  overflow: hidden;
+}
+.visual-wall {
+  transform-origin: 50% 50%;
+  will-change: transform;
+}
+.visual-tile {
+  position: relative;
+  margin: 0;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: var(--colour-page);
+}
+.visual-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition:
+    transform 0.5s ease,
+    filter 0.3s;
+}
+.visual-tile figcaption {
+  position: absolute;
+  inset: auto 0 0 0;
+  padding: var(--space-4) var(--space-2) var(--space-2);
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.85));
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+.visual-tile figcaption p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--colour-text);
+}
+.visual-tile:hover img,
+.visual-tile:focus-within img {
+  transform: scale(1.06);
+}
+.visual-wall:hover .visual-tile:not(:hover) img {
+  filter: brightness(0.45);
+}
+.visual-tile:hover figcaption,
+.visual-tile:focus-within figcaption {
+  opacity: 1;
+}
+.visual-tile.note {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  background: var(--colour-raised);
+}
+.visual-tile.note p {
+  margin: 0;
+  font-size: var(--size-small);
+}
+
+/* ---- the list of content kinds ---- */
+.kind-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 var(--space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--colour-line);
+}
+.kind-list li {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--colour-line);
+}
+.kind-list .tag {
+  align-self: start;
+  justify-self: start;
+  padding: 2px 6px;
+  font: 600 9px var(--font-mono);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  border: 1px solid currentColor;
+}
+.kind-list h3 {
+  margin-bottom: 6px;
+}
+.kind-list p {
+  margin: 0;
+  font-size: var(--size-small);
+}
+
+/* ---- rooms ---- */
+.rooms {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border: 1px solid var(--colour-line);
+}
+.room + .room {
+  border-left: 1px solid var(--colour-line);
+}
+.room .drawing {
+  position: relative;
+  height: 260px;
+  border-bottom: 1px solid var(--colour-line);
+  background: var(--colour-panel);
+}
+.room .text {
+  padding: var(--space-3);
+}
+.room h3 {
+  margin-bottom: var(--space-1);
+}
+.room p {
+  margin: 0;
+  font-size: var(--size-small);
+}
+
+/* ---- download ---- */
+.get-it {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border: 1px solid var(--colour-line-strong);
+}
+.get-it > div {
+  padding: var(--space-4);
+}
+.get-it > div + div {
+  border-left: 1px solid var(--colour-line-strong);
+}
+.get-it .version {
+  font: 700 var(--size-heading) var(--font-mono);
+  margin: var(--space-1) 0 var(--space-3);
+}
+.get-it ol {
+  margin: 0;
+  padding-left: 22px;
+  color: var(--colour-text-dim);
+}
+.get-it li {
+  margin-bottom: var(--space-2);
+}
+
+@media (max-width: 900px) {
+  .section {
+    padding: var(--space-5) 0;
+  }
+  .section-head,
+  .get-it,
+  .kind-list {
+    grid-template-columns: 1fr;
+  }
+  .section-head {
+    gap: var(--space-2);
+    margin-bottom: var(--space-4);
+  }
+  .get-it > div + div {
+    border-left: 0;
+    border-top: 1px solid var(--colour-line-strong);
+  }
+  .visual-wall {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .visual-tile figcaption {
+    opacity: 1;
+  }
+  .visual-tile figcaption p {
+    display: none;
+  }
+  .rooms {
+    grid-template-columns: 1fr;
+  }
+  .room + .room {
+    border-left: 0;
+    border-top: 1px solid var(--colour-line);
+  }
+  .app-viewer [role='tablist'] {
+    overflow-x: auto;
+  }
+  .app-viewer .caption {
+    grid-template-columns: 1fr;
+    gap: var(--space-1);
+  }
+  /* the heading sits at the top and the controls at the bottom, with the room between them */
+  .hero {
+    min-height: 680px;
+  }
+  .hero-text {
+    top: var(--space-4);
+    bottom: auto;
+    left: var(--space-3);
+    right: var(--space-3);
+  }
+  .hero-controls {
+    left: var(--space-3);
+    right: var(--space-3);
+    bottom: var(--space-3);
+    justify-items: start;
+  }
+}
+.kind-pano {
+  color: var(--colour-kind-pano);
+}
+.kind-flat {
+  color: var(--colour-kind-flat);
+}
+.kind-slides {
+  color: var(--colour-kind-slides);
+}
+.kind-web {
+  color: var(--colour-kind-web);
+}
+.kind-cube {
+  color: var(--colour-kind-cube);
+}
+.kind-model {
+  color: var(--colour-kind-model);
+}
+.kind-visual {
+  color: var(--colour-kind-visual);
+}
+.kind-text {
+  color: var(--colour-kind-text);
+}
+.kind-colour {
+  color: var(--colour-kind-colour);
+}
+.kind-camera {
+  color: var(--colour-kind-camera);
+}
+.kind-screen {
+  color: var(--colour-kind-screen);
+}

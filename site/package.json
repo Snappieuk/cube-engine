@@ -2,9 +2,18 @@
   "name": "engine3-site",
   "private": true,
   "type": "module",
-  "description": "The engine3.snappie.uk website: download page, docs, and the reserved routes for the online remote.",
+  "description": "The engine3.snappie.uk website: home page, download page, docs, and the routes kept free for the online remote.",
   "scripts": {
     "build": "node build.mjs",
-    "serve": "node serve.mjs"
+    "serve": "node serve.mjs",
+    "standalone": "node tools/standalone.mjs",
+    "format": "prettier --write .",
+    "lint": "eslint .",
+    "check": "prettier --check . && eslint ."
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "eslint": "^8.57.1",
+    "prettier": "^3.4.0"
   }
 }

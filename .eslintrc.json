@@ -1,0 +1,20 @@
+{
+  "root": true,
+  "env": { "browser": true, "node": true, "es2022": true },
+  "parserOptions": { "ecmaVersion": 2022, "sourceType": "module" },
+  "ignorePatterns": ["engine/", "shell/", "samples/", "source/", "**/dist/", "**/node_modules/"],
+  "rules": {
+    "no-undef": "error",
+    "no-unused-vars": ["error", { "args": "after-used" }],
+    "no-var": "error",
+    "prefer-const": "error",
+    "eqeqeq": ["error", "smart"],
+    "no-shadow": "error",
+    "no-nested-ternary": "error",
+    "max-lines-per-function": ["error", { "max": 60, "skipComments": true, "skipBlankLines": true }],
+    "complexity": ["error", 15],
+    "max-depth": ["error", 4],
+    "max-params": ["error", 5],
+    "id-length": ["error", { "min": 2, "exceptions": ["i", "k", "x", "y", "z", "u", "v", "a", "b"] }]
+  }
+}

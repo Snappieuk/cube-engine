@@ -1,0 +1,10 @@
+# built or downloaded files
+engine/
+shell/
+samples/
+latest.json
+**/dist/
+**/node_modules/
+package-lock.json
+# the app and engine are formatted when their part of the restructure is done (see the code review)
+source/

@@ -4,7 +4,9 @@ FROM node:22-alpine AS build
 WORKDIR /repo
 COPY latest.json ./
 COPY source/engine/src/help.js source/engine/src/help.js
-COPY site/package.json site/build.mjs site/
+COPY samples/visuals samples/visuals
+COPY site/package.json site/package-lock.json site/build.mjs site/
+RUN cd site && npm ci --omit=optional --ignore-scripts=false
 COPY site/src site/src
 RUN node site/build.mjs
 
