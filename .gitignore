@@ -1,5 +1,6 @@
-node_modules/
-dist/
-source/engine/CubeEngine/
-source/app/app/engine/
 *.zip
+dist/
+node_modules/
+site/dist/
+source/app/app/engine/
+source/engine/CubeEngine/

@@ -1,0 +1,10 @@
+{
+  "name": "engine3-site",
+  "private": true,
+  "type": "module",
+  "description": "The engine3.snappie.uk website: download page, docs, and the reserved routes for the online remote.",
+  "scripts": {
+    "build": "node build.mjs",
+    "serve": "node serve.mjs"
+  }
+}

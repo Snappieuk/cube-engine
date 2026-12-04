@@ -1,0 +1,14 @@
+# Builds the site from the repo and serves it with Caddy.
+# Build from the repo root: docker build -f site/deploy/Dockerfile -t engine3-site .
+FROM node:22-alpine AS build
+WORKDIR /repo
+COPY latest.json ./
+COPY source/engine/src/help.js source/engine/src/help.js
+COPY site/package.json site/build.mjs site/
+COPY site/src site/src
+RUN node site/build.mjs
+
+FROM caddy:2-alpine
+COPY site/deploy/Caddyfile /etc/caddy/Caddyfile
+COPY --from=build /repo/site/dist /srv/site
+EXPOSE 80 443 443/udp
