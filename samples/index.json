@@ -179,6 +179,18 @@
    "thumb": "visuals/Ocean at dusk.jpg"
   },
   {
+   "id": "visual/water-droplet",
+   "group": "visuals",
+   "name": "Water droplet",
+   "kind": "visual",
+   "desc": "A still pool with a light overhead. A drop lands in the middle every few seconds and its rings spread out across the water. Fills the whole room: the pool is the floor",
+   "folder": "visuals",
+   "save": "Water droplet.cubenodes",
+   "file": "visuals/Water droplet.cubenodes",
+   "size": 3120,
+   "thumb": "visuals/Water droplet.jpg"
+  },
+  {
    "id": "visual/plasma",
    "group": "visuals",
    "name": "Plasma",

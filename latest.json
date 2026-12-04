@@ -1,10 +1,10 @@
 {
   "engine": {
-    "version": "1.7.7",
-    "file": "engine/1.7.7.tar.gz",
-    "sha256": "96e2c8535e9ef152d084904083d9e4c476b9650c45e2e9c3a327885141cb4ce1",
+    "version": "1.7.8",
+    "file": "engine/1.7.8.tar.gz",
+    "sha256": "7896e8f649b6268b56fb0c3a7b86586826bd8e54c64aff6f26a33edd0627ace2",
     "minShell": "1.1.0",
-    "size": 2012039
+    "size": 2012775
   },
   "shell": {
     "version": "1.4.4",
@@ -12,6 +12,6 @@
     "sha256": "4a7513ab974d304d95197032d071f129f67b14ea201ebe65dcd799107713d48a",
     "size": 39720
   },
-  "published": "2026-12-04T18:11:52.408Z",
-  "notes": "Live view and the preview now show a small copy sent by the canvas window, in place of a screen capture of it. This costs almost nothing however large the canvas is. The tab row is tighter on narrower windows so Live stays in view."
+  "published": "2026-12-04T18:37:45.487Z",
+  "notes": "New visual example: Water droplet. A drop lands in the middle of a still pool every few seconds and its rings spread out across the floor."
 }

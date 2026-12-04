@@ -37,6 +37,47 @@ vec3 art(vec3 P, vec2 uv, float t) {
     ],
     links: [[0, 1, 0]], out: 1,
   })],
+  ['Water droplet', 'A still pool with a light overhead. A drop lands in the middle every few seconds and its rings spread out across the water. Fills the whole room: the pool is the floor', () => ({
+    nodes: [
+      { type: 'code', x: 0, y: 0, params: { code: `// Water droplet: a still pool seen from just above. A drop lands in the middle and its rings spread outwards.
+const float EVERY = 2.4;    // seconds between drops
+const float SPREAD = 0.5;   // how fast the rings travel
+// the height one drop adds at distance r from the middle, when it landed age seconds ago
+float rings(float r, float age) {
+  float behind = age * SPREAD - r;            // how far behind the first ring this point is
+  if (age < 0.0 || behind < 0.0) return 0.0;  // the first ring has not reached it yet
+  return sin(behind * 14.0) * exp(-behind * 0.9) * exp(-age * 0.22) / (1.0 + r * 0.4);
+}
+float water(vec2 p, float t) {
+  float r = length(p), h = 0.0, latest = floor(t / EVERY);
+  for (int i = 0; i < 6; i++) h += rings(r, t - (latest - float(i)) * EVERY);   // the last six drops are still moving
+  return h * 0.05 + 0.01 * (fbm(vec3(p * 0.7, t * 0.12)) - 0.5);                // and the pool is never quite flat
+}
+// what the water reflects: a soft light straight overhead, fading to dark at the edges
+vec3 above(vec3 d) {
+  float y = max(d.y, 0.0);
+  return mix(vec3(0.01, 0.05, 0.08), vec3(0.1, 0.36, 0.48), pow(y, 0.7)) + vec3(0.8, 0.95, 1.0) * pow(y, 6.0) * 0.9;
+}
+vec3 art(vec3 P, vec2 uv, float t) {
+  vec3 d = normalize(P);
+  vec3 dark = above(vec3(d.x, 0.001, d.z)) * 0.6;
+  if (d.y > 0.0) return mix(dark, above(d) * 0.6, smoothstep(0.0, 0.5, d.y));
+  vec2 p = d.xz / max(-d.y, 0.02) * 1.4;      // where this ray meets the water
+  float e = 0.02;
+  float h = water(p, t), hx = water(p + vec2(e, 0.0), t), hz = water(p + vec2(0.0, e), t);
+  vec3 n = normalize(vec3(h - hx, e, h - hz));
+  vec3 r = reflect(d, n);
+  float fres = pow(1.0 - max(dot(-d, n), 0.0), 3.0);
+  vec3 col = mix(vec3(0.0, 0.03, 0.05), above(normalize(vec3(r.x, abs(r.y), r.z))), 0.25 + 0.75 * fres);
+  col += vec3(0.6, 0.85, 1.0) * pow(max(dot(n, normalize(vec3(0.3, 1.0, 0.2))), 0.0), 60.0) * 0.5;   // light catching one side of each ring
+  col += vec3(0.8, 0.95, 1.0) * exp(-dot(p, p) * 60.0) * exp(-mod(t, EVERY) * 5.0);                 // the splash as the drop lands
+  return mix(col, dark, smoothstep(-0.06, 0.0, d.y));   // the far edge of the pool fades into the dark
+}
+` } },
+      { type: 'levels', x: 230, y: 0, params: { contrast: 1.1 } },
+    ],
+    links: [[0, 1, 0]], out: 1,
+  })],
   ['Tunnel run', 'Flying down an endless tunnel of glowing rings that stretches away in front and passes round you', () => ({
     nodes: [
       { type: 'torus', x: 0, y: 0, params: { r: 1.4, thick: 0.05, rows: 6, cols: 64 } },
