@@ -34,6 +34,7 @@
   --font-sans: 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
 
   /* weights: headings and lead text are light, so the page reads as thin lines */
+  --weight-thin: 200; /* the big wordmark and numbers: the thinnest weight the font has */
   --weight-light: 300;
   --weight-label: 500;
   --hairline: 1px;
@@ -44,7 +45,7 @@
   --size-body: 16px;
   --size-lead: 19px;
   --size-heading: clamp(26px, 3.2vw, 42px);
-  --size-display: clamp(52px, 9vw, 132px);
+  --size-display: clamp(56px, 8vw, 120px);
 
   /* spacing scale */
   --space-1: 6px;

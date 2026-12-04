@@ -38,7 +38,7 @@ function hero({ release }) {
 <section class="hero" data-hero aria-label="Engine³">
   <canvas aria-label="A 3D view of an LED volume with a visual mapped onto its walls, floor and ceiling. It turns slowly on its own."></canvas>
   <div class="hero-text" data-fades-on-scroll>
-    <h1>ENGINE<sup>3</sup></h1>
+    <h1>Engine<sup>3</sup></h1>
     <p class="lead">${escapeHtml(HERO.lead)}</p>
     <div class="button-row">${downloadButton(release)}<a class="button" href="/docs/">Docs</a></div>
     <p class="meta">Windows 10 and 11 · Released <span data-date>${release.published}</span></p>

@@ -35,17 +35,14 @@
   pointer-events: auto;
 }
 .hero h1 {
-  font: 400 var(--size-display) / 0.9 var(--font-mono);
-  letter-spacing: 0.06em;
-  margin-left: -0.04em;
-  /* outlined letters, drawn like the wireframes */
-  color: transparent;
-  -webkit-text-stroke: var(--hairline) var(--colour-text);
+  font: var(--weight-thin) var(--size-display) / 1 var(--font-sans);
+  letter-spacing: -0.02em;
 }
 .hero h1 sup {
-  font-size: 0.4em;
-  vertical-align: 1em;
-  letter-spacing: 0;
+  font-size: 0.42em;
+  vertical-align: 0.95em;
+  margin-left: 0.06em;
+  color: var(--colour-accent);
 }
 .hero .lead {
   margin: var(--space-3) 0;
@@ -378,9 +375,8 @@
 }
 .numbers b {
   display: block;
-  font: 400 clamp(44px, 6vw, 84px) / 1 var(--font-mono);
-  color: transparent;
-  -webkit-text-stroke: var(--hairline) var(--colour-text);
+  font: var(--weight-thin) clamp(44px, 6vw, 84px) / 1 var(--font-sans);
+  letter-spacing: -0.02em;
 }
 .numbers span {
   font: var(--weight-label) var(--size-label) var(--font-mono);
@@ -518,9 +514,8 @@
   content: counter(step, decimal-leading-zero);
   display: block;
   margin-bottom: var(--space-2);
-  font: 400 34px / 1 var(--font-mono);
-  color: transparent;
-  -webkit-text-stroke: var(--hairline) var(--colour-accent);
+  font: var(--weight-thin) 34px / 1 var(--font-sans);
+  color: var(--colour-accent);
 }
 .setup-steps h3 {
   margin-bottom: var(--space-1);
