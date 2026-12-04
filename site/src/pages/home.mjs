@@ -5,11 +5,35 @@ import { layout, downloadButton } from '../layout.mjs';
 import { HERO, APP, NUMBERS, FEATURES, VISUALS, NODES, KINDS, SHOWS, ROOMS, SETUP, SPECS, GET_IT } from '../content/home.mjs';
 import { VISUALS as ROOM_VISUALS } from '../scripts/room-shaders.js';
 
-// the sections under the hero, in page order. Each is numbered by its place in this list.
-const SECTIONS = [appViewer, features, visualsWall, nodeEditor, contentKinds, shows, rooms, settingUp, specs, getIt];
+// The page is a list of stations. On a large screen they sit one behind another and scrolling flies through them
+// (src/scripts/depth-scroll.js). On a small one they simply follow each other down the page.
+// [name shown in the side list, the parts that make up the station]
+const STATIONS = [
+  ['Start', [hero]],
+  ['The app', [appViewer]],
+  ['Features', [numbers, features]],
+  ['Visuals', [visualsWall]],
+  ['Node editor', [nodeEditor]],
+  ['Content', [contentKinds]],
+  ['Shows', [shows]],
+  ['Layouts', [rooms]],
+  ['Setting up', [settingUp]],
+  ['Details', [specs]],
+  ['Get it', [getIt]],
+];
 
 export function homePage(context) {
-  const sections = SECTIONS.map((section, i) => section(context, twoDigits(i + 1)));
+  const stations = STATIONS.map(([name, parts], i) => {
+    const number = twoDigits(i + 1);
+    return `<div class="station" data-station="${escapeHtml(name)}">${parts.map((part) => part(context, number)).join('\n')}</div>`;
+  });
+  const body = `
+<canvas class="room-canvas" data-room-canvas aria-label="A 3D view of an LED volume with a visual mapped onto its walls, floor and ceiling. It turns slowly on its own."></canvas>
+<div class="stage" data-stage>
+${stations.join('\n')}
+</div>
+<nav class="depth-rail" data-depth-rail aria-label="Sections"></nav>
+<div class="depth-track" data-depth-track aria-hidden="true"></div>`;
   return {
     url: '/',
     html: layout(context, {
@@ -17,7 +41,7 @@ export function homePage(context) {
       tab: '/',
       title: 'Engine³ · map visuals onto any LED volume',
       description: HERO.lead,
-      body: [hero(context), numbers(context), ...sections].join('\n'),
+      body,
     }),
   };
 }
@@ -36,7 +60,6 @@ function hero({ release }) {
   return `
 <div class="hero-scroll" data-hero-scroll>
 <section class="hero" data-hero aria-label="Engine³">
-  <canvas aria-label="A 3D view of an LED volume with a visual mapped onto its walls, floor and ceiling. It turns slowly on its own."></canvas>
   <div class="hero-text" data-fades-on-scroll>
     <h1>Engine<sup>3</sup></h1>
     <p class="lead">${escapeHtml(HERO.lead)}</p>

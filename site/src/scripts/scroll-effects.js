@@ -1,8 +1,10 @@
 // Transitions tied to the scroll position. Each element marked data-scroll-effect="name" gets a number from 0
 // (just coming into view at the bottom of the window) to 1 (settled in place), and its effect turns that number
-// into a transform. With motion turned off nothing here runs and everything sits in its settled place.
+// into a transform. These are for the ordinary vertical page on small screens: on large ones depth-scroll.js
+// takes over. With motion turned off nothing here runs and everything sits in its settled place.
 
 import { clamp, easeInOut, mix } from './matrix.js';
+import { isDepthMode } from './depth-scroll.js';
 
 // where an element's top edge is, as a fraction of the window height, when its effect starts and finishes
 const STARTS_AT = 1;
@@ -62,6 +64,11 @@ export function setUpScrollEffects(room, reducedMotion) {
 
   function update() {
     updateQueued = false;
+    // in depth mode the stations do the moving, so these effects stand down and leave everything settled
+    if (isDepthMode()) {
+      for (const element of elements) element.removeAttribute('style');
+      return;
+    }
     updateHero();
     for (const element of elements) EFFECTS[element.dataset.scrollEffect]?.(element, settleProgress(element));
   }

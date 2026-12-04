@@ -1,6 +1,19 @@
 /* The home page: the live room, the app viewer, the visuals wall, the content list, the rooms and the download. */
 
-/* ---- the room fills the first screen ---- */
+/* ---- the room is drawn on one canvas fixed behind the page ---- */
+.room-canvas {
+  position: fixed;
+  inset: var(--header-height) 0 0 0;
+  width: 100%;
+  height: calc(100vh - var(--header-height));
+  z-index: 0;
+}
+.stage {
+  position: relative;
+  z-index: 1;
+}
+
+/* ---- the first screen: the heading and the room's controls over the canvas ---- */
 /* With scroll effects on, the hero stays pinned while this taller wrapper scrolls, and that scroll walks the
    camera into the room. */
 .scroll-effects .hero-scroll {
@@ -14,13 +27,6 @@
   border-bottom: 1px solid var(--colour-line);
   overflow: hidden;
 }
-.hero canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-.hero.no-webgl canvas,
 .hero.no-webgl .hero-controls {
   display: none;
 }
@@ -109,6 +115,7 @@
 /* ---- sections ---- */
 .section {
   padding: var(--space-6) 0;
+  background: var(--colour-page);
   border-bottom: 1px solid var(--colour-line);
 }
 .section.panel {
@@ -360,6 +367,7 @@
 
 /* ---- the row of numbers under the hero ---- */
 .numbers {
+  background: var(--colour-page);
   border-bottom: var(--hairline) solid var(--colour-line);
 }
 .numbers .wrap {
