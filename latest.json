@@ -1,10 +1,10 @@
 {
   "engine": {
-    "version": "1.6.0",
-    "file": "engine/1.6.0.tar.gz",
-    "sha256": "838088217dfd0420d1cd154df01cffb1da1220c7d983c731811fca293f6a816a",
+    "version": "1.6.1",
+    "file": "engine/1.6.1.tar.gz",
+    "sha256": "8f335a254bdb0164849935a95b139df82ab87430cda0f8cc95a041c5b755b9d2",
     "minShell": "1.1.0",
-    "size": 2001470
+    "size": 2001490
   },
   "shell": {
     "version": "1.4.0",
@@ -12,6 +12,6 @@
     "sha256": "0f447bbcf1fb9a8e6dfa50562b28950962dd70d9563bbd2c0fb5fb590def2368",
     "size": 38252
   },
-  "published": "2026-12-04T10:10:56.443Z",
-  "notes": "Engine 1.6.0: undo for the library and Settings, Recently deleted bin, session history, Reset this layer, plain code errors with line links, Help tab with room check, layer help and shortcuts, first-time hints, Aim labels, More folds, frame-rate and close-canvas checks, shared-display warning, download progress and loading labels"
+  "published": "2026-12-04T13:32:42.445Z",
+  "notes": "Engine 1.6.1: text layers and pictures with see-through parts no longer get a black box behind them"
 }

@@ -29,16 +29,20 @@ const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(path.join(OUT, 'assets'), { recursive: true });
 const asset = {};
-for (const f of fs.readdirSync(path.join(HERE, 'src/assets'))) {
-  const buf = fs.readFileSync(path.join(HERE, 'src/assets', f));
-  const ext = path.extname(f), base = path.basename(f, ext);
-  const name = f === 'favicon.svg' ? f : `${base}.${crypto.createHash('sha256').update(buf).digest('hex').slice(0, 10)}${ext}`;
-  fs.writeFileSync(path.join(OUT, 'assets', name), buf);
-  asset[f] = '/assets/' + name;
+function copyAssets(dir, rel = '') {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (e.isDirectory()) { fs.mkdirSync(path.join(OUT, 'assets', rel, e.name), { recursive: true }); copyAssets(path.join(dir, e.name), path.join(rel, e.name)); continue; }
+    const buf = fs.readFileSync(path.join(dir, e.name));
+    const ext = path.extname(e.name), base = path.basename(e.name, ext);
+    const name = e.name === 'favicon.svg' ? e.name : `${base}.${crypto.createHash('sha256').update(buf).digest('hex').slice(0, 10)}${ext}`;
+    fs.writeFileSync(path.join(OUT, 'assets', rel, name), buf);
+    asset[path.posix.join(rel.split(path.sep).join('/'), e.name)] = '/assets/' + path.posix.join(rel.split(path.sep).join('/'), name);
+  }
 }
+copyAssets(path.join(HERE, 'src/assets'));
 
 const TABS = [['/', 'Home'], ['/download/', 'Download'], ['/docs/', 'Docs'], ['/remote/', 'Remote']];
-function page({ url, title, desc, body, tab, noindex }) {
+function page({ url, title, desc, body, tab, noindex, home }) {
   return `<!DOCTYPE html>
 <html lang="en-GB" data-repo="${REPO}">
 <head>
@@ -57,8 +61,10 @@ ${noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" hr
 </head>
 <body>
 <a class="skip" href="#main">Skip to the content</a>
+${home ? '<div class="boot" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><b>ENGINE³</b></div>' : ''}
 <header class="top"><div class="wrap">
   <a class="brand" href="/"><img src="${asset['logo.svg']}" alt="" width="22" height="22">ENGINE<sup>3</sup></a>
+  ${home ? '<span class="chap" aria-hidden="true"><span class="cn">00</span><span class="ct">Start</span></span>' : ''}
   <button class="menu" type="button" aria-expanded="false" aria-controls="tabs">Menu</button>
   <nav class="tabs" id="tabs" aria-label="Site">${TABS.map(([h, n]) => `<a class="tab${tab === h ? ' on' : ''}" href="${h}"${tab === h ? ' aria-current="page"' : ''}>${n}</a>`).join('')}</nav>
 </div></header>
@@ -86,86 +92,134 @@ const KIND_TAG = { pano: '360', flat: 'Media', slides: 'Slides', web: 'Web', cub
 const dlButton = (cls = 'primary') => `<a class="btn ${cls}" href="${ZIP_URL}" data-dl>Download for Windows <small>v<span data-ver>${VER}</span> · <span data-size>zip</span></small></a>`;
 
 // ---------- home ----------
+const SHOTS = [
+  ['canvas-flat', 'Canvas · flat view', 'The canvas, laid flat', 'The ceiling, the three walls and the floor of the cube, unfolded so everything on them can be seen at once. Drag a box to move it, or a corner to resize it, and it can run over a corner onto the next surface.'],
+  ['canvas-3d', 'Canvas · 3D view', 'The same canvas in the room', 'The 3D view folds the canvas back into the room, so you can check how it will look from where people stand before you put it on the screens.'],
+  ['nodes', 'Nodes', 'The node editor', 'Visuals are built from boxes joined by wires. Each box shows a small picture of what it makes, and the result plays on the right as it will on the canvas.'],
+  ['content', 'Content', 'The library', 'Everything in the content folder with a picture of each item. Sample content adds ready-made visuals, pictures and the Igloo games launcher, and deleted items wait 30 days in Recently deleted.'],
+  ['settings', 'Settings', 'The room model', 'Settings holds the shape of the room as a 3D model of its screens. Pick a starting layout, assign each display to a surface, or reshape it for a room of your own.'],
+  ['help', 'Help', 'Help in the app', 'Getting started, a room check that walks through every screen with a test pattern, help for each kind of layer, and every shortcut.'],
+];
+const words = (txt) => txt.split(' ').map((w) => `<span${/^\*/.test(w) ? ' class="h"' : ''}>${esc(w.replace(/^\*/, ''))}</span>`).join(' ');
+const band = (dir, items) => `<div class="row" data-dir="${dir}" aria-hidden="true">${Array(3).fill(items.map(([w, c], i) => `<span class="${c}">${esc(w)}</span>`).join(' · ')).join(' · ')}</div>`;
+
 write('/', page({
-  url: '/', tab: '/', title: 'Engine³ · content engine for immersive rooms',
-  desc: 'Engine³ plays content across every surface of an immersive room: the wall, floor and ceiling of a half-cube LED room, a curved wall or a row of monitors.',
+  url: '/', tab: '/', home: true, title: 'Engine³ · content engine for immersive rooms',
+  desc: 'Engine³ plays content across every surface of an immersive room: the walls, floor and ceiling of an LED cube, a curved wall or a row of monitors.',
   body: `
 <section class="hero" aria-label="Engine³">
   <canvas data-scene="hero" aria-hidden="true"></canvas>
   <div class="wrap">
     <h1>ENGINE<sup>3</sup></h1>
-    <p class="lead">Plays content across every surface of an immersive room. The wall, floor and ceiling of a half-cube LED room, a curved wall, or a row of monitors on a desk.</p>
+    <p class="lead">Plays content across every surface of an immersive room. The walls, floor and ceiling of an LED cube, a curved wall, or a row of monitors on a desk.</p>
     <div class="btns">${dlButton()}<a class="btn" href="/docs/">Read the docs</a></div>
     <div class="meta">Windows 10 and 11 · Updates itself · Latest release <span data-date>${PUBLISHED}</span></div>
   </div>
   <div class="readout mono" aria-hidden="true"></div>
 </section>
 
-<div class="band"><div class="wrap"><div class="split">
-  <div>
+<div class="ticker">
+  ${band('l', [['360 video', ''], ['Slides', 'o'], ['Web pages', ''], ['Visuals', 'h'], ['3D models', 'o'], ['Cameras', '']])}
+  ${band('r', [['Screen capture', 'o'], ['Text', ''], ['Colours', 'o'], ['Cube builds', 'h'], ['Igloo games', ''], ['YouTube', 'o']])}
+</div>
+
+<div class="band" data-chapter="The canvas"><div class="wrap"><div class="split">
+  <div class="rev">
     <span class="label">01 · The canvas</span>
     <h2>The room is one canvas</h2>
-    <p>Engine³ treats the ceiling, wall and floor as one surface folded into the room. A picture placed on the wall can carry on over the edge onto the floor, and 360 content fills every surface from where people stand.</p>
+    <p>Engine³ treats the three walls, the floor and the ceiling of the cube as one surface folded into the room. A picture on the back wall can carry on round the corner onto a side wall or down onto the floor, and 360 content fills every surface from where people stand.</p>
     <p>Each display only has to be told which surface it is and which way up it sits. The Help tab has a room check that walks through each screen with a test pattern and fixes rotation and mirroring as you answer.</p>
   </div>
-  <div class="vis" data-hover><canvas class="fill" data-scene="fold" aria-label="The ceiling, wall and floor folding from a flat canvas into the room"></canvas><span class="label">Flat canvas ↔ room</span></div>
+  <div class="vis" data-hover><canvas class="fill" data-scene="fold" aria-label="The cube's walls, floor and ceiling folding from a flat canvas into the room as the page scrolls"></canvas><span class="label">Flat canvas → room</span><span class="label r">FOLD 00°</span></div>
 </div></div></div>
 
-<div class="band dark"><div class="wrap">
-  <div class="head"><div><span class="label">02 · Content</span><h2>What it plays</h2></div><p>Drop files into the library or add them with + Add. Every kind of content is a layer, and layers stack like they do in an image editor.</p></div>
+<section class="statement" aria-label="Summary"><div class="wrap">
+  <p class="lit">${words('Three walls, a *floor and a *ceiling. One *canvas, run from one PC, with a remote in your hand.')}</p>
+</div></section>
+
+<section class="tour" data-chapter="The app" aria-label="Screenshots of the app">
+  <div class="stick">
+    <div class="track">
+      <div class="intro rev">
+        <span class="label">02 · The app</span>
+        <h2>One window for the whole room</h2>
+        <p>The control panel holds the library on the left, the canvas in the middle and the settings for whatever is selected on the right. The tabs along the top stay put, so nothing jumps around.</p>
+        <p class="mono label">Scroll to look through it →</p>
+      </div>
+${SHOTS.map(([f, bar, t, d], i) => `      <figure class="slide">
+        <div class="frame"><div class="bar"><i></i><i></i><i></i><span>${esc(bar)}</span></div><img src="${asset['shots/' + f + '.webp']}" alt="Engine³ ${esc(t.toLowerCase())}: ${esc(d)}" width="1440" height="900" loading="lazy" decoding="async"></div>
+        <figcaption class="cap"><b>${String(i + 1).padStart(2, '0')}</b><h3>${esc(t)}</h3><p>${esc(d)}</p></figcaption>
+      </figure>`).join('\n')}
+    </div>
+    <div class="rail" aria-hidden="true">${SHOTS.map(() => '<i></i>').join('')}<b>01 / ${String(SHOTS.length).padStart(2, '0')}</b></div>
+  </div>
+</section>
+
+<div class="band dark" data-chapter="Content"><div class="wrap">
+  <div class="head"><div><span class="label">03 · Content</span><h2>What it plays</h2></div><p>Drop files into the library or add them with + Add. Every kind of content is a layer, and layers stack like they do in an image editor.</p></div>
   <div class="grid">
-${LAYER_HELP.map(([id, title, d]) => `    <div class="cell" data-hover><span class="tag t-${id}">${KIND_TAG[id]}</span><canvas data-icon="${id}" aria-hidden="true"></canvas><h3>${esc(title)}</h3><p>${esc(d)}</p></div>`).join('\n')}
-    <div class="cell"><span class="tag">More</span><h3>And the rest</h3><p>Igloo games, PowerPoint decks drawn without PowerPoint, sample content to try, and a library bin that keeps deleted content for 30 days.</p><p><a href="/docs/content/">Everything it plays</a></p></div>
+${LAYER_HELP.map(([id, title, d]) => `    <div class="cell rev" data-hover><span class="tag t-${id}">${KIND_TAG[id]}</span><canvas data-icon="${id}" aria-hidden="true"></canvas><h3>${esc(title)}</h3><p>${esc(d)}</p></div>`).join('\n')}
+    <div class="cell rev"><span class="tag">More</span><h3>And the rest</h3><p>Igloo games, PowerPoint decks drawn without PowerPoint, sample content to try, and a library bin that keeps deleted content for 30 days.</p><p><a href="/docs/content/">Everything it plays</a></p></div>
   </div>
   <div class="head"></div>
 </div></div>
 
-<div class="band"><div class="wrap">
-  <div class="head"><div><span class="label">03 · Rooms</span><h2>Built for real rooms</h2></div><p>One app for every room you work in. Settings holds the shape of the room, and the canvas opens one window for each group of displays.</p></div>
+<div class="band" data-chapter="Rooms"><div class="wrap">
+  <div class="head"><div><span class="label">04 · Rooms</span><h2>Built for real rooms</h2></div><p>One app for every room you work in. Settings holds the shape of the room, and the canvas opens one window for each group of displays that touch.</p></div>
   <div class="rooms">
-    <div class="room" data-hover><div class="vis"><canvas class="fill" data-scene="halfcube" aria-hidden="true"></canvas></div><div class="txt"><h3>Half-cube LED room</h3><p>A wall, floor and ceiling fed as three HDMI inputs from an LED processor such as the NovaStar H9.</p></div></div>
-    <div class="room" data-hover><div class="vis"><canvas class="fill" data-scene="curved" aria-hidden="true"></canvas></div><div class="txt"><h3>Curved wall</h3><p>A curved wall split into left and right outputs, with a floor and ceiling of its own.</p></div></div>
-    <div class="room" data-hover><div class="vis"><canvas class="fill" data-scene="desk" aria-hidden="true"></canvas></div><div class="txt"><h3>A desk of monitors</h3><p>A row of screens, like an ultrawide between two 16:9 monitors. Handy for building content before it goes into the room.</p></div></div>
+    <div class="room rev" data-hover><div class="vis"><canvas class="fill" data-scene="cube" aria-hidden="true"></canvas></div><div class="txt"><h3>The cube</h3><p>Three walls, a floor and a ceiling, open at the front. The walls run as one strip on one output and the floor and ceiling have one each, from an LED processor such as the NovaStar H9.</p></div></div>
+    <div class="room rev" data-hover><div class="vis"><canvas class="fill" data-scene="curved" aria-hidden="true"></canvas></div><div class="txt"><h3>Curved wall</h3><p>A curved wall split into left and right outputs, with a floor and ceiling of its own.</p></div></div>
+    <div class="room rev" data-hover><div class="vis"><canvas class="fill" data-scene="desk" aria-hidden="true"></canvas></div><div class="txt"><h3>A desk of monitors</h3><p>A row of screens, like an ultrawide between two 16:9 monitors. Handy for building content before it goes into the room.</p></div></div>
   </div>
   <div class="head"></div>
 </div></div>
 
-<div class="band dark"><div class="wrap"><div class="split flip">
+<div class="band dark" data-chapter="Visuals"><div class="wrap"><div class="split flip">
   <div class="vis" data-hover><canvas class="fill" data-scene="nodes" aria-label="Boxes in the node editor passing values along wires to a moving pattern"></canvas><span class="label">Node editor</span></div>
-  <div>
-    <span class="label">04 · Visuals</span>
+  <div class="rev">
+    <span class="label">05 · Visuals</span>
     <h2>Make your own visuals</h2>
     <p>The node editor builds moving generative art from connected boxes: noise, shapes, warps, colour and time. Each box shows a small picture of what it is making, so you can see where a look comes from.</p>
     <p>Code boxes take GLSL for anything the boxes don't cover. Errors are explained in plain words with a button that jumps to the line.</p>
   </div>
 </div></div></div>
 
-<div class="band"><div class="wrap"><div class="split">
-  <div>
-    <span class="label">05 · Shows</span>
+<div class="band" data-chapter="Shows"><div class="wrap"><div class="split">
+  <div class="rev">
+    <span class="label">06 · Shows</span>
     <h2>Run a show</h2>
     <p>Save what is on the canvas as a session and come back to it later. Each save keeps the previous version, so an earlier one can be opened from History.</p>
     <p>Cue lists split a session into steps, with a fade or a cut between them, and can move on by themselves after a set time. Run them from the control panel, the keyboard, or a phone or tablet on the same network.</p>
   </div>
   <div class="cuewrap">
     <ol class="cues" aria-label="An example cue list">
-      <li><span class="n">01</span><span>Welcome title over the beach 360</span><span class="k">2 LAYERS</span><span class="bar"></span></li>
-      <li><span class="n">02</span><span>Slides: the half-cube room</span><span class="k">1 LAYER</span><span class="bar"></span></li>
+      <li><span class="n">01</span><span>Welcome title over the aurora</span><span class="k">2 LAYERS</span><span class="bar"></span></li>
+      <li><span class="n">02</span><span>Slides: the open day talk</span><span class="k">1 LAYER</span><span class="bar"></span></li>
       <li><span class="n">03</span><span>Ocean at dusk on every surface</span><span class="k">1 LAYER</span><span class="bar"></span></li>
-      <li><span class="n">04</span><span>Live camera on the wall</span><span class="k">2 LAYERS</span><span class="bar"></span></li>
+      <li><span class="n">04</span><span>Live camera on the back wall</span><span class="k">2 LAYERS</span><span class="bar"></span></li>
       <li><span class="n">05</span><span>Igloo games launcher</span><span class="k">1 LAYER</span><span class="bar"></span></li>
     </ol>
   </div>
 </div></div></div>
 
-<div class="band dark"><div class="wrap">
-  <div class="head"><div><span class="label">06 · Get it</span><h2>Download</h2></div><p>One zip for Windows. After the first install the app keeps itself up to date.</p></div>
+<div class="ticker">
+  ${band('r', [['Undo everything', ''], ['Room check', 'o'], ['Session history', ''], ['Recently deleted', 'o'], ['Network remote', 'h'], ['Updates itself', 'o']])}
+</div>
+
+<div class="band dark" data-chapter="Download"><div class="wrap">
+  <div class="head"><div><span class="label">07 · Get it</span><h2>Download</h2></div><p>One zip for Windows. After the first install the app keeps itself up to date.</p></div>
   <ol class="steps">
-    <li><b>Download the zip.</b> ${esc(ZIP)} from the download page.</li>
-    <li><b>Unzip it somewhere you can write to.</b> Documents is fine. Program Files is not, because the app updates its own files.</li>
-    <li><b>Run Cube Engine.exe.</b> Then pick your room in Settings and press Open canvas.</li>
+    <li class="rev"><b>Download the zip.</b> ${esc(ZIP)} from the download page.</li>
+    <li class="rev"><b>Unzip it somewhere you can write to.</b> Documents is fine. Program Files is not, because the app updates its own files.</li>
+    <li class="rev"><b>Run Cube Engine.exe.</b> Then pick your room in Settings and press Open canvas.</li>
   </ol>
   <div class="btns">${dlButton()}<a class="btn" href="/download/">Older versions and notes</a></div>
+  <div class="stats">
+    <div><b data-count="${LAYER_HELP.length}">${LAYER_HELP.length}</b><span>Kinds of content</span></div>
+    <div><b data-count="5">5</b><span>Surfaces in the cube</span></div>
+    <div><b data-count="${SHORTCUTS.length}">${SHORTCUTS.length}</b><span>Keyboard shortcuts</span></div>
+    <div><b data-count="30">30</b><span>Days in Recently deleted</span></div>
+  </div>
   <div class="head"></div>
 </div></div>
 `,
@@ -189,7 +243,7 @@ write('/download/', page({
       </dl>
       <div class="btns">${dlButton()}</div>
     </div>
-    <div class="vis" data-hover><canvas class="fill" data-scene="halfcube" aria-hidden="true"></canvas></div>
+    <div class="vis" data-hover><canvas class="fill" data-scene="cube" aria-hidden="true"></canvas></div>
   </div>
 
   <div class="docs flat-docs">
@@ -264,8 +318,8 @@ ${GETTING_STARTED.map(([t, d]) => `      <li><span><b>${esc(t)}</b>${esc(d)}</sp
 doc('/docs/rooms/', 'Setting up a room', 'Tell Engine³ the shape of your room, which display is which surface, and check each one.', `
     <p>Settings holds the shape of the room. Engine³ uses it to work out which part of the canvas each display shows, so it only has to be set up once for each PC.</p>
     <section id="kinds"><h2>Kinds of room</h2>
-      <h3>Half-cube</h3>
-      <p>A wall with a floor and a ceiling, each fed as its own HDMI input, for example from a NovaStar H9 LED processor. The canvas is the three surfaces folded together, so content can run from the wall onto the floor or ceiling.</p>
+      <h3>The cube</h3>
+      <p>Three walls, a floor and a ceiling, open at the front. In Settings this is the Half-cube layout. The left, back and right walls run as one strip on one display, and the floor and ceiling each have their own, for example from a NovaStar H9 LED processor. The canvas is all five surfaces folded together, so content can run round the corners from wall to wall and onto the floor or ceiling.</p>
       <h3>Curved wall</h3>
       <p>A curved wall split into Wall L and Wall R outputs, with a floor and ceiling. Engine³ joins the two halves so the wall shows as one picture.</p>
       <h3>A row of screens</h3>
@@ -282,7 +336,7 @@ doc('/docs/rooms/', 'Setting up a room', 'Tell Engine³ the shape of your room, 
       <p>T shows or hides the test pattern at any time.</p>
     </section>
     <section id="live"><h2>The live view</h2>
-      <p>The Live view in the control panel shows the room as it is built, with the floor below the wall and the ceiling above it, and lets you click and drag on content there as if you were in the room.</p>
+      <p>The Live view in the control panel shows the room as it is built, with the floor below the walls and the ceiling above them, and lets you click and drag on content there as if you were in the room.</p>
     </section>
 `, [['kinds', 'Kinds of room'], ['displays', 'Displays'], ['check', 'Check the room'], ['live', 'The live view']]);
 

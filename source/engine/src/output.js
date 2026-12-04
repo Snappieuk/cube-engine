@@ -205,8 +205,9 @@ const flatMat = new THREE.ShaderMaterial({
     vec2 v0 = max(c0, r.xy), v1 = min(c0 + size, r.xy + r.zw);
     vec2 uv = (m - c0) / size; uv.y = 1.0 - uv.y;
     if(all(greaterThanEqual(m, v0)) && all(lessThanEqual(m, v1))){
-      vec3 col = tex3(cropUV(uv));
-      float a = 1.0;
+      vec4 t = texture(uTex, cropUV(uv));
+      vec3 col = uSwap == 1 ? t.bgr : t.rgb;
+      float a = t.a;   // see-through parts of pictures and text stay see-through
       if(uKey.w > 0.5){   // chroma key: see through the chosen colour
         a = smoothstep(uKeyT.x, uKeyT.x + uKeyT.y, dot(uKey.rgb, vec3(0.299, 0.587, 0.114)) < 0.08 ? length(col - uKey.rgb) : distance(cbcr(col), cbcr(uKey.rgb)));   // a black key goes by brightness
         float l = dot(col, vec3(0.299, 0.587, 0.114));

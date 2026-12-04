@@ -27,7 +27,7 @@ export const LAYER_HELP = [
   ['web', 'Web pages', 'Any website, shown live and usable with the mouse and keyboard.', [
     'Zoom makes the page\'s text bigger.',
     'Pages that fill the room (360 pages and the Igloo games) wrap round the screens.']],
-  ['cube', 'Cube builds', 'Pages made for the half-cube that draw every surface from where you stand.', [
+  ['cube', 'Cube builds', 'Pages made for the cube that draw every surface from where you stand.', [
     'Only one cube build shows at a time.']],
   ['model', '3D models', 'glTF, OBJ, FBX and other models, to turn and look at or walk round.', [
     'Drag to turn it, scroll to zoom. Walk mode uses W, A, S and D.',

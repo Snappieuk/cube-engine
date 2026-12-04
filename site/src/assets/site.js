@@ -1,5 +1,5 @@
-// engine3.snappie.uk: the wireframe drawings, the cue list, the menu button and the live download details.
-// No libraries and nothing from other sites except GitHub's public release information.
+// engine3.snappie.uk: the wireframe drawings, the scroll effects, the screenshot tour, the menu button and the
+// live download details. No libraries and nothing from other sites except GitHub's public release information.
 (() => {
   'use strict';
   const STILL = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -9,11 +9,15 @@
   const TAU = Math.PI * 2;
   const ease = (x) => x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  document.documentElement.classList.add('js');
+
+  // how far a section has scrolled through the window: 0 as its top reaches the bottom of the window, 1 as its bottom leaves the top
+  const through = (el) => { const r = el.getBoundingClientRect(); return clamp((innerHeight - r.top) / (innerHeight + r.height), 0, 1); };
 
   // ---- a canvas that sizes itself, only animates while on screen, and holds still for reduced motion ----
   function live(cv, frame) {
     const ctx = cv.getContext('2d');
-    const st = { w: 0, h: 0, px: 0, py: 0, over: false, hot: 0 };
+    const st = { w: 0, h: 0, px: 0, py: 0, over: false, hot: 0, el: cv };
     let dpr = 1, raf = 0, vis = false, last = 0, t = 0;
     const size = () => {
       const r = cv.getBoundingClientRect();
@@ -32,7 +36,7 @@
     host.addEventListener('pointerleave', () => { st.over = false; st.px = st.py = 0; });
     new ResizeObserver(() => { size(); draw(); }).observe(cv);
     new IntersectionObserver(([e]) => { vis = e.isIntersecting; if (vis && !raf && !STILL) { last = 0; raf = requestAnimationFrame(loop); } }, { rootMargin: '60px' }).observe(cv);
-    if (STILL) t = 2.4;
+    if (STILL) { t = 2.4; addEventListener('scroll', () => requestAnimationFrame(draw), { passive: true }); }
   }
 
   // ---- a tiny wireframe 3D projector ----
@@ -41,7 +45,7 @@
     const f = Math.min(st.w, st.h * 1.6) * (zoom || 0.9);
     const [tx, ty, tz] = target;
     return (p) => {
-      let x = p[0] - tx, y = p[1] - ty, z = p[2] - tz;
+      const x = p[0] - tx, y = p[1] - ty, z = p[2] - tz;
       const x1 = x * cy - z * sy, z1 = x * sy + z * cy;
       const y2 = y * cp - z1 * sp, z2 = y * sp + z1 * cp;
       const d = dist - z2;
@@ -55,85 +59,114 @@
     if (close && pts.length) { const q = P(pts[0]); ctx.lineTo(q[0], q[1]); }
   }
   const stroke = (ctx, col, w, a) => { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.globalAlpha = a == null ? 1 : a; ctx.stroke(); ctx.globalAlpha = 1; };
+  const label = (ctx, txt, q, dx = 6, dy = -6) => { ctx.fillStyle = '#7a7a7a'; ctx.font = '600 10px ' + C('mono'); ctx.fillText(txt, q[0] + dx, q[1] + dy); };
 
-  // ---- the half-cube room as one folded canvas: ceiling, wall and floor ----
-  // wall 2 wide and H high at z=0, floor and ceiling D deep. fold 0 lays the net flat, 1 folds it into the room.
-  const H = 1.2, D = 1.15, L = D + H + D;
-  function netPoint(u, s, fold) {
-    const x = -1 + 2 * u, a = fold * Math.PI / 2;
-    if (s < D) { const v = (D - s); return [x, H + v * Math.cos(a), v * Math.sin(a)]; }
-    if (s < D + H) return [x, H - (s - D), 0];
-    const v = s - D - H; return [x, -v * Math.cos(a), v * Math.sin(a)];
+  // ---- the cube: walls on the left, back and right, a floor and a ceiling, open at the front ----
+  // The back wall is W wide and H high at z=0. The side walls, floor and ceiling are D deep. fold 0 lays them flat
+  // round the back wall like the app's flat view, and 1 folds them into the room.
+  const W = 2, H = 1.2, D = 1.1;
+  const SW = D + W + D;   // the wall strip: left, back, right
+  const SV = D + H + D;   // ceiling, back, floor
+  const FACE = {
+    back: (x, y) => [x, y, 0],
+    left: (d, y, a) => [-W / 2 - d * Math.cos(a), y, d * Math.sin(a)],
+    right: (d, y, a) => [W / 2 + d * Math.cos(a), y, d * Math.sin(a)],
+    ceiling: (x, d, a) => [x, H + d * Math.cos(a), d * Math.sin(a)],
+    floor: (x, d, a) => [x, -d * Math.cos(a), d * Math.sin(a)],
+  };
+  // a point on the wall strip: s runs from the open edge of the left wall round to the open edge of the right wall
+  function onWalls(s, y, fold) {
+    const a = fold * Math.PI / 2; s = clamp(s, 0, SW);
+    if (s < D) return FACE.left(D - s, y, a);
+    if (s < D + W) return FACE.back(-W / 2 + (s - D), y);
+    return FACE.right(s - D - W, y, a);
   }
-  function drawNet(ctx, P, fold, t, opt) {
+  // a point down the middle: t runs from the open edge of the ceiling, down the back wall, to the open edge of the floor
+  function onMiddle(x, t, fold) {
+    const a = fold * Math.PI / 2; t = clamp(t, 0, SV);
+    if (t < D) return FACE.ceiling(x, D - t, a);
+    if (t < D + H) return FACE.back(x, H - (t - D));
+    return FACE.floor(x, t - D - H, a);
+  }
+  const range = (n, f) => Array.from({ length: n + 1 }, (_, i) => f(i / n));
+  function drawCube(ctx, P, fold, t, opt) {
     const o = opt || {};
-    // the grid on each surface
+    // the grid on every surface
     ctx.beginPath();
-    for (let i = 0; i <= 10; i++) path(ctx, P, lineS(i / 10, 0, L, fold));
-    for (const s0 of gridS()) path(ctx, P, [netPoint(0, s0, fold), netPoint(0.5, s0, fold), netPoint(1, s0, fold)]);
-    stroke(ctx, '#ebebeb', 1, 0.09);
+    for (let i = 0; i <= 14; i++) path(ctx, P, range(24, (k) => onWalls(SW * i / 14, H * k, fold)));
+    for (let j = 0; j <= 6; j++) path(ctx, P, range(30, (k) => onWalls(SW * k, H * j / 6, fold)));
+    for (let i = 0; i <= 8; i++) { path(ctx, P, range(12, (k) => onMiddle(-W / 2 + W * i / 8, D * k, fold))); path(ctx, P, range(12, (k) => onMiddle(-W / 2 + W * i / 8, D + H + D * k, fold))); }
+    for (let j = 1; j <= 4; j++) for (const t0 of [D * j / 5, D + H + D * j / 5]) path(ctx, P, range(8, (k) => onMiddle(-W / 2 + W * k, t0, fold)));
+    stroke(ctx, '#ebebeb', 1, 0.08);
     // the edges of each surface
     ctx.beginPath();
-    for (const [s0, s1] of [[0, D], [D, D + H], [D + H, L]]) path(ctx, P, [netPoint(0, s0, fold), netPoint(1, s0, fold), netPoint(1, s1 - 1e-4, fold), netPoint(0, s1 - 1e-4, fold)], true);
+    const a = fold * Math.PI / 2;
+    path(ctx, P, [FACE.back(-W / 2, 0), FACE.back(W / 2, 0), FACE.back(W / 2, H), FACE.back(-W / 2, H)], true);
+    for (const side of ['left', 'right']) path(ctx, P, [FACE[side](0, 0, a), FACE[side](D, 0, a), FACE[side](D, H, a), FACE[side](0, H, a)]);
+    for (const f of ['ceiling', 'floor']) path(ctx, P, [FACE[f](-W / 2, 0, a), FACE[f](-W / 2, D, a), FACE[f](W / 2, D, a), FACE[f](W / 2, 0, a)]);
     stroke(ctx, '#ebebeb', 1.4, 0.55);
-    // content: lines that run across the whole canvas, over the folds
-    const n = o.lines || 7;
+    // content: waves that run round the walls, and waves that run from the ceiling down the back wall onto the floor
+    const n = o.lines || 6;
     for (let k = 0; k < n; k++) {
-      const base = ((k / n) * L + t * 0.18) % L;
-      const pts = [];
-      for (let i = 0; i <= 48; i++) { const u = i / 48; const s = clamp(base + 0.07 * Math.sin(u * 7 + t * 1.3 + k * 1.7) + 0.04 * Math.sin(u * 17 - t * 2 + k), 0, L - 1e-4); pts.push(netPoint(u, s, fold)); }
-      ctx.beginPath(); path(ctx, P, pts);
-      stroke(ctx, k % 3 === 0 ? HI : '#ebebeb', 1.2, k % 3 === 0 ? 0.85 : 0.35);
+      const y = ((k / n) * H + t * 0.07) % H;
+      ctx.beginPath(); path(ctx, P, range(64, (u) => onWalls(SW * u, clamp(y + 0.05 * Math.sin(u * 9 + t * 1.3 + k * 1.7), 0, H), fold)));
+      stroke(ctx, k % 3 === 0 ? HI : '#ebebeb', 1.2, k % 3 === 0 ? 0.85 : 0.3);
     }
-    // a box on the canvas that slides down the wall and over the edge onto the floor
+    for (let k = 0; k < 3; k++) {
+      const x = -W / 2 + W * (0.2 + 0.3 * k);
+      ctx.beginPath(); path(ctx, P, range(48, (u) => onMiddle(clamp(x + 0.06 * Math.sin(u * 10 + t * 1.6 + k), -W / 2, W / 2), SV * u, fold)));
+      stroke(ctx, '#ebebeb', 1, 0.22);
+    }
+    // a box on the canvas sliding round the walls, over the corners
     if (o.box) {
-      const s0 = (t * 0.32) % L, u0 = 0.3 + 0.15 * Math.sin(t * 0.4), bw = 0.36, bh = 0.5;
-      const box = [];
-      for (let i = 0; i <= 12; i++) box.push(netPoint(u0 + bw * i / 12, clamp(s0, 0, L - 1e-4), fold));
-      for (let i = 0; i <= 12; i++) box.push(netPoint(u0 + bw, clamp(s0 + bh * i / 12, 0, L - 1e-4), fold));
-      for (let i = 12; i >= 0; i--) box.push(netPoint(u0 + bw * i / 12, clamp(s0 + bh, 0, L - 1e-4), fold));
-      for (let i = 12; i >= 0; i--) box.push(netPoint(u0, clamp(s0 + bh * i / 12, 0, L - 1e-4), fold));
+      const s0 = (t * 0.28) % (SW - 0.5), bw = 0.5, y0 = H * 0.32, bh = H * 0.38;
+      const box = [...range(10, (k) => onWalls(s0 + bw * k, y0, fold)), ...range(10, (k) => onWalls(s0 + bw * (1 - k), y0 + bh, fold))];
       ctx.beginPath(); path(ctx, P, box, true);
       ctx.fillStyle = HI; ctx.globalAlpha = 0.1; ctx.fill(); ctx.globalAlpha = 1;
       stroke(ctx, HI, 1.6, 0.95);
     }
   }
-  function lineS(u, s0, s1, fold) { const pts = []; for (let i = 0; i <= 30; i++) pts.push(netPoint(u, s0 + (s1 - s0 - 1e-4) * i / 30, fold)); return pts; }
-  function gridS() { const out = []; for (let i = 1; i < 6; i++) out.push(D * i / 6); for (let i = 1; i < 6; i++) out.push(D + H * i / 6); for (let i = 1; i < 6; i++) out.push(D + H + D * i / 6); return out; }
   function person(ctx, P, x, z, col, a) {
-    const h = 0.42;
+    const s = 0.84;
     ctx.beginPath();
-    seg(ctx, P, [x, 0, z], [x - 0.05, 0.2 * h * 2.2, z]); seg(ctx, P, [x, 0, z], [x + 0.05, 0.2 * h * 2.2, z]);
-    path(ctx, P, [[x - 0.05, 0.44 * h * 2, z], [x, 0.44 * h * 2, z], [x + 0.05, 0.44 * h * 2, z]]);
-    seg(ctx, P, [x, 0.44 * h * 2, z], [x, 0.8 * h * 2, z]);
-    seg(ctx, P, [x, 0.75 * h * 2, z], [x - 0.08, 0.5 * h * 2, z]); seg(ctx, P, [x, 0.75 * h * 2, z], [x + 0.08, 0.5 * h * 2, z]);
-    const hc = [x, 0.9 * h * 2, z], pts = [];
-    for (let i = 0; i <= 12; i++) { const a2 = i / 12 * TAU; pts.push([hc[0] + Math.cos(a2) * 0.05, hc[1] + Math.sin(a2) * 0.05, z]); }
-    path(ctx, P, pts);
+    seg(ctx, P, [x, 0, z], [x - 0.05, 0.37 * s, z]); seg(ctx, P, [x, 0, z], [x + 0.05, 0.37 * s, z]);
+    path(ctx, P, [[x - 0.05, 0.37 * s, z], [x, 0.37 * s, z], [x + 0.05, 0.37 * s, z]]);
+    seg(ctx, P, [x, 0.37 * s, z], [x, 0.67 * s, z]);
+    seg(ctx, P, [x, 0.63 * s, z], [x - 0.08, 0.42 * s, z]); seg(ctx, P, [x, 0.63 * s, z], [x + 0.08, 0.42 * s, z]);
+    path(ctx, P, range(12, (k) => [x + Math.cos(k * TAU) * 0.05, 0.76 * s + Math.sin(k * TAU) * 0.05, z]));
     stroke(ctx, col, 1.3, a);
   }
 
   const scenes = {
     hero(ctx, st, t) {
-      const yaw = 0.62 * Math.sin(t * 0.16) + st.px * 0.5, pitch = 0.2 + st.py * 0.25;
+      const sc = through(st.el.parentElement);   // the room turns and comes closer as the page scrolls
+      const yaw = 0.55 * Math.sin(t * 0.16) + st.px * 0.5 + sc * 0.9, pitch = 0.18 + st.py * 0.25 + sc * 0.3;
       const narrow = st.w < 760;
-      const P = cam(st, yaw, pitch, 4.3, [narrow ? 0 : -0.55, H / 2, D / 2], narrow ? 0.62 : 0.78, narrow ? 0.8 : 0.5);
-      drawNet(ctx, P, 1, t, { lines: 9, box: true });
-      person(ctx, P, 0, D * 0.62, '#ebebeb', 0.6);
+      const P = cam(st, yaw, pitch, 4.6 - sc * 1.2, [narrow ? 0 : -0.6, H / 2, D / 2], narrow ? 0.5 : 0.62, narrow ? 0.8 : 0.5);
+      drawCube(ctx, P, 1, t, { lines: 7, box: true });
+      person(ctx, P, 0, D * 0.55, '#ebebeb', 0.6);
       const ro = document.querySelector('.hero .readout');
-      if (ro && ((t * 10) | 0) % 3 === 0) ro.textContent = `YAW ${(yaw * 57.3).toFixed(1).padStart(6)}°\nPITCH ${(pitch * 57.3).toFixed(1).padStart(5)}°\nSURFACES 3`;
+      if (ro && ((t * 10) | 0) % 3 === 0) ro.textContent = `YAW ${(yaw * 57.3).toFixed(1).padStart(6)}°\nPITCH ${(pitch * 57.3).toFixed(1).padStart(5)}°\nSURFACES 5`;
     },
     fold(ctx, st, t) {
-      const c = (t * 0.14) % 1;
-      const fold = STILL ? 0.62 : ease(clamp(c < 0.5 ? (c - 0.08) / 0.34 : 1 - (c - 0.58) / 0.34, 0, 1));
-      const P = cam(st, 0.55 + st.px * 0.4, 0.22 + st.py * 0.2, 5.2, [0, H / 2 + (1 - fold) * 0, D / 2 * fold], 0.62 + 0.12 * fold);
-      drawNet(ctx, P, fold, t, { lines: 6, box: true });
-      const lab = (txt, p) => { const q = P(p); ctx.fillStyle = '#7a7a7a'; ctx.font = '600 10px ' + C('mono'); ctx.fillText(txt, q[0] + 6, q[1] - 6); };
-      lab('CEILING', netPoint(1, 0.02, fold)); lab('WALL', netPoint(1, D + 0.02, fold)); lab('FLOOR', netPoint(1, D + H + 0.02, fold));
+      // the scroll folds the canvas into the room: flat as the section arrives, folded by the middle of the window
+      const box = st.el.closest('.split') || st.el;
+      const fold = ease(clamp((through(box) - 0.2) / 0.4, 0, 1));
+      const P = cam(st, 0.5 + st.px * 0.4 + fold * 0.15, 0.2 + st.py * 0.2 + fold * 0.1, 6.2 - fold * 1.2, [0, H / 2, D / 2 * fold], 0.48 + 0.14 * fold);
+      drawCube(ctx, P, fold, t, { lines: 5, box: true });
+      const a = fold * Math.PI / 2;
+      if (st.w < 520) return;
+      label(ctx, 'CEILING', P(FACE.ceiling(W / 2, D * 0.9, a)));
+      label(ctx, 'BACK', P(FACE.back(W / 2 - 0.02, H - 0.02)), -40, 14);
+      label(ctx, 'LEFT', P(FACE.left(D * 0.9, H, a)), -10);
+      label(ctx, 'RIGHT', P(FACE.right(D * 0.95, H, a)), -24);
+      label(ctx, 'FLOOR', P(FACE.floor(W / 2, D * 0.9, a)), 6, 14);
+      const ro = st.el.parentElement.querySelector('.label.r');
+      if (ro) ro.textContent = `FOLD ${(fold * 90).toFixed(0).padStart(2, '0')}°`;
     },
-    halfcube(ctx, st, t) {
-      const P = cam(st, 0.7 * Math.sin(t * 0.25) + st.px * 0.6, 0.25, 4.6, [0, H / 2, D / 2], 0.72 + st.hot * 0.06);
-      drawNet(ctx, P, 1, t, { lines: 5 });
+    cube(ctx, st, t) {
+      const P = cam(st, 0.6 * Math.sin(t * 0.25) + st.px * 0.6, 0.25, 5, [0, H / 2, D / 2], 0.6 + st.hot * 0.06);
+      drawCube(ctx, P, 1, t, { lines: 4 });
     },
     curved(ctx, st, t) {
       const P = cam(st, 0.5 * Math.sin(t * 0.22) + st.px * 0.6, 0.3, 4.4, [0, 0.55, 0.5], 0.74 + st.hot * 0.06);
@@ -153,8 +186,7 @@
         ctx.beginPath(); path(ctx, P, Array.from({ length: n + 1 }, (_, i) => at(i, clamp(y + 0.05 * Math.sin(i * 0.5 + t * 1.4 + k), 0, h))));
         stroke(ctx, '#ebebeb', 1.1, 0.35);
       }
-      const q1 = P(at(n * 0.25, h + 0.12)), q2 = P(at(n * 0.75, h + 0.12));
-      ctx.fillStyle = '#7a7a7a'; ctx.font = '600 10px ' + C('mono'); ctx.fillText('WALL L', q1[0] - 20, q1[1]); ctx.fillText('WALL R', q2[0] - 20, q2[1]);
+      label(ctx, 'WALL L', P(at(n * 0.25, h + 0.12)), -20, 0); label(ctx, 'WALL R', P(at(n * 0.75, h + 0.12)), -20, 0);
     },
     desk(ctx, st, t) {
       const P = cam(st, 0.45 * Math.sin(t * 0.24) + st.px * 0.6, 0.18, 4.2, [0, 0.4, 0], 0.8 + st.hot * 0.06);
@@ -162,13 +194,11 @@
         const c = Math.cos(ang), s = Math.sin(ang);
         const pt = (u, v) => [cx + (u - 0.5) * w * c, 0.15 + v * hh, cz + (u - 0.5) * w * s];
         ctx.beginPath(); path(ctx, P, [pt(0, 0), pt(1, 0), pt(1, 1), pt(0, 1)], true); stroke(ctx, '#ebebeb', 1.4, 0.6);
-        ctx.beginPath(); for (let k = 0; k < 3; k++) { const v = ((k / 3) + t * 0.15) % 1; path(ctx, P, Array.from({ length: 21 }, (_, i) => pt(i / 20, clamp(v + 0.04 * Math.sin(i * 0.7 + t * 2 + k), 0, 1)))); }
+        ctx.beginPath(); for (let k = 0; k < 3; k++) { const v = ((k / 3) + t * 0.15) % 1; path(ctx, P, range(20, (u) => pt(u, clamp(v + 0.04 * Math.sin(u * 14 + t * 2 + k), 0, 1)))); }
         stroke(ctx, '#ebebeb', 1, 0.3);
         ctx.beginPath(); seg(ctx, P, pt(0.5, 0), [cx, 0, cz]); stroke(ctx, '#ebebeb', 1, 0.3);
       };
-      scr(0, 0, 0, 1.6, 0.45);
-      scr(-1.15, 0.28, -0.5, 0.78, 0.44);
-      scr(1.15, 0.28, 0.5, 0.78, 0.44);
+      scr(0, 0, 0, 1.6, 0.45); scr(-1.15, 0.28, -0.5, 0.78, 0.44); scr(1.15, 0.28, 0.5, 0.78, 0.44);
       ctx.beginPath(); path(ctx, P, [[-1.7, 0, -0.3], [1.7, 0, -0.3], [1.7, 0, 0.8], [-1.7, 0, 0.8]], true); stroke(ctx, '#ebebeb', 1, 0.15);
       ctx.beginPath(); path(ctx, P, [[-0.8, 0.148, 0.001], [-0.8 + 1.6 * ((t * 0.2) % 1), 0.148, 0.001]]); stroke(ctx, HI, 2, 0.9);
     },
@@ -177,11 +207,10 @@
       const box = (x, y, title, col) => ({ x: x * w, y: y * h, w: 128 * s, h: 58 * s, title, col });
       const B = [box(0.06, 0.18, 'NOISE', C('t-visual')), box(0.06, 0.6, 'TIME', '#4a7fc1'), box(0.34, 0.38, 'WARP', C('t-pano')), box(0.6, 0.38, 'COLOUR', C('t-model'))];
       const out = { x: w * 0.78, y: h * 0.16, w: w * 0.19, h: h * 0.68 };
-      const wires = [[0, 2], [1, 2], [2, 3], [3, 4]];
       const port = (b, side) => side ? [b.x + b.w, b.y + b.h / 2] : [b.x, b.y + b.h / 2];
       const ends = (a, b) => [port(B[a], 1), b === 4 ? [out.x, out.y + out.h / 2] : port(B[b], 0)];
       const bez = (p, q, k) => { const m = (q[0] - p[0]) * 0.5, u = 1 - k; return [u * u * u * p[0] + 3 * u * u * k * (p[0] + m) + 3 * u * k * k * (q[0] - m) + k * k * k * q[0], u * u * u * p[1] + 3 * u * u * k * p[1] + 3 * u * k * k * q[1] + k * k * k * q[1]]; };
-      for (const [a, b] of wires) {
+      for (const [a, b] of [[0, 2], [1, 2], [2, 3], [3, 4]]) {
         const [p, q] = ends(a, b);
         ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.bezierCurveTo(p[0] + (q[0] - p[0]) * 0.5, p[1], q[0] - (q[0] - p[0]) * 0.5, q[1], q[0], q[1]); stroke(ctx, '#ebebeb', 1.2, 0.35);
         for (let k = 0; k < 3; k++) { const c = bez(p, q, ((t * 0.5 + k / 3 + a * 0.13) % 1)); ctx.fillStyle = HI; ctx.fillRect(c[0] - 2, c[1] - 2, 4, 4); }
@@ -193,33 +222,32 @@
         ctx.fillStyle = '#d2d2d2'; ctx.font = '600 ' + Math.round(10 * Math.max(0.8, s)) + 'px ' + C('mono'); ctx.fillText(b.title, b.x + 10, b.y + 22 * s);
         ctx.beginPath(); for (let i = 0; i <= 20; i++) { const x = b.x + 10 + (b.w - 20) * i / 20, y = b.y + b.h - 14 * s + 5 * s * Math.sin(i * 0.8 + t * 2 + b.x); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); } stroke(ctx, b.col, 1, 0.8);
       }
-      // the output: what the network draws
       ctx.save(); ctx.beginPath(); ctx.rect(out.x, out.y, out.w, out.h); ctx.clip();
       ctx.fillStyle = '#0c0c0c'; ctx.fillRect(out.x, out.y, out.w, out.h);
       for (let k = 0; k < 14; k++) {
         ctx.beginPath();
         for (let i = 0; i <= 30; i++) { const x = out.x + out.w * i / 30, y = out.y + out.h * (k / 13) + 10 * Math.sin(i * 0.4 + t * 1.6 + k * 0.6) + 6 * Math.sin(i * 0.17 - t + k); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
-        stroke(ctx, k % 4 === 0 ? HI : C('t-model'), 1.2, 0.3 + 0.5 * ((k % 4) === 0));
+        stroke(ctx, k % 4 === 0 ? HI : C('t-model'), 1.2, k % 4 === 0 ? 0.8 : 0.3);
       }
       ctx.restore(); ctx.strokeStyle = '#555'; ctx.strokeRect(out.x + 0.5, out.y + 0.5, out.w - 1, out.h - 1);
-      ctx.fillStyle = '#7a7a7a'; ctx.font = '600 10px ' + C('mono'); ctx.fillText('OUT', out.x, out.y - 8);
+      label(ctx, 'OUT', [out.x, out.y], 0, -8);
     },
     strip(ctx, st, t) {
       const P = cam(st, 0, 1.05, 6, [0, 0, 0], 2.2);
       ctx.beginPath();
-      for (let k = 0; k < 9; k++) { const z = -2 + k * 0.5 - ((t * 0.25) % 0.5); path(ctx, P, Array.from({ length: 41 }, (_, i) => { const x = -6 + i * 0.3; return [x, 0.12 * Math.sin(x * 1.3 + t * 0.8 + z * 2), z]; })); }
+      for (let k = 0; k < 9; k++) { const z = -2 + k * 0.5 - ((t * 0.25) % 0.5); path(ctx, P, range(40, (u) => { const x = -6 + u * 12; return [x, 0.12 * Math.sin(x * 1.3 + t * 0.8 + z * 2), z]; })); }
       for (let i = 0; i <= 40; i++) { const x = -6 + i * 0.3; seg(ctx, P, [x, 0, -2], [x, 0, 2.5]); }
       stroke(ctx, '#ebebeb', 1, 0.14);
-      ctx.beginPath(); path(ctx, P, Array.from({ length: 41 }, (_, i) => { const x = -6 + i * 0.3; return [x, 0.12 * Math.sin(x * 1.3 + t * 0.8 + 1), 0]; })); stroke(ctx, HI, 1.4, 0.8);
+      ctx.beginPath(); path(ctx, P, range(40, (u) => { const x = -6 + u * 12; return [x, 0.12 * Math.sin(x * 1.3 + t * 0.8 + 1), 0]; })); stroke(ctx, HI, 1.4, 0.8);
     },
     remote(ctx, st, t) {
       const w = st.w, h = st.h;
-      const tab = { x: w * 0.12, y: h * 0.3, w: w * 0.22, h: h * 0.4 };
-      const P = cam(st, -0.5 + st.px * 0.3, 0.25, 4.6, [0, H / 2, D / 2], 0.5);
-      ctx.save(); ctx.translate(w * 0.2, 0); drawNet(ctx, P, 1, t, { lines: 4 }); ctx.restore();
+      const tab = { x: w * 0.1, y: h * 0.3, w: w * 0.2, h: h * 0.4 };
+      const P = cam(st, -0.5 + st.px * 0.3, 0.25, 5, [0, H / 2, D / 2], 0.42);
+      ctx.save(); ctx.translate(w * 0.2, 0); drawCube(ctx, P, 1, t, { lines: 3 }); ctx.restore();
       ctx.strokeStyle = '#ebebeb'; ctx.globalAlpha = 0.6; ctx.lineWidth = 1.4; ctx.strokeRect(tab.x, tab.y, tab.w, tab.h); ctx.globalAlpha = 1;
-      for (let i = 0; i < 4; i++) { ctx.fillStyle = i === ((t * 0.8) | 0) % 4 ? HI : '#333'; ctx.fillRect(tab.x + 10, tab.y + 14 + i * (tab.h - 28) / 4, tab.w - 20, (tab.h - 28) / 4 - 6); }
-      const a = [tab.x + tab.w + 6, tab.y + tab.h / 2], b = [w * 0.62, h * 0.5];
+      for (let i = 0; i < 4; i++) { ctx.fillStyle = i === ((t * 0.8) | 0) % 4 ? HI : '#2a2a2a'; ctx.fillRect(tab.x + 10, tab.y + 14 + i * (tab.h - 28) / 4, tab.w - 20, (tab.h - 28) / 4 - 6); }
+      const a = [tab.x + tab.w + 6, tab.y + tab.h / 2], b = [w * 0.6, h * 0.5];
       ctx.setLineDash([3, 5]); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); stroke(ctx, '#ebebeb', 1, 0.3); ctx.setLineDash([]);
       for (let k = 0; k < 3; k++) { const f = (t * 0.6 + k / 3) % 1; ctx.fillStyle = HI; ctx.fillRect(a[0] + (b[0] - a[0]) * f - 2, a[1] + (b[1] - a[1]) * f - 2, 4, 4); }
     },
@@ -230,8 +258,8 @@
     pano(ctx, st, t, col) {
       const P = cam(st, t * 0.6, 0.35, 3.2, [0, 0, 0], 0.55);
       ctx.beginPath();
-      for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI; path(ctx, P, Array.from({ length: 25 }, (_, k) => { const b = k / 24 * TAU; return [Math.cos(b) * Math.cos(a), Math.sin(b), Math.cos(b) * Math.sin(a)]; })); }
-      for (const y of [-0.5, 0, 0.5]) { const r = Math.sqrt(1 - y * y); path(ctx, P, Array.from({ length: 25 }, (_, k) => { const b = k / 24 * TAU; return [Math.cos(b) * r, y, Math.sin(b) * r]; })); }
+      for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI; path(ctx, P, range(24, (k) => { const b = k * TAU; return [Math.cos(b) * Math.cos(a), Math.sin(b), Math.cos(b) * Math.sin(a)]; })); }
+      for (const y of [-0.5, 0, 0.5]) { const r = Math.sqrt(1 - y * y); path(ctx, P, range(24, (k) => [Math.cos(k * TAU) * r, y, Math.sin(k * TAU) * r])); }
       stroke(ctx, col, 1, 0.8);
     },
     flat(ctx, st, t, col) {
@@ -242,10 +270,10 @@
     },
     slides(ctx, st, t, col) {
       const { w, h } = st, bw = Math.min(w * 0.5, h * 1.2), bh = bw * 0.62, x = (w - bw) / 2, y = (h - bh) / 2;
-      const c = (t * 0.5) % 1, k = c > 0.7 ? ease((c - 0.7) / 0.3) : 0;
+      const c = (t * 0.5) % 1, k = c > 0.7 ? ease((c - 0.7) / 0.3) : 0, ox = x - k * w * 0.6;
       ctx.strokeStyle = col; ctx.globalAlpha = 0.4; ctx.strokeRect(x + 8, y - 6, bw, bh); ctx.globalAlpha = 1;
-      ctx.fillStyle = '#090909'; ctx.fillRect(x - k * w * 0.6, y, bw, bh); ctx.strokeRect(x - k * w * 0.6, y, bw, bh);
-      ctx.fillStyle = col; ctx.fillRect(x - k * w * 0.6 + 8, y + 8, bw * 0.5, 3); ctx.globalAlpha = 0.5; ctx.fillRect(x - k * w * 0.6 + 8, y + 18, bw * 0.7, 2); ctx.fillRect(x - k * w * 0.6 + 8, y + 25, bw * 0.6, 2); ctx.globalAlpha = 1;
+      ctx.fillStyle = '#090909'; ctx.fillRect(ox, y, bw, bh); ctx.strokeRect(ox, y, bw, bh);
+      ctx.fillStyle = col; ctx.fillRect(ox + 8, y + 8, bw * 0.5, 3); ctx.globalAlpha = 0.5; ctx.fillRect(ox + 8, y + 18, bw * 0.7, 2); ctx.fillRect(ox + 8, y + 25, bw * 0.6, 2); ctx.globalAlpha = 1;
     },
     web(ctx, st, t, col) {
       const { w, h } = st, bw = Math.min(w * 0.6, h * 1.6), bh = h - 14, x = (w - bw) / 2, y = 7;
@@ -256,11 +284,14 @@
       ctx.restore(); ctx.globalAlpha = 1;
     },
     cube(ctx, st, t, col) {
-      const P = cam(st, 0.6 * Math.sin(t * 0.8) + 0.5, 0.35, 4, [0, H / 2, D / 2], 0.75);
+      const P = cam(st, 0.6 * Math.sin(t * 0.8) + 0.4, 0.3, 5, [0, H / 2, D / 2], 0.62);
+      const a = Math.PI / 2;
       ctx.beginPath();
-      for (const [s0, s1] of [[0, D], [D, D + H], [D + H, L]]) path(ctx, P, [netPoint(0, s0, 1), netPoint(1, s0, 1), netPoint(1, s1 - 1e-4, 1), netPoint(0, s1 - 1e-4, 1)], true);
+      path(ctx, P, [FACE.back(-W / 2, 0), FACE.back(W / 2, 0), FACE.back(W / 2, H), FACE.back(-W / 2, H)], true);
+      for (const side of ['left', 'right']) path(ctx, P, [FACE[side](0, 0, a), FACE[side](D, 0, a), FACE[side](D, H, a), FACE[side](0, H, a)]);
+      for (const f of ['ceiling', 'floor']) path(ctx, P, [FACE[f](-W / 2, 0, a), FACE[f](-W / 2, D, a), FACE[f](W / 2, D, a), FACE[f](W / 2, 0, a)]);
       stroke(ctx, col, 1.2, 0.9);
-      ctx.beginPath(); path(ctx, P, Array.from({ length: 21 }, (_, i) => netPoint(i / 20, (t * 0.4 + 0.1 * Math.sin(i * 0.6 + t * 2)) % L, 1))); stroke(ctx, '#ebebeb', 1, 0.5);
+      ctx.beginPath(); path(ctx, P, range(30, (u) => onWalls(SW * u, H * 0.5 + 0.12 * Math.sin(u * 10 + t * 2), 1))); stroke(ctx, '#ebebeb', 1, 0.5);
     },
     model(ctx, st, t, col) {
       const P = cam(st, t * 0.7, 0.5 + 0.2 * Math.sin(t * 0.5), 4, [0, 0, 0], 0.95);
@@ -268,7 +299,6 @@
       ctx.beginPath();
       for (let i = 0; i < 6; i++) for (let j = i + 1; j < 6; j++) if (Math.abs(v[i][0] + v[j][0]) + Math.abs(v[i][1] + v[j][1]) + Math.abs(v[i][2] + v[j][2]) > 0.5) seg(ctx, P, v[i], v[j]);
       stroke(ctx, col, 1.2, 0.9);
-      ctx.beginPath(); for (const a of [[-0.55, -0.55, -0.55], [0.55, -0.55, -0.55], [0.55, -0.55, 0.55], [-0.55, -0.55, 0.55]]) { seg(ctx, P, a, [a[0], -a[1], a[2]]); } stroke(ctx, '#ebebeb', 1, 0.3);
     },
     visual(ctx, st, t, col) {
       const { w, h } = st;
@@ -283,8 +313,7 @@
     },
     colour(ctx, st, t) {
       const { w, h } = st, x = w * 0.15, bw = w * 0.7, y = h * 0.25, bh = h * 0.5;
-      const g = ctx.createLinearGradient(x, 0, x + bw, 0);
-      const hue = (t * 30) % 360;
+      const g = ctx.createLinearGradient(x, 0, x + bw, 0), hue = (t * 30) % 360;
       g.addColorStop(0, `hsl(${hue},55%,45%)`); g.addColorStop(1, `hsl(${(hue + 120) % 360},55%,40%)`);
       ctx.fillStyle = g; ctx.fillRect(x, y, bw, bh); ctx.strokeStyle = '#ebebeb'; ctx.globalAlpha = 0.3; ctx.strokeRect(x + 0.5, y + 0.5, bw - 1, bh - 1); ctx.globalAlpha = 1;
     },
@@ -307,6 +336,83 @@
 
   for (const cv of document.querySelectorAll('canvas[data-scene]')) { const f = scenes[cv.dataset.scene]; if (f) live(cv, f); }
   for (const cv of document.querySelectorAll('canvas[data-icon]')) { const f = icons[cv.dataset.icon], col = C('t-' + cv.dataset.icon); if (f) live(cv, (ctx, st, t) => f(ctx, st, t * (1 + st.hot), col)); }
+
+  // ---- the start-up test pattern: colour bars that clear in rows, like an LED wall coming on. Once a visit. ----
+  const boot = document.querySelector('.boot');
+  if (boot) {
+    let seen = false;
+    try { seen = sessionStorage.getItem('e3boot') === '1'; sessionStorage.setItem('e3boot', '1'); } catch (e) { /* storage blocked */ }
+    if (STILL || seen) boot.remove();
+    else { setTimeout(() => boot.classList.add('go'), 650); setTimeout(() => boot.remove(), 1700); }
+  }
+
+  // ---- headings wipe in behind a scan line, blocks rise in as they come into view ----
+  // a clipped heading counts as hidden to the observer, so its parent is watched and the heading revealed with it
+  const seenOnce = new IntersectionObserver((es) => {
+    for (const e of es) if (e.isIntersecting) { e.target.classList.add('in'); for (const h of e.target.querySelectorAll(':scope > h2')) h.classList.add('in'); seenOnce.unobserve(e.target); }
+  }, { threshold: 0.2 });
+  for (const el of new Set([...document.querySelectorAll('.rev'), ...[...document.querySelectorAll('h2')].map((h) => h.parentElement)])) seenOnce.observe(el);
+
+  // ---- counters that run up to their number when they come into view ----
+  const counts = new IntersectionObserver((es) => {
+    for (const e of es) {
+      if (!e.isIntersecting) continue;
+      counts.unobserve(e.target);
+      const el = e.target, end = +el.dataset.count, t0 = performance.now(), len = STILL ? 0 : 1100;
+      const step = (now) => { const k = len ? clamp((now - t0) / len, 0, 1) : 1; el.textContent = String(Math.round(end * ease(k))).padStart(2, '0'); if (k < 1) requestAnimationFrame(step); };
+      requestAnimationFrame(step);
+    }
+  }, { threshold: 0.6 });
+  for (const el of document.querySelectorAll('[data-count]')) counts.observe(el);
+
+  // ---- everything that follows the scroll position ----
+  const chapters = [...document.querySelectorAll('[data-chapter]')];
+  const chapNum = document.querySelector('.chap .cn'), chapName = document.querySelector('.chap .ct');
+  const tickers = [...document.querySelectorAll('.ticker .row')];
+  const lit = document.querySelector('.lit');
+  const litWords = lit ? [...lit.querySelectorAll('span')] : [];
+  const tour = document.querySelector('.tour');
+  const track = tour && tour.querySelector('.track');
+  const slides = tour ? [...tour.querySelectorAll('.slide')] : [];
+  const pips = tour ? [...tour.querySelectorAll('.rail i')] : [];
+  const tourNum = tour && tour.querySelector('.rail b');
+  let lastChap = -1, ticking = false;
+  const pinned = () => tour && getComputedStyle(tour).getPropertyValue('--pin').trim() === '1';
+  function onScroll() {
+    ticking = false;
+    // the chapter readout in the top bar
+    if (chapNum) {
+      let k = -1;
+      chapters.forEach((el, i) => { if (el.getBoundingClientRect().top < innerHeight * 0.45) k = i; });
+      if (k !== lastChap) {
+        lastChap = k;
+        const el = chapters[k];
+        chapNum.textContent = k < 0 ? '00' : String(k + 1).padStart(2, '0');
+        chapName.textContent = k < 0 ? 'Start' : el.dataset.chapter;
+        if (!STILL) { chapNum.classList.remove('flip'); void chapNum.offsetWidth; chapNum.classList.add('flip'); }
+      }
+    }
+    // the word bands slide against each other
+    for (const row of tickers) { const p = through(row.parentElement); row.style.transform = `translate3d(${(row.dataset.dir === 'r' ? -1 : 1) * (p - 0.5) * 30 - 10}%,0,0)`; }
+    // the statement lights up word by word
+    if (lit) { const p = clamp((innerHeight * 0.85 - lit.getBoundingClientRect().top) / (lit.offsetHeight + innerHeight * 0.35), 0, 1); const n = Math.round(p * litWords.length); litWords.forEach((w, i) => w.classList.toggle('on', i < n)); }
+    // the screenshot tour runs sideways while its section is pinned
+    if (tour && pinned()) {
+      const r = tour.getBoundingClientRect(), span = tour.offsetHeight - innerHeight;
+      const p = clamp(-r.top / Math.max(1, span), 0, 1);
+      const max = track.scrollWidth - innerWidth;
+      track.style.transform = `translate3d(${-p * max}px,0,0)`;
+      const k = clamp(Math.round(p * (slides.length - 1)), 0, slides.length - 1);
+      pips.forEach((pp, i) => pp.classList.toggle('on', i <= k));
+      if (tourNum) tourNum.textContent = `${String(k + 1).padStart(2, '0')} / ${String(slides.length).padStart(2, '0')}`;
+    } else if (track) track.style.transform = '';
+  }
+  // the tour's section is as tall as the sideways run is wide, so scrolling down moves it across
+  function sizeTour() { if (!tour) return; tour.style.height = pinned() ? `${track.scrollWidth - innerWidth + innerHeight}px` : ''; onScroll(); }
+  addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
+  addEventListener('resize', sizeTour);
+  addEventListener('load', sizeTour);
+  sizeTour();
 
   // ---- the cue list steps through on its own ----
   const cues = document.querySelector('.cues');
