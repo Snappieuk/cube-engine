@@ -45,7 +45,10 @@ if (PREVIEW) document.body.classList.add('preview');
 
 // ============================================================ renderer
 // the preview keeps its last frame, so the control panel's 3D view can copy it onto the screens
-const renderer = new THREE.WebGLRenderer({ antialias: Q.get('aa') !== '0', powerPreference: 'high-performance', preserveDrawingBuffer: PREVIEW });
+// The canvas itself is drawn without smoothing (anti-aliasing): pictures, videos and visuals have no 3D edges to
+// smooth, and it would cost four samples for every pixel of the canvas. Only 3D models are smoothed, in their own pass.
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: PREVIEW });
+const MODEL_SAMPLES = Q.get('aa') !== '0' ? 4 : 0;
 renderer.setPixelRatio(1);
 // which graphics card is drawing the canvas, for the control panel to show. A software renderer here means the
 // graphics card isn't being used at all, and everything will be very slow.
@@ -273,7 +276,15 @@ const flatMat = new THREE.ShaderMaterial({
 });
 const flatQuad = new FullScreenQuad(flatMat);
 // curved or mapped screens: the 3D scene comes from a cubemap rendered at the viewer, looked up by direction
-const cubeRT = new THREE.WebGLCubeRenderTarget(1024, { generateMipmaps: false, minFilter: THREE.LinearFilter });
+// The 3D scene is drawn into a texture first and then put on the screen (cubeMat and sceneMat below). The texture
+// keeps the scene's light as it is. SCENE_TO_SCREEN then gives it the same exposure curve and colours the screen
+// would have given it, so a model looks the same whichever way it reaches the screen.
+const SCENE_TO_SCREEN = /* glsl */`
+  if(c.a < 0.004) discard;
+  gl_FragColor = vec4(c.rgb / c.a, c.a);   // the texture holds colour already multiplied by how solid it is
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>`;
+const cubeRT = new THREE.WebGLCubeRenderTarget(1024, { type: THREE.HalfFloatType, generateMipmaps: false, minFilter: THREE.LinearFilter });
 const cubeCam = new THREE.CubeCamera(0.05, 2000, cubeRT);
 const cubeMat = new THREE.ShaderMaterial({
   uniforms: { ...surfUniforms(), uCube: { value: cubeRT.texture }, uEye: { value: new THREE.Vector3() } },
@@ -287,12 +298,47 @@ const cubeMat = new THREE.ShaderMaterial({
     vec2 st = stOf(vUv);
     if(!stInside(st)) discard;
     vec4 c = textureCube(uCube, normalize(posOf(st) - uEye));
-    if(c.a < 0.004) discard;
-    gl_FragColor = c;
+    ${SCENE_TO_SCREEN}
   }`,
   transparent: true, depthTest: false, depthWrite: false,
 });
 const cubeQuad = new FullScreenQuad(cubeMat);
+// flat screens: the 3D scene is drawn for that screen with smoothed edges, then put on the canvas
+const sceneMat = new THREE.ShaderMaterial({
+  uniforms: { uScene: { value: null } },
+  vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.0,1.0); }`,
+  fragmentShader: /* glsl */`
+  precision highp float;
+  uniform sampler2D uScene;
+  varying vec2 vUv;
+  void main(){
+    vec4 c = texture2D(uScene, vUv);
+    ${SCENE_TO_SCREEN}
+  }`,
+  transparent: true, depthTest: false, depthWrite: false,
+});
+const sceneQuad = new FullScreenQuad(sceneMat);
+const sceneTargets = new Map();   // one per flat screen showing a 3D model, the size of that screen on the canvas
+function sceneTargetFor(name, width, height) {
+  let target = sceneTargets.get(name);
+  if (target && (target.width !== width || target.height !== height)) { target.dispose(); target = null; }
+  if (!target) { target = new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType, samples: MODEL_SAMPLES }); sceneTargets.set(name, target); }
+  return target;
+}
+function freeSceneTargets() { for (const target of sceneTargets.values()) target.dispose(); sceneTargets.clear(); }
+// Draws the 3D scene for one flat screen, as its viewer sees it, onto the canvas area set for that screen.
+function drawSceneFlat(name, region, corners) {
+  const camera = surfCam(name), clearAlpha = renderer.getClearAlpha();
+  surfaceCamera(camera, V(corners.pa), V(corners.pb), V(corners.pc), EYE);
+  renderer.setRenderTarget(sceneTargetFor(name, region.w, region.h));
+  renderer.setClearColor(0x000000, 0);
+  renderer.clear();
+  renderer.render(scene, camera);
+  renderer.setClearColor(0x000000, clearAlpha);
+  renderer.setRenderTarget(null);
+  sceneMat.uniforms.uScene.value = sceneTargets.get(name).texture;
+  sceneQuad.render(renderer);
+}
 // black where a mapped screen has no picture, or a floor or ceiling corner falls behind a curved wall
 const cutMat = new THREE.ShaderMaterial({
   uniforms: surfUniforms(),
@@ -333,10 +379,10 @@ const pmrem = new THREE.PMREMGenerator(renderer);
 const studioEnv = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 let panoEnv = null, panoEnvSrc = null;
 
-// background sphere: 360 layer, or a studio / outdoor gradient
-const skyGroup = new THREE.Group();
-scene.add(skyGroup);
-// the 360 picture (or a studio / outdoor sky) seen in direction d, shared by the sky sphere and the direct pass
+// The background: a 360 layer, or a studio / outdoor sky behind a 3D model. It is never part of the 3D scene: each
+// screen pixel works out which way it faces from the viewer and reads the sky directly (skyDirectMat below).
+let skyTurn = 0;   // how far the sky is turned about the viewer, while walking through a model
+// the 360 picture (or a studio / outdoor sky) seen in direction d
 const SKYFN = /* glsl */`
   const float PI = 3.14159265359;
   ${ADJUST}
@@ -433,35 +479,26 @@ const SKYFN = /* glsl */`
     return vec4(c, 1.0);
   }
 `;
-const skyMat = new THREE.ShaderMaterial({
-  uniforms: { uTex: { value: blankTex }, uMode: { value: 0 }, uYaw: { value: 0 }, uPitch: { value: 0 }, uOpacity: { value: 1 }, uHf: { value: Math.PI * 2 }, uVf: { value: Math.PI }, uProj: { value: 0 }, uStereo: { value: 0 }, uPad: { value: new THREE.Vector2() }, uSrcRot: { value: 0 }, uZoom: { value: 1 }, uAdj: { value: new THREE.Vector4(0, 1, 1, 0) } },
-  vertexShader: `varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-  fragmentShader: /* glsl */`
-  precision highp float;
-  uniform sampler2D uTex; uniform int uMode; uniform float uYaw, uPitch, uOpacity, uHf, uVf;
-  uniform int uProj, uStereo, uSrcRot; uniform vec2 uPad; uniform float uZoom;
-  varying vec3 vDir;
-  ${SKYFN}
-  void main(){ gl_FragColor = skyColor(normalize(vDir)); if(uMode == 1) gl_FragColor.rgb = adjust(gl_FragColor.rgb); }`,
-  side: THREE.BackSide, depthWrite: false, depthTest: false,
-});
-// A 360 picture on its own (no 3D model): each screen pixel works out which way it faces from the viewer and reads
-// the picture directly. No sphere, no 3D scene and no cube texture, so it is much cheaper and as sharp as it can be.
+const skyUniforms = { uTex: { value: blankTex }, uMode: { value: 0 }, uYaw: { value: 0 }, uPitch: { value: 0 }, uOpacity: { value: 1 }, uHf: { value: Math.PI * 2 }, uVf: { value: Math.PI }, uProj: { value: 0 }, uStereo: { value: 0 }, uPad: { value: new THREE.Vector2() }, uSrcRot: { value: 0 }, uZoom: { value: 1 }, uAdj: { value: new THREE.Vector4(0, 1, 1, 0) } };
+// Each screen pixel works out which way it faces from the viewer and reads the sky directly. No sphere, no 3D scene
+// and no cube texture, so it is cheap and as sharp as it can be.
 const skyDirectMat = new THREE.ShaderMaterial({
-  uniforms: { ...skyMat.uniforms, ...surfUniforms(), uEye: { value: new THREE.Vector3() } },   // shares the sky's values
+  uniforms: { ...skyUniforms, ...surfUniforms(), uEye: { value: new THREE.Vector3() }, uTurn: { value: 0 } },
   vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.0,1.0); }`,
   fragmentShader: /* glsl */`
   precision highp float;
   uniform sampler2D uTex; uniform int uMode; uniform float uYaw, uPitch, uOpacity, uHf, uVf;
   uniform int uProj, uStereo, uSrcRot; uniform vec2 uPad; uniform float uZoom;
-  uniform vec3 uEye;
+  uniform vec3 uEye; uniform float uTurn;
   varying vec2 vUv;
   ${UNFOLD}
   ${SKYFN}
   void main(){
     vec2 st = stOf(vUv);
     if(!stInside(st)) discard;
-    gl_FragColor = skyColor(normalize(posOf(st) - uEye));
+    vec3 d = normalize(posOf(st) - uEye);
+    float co = cos(uTurn), si = sin(uTurn);
+    gl_FragColor = skyColor(vec3(d.x * co - d.z * si, d.y, d.x * si + d.z * co));   // the sky turned about the viewer
     if(uMode == 1) gl_FragColor.rgb = adjust(gl_FragColor.rgb);
   }`,
   depthTest: false, depthWrite: false,
@@ -469,7 +506,7 @@ const skyDirectMat = new THREE.ShaderMaterial({
 const skyDirectQuad = new FullScreenQuad(skyDirectMat);
 // a see-through 360 layer over the one below it: a chroma key and opacity, with its own values
 const skyOverMat = new THREE.ShaderMaterial({
-  uniforms: { ...THREE.UniformsUtils.clone(skyMat.uniforms), ...surfUniforms(), uEye: { value: new THREE.Vector3() },
+  uniforms: { ...THREE.UniformsUtils.clone(skyUniforms), ...surfUniforms(), uEye: { value: new THREE.Vector3() },
     uKey: { value: new THREE.Vector4(0, 1, 0, 0) }, uKeyT: { value: new THREE.Vector2(0.12, 0.08) }, uAlpha: { value: 1 } },
   vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.0,1.0); }`,
   fragmentShader: /* glsl */`
@@ -528,9 +565,6 @@ function setBlend(mat, mode) {
   else if (mode === 'screen') { mat.blending = THREE.CustomBlending; mat.blendEquation = THREE.AddEquation; mat.blendSrc = THREE.OneMinusDstColorFactor; mat.blendDst = THREE.OneFactor; }
   else mat.blending = THREE.NormalBlending;
 }
-const sky = new THREE.Mesh(new THREE.SphereGeometry(800, 64, 32), skyMat);
-sky.renderOrder = -100;
-skyGroup.add(sky);
 
 // ground: shadow catcher + soft stage disc (showcase) or grid (walk)
 const groundShadow = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.35 }));
@@ -2147,8 +2181,8 @@ function stepMaster(dt) {
 }
 function walkOwner() { return defs.find((d) => d.id === nav.owner && d.type === 'model' && d.visible !== false && modelOpts(d).mode === 'walk') || null; }
 function applyNav() {
-  if (!walkOwner()) { world.matrix.identity(); skyGroup.rotation.y = 0; }
-  else { world.matrix.copy(new THREE.Matrix4().makeRotationY(nav.yaw).setPosition(nav.pos)).invert(); skyGroup.rotation.y = -nav.yaw; }
+  if (!walkOwner()) { world.matrix.identity(); skyTurn = 0; }
+  else { world.matrix.copy(new THREE.Matrix4().makeRotationY(nav.yaw).setPosition(nav.pos)).invert(); skyTurn = -nav.yaw; }
   world.matrixWorldNeedsUpdate = true;
 }
 // run a command here and, when the canvas is several windows, in the others too
@@ -2730,7 +2764,6 @@ function updateCube(frameNo) {
   renderer.setScissorTest(false);
   const cc = renderer.getClearAlpha();
   renderer.setClearColor(0x000000, 0);
-  skyGroup.position.copy(EYE);
   cubeCam.position.copy(EYE);
   cubeCam.update(renderer, scene);
   renderer.setClearColor(0x000000, cc);
@@ -2811,11 +2844,10 @@ function frame(now) {
   // ---- prepare the 3D scene
   applyNav();
   for (const d of defs) { const r = rt.get(d.id); if (r && r.kind === 'model' && r.loaded) applyModel(d, r); }
-  const has3D = !!(pano || model);
   const mo = model ? modelOpts(model.d) : null;
   if (pano) {
-    setSkyUniforms(skyMat.uniforms, pano);
-  } else skyMat.uniforms.uMode.value = mo && mo.light === 'outdoor' ? 3 : 2;
+    setSkyUniforms(skyUniforms, pano);
+  } else skyUniforms.uMode.value = mo && mo.light === 'outdoor' ? 3 : 2;
   if (mo) {
     renderer.toneMappingExposure = mo.exposure;
     const usePano = mo.light === 'pano' && pano && !pano.r.video;
@@ -2839,6 +2871,7 @@ function frame(now) {
     grid.visible = mo.ground && !showcase;
   } else { groundShadow.visible = false; stage.visible = false; grid.visible = false; scene.environment = null; }
   renderer.shadowMap.needsUpdate = !!model && sun.castShadow;
+  if (!model && sceneTargets.size) freeSceneTargets();
 
   // ---- draw in layer order: flat layers below the 3D content, then the 3D scene, then flat layers above it
   const vis = defs.filter((d) => { const r = rt.get(d.id); return d.visible !== false && r && r.loaded; });
@@ -2847,7 +2880,7 @@ function frame(now) {
   const isAd = (d) => { const r = rt.get(d.id); return !!(r.yt && r.yt.ad); };   // YouTube adverts always show on top
   const flatsBelow = (i3d < 0 ? vis.filter(isFlat) : vis.slice(0, i3d).filter(isFlat)).filter((d) => !isAd(d));
   const flatsAbove = (i3d < 0 ? [] : vis.slice(i3d + 1).filter(isFlat)).concat(i3d < 0 ? [] : vis.filter((d) => isFlat(d) && isAd(d) && vis.indexOf(d) < i3d));
-  sky.visible = !!pano || flatsBelow.length === 0;
+  const skyShows = !!pano || flatsBelow.length === 0;   // behind a 3D model: the 360 layer, or a plain sky when nothing else is behind it
   const empty = !defs.some((d) => d.visible !== false);
   const size = renderer.getSize(new THREE.Vector2());
   renderer.setRenderTarget(null);
@@ -2894,8 +2927,9 @@ function frame(now) {
       if (bl !== 'normal') setBlend(flatMat, 'normal');
     };
     flatsBelow.forEach(drawFlat);
-    if ((pano || overs.length) && !model) {
-      if (pano) { setSurfaceUniforms(skyDirectMat.uniforms, n, i, c); skyDirectMat.uniforms.uEye.value.copy(EYE); skyDirectQuad.render(renderer); }
+    const drawSky = () => { const u = skyDirectMat.uniforms; setSurfaceUniforms(u, n, i, c); u.uEye.value.copy(EYE); u.uTurn.value = skyTurn; skyDirectQuad.render(renderer); };
+    if (!model) {
+      if (pano) drawSky();
       for (const o of overs) {
         const u = skyOverMat.uniforms;
         setSkyUniforms(u, o); setSurfaceUniforms(u, n, i, c); u.uEye.value.copy(EYE);
@@ -2905,16 +2939,13 @@ function frame(now) {
         setBlend(skyOverMat, blendOf(o.d));
         skyOverQuad.render(renderer);
       }
-    } else if (has3D && complexSurface(n)) {
-      updateCube(fpsFrame);
-      setSurfaceUniforms(cubeMat.uniforms, n, i, c); cubeMat.uniforms.uEye.value.copy(EYE);
-      cubeQuad.render(renderer);
-      renderer.shadowMap.needsUpdate = false;
-    } else if (has3D) {
-      renderer.clearDepth();
-      surfaceCamera(surfCam(n), V(c.pa), V(c.pb), V(c.pc), EYE);
-      skyGroup.position.copy(EYE);
-      renderer.render(scene, surfCam(n));
+    } else {
+      if (skyShows) drawSky();
+      if (complexSurface(n)) {
+        updateCube(fpsFrame);
+        setSurfaceUniforms(cubeMat.uniforms, n, i, c); cubeMat.uniforms.uEye.value.copy(EYE);
+        cubeQuad.render(renderer);
+      } else drawSceneFlat(n, r, c);
       renderer.shadowMap.needsUpdate = false;
     }
     flatsAbove.forEach(drawFlat);
