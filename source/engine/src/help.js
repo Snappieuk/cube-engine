@@ -36,7 +36,9 @@ export const LAYER_HELP = [
     'Pick a simple style here, or open the node editor for full control.',
     'Whole room wraps it round every screen. A box keeps it in one place.',
     'Save to library in the node editor keeps a network to use again.']],
-  ['text', 'Text', 'Titles and captions placed anywhere on the canvas.', []],
+  ['text', 'Text', 'Titles and captions placed anywhere on the canvas.', [
+    'In a box keeps the words flat on the canvas, inside the box you draw.',
+    'In the room draws them as seen from the viewing position, so they run round corners. Drag them in the preview to move them.']],
   ['colour', 'Colours', 'A solid colour or gradient, behind or over other layers. Lower opacity tints what is underneath.', []],
   ['camera', 'Cameras', 'A webcam or HDMI capture card, live.', [
     'A 360 camera in webcam mode can show as 360.']],

@@ -20,7 +20,7 @@ import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { mergeConfig, eyeOf, cornersFor, buildParams, contentUrl, stackLayout, tiledLayout,
   drawSurfaceLabels, canvasDims, MODEL_DEFAULTS, PERF, panoCoverage, resolveProj, presets,
-  rigOf, rigNames, rigMaster, surfacePx, surfacePos, buildsFit, withBackWall, surfaceCanvas, stAxes, stAt, pinsOf, bowsOf, BOW_POINTS, edgeCurvePieces, patchPoint, mapHandles, moveMapHandle, patchOutline, surfLabel } from './shared.js';
+  rigOf, rigNames, rigMaster, surfacePx, surfacePos, buildsFit, withBackWall, surfaceCanvas, stAxes, stAt, pinsOf, bowsOf, BOW_POINTS, edgeCurvePieces, patchPoint, mapHandles, moveMapHandle, patchOutline, surfLabel, roomTextCovers, roomTextMoved } from './shared.js';
 
 const chan = new BroadcastChannel('cube-engine');
 const Q = new URLSearchParams(location.search);
@@ -447,15 +447,38 @@ const SKYFN = /* glsl */`
         return vec4(textureLod(uTex, eyeUV(eacUV(er)), 0.0).rgb, 1.0);
       }
       if(uProj == 2){
+        #ifdef SKY_ALPHA
+        if(uAim == 1){
+          // text in the room is aimed like a camera: turned left or right first, then tilted up or down
+          float cy = cos(uYaw), sy = sin(uYaw);
+          vec3 a = vec3(d.x * cy - d.z * sy, d.y, d.z * cy + d.x * sy);
+          e = vec3(a.x, a.y * cp - a.z * sp, a.y * sp + a.z * cp);
+          lon = atan(e.x, -e.z); lat = asin(clamp(e.y, -1.0, 1.0));
+        }
+        #endif
         // a game's view: an ordinary flat picture from a camera with a known field of view. Each direction in the room
         // is looked up in it the way the game drew it, so it wraps round the corners. What it doesn't cover is black.
         vec3 g = vec3(cos(lat) * sin(lon), sin(lat), -cos(lat) * cos(lon));
-        if(g.z > -0.0001) return vec4(0.0, 0.0, 0.0, 1.0);
-        vec2 q = vec2(g.x / -g.z / tan(uHf * 0.5), g.y / -g.z / tan(uVf * 0.5));
-        if(abs(q.x) > 1.0 || abs(q.y) > 1.0) return vec4(0.0, 0.0, 0.0, 1.0);
-        vec2 t = q * 0.5 + 0.5;
+        // Text placed in the room works the same way, with its see-through parts kept (SKY_ALPHA).
+        #ifdef SKY_ALPHA
+        const float OUT = 0.0;
+        #else
+        const float OUT = 1.0;
+        #endif
+        // the picture's position and its rate of change are worked out before any early return, so the edges
+        // of the picture pick the right level of detail (a guessed level shows as a faint outline)
+        float gz = min(g.z, -0.0001);
+        vec2 q = vec2(g.x / -gz / tan(uHf * 0.5), g.y / -gz / tan(uVf * 0.5));
+        vec2 t = q * 0.5 + 0.5, tdx = dFdx(t), tdy = dFdy(t);
+        if(g.z > -0.0001) return vec4(0.0, 0.0, 0.0, OUT);
+        if(abs(q.x) > 1.0 || abs(q.y) > 1.0) return vec4(0.0, 0.0, 0.0, OUT);
         float m = smoothstep(0.0, 0.003, t.x) * smoothstep(1.0, 0.997, t.x) * smoothstep(0.0, 0.003, t.y) * smoothstep(1.0, 0.997, t.y);
-        return vec4(texture(uTex, eyeUV(t)).rgb * m, 1.0);
+        vec4 px = textureGrad(uTex, eyeUV(t), tdx, tdy);
+        #ifdef SKY_ALPHA
+        return vec4(px.rgb, px.a * m);
+        #else
+        return vec4(px.rgb * m, 1.0);
+        #endif
       }
       float v = lat / uVf + 0.5;
       float vm = smoothstep(0.0, 0.004, v) * smoothstep(1.0, 0.996, v);
@@ -512,33 +535,36 @@ const skyDirectQuad = new FullScreenQuad(skyDirectMat);
 // a see-through 360 layer over the one below it: a chroma key and opacity, with its own values
 const skyOverMat = new THREE.ShaderMaterial({
   uniforms: { ...THREE.UniformsUtils.clone(skyUniforms), ...surfUniforms(), uEye: { value: new THREE.Vector3() },
-    uKey: { value: new THREE.Vector4(0, 1, 0, 0) }, uKeyT: { value: new THREE.Vector2(0.12, 0.08) }, uAlpha: { value: 1 } },
+    uKey: { value: new THREE.Vector4(0, 1, 0, 0) }, uKeyT: { value: new THREE.Vector2(0.12, 0.08) }, uAlpha: { value: 1 }, uAim: { value: 0 } },
   vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.0,1.0); }`,
   fragmentShader: /* glsl */`
   precision highp float;
   uniform sampler2D uTex; uniform int uMode; uniform float uYaw, uPitch, uOpacity, uHf, uVf, uAlpha;
   uniform int uProj, uStereo, uSrcRot; uniform vec2 uPad; uniform float uZoom;
-  uniform vec3 uEye; uniform vec4 uKey; uniform vec2 uKeyT;
+  uniform vec3 uEye; uniform vec4 uKey; uniform vec2 uKeyT; uniform int uAim;
   varying vec2 vUv;
+  #define SKY_ALPHA
   ${UNFOLD}
   ${SKYFN}
   vec2 cbcr(vec3 c){ return vec2(-0.169 * c.r - 0.331 * c.g + 0.5 * c.b, 0.5 * c.r - 0.419 * c.g - 0.081 * c.b); }
   void main(){
     vec2 st = stOf(vUv);
     if(!stInside(st)) discard;
-    vec3 col = skyColor(normalize(posOf(st) - uEye)).rgb;
+    vec4 sc = skyColor(normalize(posOf(st) - uEye));
+    vec3 col = sc.rgb;
     float a = 1.0;
     if(uKey.w > 0.5){
       a = smoothstep(uKeyT.x, uKeyT.x + uKeyT.y, dot(uKey.rgb, vec3(0.299, 0.587, 0.114)) < 0.08 ? length(col - uKey.rgb) : distance(cbcr(col), cbcr(uKey.rgb)));   // a black key goes by brightness
       float l = dot(col, vec3(0.299, 0.587, 0.114));
       col = mix(vec3(l), col, a);
     }
-    gl_FragColor = vec4(adjust(col), a * uAlpha);
+    gl_FragColor = vec4(adjust(col), a * sc.a * uAlpha);
   }`,
   depthTest: false, depthWrite: false, transparent: true,
 });
 const skyOverQuad = new FullScreenQuad(skyOverMat);
 function setSkyUniforms(U, p) {
+  if (U.uAim) U.uAim.value = roomText(p.d) ? 1 : 0;
     U.uMode.value = 1; U.uTex.value = texOf(p.r);
   U.uAdj.value.fromArray(adjOf(p.d));
   U.uZoom.value = fovK(p.d);
@@ -554,7 +580,13 @@ function setSkyUniforms(U, p) {
   const cov = pr.proj === 'eac' || p.d.type === 'youtube' ? [360, 180] : panoCoverage(pr.eyeAspect);   // YouTube 360 is always the full sphere
   U.uHf.value = (p.d.hfov || cov[0]) * Math.PI / 180; U.uVf.value = (p.d.vfov || cov[1]) * Math.PI / 180;
   U.uProj.value = pr.proj === 'eac' ? 1 : 0; U.uStereo.value = { mono: 0, tb: 1, sbs: 2 }[pr.stereo] || 0;
-  if (p.d.as === 'game') {
+  if (roomText(p.d)) {
+    // text in the room: its own picture, spread over the chosen angle across, centred where it is aimed
+    const a = (pw && ph) ? pw / ph : (p.r.aspect || 4), hf = clamp(+p.d.across || 90, 5, 170) * Math.PI / 360;
+    U.uHf.value = 2 * hf; U.uVf.value = 2 * Math.atan(Math.tan(hf) / a);
+    U.uProj.value = 2; U.uZoom.value = 1; U.uStereo.value = 0; U.uSrcRot.value = 0; U.uPad.value.set(0, 0);
+    U.uYaw.value = -(p.d.yaw || 0) * Math.PI / 180; U.uPitch.value = -(p.d.pitch || 0) * Math.PI / 180;
+  } else if (p.d.as === 'game') {
     // the game's field of view, measured across (most games) or up and down, and the picture's shape give the rest
     const a = (pw && ph) ? pw / ph : (p.r.aspect || 16 / 9), f = clamp(+p.d.gfov || 100, 20, 175) * Math.PI / 360;
     const hf = p.d.gfovAxis === 'v' ? Math.atan(Math.tan(f) * a) : f;
@@ -563,7 +595,8 @@ function setSkyUniforms(U, p) {
   }
 }
 const blendOf = (d) => (d.type === 'visual' && d.visual && d.visual.blend) || 'normal';
-const seeThrough = (d) => !!((d.key && d.key.on) || (d.opacity ?? 1) < 0.999 || blendOf(d) !== 'normal');
+const roomText = (d) => d.type === 'text' && d.place === 'room';
+const seeThrough = (d) => !!(roomText(d) || (d.key && d.key.on) || (d.opacity ?? 1) < 0.999 || blendOf(d) !== 'normal');
 // Add and Screen: black disappears and the bright parts light up what is underneath
 function setBlend(mat, mode) {
   if (mode === 'add') { mat.blending = THREE.AdditiveBlending; }
@@ -978,7 +1011,7 @@ async function createRt(d) {
       r.tex = r.vis.tex(); r.aspect = w / h; r.loaded = true;
     } else if (d.type === 'text' || d.type === 'colour') {
       drawGenerated(d, r);
-      r.kind = 'flat'; r.loaded = true;
+      r.kind = roomText(d) ? 'pano' : 'flat'; r.loaded = true;
     } else if (d.type === 'camera' || d.type === 'screen') {
       await createLive(d, r);
       if (r.dead) return;
@@ -1055,7 +1088,7 @@ async function createRt(d) {
 }
 // ============================================================ text and colour layers
 // drawn into a picture that is sized to the layer's box on the canvas, so the text keeps its shape
-const genKey = (d) => JSON.stringify([d.type, d.text, d.colour, d.rect && d.type === 'text' ? d.rect.map((x) => +x.toFixed(3)) : null]);
+const genKey = (d) => JSON.stringify([d.type, d.text, d.colour, d.place, d.rect && d.type === 'text' && !roomText(d) ? d.rect.map((x) => +x.toFixed(3)) : null]);
 function drawGenerated(d, r) {
   r.genKey = genKey(d);
   const c = document.createElement('canvas');
@@ -1073,19 +1106,28 @@ function drawGenerated(d, r) {
     r.aspect = 1;
   } else {
     const o = d.text || {};
-    const { W, T } = canvasDims(cfg);
-    const rect = d.rect || [0, 0.4, 1, 0.2];
-    const aspect = clamp((rect[2] * W) / Math.max(1e-3, rect[3] * T), 0.1, 20);
-    c.width = Math.round(aspect >= 1 ? 2560 : 2560 * aspect); c.height = Math.round(aspect >= 1 ? 2560 / aspect : 2560);
-    if (o.panel) { g.fillStyle = 'rgba(16,16,16,0.82)'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = o.accent || '#4d7fa8'; g.fillRect(0, 0, Math.max(6, c.width * 0.004), c.height); }
-    const pad = c.height * 0.12 + (o.panel ? c.width * 0.02 : 0);
     const lines = String(o.value ?? 'Text').split('\n');
     const weight = o.bold === false ? 400 : 600;
     const font = (px) => `${weight} ${px}px "Segoe UI", system-ui, sans-serif`;
-    // the biggest size that fits, unless a size was chosen
-    let px = (o.size || 0) > 0 ? o.size / 100 * c.height : c.height;
+    const room = roomText(d);
+    let aspect;
+    if (room) {
+      // in the room the picture takes the shape of the words, and its size is set by the angle it covers
+      g.font = font(100);
+      const wide = Math.max(1, ...lines.map((ln) => g.measureText(ln).width));
+      aspect = clamp((wide + 40 + (o.panel ? 60 : 0)) / (lines.length * 120 + 40), 0.1, 20);
+    } else {
+      const { W, T } = canvasDims(cfg);
+      const rect = d.rect || [0, 0.4, 1, 0.2];
+      aspect = clamp((rect[2] * W) / Math.max(1e-3, rect[3] * T), 0.1, 20);
+    }
+    c.width = Math.round(aspect >= 1 ? 2560 : 2560 * aspect); c.height = Math.round(aspect >= 1 ? 2560 / aspect : 2560);
+    if (o.panel) { g.fillStyle = 'rgba(16,16,16,0.82)'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = o.accent || '#4d7fa8'; g.fillRect(0, 0, Math.max(6, c.width * 0.004), c.height); }
+    const pad = (room ? c.height * 0.15 / lines.length : c.height * 0.12) + (o.panel ? c.width * 0.02 : 0);
+    // the biggest size that fits, unless a size was chosen (in the room the angle across sets the size)
+    let px = (o.size || 0) > 0 && !room ? o.size / 100 * c.height : c.height;
     const fits = (p0) => { g.font = font(p0); return lines.every((ln) => g.measureText(ln).width <= c.width - 2 * pad) && p0 * 1.2 * lines.length <= c.height - 2 * pad * 0.6; };
-    if (!(o.size > 0)) while (px > 8 && !fits(px)) px *= 0.94;
+    if (!(o.size > 0) || room) while (px > 8 && !fits(px)) px *= 0.94;
     g.font = font(px); g.fillStyle = o.color || '#e6e6e6'; g.textBaseline = 'middle';
     const align = o.align || 'center';
     g.textAlign = align;
@@ -1698,6 +1740,7 @@ function setLayers(newDefs) {
       if (r.video && !r.yt) r.video.loop = d.loop !== false;
       if ((d.type === 'pano' || d.type === 'flat') && r.loaded && !r.slides) r.kind = d.type;
       if ((d.type === 'text' || d.type === 'colour') && r.loaded && r.genKey !== genKey(d)) drawGenerated(d, r);
+      if (d.type === 'text' && r.loaded) r.kind = roomText(d) ? 'pano' : 'flat';
       if ((d.type === 'camera' || d.type === 'screen') && r.loaded) r.kind = d.as === 'pano' || d.as === 'game' ? 'pano' : 'flat';
       if (d.type === 'youtube' && r.loaded) r.kind = (r.yt && r.yt.ad) || d.as === 'flat' ? 'flat' : 'pano';
       if (r.web && r.loaded && (!SPLIT || LEAD)) {
@@ -1895,8 +1938,27 @@ function flatUnder(cp) {
   }
   return null;
 }
-function turnTarget() {
-  for (let i = defs.length - 1; i >= 0; i--) { const d = defs[i], r = rt.get(d.id); if (r && r.loaded && d.visible !== false && (r.kind === 'model' || r.kind === 'pano')) return d; }
+// which way the viewer looks to see a point of the screens, or null off the screens
+function lookDirAt(x, y) {
+  for (const v of ptrRegions()) {
+    const R = v.rect;
+    if (x < R.x || x > R.x + R.w || y < R.y || y > R.y + R.h) continue;
+    const st = stAt(PREVIEW ? NOROT() : cfg, v.name, (x - R.x) / R.w, 1 - (y - R.y) / R.h, PREVIEW);
+    if (st[0] < 0 || st[0] > 1 || st[1] < 0 || st[1] > 1) return null;
+    return new THREE.Vector3(...surfacePos(rigOf(cfg).geo[v.name], st[0], st[1])).sub(EYE).normalize();
+  }
+  return null;
+}
+// is the text placed in the room under this point?
+function roomTextAt(x, y, d, r) { const v = lookDirAt(x, y); return !!v && roomTextCovers(d, v.toArray(), r.aspect); }
+// what a drag turns: the top 360 layer or 3D model. Text in the room only moves when the drag starts on it.
+function turnTarget(x, y) {
+  for (let i = defs.length - 1; i >= 0; i--) {
+    const d = defs[i], r = rt.get(d.id);
+    if (!r || !r.loaded || d.visible === false || (r.kind !== 'model' && r.kind !== 'pano')) continue;
+    if (roomText(d)) { if (x !== undefined && roomTextAt(x, y, d, r)) return d; continue; }
+    return d;
+  }
   return null;
 }
 function sendEdit(id, patch, done) {
@@ -1913,7 +1975,8 @@ function canvasCursor(e) {
   if (!arranging() && SHELL && webHit(e.clientX, e.clientY)) return 'default';
   const f = flatUnder(cp);
   if (f) { if (arranging()) return cvDrag ? 'grabbing' : 'move'; const r = rt.get(f.id); return r && (r.slides || (r.video && !r.live)) ? 'pointer' : 'default'; }
-  return turnTarget() ? (cvDrag ? 'grabbing' : 'grab') : 'default';
+  if (cvDrag && cvDrag.text) return 'grabbing';
+  return turnTarget(e.clientX, e.clientY) ? (cvDrag ? 'grabbing' : 'grab') : 'default';
 }
 // ============================================================ FPS look
 // On 360 content (360 video, images, pages and games, 3D models) a click captures the mouse: moving it turns the view,
@@ -1981,7 +2044,7 @@ function itemUnder(x, y) {
   const cp = canvasPoint(x, y); if (!cp) return null;
   if (!arranging() && SHELL && webHit(x, y)) return null;
   const f = flatUnder(cp); if (f) return f;
-  const t = turnTarget(); if (!t) return null;
+  const t = turnTarget(x, y); if (!t) return null;
   const r = rt.get(t.id);
   return !arranging() && r && (r.page || r.direct) ? null : t;
 }
@@ -2033,7 +2096,7 @@ if (MASTER) {
     // a 360 page: a click goes to the page, a drag turns the view. The press is held back until it is clear which.
     if (pg) { const q = pagePointAt(e.clientX, e.clientY, pg.d, pg.r); if (q) cvDrag = { mode: 'page', id: pg.d.id, q, x: e.clientX, y: e.clientY, button: e.button, moved: false }; return; }
     if (f) cvDrag = { mode: 'move', id: f.id, cp, rect: f.rect.slice(), x: e.clientX, y: e.clientY, moved: false, button: e.button };
-    else { const t = turnTarget(); if (t) cvDrag = { mode: 'turn', id: t.id, x: e.clientX, y: e.clientY, moved: false }; }
+    else { const t = turnTarget(e.clientX, e.clientY); if (t) cvDrag = { mode: 'turn', id: t.id, x: e.clientX, y: e.clientY, moved: false, text: roomText(t) }; }
     if (cvDrag) { try { document.body.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } }
   });
   addEventListener('pointermove', (e) => {
@@ -2060,7 +2123,11 @@ if (MASTER) {
       cvDrag.x = e.clientX; cvDrag.y = e.clientY;
       const d = defs.find((z) => z.id === cvDrag.id), r = rt.get(cvDrag.id);
       if (!d || !r) return;
-      if (r.kind === 'pano') sendEdit(d.id, { yaw: (((d.yaw || 0) - dx * 0.12 + 540) % 360) - 180, pitch: clamp((d.pitch || 0) + dy * 0.08, -45, 45) });
+      if (cvDrag.text) {
+        // text in the room follows the pointer round the walls, floor and ceiling
+        const a = lookDirAt(e.clientX, e.clientY), b = lookDirAt(e.clientX - dx, e.clientY - dy);
+        if (a && b) sendEdit(d.id, roomTextMoved(d, b.toArray(), a.toArray()));
+      } else if (r.kind === 'pano') sendEdit(d.id, { yaw: (((d.yaw || 0) - dx * 0.12 + 540) % 360) - 180, pitch: clamp((d.pitch || 0) + dy * 0.08, -45, 45) });
       else share('spin', { id: d.id, dyaw: dx * 0.004, dpitch: dy * 0.003 });
     }
     document.body.style.cursor = 'grabbing';
@@ -2847,6 +2914,7 @@ function frame(now) {
     while (b > 0 && seeThrough(panos[b].d)) b--;
     overs = panos.slice(b + 1); pano = panos[b];
   } else if (panos.length === 1 && seeThrough(panos[0].d)) { overs = panos.slice(); pano = null; }
+  if (pano && roomText(pano.d)) { overs.unshift(pano); pano = null; }   // text in the room never acts as the backdrop
   const cube = activeCube();
   const cubeShowing = cube && !testOn;
   let animating = visNew;
@@ -2910,7 +2978,7 @@ function frame(now) {
 
   // ---- draw in layer order: flat layers below the 3D content, then the 3D scene, then flat layers above it
   const vis = defs.filter((d) => { const r = rt.get(d.id); return d.visible !== false && r && r.loaded; });
-  const i3d = vis.findIndex((d) => { const k = rt.get(d.id).kind; return k === 'pano' || k === 'model'; });
+  const i3d = vis.findIndex((d) => { const k = rt.get(d.id).kind; return (k === 'pano' && !roomText(d)) || k === 'model'; });
   const isFlat = (d) => { const r = rt.get(d.id); return r.kind === 'flat' && texOf(r); };
   const isAd = (d) => { const r = rt.get(d.id); return !!(r.yt && r.yt.ad); };   // YouTube adverts always show on top
   const flatsBelow = (i3d < 0 ? vis.filter(isFlat) : vis.slice(0, i3d).filter(isFlat)).filter((d) => !isAd(d));
@@ -2966,9 +3034,7 @@ function frame(now) {
     };
     flatsBelow.forEach(drawFlat);
     const drawSky = () => { const u = skyDirectMat.uniforms; setSurfaceUniforms(u, n, i, c); u.uEye.value.copy(EYE); u.uTurn.value = skyTurn; skyDirectQuad.render(renderer); };
-    if (!model) {
-      if (pano) drawSky();
-      for (const o of overs) {
+    const drawOver = (o) => {
         const u = skyOverMat.uniforms;
         setSkyUniforms(u, o); setSurfaceUniforms(u, n, i, c); u.uEye.value.copy(EYE);
         const ky = o.d.key || {};
@@ -2976,7 +3042,10 @@ function frame(now) {
         u.uAlpha.value = o.d.opacity ?? 1;
         setBlend(skyOverMat, blendOf(o.d));
         skyOverQuad.render(renderer);
-      }
+    };
+    if (!model) {
+      if (pano) drawSky();
+      overs.forEach(drawOver);
     } else {
       if (skyShows) drawSky();
       if (complexSurface(n)) {
@@ -2985,6 +3054,7 @@ function frame(now) {
         cubeQuad.render(renderer);
       } else drawSceneFlat(n, r, c);
       renderer.shadowMap.needsUpdate = false;
+      overs.filter((o) => roomText(o.d)).forEach(drawOver);
     }
     flatsAbove.forEach(drawFlat);
     cutIt();

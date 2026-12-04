@@ -5,7 +5,7 @@ import { createNodeEditor } from './nodeeditor.js';
 import { OPS, FAMS, nodeName, graphFromVisual, MAT_CODE, CODE_START } from './ops.js';
 import { LAYOUTS, contentUrl, newId, mergeConfig, eyeOf, surfacePx, autoAssign, screenInfo, matchScreen,
   canvasDims, presets, layerFromItem, MODEL_DEFAULTS, PERF, panoCoverage, youtubeId, resolveProj,
-  rigOf, rigNames, rigMaster, surfLabel, presetKeys, tiledFractions, rigToSurfs, surfAxes, surfBand, halfCubeTemplate, groupSubs, inStep, MODEL_EXT , patchPoint, mapHandles, moveMapHandle, patchOutline, bowsAreFlat, BOW_POSITIONS } from './shared.js';
+  rigOf, rigNames, rigMaster, surfLabel, presetKeys, tiledFractions, rigToSurfs, surfAxes, surfBand, halfCubeTemplate, groupSubs, inStep, MODEL_EXT , patchPoint, mapHandles, moveMapHandle, patchOutline, bowsAreFlat, BOW_POSITIONS, canvasDir, roomTextCovers, roomTextMoved } from './shared.js';
 import { GETTING_STARTED, LAYER_HELP, SHORTCUTS } from './help.js';
 
 const chan = new BroadcastChannel('cube-engine');
@@ -34,7 +34,8 @@ const outputOpen = () => status && lastSeen > 0 && Date.now() - lastSeen < 8000;
 const kindOf = (l) => (l.type === 'auto' ? lstat(l.id).kind || 'auto'
   : l.type === 'youtube' ? (l.as === 'flat' ? 'flat' : 'pano')
   : l.type === 'camera' || l.type === 'screen' ? (l.as === 'pano' ? 'pano' : 'flat')
-  : l.type === 'text' || l.type === 'colour' ? 'flat'
+  : l.type === 'text' ? (l.place === 'room' ? 'pano' : 'flat')
+  : l.type === 'colour' ? 'flat'
   : l.type === 'visual' ? ((l.visual || {}).fill === 'box' ? 'flat' : 'pano')
   : l.type === 'web' && l.as === 'pano' && (lstat(l.id).loaded ? lstat(l.id).kind === 'pano' : l.view === '360') ? 'pano' : l.type);
 
@@ -744,7 +745,7 @@ function renderProps(force) {
   if (!l) { box.append(h('p', { class: 'hint' }, 'Select a layer to change it.')); return; }
   const st = lstat(l.id);
   const kind = kindOf(l);
-  const [ft, fc] = famOf(kind, l.media);
+  const [ft, fc] = famOf(kind, l.media, l.type === 'text' ? 'text' : undefined);
   box.append(h('div', { class: 'ophead ' + fc }, h('span', { class: 'tag' }, ft), h('span', { class: 'ptitle' }, l.name),
     h('button', { class: 'qhelp', title: 'Help for this kind of layer', onclick: () => openHelp(helpIdOf(l, kind)) }, '?')));
   if (st.error && !(l.type === 'visual' && l.visual && l.visual.style === 'custom' && !l.visual.graph)) box.append(h('p', { class: 'hint err' }, String(st.error).split('\nDetails:\n')[0]));
@@ -754,7 +755,7 @@ function renderProps(force) {
     if (n) { box.innerHTML = ''; renderNodeProps(box, l, n); showNodeErrors(); return; }
   }
   if (stepsOn()) box.append(stepsRow(l));
-  if (kind === 'pano' || kind === 'model') box.append(captureRow(l));
+  if ((kind === 'pano' && l.type !== 'text') || kind === 'model') box.append(captureRow(l));
   if (l.type === 'web') renderPageProps(box, l, st);
 
   if (l.type === 'auto' || ((l.type === 'pano' || l.type === 'flat') && l.media !== 'slides')) {
@@ -828,7 +829,7 @@ function renderProps(force) {
         h('p', { class: 'hint' }, 'Raise the zoom to make the page\'s text bigger.'));
     } else box.append(h('p', { class: 'hint' }, 'Drag the box in the preview to move it, or drag a corner to resize. It can fold across the corners onto the floor or ceiling.'));
   }
-  if (kind === 'pano' && l.as !== 'game') {
+  if (kind === 'pano' && l.as !== 'game' && l.type !== 'text') {
     const prj = resolveProj(l, st.aspect || 2);
     const auto = prj.proj === 'eac' || l.type === 'youtube' ? [360, 180] : panoCoverage(prj.eyeAspect);
     const hf = l.hfov || auto[0], vf = l.vfov || auto[1];
@@ -870,13 +871,21 @@ function renderTextProps(box, l) {
   const ta = h('textarea', { class: 'txt', rows: 3 }, t.value ?? '');
   ta.addEventListener('input', () => set({ value: ta.value }));
   ta.addEventListener('keydown', (e) => e.stopPropagation());
+  const room = l.place === 'room';
   box.append(head('Text'), h('div', { class: 'row top' }, h('label', {}, 'Words'), ta),
     seg('Align', [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']], t.align || 'center', (v) => set({ align: v }, true)),
-    slider('Size', 0, 100, 1, t.size || 0, (v) => set({ size: v }), '%'),
-    h('p', { class: 'hint' }, 'Size 0% makes the words as big as the box allows.'),
+    ...(room ? [] : [slider('Size', 0, 100, 1, t.size || 0, (v) => set({ size: v }), '%'),
+      h('p', { class: 'hint' }, 'Size 0% makes the words as big as the box allows.')]),
     check('Bold', t.bold !== false, (v) => set({ bold: v })),
     colourRow('Colour', t.color || '#e6e6e6', (c, re) => set({ color: c }, re)),
-    check('Panel', !!t.panel, (v) => set({ panel: v })));
+    check('Panel', !!t.panel, (v) => set({ panel: v })),
+    seg('Show', [['box', 'In a box'], ['room', 'In the room']], room ? 'room' : 'box', (v) => updateLayer(l.id, { place: v === 'room' ? 'room' : undefined }, true)));
+  if (room) {
+    box.append(slider('Width', 5, 170, 1, l.across || 90, (v) => updateLayer(l.id, { across: v }), '°'),
+      slider('Left/right', -180, 180, 1, l.yaw || 0, (v) => updateLayer(l.id, { yaw: v }), '°'),
+      slider('Up/down', -85, 85, 1, l.pitch || 0, (v) => updateLayer(l.id, { pitch: v }), '°'),
+      h('p', { class: 'hint' }, 'The words are drawn as seen from the viewing position and carry on round corners onto the next wall, floor or ceiling. Drag them in the preview to move them. Width is the angle they cover from where you stand.'));
+  } else box.append(h('p', { class: 'hint' }, 'In the room draws the words as seen from the viewing position. They can then run round a corner onto the next screen.'));
 }
 function renderColourProps(box, l) {
   const o = l.colour || {};
@@ -1304,7 +1313,7 @@ function drawPreview() {
     pctx.fillStyle = 'rgba(230,230,226,0.9)'; pctx.fillText(t, tx, ty);
   }
   const s = selLayer();
-  if (s && (kindOf(s) === 'model' || kindOf(s) === 'pano')) {
+  if (s && (kindOf(s) === 'model' || kindOf(s) === 'pano') && s.type !== 'text') {
     pctx.font = `600 ${11 * dpr}px system-ui`; pctx.fillStyle = '#c9a866'; pctx.textAlign = 'center'; pctx.textBaseline = 'bottom';
     const walk = kindOf(s) === 'model' && (s.model || {}).mode === 'walk';
     pctx.fillText(kindOf(s) === 'pano' ? 'Drag to turn the 360° picture' : walk ? 'Click here, then W A S D to walk, Q E to turn' : 'Drag to turn the model, scroll to zoom', Wp / 2, Hp - 6 * dpr);
@@ -1356,7 +1365,18 @@ function pvDown(e) {
     drag = { mode: 'move', id: hit.id, u0: u, v0: v, start: hit.rect.slice() };
     pvCapture(e); return;
   }
-  const target = s && (kindOf(s) === 'model' || kindOf(s) === 'pano') ? s : [...layers].reverse().find((l) => l.visible !== false && (kindOf(l) === 'model' || kindOf(l) === 'pano'));
+  // text placed in the room moves when the press lands on it
+  const dir = canvasDir(cfg, u, v);
+  const onText = (l) => l && l.type === 'text' && l.place === 'room' && l.visible !== false && dir && roomTextCovers(l, dir, lstat(l.id).aspect);
+  const txt = onText(s) ? s : [...layers].reverse().find(onText);
+  if (txt) {
+    if (txt.id !== sel) { sel = txt.id; renderLayers(); renderProps(); }
+    pvClick = null;
+    drag = { mode: 'text', id: txt.id, dir };
+    pvCapture(e); return;
+  }
+  const turns = (l) => l && l.visible !== false && (kindOf(l) === 'model' || kindOf(l) === 'pano') && l.type !== 'text';
+  const target = turns(s) ? s : [...layers].reverse().find(turns);
   if (target) {
     if (target.id !== sel) { sel = target.id; renderLayers(); renderProps(); }
     drag = { mode: 'spin', id: target.id, x: e.clientX, y: e.clientY };
@@ -1398,6 +1418,12 @@ function pvMove(e) {
     if (drag.corner === 0 || drag.corner === 1) y0 = v; else y1 = v;
     const nx0 = Math.min(x0, x1), nx1 = Math.max(x0, x1), ny0 = Math.min(y0, y1), ny1 = Math.max(y0, y1);
     l.rect = [nx0, ny0, Math.max(0.01, nx1 - nx0), Math.max(0.005, ny1 - ny0)];
+    pushLayers(false);
+  } else if (drag.mode === 'text') {
+    const [u, v] = pvUV(e), dir = canvasDir(cfg, u, v);
+    if (!dir) return;
+    Object.assign(l, roomTextMoved(l, drag.dir, dir));
+    drag.dir = dir;
     pushLayers(false);
   } else if (drag.mode === 'spin') {
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
