@@ -21,9 +21,6 @@ The scripts:
 
 - `room-geometry.js`, `room-shaders.js`, `room-view.js`: the WebGL cube at the top of the home page
 - `hero.js`: its pager and switches
-- `depth-scroll.js`: on large screens, flies through the home page's stations in 3D. Each station's arrival move is set in `src/pages/home.mjs`. `data-layer`, `data-cascade` and `data-scatter` spread a station's parts out in depth while it is in flight
-- `camera-journey.js`: where the room's camera goes for each station
-- `decode-text.js`: the headings decoding as a station arrives
 - `scroll-effects.js`: the transitions tied to the scroll position. Add one by adding a line to `EFFECTS` and putting `data-scroll-effect="name"` on an element
 - `app-viewer.js`: the tabs over the screenshots
 - `room-drawings.js`: the small turning wireframes

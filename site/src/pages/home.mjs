@@ -5,36 +5,11 @@ import { layout, downloadButton } from '../layout.mjs';
 import { HERO, APP, NUMBERS, FEATURES, VISUALS, NODES, KINDS, SHOWS, ROOMS, SETUP, SPECS, GET_IT } from '../content/home.mjs';
 import { VISUALS as ROOM_VISUALS } from '../scripts/room-shaders.js';
 
-// The page is a list of stations. On a large screen they sit one behind another and scrolling flies through them
-// (src/scripts/depth-scroll.js). On a small one they simply follow each other down the page.
-// [name shown in the side list, how the station arrives (see MOVES in depth-scroll.js), the parts that make it up]
-const STATIONS = [
-  ['Start', 'fly', [hero]],
-  ['The app', 'tilt', [appViewer]],
-  ['Features', 'swing-right', [numbers, features]],
-  ['Visuals', 'fly', [visualsWall]],
-  ['Node editor', 'swing-left', [nodeEditor]],
-  ['Content', 'drop', [contentKinds]],
-  ['Shows', 'spin', [shows]],
-  ['Layouts', 'fly', [rooms]],
-  ['Setting up', 'swing-right', [settingUp]],
-  ['Details', 'tilt', [specs]],
-  ['Get it', 'zoom', [getIt]],
-];
+// the sections under the hero, in page order. Each is numbered by its place in this list.
+const SECTIONS = [appViewer, features, visualsWall, nodeEditor, contentKinds, shows, rooms, settingUp, specs, getIt];
 
 export function homePage(context) {
-  const stations = STATIONS.map(([name, move, parts], i) => {
-    const number = twoDigits(i + 1);
-    return `<div class="station" data-station="${escapeHtml(name)}" data-move="${move}">${parts.map((part) => part(context, number)).join('\n')}</div>`;
-  });
-  const body = `
-<canvas class="room-canvas" data-room-canvas aria-label="A 3D view of an LED volume with a visual mapped onto its walls, floor and ceiling. It turns slowly on its own."></canvas>
-<div class="stage" data-stage>
-${stations.join('\n')}
-</div>
-<nav class="depth-rail" data-depth-rail aria-label="Sections"></nav>
-<div class="depth-hud" data-depth-hud aria-hidden="true"><span data-hud-depth></span><span data-hud-station></span><span class="hud-speed"><i data-hud-speed></i></span></div>
-<div class="depth-track" data-depth-track aria-hidden="true"></div>`;
+  const sections = SECTIONS.map((section, i) => section(context, twoDigits(i + 1)));
   return {
     url: '/',
     html: layout(context, {
@@ -42,7 +17,7 @@ ${stations.join('\n')}
       tab: '/',
       title: 'Engine³ · map visuals onto any LED volume',
       description: HERO.lead,
-      body,
+      body: [hero(context), numbers(context), ...sections].join('\n'),
     }),
   };
 }
@@ -50,7 +25,7 @@ ${stations.join('\n')}
 const twoDigits = (number) => String(number).padStart(2, '0');
 
 function sectionHead(label, heading, lead) {
-  return `<div class="section-head" data-layer="240"><div><span class="label">${label}</span><h2>${escapeHtml(heading)}</h2></div><p>${escapeHtml(lead)}</p></div>`;
+  return `<div class="section-head"><div><span class="label">${label}</span><h2>${escapeHtml(heading)}</h2></div><p>${escapeHtml(lead)}</p></div>`;
 }
 
 function hero({ release }) {
@@ -61,8 +36,9 @@ function hero({ release }) {
   return `
 <div class="hero-scroll" data-hero-scroll>
 <section class="hero" data-hero aria-label="Engine³">
+  <canvas aria-label="A 3D view of an LED volume with a visual mapped onto its walls, floor and ceiling. It turns slowly on its own."></canvas>
   <div class="hero-text" data-fades-on-scroll>
-    <h1>Engine<sup>3</sup></h1>
+    <h1>ENGINE<sup>3</sup></h1>
     <p class="lead">${escapeHtml(HERO.lead)}</p>
     <div class="button-row">${downloadButton(release)}<a class="button" href="/docs/">Docs</a></div>
     <p class="meta">Windows 10 and 11 · Released <span data-date>${release.published}</span></p>
@@ -98,7 +74,7 @@ function appViewer({ asset }, number) {
   return `
 <section class="section"><div class="wrap">
   ${sectionHead(number, APP.heading, APP.lead)}
-  <div class="app-viewer" data-app-viewer data-scroll-effect="tilt-up" data-layer="-260">
+  <div class="app-viewer" data-app-viewer data-scroll-effect="tilt-up">
     <div role="tablist" aria-label="Screenshots of the app">${tabs}</div>${panels}
   </div>
 </div></section>`;
@@ -115,7 +91,7 @@ function visualsWall({ asset, sampleVisuals }, number) {
   return `
 <section class="section panel">
   <div class="wrap">${sectionHead(number, VISUALS.heading, VISUALS.lead)}</div>
-  <div class="visual-wall-frame"><div class="visual-wall" data-scroll-effect="zoom-out" data-scatter>${tiles}
+  <div class="visual-wall-frame"><div class="visual-wall" data-scroll-effect="zoom-out">${tiles}
     <div class="visual-tile note"><h3>${escapeHtml(noteTitle)}</h3><p>${escapeHtml(noteText)}</p></div>
   </div></div>
 </section>`;
@@ -130,7 +106,7 @@ function contentKinds({ help }, number) {
   return `
 <section class="section"><div class="wrap">
   ${sectionHead(number, KINDS.heading, KINDS.lead)}
-  <ul class="kind-list" data-cascade>${items}
+  <ul class="kind-list">${items}
   </ul>
 </div></section>`;
 }
@@ -145,7 +121,7 @@ function rooms(context, number) {
   return `
 <section class="section panel"><div class="wrap">
   ${sectionHead(number, ROOMS.heading, ROOMS.lead)}
-  <div class="rooms" data-scroll-effect="zoom-in" data-cascade>${items}
+  <div class="rooms" data-scroll-effect="zoom-in">${items}
   </div>
 </div></section>`;
 }
@@ -155,7 +131,7 @@ function getIt({ release }, number) {
 <section class="section over-wireframe">
   <div class="backdrop"><div class="drawing" data-scroll-effect="zoom-out"><canvas data-room="cube" aria-hidden="true"></canvas></div></div>
   <div class="wrap">
-  <div class="get-it" data-scroll-effect="zoom-in" data-cascade>
+  <div class="get-it" data-scroll-effect="zoom-in">
     <div>
       <span class="label">${number} · ${escapeHtml(GET_IT.heading)}</span>
       <p class="version">Engine³ <span data-ver>${release.version}</span></p>
@@ -174,7 +150,7 @@ function numbers({ help, sampleVisuals }) {
   const items = NUMBERS.map(([number, counts]) => `<div><b>${filledIn[number] ?? number}</b><span>${escapeHtml(counts)}</span></div>`).join(
     '',
   );
-  return `<div class="numbers"><div class="wrap" data-cascade>${items}</div></div>`;
+  return `<div class="numbers"><div class="wrap">${items}</div></div>`;
 }
 
 function features(context, number) {
@@ -187,17 +163,17 @@ function features(context, number) {
   return `
 <section class="section panel"><div class="wrap">
   ${sectionHead(number, FEATURES.heading, FEATURES.lead)}
-  <ul class="feature-grid" data-scroll-effect="zoom-in" data-cascade>${items}
+  <ul class="feature-grid" data-scroll-effect="zoom-in">${items}
   </ul>
 </div></section>`;
 }
 
 /** A section with text on one side and a drawing or example on the other. */
 function splitSection(number, heading, paragraphs, aside, { flipped = false, panel = false } = {}) {
-  const text = `<div class="split-text" data-layer="200"><span class="label">${number}</span><h2>${escapeHtml(heading)}</h2>${paragraphs.map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`).join('')}</div>`;
+  const text = `<div class="split-text"><span class="label">${number}</span><h2>${escapeHtml(heading)}</h2>${paragraphs.map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`).join('')}</div>`;
   return `
 <section class="section${panel ? ' panel' : ''}"><div class="wrap">
-  <div class="split${flipped ? ' flipped' : ''}">${text}<div class="split-aside" data-scroll-effect="zoom-in" data-layer="-320">${aside}</div></div>
+  <div class="split${flipped ? ' flipped' : ''}">${text}<div class="split-aside" data-scroll-effect="zoom-in">${aside}</div></div>
 </div></section>`;
 }
 
@@ -218,7 +194,7 @@ function shows(context, number) {
     number,
     SHOWS.heading,
     SHOWS.paragraphs,
-    `<ol class="cue-list" data-cue-list data-cascade aria-label="An example cue list">${cues}</ol>`,
+    `<ol class="cue-list" data-cue-list aria-label="An example cue list">${cues}</ol>`,
     { panel: true },
   );
 }
@@ -231,7 +207,7 @@ function settingUp({ help }, number) {
   return `
 <section class="section"><div class="wrap">
   ${sectionHead(number, SETUP.heading, SETUP.lead)}
-  <ol class="setup-steps" data-cascade>${steps}
+  <ol class="setup-steps">${steps}
   </ol>
 </div></section>`;
 }
@@ -240,7 +216,7 @@ function specs(context, number) {
   const rows = SPECS.rows.map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd>`).join('');
   return `
 <section class="section panel"><div class="wrap">
-  <div class="section-head" data-layer="240"><div><span class="label">${number}</span><h2>${escapeHtml(SPECS.heading)}</h2></div></div>
-  <dl class="spec-list" data-cascade>${rows}</dl>
+  <div class="section-head"><div><span class="label">${number}</span><h2>${escapeHtml(SPECS.heading)}</h2></div></div>
+  <dl class="spec-list">${rows}</dl>
 </div></section>`;
 }

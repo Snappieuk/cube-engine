@@ -21,7 +21,7 @@ const OUT_DIR = path.join(SITE_DIR, 'dist');
 const SITE_URL = process.env.SITE_URL || 'https://engine3.snappie.uk';
 const REPO = 'Snappieuk/cube-engine';
 // the order matters: tokens first, then the shared frame, then each kind of page
-const STYLESHEETS = ['tokens.css', 'base.css', 'home.css', 'depth.css', 'docs.css'];
+const STYLESHEETS = ['tokens.css', 'base.css', 'home.css', 'docs.css'];
 
 fs.rmSync(OUT_DIR, { recursive: true, force: true });
 fs.mkdirSync(path.join(OUT_DIR, 'assets'), { recursive: true });

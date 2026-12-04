@@ -1,19 +1,6 @@
 /* The home page: the live room, the app viewer, the visuals wall, the content list, the rooms and the download. */
 
-/* ---- the room is drawn on one canvas fixed behind the page ---- */
-.room-canvas {
-  position: fixed;
-  inset: var(--header-height) 0 0 0;
-  width: 100%;
-  height: calc(100vh - var(--header-height));
-  z-index: 0;
-}
-.stage {
-  position: relative;
-  z-index: 1;
-}
-
-/* ---- the first screen: the heading and the room's controls over the canvas ---- */
+/* ---- the room fills the first screen ---- */
 /* With scroll effects on, the hero stays pinned while this taller wrapper scrolls, and that scroll walks the
    camera into the room. */
 .scroll-effects .hero-scroll {
@@ -27,6 +14,13 @@
   border-bottom: 1px solid var(--colour-line);
   overflow: hidden;
 }
+.hero canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.hero.no-webgl canvas,
 .hero.no-webgl .hero-controls {
   display: none;
 }
@@ -41,14 +35,17 @@
   pointer-events: auto;
 }
 .hero h1 {
-  font: var(--weight-thin) var(--size-display) / 1 var(--font-sans);
-  letter-spacing: -0.02em;
+  font: 400 var(--size-display) / 0.9 var(--font-mono);
+  letter-spacing: 0.06em;
+  margin-left: -0.04em;
+  /* outlined letters, drawn like the wireframes */
+  color: transparent;
+  -webkit-text-stroke: var(--hairline) var(--colour-text);
 }
 .hero h1 sup {
-  font-size: 0.42em;
-  vertical-align: 0.95em;
-  margin-left: 0.06em;
-  color: var(--colour-accent);
+  font-size: 0.4em;
+  vertical-align: 1em;
+  letter-spacing: 0;
 }
 .hero .lead {
   margin: var(--space-3) 0;
@@ -115,7 +112,6 @@
 /* ---- sections ---- */
 .section {
   padding: var(--space-6) 0;
-  background: var(--colour-page);
   border-bottom: 1px solid var(--colour-line);
 }
 .section.panel {
@@ -367,7 +363,6 @@
 
 /* ---- the row of numbers under the hero ---- */
 .numbers {
-  background: var(--colour-page);
   border-bottom: var(--hairline) solid var(--colour-line);
 }
 .numbers .wrap {
@@ -383,8 +378,9 @@
 }
 .numbers b {
   display: block;
-  font: var(--weight-thin) clamp(44px, 6vw, 84px) / 1 var(--font-sans);
-  letter-spacing: -0.02em;
+  font: 400 clamp(44px, 6vw, 84px) / 1 var(--font-mono);
+  color: transparent;
+  -webkit-text-stroke: var(--hairline) var(--colour-text);
 }
 .numbers span {
   font: var(--weight-label) var(--size-label) var(--font-mono);
@@ -522,8 +518,9 @@
   content: counter(step, decimal-leading-zero);
   display: block;
   margin-bottom: var(--space-2);
-  font: var(--weight-thin) 34px / 1 var(--font-sans);
-  color: var(--colour-accent);
+  font: 400 34px / 1 var(--font-mono);
+  color: transparent;
+  -webkit-text-stroke: var(--hairline) var(--colour-accent);
 }
 .setup-steps h3 {
   margin-bottom: var(--space-1);

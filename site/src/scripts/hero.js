@@ -9,7 +9,7 @@ const SECONDS_PER_VISUAL = 9;
 export function setUpHero(reducedMotion) {
   const hero = document.querySelector('[data-hero]');
   if (!hero) return null;
-  const room = createRoomView(document.querySelector('[data-room-canvas]'), { reducedMotion });
+  const room = createRoomView(hero.querySelector('canvas'), { reducedMotion });
   if (!room) {
     hero.classList.add('no-webgl');
     return null;

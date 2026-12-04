@@ -4,7 +4,6 @@
 import { VERTEX_SHADER, FRAGMENT_SHADER } from './room-shaders.js';
 import { SURFACES, VIEWER, ROOM, trianglePoints, outlinePoints, centre, foldAngle } from './room-geometry.js';
 import { perspective, lookAt, multiply, shiftOnScreen, subtract, dot, mix, mixPoints, easeInOut } from './matrix.js';
-import { journeyCamera } from './camera-journey.js';
 
 const ROOM_CENTRE = [0, ROOM.height / 2, ROOM.depth / 2];
 // how far the camera swings each way (radians), its tilt, and how fast it swings
@@ -23,8 +22,7 @@ export function createRoomView(canvas, { reducedMotion = false } = {}) {
   const renderer = createRenderer(gl);
 
   // what the buttons and the page scroll ask for
-  // journey: where the home page's depth scroll has got to, in stations, or null when it isn't running
-  const goal = { folded: 1, inside: 0, visual: 0, scrollWalkIn: 0, journey: null };
+  const goal = { folded: 1, inside: 0, visual: 0, scrollWalkIn: 0 };
   // where the animation has got to
   const state = { fold: 1, inside: 0, visual: 0, blend: 0, seconds: reducedMotion ? STILL_SECONDS : 0 };
   let lastFrameTime = 0;
@@ -54,18 +52,13 @@ export function createRoomView(canvas, { reducedMotion = false } = {}) {
     advance(lastFrameTime ? Math.min(0.05, (time - lastFrameTime) / 1000) : 0);
     lastFrameTime = time;
     fitCanvasToItsBox(canvas);
-    const camera = chooseCamera(canvas, state, goal.journey, walkedIn(), reducedMotion);
-    renderer.draw({ eye: camera.eye, matrix: cameraMatrix(canvas, camera) }, { ...state, fold: camera.fold }, goal.visual);
+    const yaw = reducedMotion ? STILL_YAW : undefined;
+    renderer.draw(cameraFor(canvas, state, walkedIn(), yaw), state, goal.visual);
     if (onScreen && (!reducedMotion || stillMoving())) requestFrame();
   }
 
   function requestFrame() {
     if (!frameRequest) frameRequest = requestAnimationFrame(frame);
-  }
-
-  function setGoal(name, value) {
-    goal[name] = value;
-    requestFrame();
   }
 
   redrawWhenShown(canvas, requestFrame, (visible) => {
@@ -80,27 +73,23 @@ export function createRoomView(canvas, { reducedMotion = false } = {}) {
       goal.visual = index;
       requestFrame();
     },
-    setFolded: (folded) => setGoal('folded', folded ? 1 : 0),
-    setInside: (inside) => setGoal('inside', inside ? 1 : 0),
+    setFolded(folded) {
+      goal.folded = folded ? 1 : 0;
+      requestFrame();
+    },
+    setInside(inside) {
+      goal.inside = inside ? 1 : 0;
+      requestFrame();
+    },
     /** How far the page's scroll has walked the camera in, 0 to 1. */
-    setScrollWalkIn: (amount) => setGoal('scrollWalkIn', amount),
-    /** Where the home page's depth scroll has got to, in stations (camera-journey.js), or null to stop following it. */
-    setJourney: (position) => setGoal('journey', position),
+    setScrollWalkIn(amount) {
+      goal.scrollWalkIn = amount;
+      requestFrame();
+    },
   };
 }
 
-/**
- * The camera for this frame: the hero's own, or, while the home page's depth scroll runs, wherever the scroll has
- * taken it. The scroll also dims the room so the stations in front of it stay readable.
- */
-function chooseCamera(canvas, state, journey, walkedIn, reducedMotion) {
-  const heroCamera = cameraFor(canvas, state, walkedIn, reducedMotion ? STILL_YAW : undefined);
-  const camera = journey === null ? heroCamera : journeyCamera(journey, state.seconds, heroCamera);
-  canvas.style.opacity = journey === null ? '' : camera.dim.toFixed(3);
-  return camera;
-}
-
-/** Where the hero's camera is. `walkedIn` is 0 outside, 1 inside. */
+/** Where the camera is and the matrix that puts the room on the screen. `walkedIn` is 0 outside, 1 inside. */
 function cameraFor(canvas, state, walkedIn, fixedYaw) {
   const swing = mix(OUTSIDE.swing, INSIDE.swing, walkedIn);
   const speed = mix(OUTSIDE.speed, INSIDE.speed, walkedIn);
@@ -112,23 +101,15 @@ function cameraFor(canvas, state, walkedIn, fixedYaw) {
   const outsideEye = ROOM_CENTRE.map((value, i) => value + direction[i] * distance);
   // inside, you look the opposite way to where the outside camera sat: towards the back wall
   const insideLookAt = [VIEWER[0] - direction[0], VIEWER[1] + direction[1], VIEWER[2] - direction[2]];
+  const eye = mixPoints(outsideEye, VIEWER, walkedIn);
+  const lookTarget = mixPoints(ROOM_CENTRE, insideLookAt, walkedIn);
 
   const wide = canvas.width > canvas.height * 1.3;
-  return {
-    eye: mixPoints(outsideEye, VIEWER, walkedIn),
-    target: mixPoints(ROOM_CENTRE, insideLookAt, walkedIn),
-    fov: mix(wide ? OUTSIDE.fieldOfView : OUTSIDE.fieldOfView * 1.5, INSIDE.fieldOfView, walkedIn),
-    // from outside, the room sits up and to the right of the heading on wide screens, and below it on narrow ones
-    shift: [mix(wide ? 0.3 : 0, 0, walkedIn), mix(wide ? 0.18 : -0.22, 0, walkedIn)],
-    fold: state.fold,
-    dim: 1,
-  };
-}
-
-/** The matrix that puts the room on the screen for a camera. */
-function cameraMatrix(canvas, { eye, target, fov, shift }) {
-  const projection = perspective(fov, canvas.width / canvas.height, 0.05, 50);
-  return multiply(shiftOnScreen(shift[0], shift[1]), multiply(projection, lookAt(eye, target)));
+  const fieldOfView = mix(wide ? OUTSIDE.fieldOfView : OUTSIDE.fieldOfView * 1.5, INSIDE.fieldOfView, walkedIn);
+  const projection = perspective(fieldOfView, canvas.width / canvas.height, 0.05, 50);
+  // from outside, the room sits up and to the right of the heading on wide screens, and below it on narrow ones
+  const shift = shiftOnScreen(mix(wide ? 0.3 : 0, 0, walkedIn), mix(wide ? 0.18 : -0.22, 0, walkedIn));
+  return { eye, matrix: multiply(shift, multiply(projection, lookAt(eye, lookTarget))) };
 }
 
 /** Compiles the shaders and returns `draw(camera, state, nextVisual)`. */

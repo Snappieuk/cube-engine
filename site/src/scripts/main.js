@@ -7,12 +7,10 @@ import { setUpNodeDrawing } from './node-drawing.js';
 import { setUpCueList } from './cue-list.js';
 import { showLatestRelease } from './releases.js';
 import { setUpScrollEffects } from './scroll-effects.js';
-import { setUpDepthScroll } from './depth-scroll.js';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const room = setUpHero(reducedMotion);
-setUpDepthScroll(room, reducedMotion);
 setUpScrollEffects(room, reducedMotion);
 setUpAppViewer();
 setUpRoomDrawings(reducedMotion);

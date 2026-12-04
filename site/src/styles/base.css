@@ -109,21 +109,17 @@ kbd {
   gap: 10px;
   margin-right: auto;
   text-decoration: none;
+  /* outlined letters, the same as the big heading on the home page */
+  font: 400 20px / 1 var(--font-mono);
+  letter-spacing: 0.06em;
+  color: transparent;
+  -webkit-text-stroke: var(--hairline) var(--colour-text);
 }
-/* the name written the same way as the big heading on the home page: thin, with an amber ³ */
-.wordmark {
-  font: var(--weight-thin) 22px / 1 var(--font-sans);
-  letter-spacing: -0.01em;
-}
-.wordmark sup {
-  font-size: 0.48em;
-  vertical-align: 0.85em;
-  margin-left: 0.05em;
-  color: var(--colour-accent);
-}
-.site-footer .wordmark {
-  font-size: 15px;
-  color: var(--colour-text-dim);
+.brand sup {
+  margin-left: -0.15em;
+  font-size: 0.5em;
+  vertical-align: 0.9em;
+  letter-spacing: 0;
 }
 .site-tabs {
   display: flex;
