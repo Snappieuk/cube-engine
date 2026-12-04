@@ -1,0 +1,28 @@
+# Rebuilds engine3.snappie.uk when anything the site is built from changes on main.
+# The self-hosted runner on arr can only drop a trigger file. A job on arr then pulls main
+# from GitHub itself and rebuilds, so nothing from this run is ever executed on the server.
+name: Update engine3.snappie.uk
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - 'latest.json'
+      - 'samples/visuals/**'
+      - 'source/engine/src/help.js'
+      - '.github/workflows/engine3-site.yml'
+permissions: {}
+concurrency:
+  group: engine3-site
+  cancel-in-progress: false
+jobs:
+  trigger:
+    if: github.repository == 'Snappieuk/cube-engine' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, engine3]
+    timeout-minutes: 5
+    steps:
+      - name: Ask arr to rebuild
+        run: |
+          echo "${GITHUB_SHA}" > /trigger/rebuild
+          echo "Trigger sent for ${GITHUB_SHA}. arr pulls and rebuilds within about a minute."
