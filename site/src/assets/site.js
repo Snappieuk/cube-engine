@@ -126,16 +126,7 @@
       stroke(ctx, HI, 1.6, 0.95);
     }
   }
-  function person(ctx, P, x, z, col, a) {
-    const s = 0.84;
-    ctx.beginPath();
-    seg(ctx, P, [x, 0, z], [x - 0.05, 0.37 * s, z]); seg(ctx, P, [x, 0, z], [x + 0.05, 0.37 * s, z]);
-    path(ctx, P, [[x - 0.05, 0.37 * s, z], [x, 0.37 * s, z], [x + 0.05, 0.37 * s, z]]);
-    seg(ctx, P, [x, 0.37 * s, z], [x, 0.67 * s, z]);
-    seg(ctx, P, [x, 0.63 * s, z], [x - 0.08, 0.42 * s, z]); seg(ctx, P, [x, 0.63 * s, z], [x + 0.08, 0.42 * s, z]);
-    path(ctx, P, range(12, (k) => [x + Math.cos(k * TAU) * 0.05, 0.76 * s + Math.sin(k * TAU) * 0.05, z]));
-    stroke(ctx, col, 1.3, a);
-  }
+
 
   const scenes = {
     hero(ctx, st, t) {
@@ -144,7 +135,6 @@
       const narrow = st.w < 760;
       const P = cam(st, yaw, pitch, 4.6 - sc * 1.2, [narrow ? 0 : -1, H / 2, D / 2], narrow ? 0.5 : 0.58, narrow ? 0.8 : 0.5);
       drawCube(ctx, P, 1, t, { lines: 7, box: true });
-      person(ctx, P, 0, D * 0.55, '#ebebeb', 0.6);
       const ro = document.querySelector('.hero .readout');
       if (ro && ((t * 10) | 0) % 3 === 0) ro.textContent = `YAW ${(yaw * 57.3).toFixed(1).padStart(6)}°\nPITCH ${(pitch * 57.3).toFixed(1).padStart(5)}°\nSURFACES 5`;
     },
