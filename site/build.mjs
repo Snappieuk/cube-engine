@@ -125,7 +125,7 @@ write('/', page({
   url: '/', tab: '/', home: true, title: 'Engine³ · map visuals onto any LED volume',
   desc: 'Software for mapping visuals onto any LED volume, from one PC.',
   body: `
-<div class="hero-scroll">
+<div class="hero-scroll" data-stop data-out="fold" data-nofit>
 <section class="hero" aria-label="Engine³">
   <canvas data-scene="hero" aria-hidden="true"></canvas>
   <div class="wrap">
@@ -135,15 +135,8 @@ write('/', page({
     <div class="meta">Windows 10 and 11 · Updates itself · Latest release <span data-date>${PUBLISHED}</span></div>
   </div>
   <div class="readout mono" aria-hidden="true"></div>
-</section>
-</div>
-
-<div class="ticker">
-  ${band('l', [['360 video', ''], ['Slides', 'o'], ['Web pages', ''], ['Visuals', 'h'], ['3D models', 'o'], ['Cameras', '']])}
-  ${band('r', [['Screen capture', 'o'], ['Text', ''], ['Colours', 'o'], ['Cube builds', 'h'], ['GLSL', ''], ['YouTube', 'o']])}
-</div>
-
-<div class="band" data-chapter="The canvas"><div class="wrap"><div class="split">
+  <!-- the next section, shown on the cube's back wall. Scrolling walks into the cube until it fills the window. -->
+  <div class="wall-panel" data-wall-panel data-chapter="The canvas"><div class="wrap"><div class="split">
   <div class="rev">
     <span class="label">01 · The canvas</span>
     <h2>The volume is one canvas</h2>
@@ -152,12 +145,20 @@ write('/', page({
   </div>
   <div class="vis" data-hover><canvas class="fill" data-scene="fold" aria-label="Walls, a floor and a ceiling folding from a flat canvas into 3D as the page scrolls"></canvas><span class="label">Flat canvas → volume</span><span class="label r">FOLD 00°</span></div>
 </div></div></div>
+</section>
+</div>
 
-<section class="statement" aria-label="Summary"><canvas class="behind" data-scene="waves" aria-hidden="true"></canvas><div class="wrap">
+<div class="ticker">
+  ${band('l', [['360 video', ''], ['Slides', 'o'], ['Web pages', ''], ['Visuals', 'h'], ['3D models', 'o'], ['Cameras', '']])}
+  ${band('r', [['Screen capture', 'o'], ['Text', ''], ['Colours', 'o'], ['Cube builds', 'h'], ['GLSL', ''], ['YouTube', 'o']])}
+</div>
+
+
+<section class="statement" data-stop data-out="scatter" aria-label="Summary"><canvas class="behind" data-scene="waves" aria-hidden="true"></canvas><div class="wrap">
   <p class="lit">${words('Any number of *screens. One *canvas, run from one PC, with a remote in your hand.')}</p>
 </div></section>
 
-<section class="tour" data-chapter="The app" aria-label="Screenshots of the app">
+<section class="tour" data-stop data-out="turn" data-nofit data-chapter="The app" aria-label="Screenshots of the app">
   <div class="stick">
     <div class="track">
       <div class="intro rev">
@@ -176,7 +177,7 @@ ${SHOTS.map(([f, bar, t, d], i) => `      <figure class="slide">
 </section>
 
 
-<section class="deck" data-chapter="Features" aria-label="What Engine³ does">
+<section class="deck" data-stop data-out="burst" data-nofit data-chapter="Features" aria-label="What Engine³ does">
   <canvas class="deck-lines" data-scene="waves" aria-hidden="true"></canvas>
   <div class="stick">
     <div class="wrap deck-head">
@@ -189,7 +190,7 @@ ${FEATURES.map(([name, d], i) => `      <li class="card">${cardLines()}<b>${Stri
   </div>
 </section>
 
-<div class="band dark" data-chapter="Content"><div class="wrap">
+<div class="band dark" data-stop data-out="flip" data-chapter="Content"><div class="wrap">
   <div class="head"><div><span class="label">04 · Content</span><h2>What it plays</h2></div><p>Drop files into the library or add them with + Add. Every kind of content is a layer, and layers stack like they do in an image editor.</p></div>
   <div class="grid" data-fx="tilt">
 ${LAYER_HELP.map(([id, title, d]) => `    <div class="cell rev" data-hover><span class="tag t-${id}">${KIND_TAG[id]}</span><canvas data-icon="${id}" aria-hidden="true"></canvas><h3>${esc(title)}</h3><p>${esc(d)}</p></div>`).join('\n')}
@@ -198,7 +199,7 @@ ${LAYER_HELP.map(([id, title, d]) => `    <div class="cell rev" data-hover><span
   <div class="head"></div>
 </div></div>
 
-<div class="band" data-chapter="Layouts"><div class="wrap">
+<div class="band" data-stop data-out="dive" data-chapter="Layouts"><div class="wrap">
   <div class="head"><div><span class="label">05 · Layouts</span><h2>Any shape of volume</h2></div><p>These layouts are built in. Any other arrangement of screens can be drawn in Settings, and the canvas opens one window for each group of displays that touch.</p></div>
   <div class="rooms" data-fx="swing">
     <div class="room rev" data-hover><div class="vis"><canvas class="fill" data-scene="cube" aria-hidden="true"></canvas></div><div class="txt"><h3>Cube</h3><p>Walls, a floor and a ceiling. Content runs round the corners and fills every surface.</p></div></div>
@@ -208,7 +209,7 @@ ${LAYER_HELP.map(([id, title, d]) => `    <div class="cell rev" data-hover><span
   <div class="head"></div>
 </div></div>
 
-<div class="band dark" data-chapter="Visuals"><div class="wrap"><div class="split flip">
+<div class="band dark" data-stop data-out="iris" data-chapter="Visuals"><div class="wrap"><div class="split flip">
   <div class="vis" data-hover><canvas class="fill" data-scene="nodes" aria-label="Boxes in the node editor passing values along wires to a moving pattern"></canvas><span class="label">Node editor</span></div>
   <div class="rev">
     <span class="label">06 · Visuals</span>
@@ -218,7 +219,7 @@ ${LAYER_HELP.map(([id, title, d]) => `    <div class="cell rev" data-hover><span
   </div>
 </div></div></div>
 
-<div class="band" data-chapter="Shows"><div class="wrap"><div class="split">
+<div class="band" data-stop data-out="shutter" data-chapter="Shows"><div class="wrap"><div class="split">
   <div class="rev">
     <span class="label">07 · Shows</span>
     <h2>Run a show</h2>
@@ -242,7 +243,7 @@ ${LAYER_HELP.map(([id, title, d]) => `    <div class="cell rev" data-hover><span
 
 <div class="lines-band" aria-hidden="true"><canvas data-scene="waves"></canvas></div>
 
-<div class="band dark" data-chapter="Download"><div class="wrap">
+<div class="band dark" data-stop data-chapter="Download"><div class="wrap">
   <div class="head"><div><span class="label">08 · Get it</span><h2>Download</h2></div><p>One zip for Windows. After the first install the app keeps itself up to date.</p></div>
   <ol class="steps" data-fx="stair">
     <li class="rev"><b>Download the zip.</b> ${esc(ZIP)} from the download page.</li>
@@ -258,6 +259,11 @@ ${LAYER_HELP.map(([id, title, d]) => `    <div class="cell rev" data-hover><span
   </div>
   <div class="head"></div>
 </div></div>
+
+<canvas class="scene-art" data-scene-art aria-hidden="true"></canvas>
+<div class="scene-track" data-scene-track aria-hidden="true"></div>
+<div class="iris-ring" aria-hidden="true"></div>
+<div class="shutter" aria-hidden="true">${'<i></i>'.repeat(8)}</div>
 `,
 }));
 

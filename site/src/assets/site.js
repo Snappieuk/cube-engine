@@ -10,16 +10,22 @@
   const ease = (x) => x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   document.documentElement.classList.add('js');
+  // On large screens with motion on, the home page is a run of scenes: each section holds still while you read it,
+  // and the scroll plays a different transition into the next one (the scene engine at the end of this file).
+  const SCENES = !STILL && innerWidth >= 1000 && innerHeight >= 640 && !!document.querySelector('[data-stop]');
+  if (SCENES) document.documentElement.classList.add('scenes');
+  let sceneWalk = 0; // the scene engine's walk into the cube, used by the hero drawing
 
   // how far a section has scrolled through the window: 0 as its top reaches the bottom of the window, 1 as its bottom leaves the top
   const through = (el) => { const r = el.getBoundingClientRect(); return clamp((innerHeight - r.top) / (innerHeight + r.height), 0, 1); };
 
   // how far the pinned hero has been scrolled through, 0 to 1. The hero only pins on large screens with motion on.
   const heroWalk = () => {
+    if (SCENES) return sceneWalk;
     const box = document.querySelector('.hero-scroll');
     if (!box || STILL) return 0;
     const span = box.offsetHeight - innerHeight;
-    return span > 20 ? clamp(-box.getBoundingClientRect().top / span, 0, 1) : 0;
+    return span > 20 ? clamp(-box.getBoundingClientRect().top / (span * 0.85), 0, 1) : 0;
   };
 
   // ---- a canvas that sizes itself, only animates while on screen, and holds still for reduced motion ----
@@ -28,7 +34,8 @@
     const st = { w: 0, h: 0, px: 0, py: 0, over: false, hot: 0, el: cv };
     let dpr = 1, raf = 0, vis = false, last = 0, t = 0;
     const size = () => {
-      const r = cv.getBoundingClientRect();
+      // the layout size, not the size on screen, so a canvas inside the warped wall panel stays sharp
+      const r = { width: cv.clientWidth, height: cv.clientHeight };
       dpr = Math.min(2, devicePixelRatio || 1); st.w = r.width; st.h = r.height;
       cv.width = Math.max(1, Math.round(r.width * dpr)); cv.height = Math.max(1, Math.round(r.height * dpr));
     };
@@ -45,6 +52,32 @@
     new ResizeObserver(() => { size(); draw(); }).observe(cv);
     new IntersectionObserver(([e]) => { vis = e.isIntersecting; if (vis && !raf && !STILL) { last = 0; raf = requestAnimationFrame(loop); } }, { rootMargin: '60px' }).observe(cv);
     if (STILL) { t = 2.4; addEventListener('scroll', () => requestAnimationFrame(draw), { passive: true }); }
+  }
+
+  // ---- the section on the cube's back wall ----
+  // Each frame the back wall's corners are worked out on screen, and the panel is warped to fit them. Towards the end
+  // of the walk the corners move out to the corners of the window, so the section ends up flat and filling it.
+  const wallPanel = document.querySelector('[data-wall-panel]');
+  function placeWallPanel(st, P, walk) {
+    if (!wallPanel || getComputedStyle(wallPanel).position !== 'absolute') return;
+    const wall = [[-W / 2, H, 0], [W / 2, H, 0], [W / 2, 0, 0], [-W / 2, 0, 0]].map(P);
+    if (wall.some((q) => q[2] < 0.05)) { wallPanel.style.visibility = 'hidden'; return; }
+    const flat = ease(clamp((walk - 0.5) / 0.5, 0, 1));
+    const screen = [[0, 0], [st.w, 0], [st.w, st.h], [0, st.h]];
+    const corners = wall.map((q, i) => [q[0] + (screen[i][0] - q[0]) * flat, q[1] + (screen[i][1] - q[1]) * flat]);
+    wallPanel.style.visibility = '';
+    wallPanel.style.transform = quadMatrix(wallPanel.offsetWidth, wallPanel.offsetHeight, corners);
+    wallPanel.classList.toggle('live', flat > 0.98);
+  }
+  /** The CSS matrix3d that maps a w by h box onto four screen corners (top left, top right, bottom right, bottom left). */
+  function quadMatrix(w, h, [[x0, y0], [x1, y1], [x2, y2], [x3, y3]]) {
+    const dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3;
+    const dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3;
+    const det = dx1 * dy2 - dx2 * dy1 || 1e-9;
+    const g = (dx3 * dy2 - dx2 * dy3) / det, k = (dx1 * dy3 - dx3 * dy1) / det;
+    const a = x1 - x0 + g * x1, b = x3 - x0 + k * x3, d = y1 - y0 + g * y1, e = y3 - y0 + k * y3;
+    const m = [a / w, d / w, 0, g / w, b / h, e / h, 0, k / h, 0, 0, 1, 0, x0, y0, 0, 1];
+    return `matrix3d(${m.map((v) => +v.toFixed(8)).join(',')})`;
   }
 
   // ---- a tiny wireframe 3D projector ----
@@ -153,15 +186,15 @@
       }
     },
     hero(ctx, st, t) {
-      // Scrolling through the pinned hero walks the camera into the cube until its lines fill the window.
-      // walk is 0 outside and 1 standing inside, looking at the back wall.
+      // Scrolling through the pinned hero walks the camera into the cube. The next section is shown on the back
+      // wall, and grows with it until it fills the window. walk is 0 outside and 1 inside.
       const narrow = st.w < 760;
       const walk = ease(heroWalk());
-      // outside, the cube fills the first screen, turning gently
-      const yaw = (0.32 - walk * 0.22) * Math.sin(t * 0.16), pitch = 0.14 * (1 - walk);
-      const target = [0, H / 2, (D / 2) * (1 - walk)];
-      const P = cam(st, yaw, pitch, 3.3 - walk * 2.45, target, (narrow ? 0.62 : 1.18) - walk * (narrow ? 0.34 : 0.9), narrow ? 0.62 - walk * 0.12 : 0.5);
+      const yaw = (0.4 - walk * 0.3) * Math.sin(t * 0.16), pitch = 0.16 * (1 - walk);
+      const target = [narrow ? 0 : -0.8 * (1 - walk), H / 2, (D / 2) * (1 - walk)];
+      const P = cam(st, yaw, pitch, 3.6 - walk * 2.75, target, (narrow ? 0.5 : 0.66) - walk * (narrow ? 0.22 : 0.38), narrow ? 0.7 - walk * 0.2 : 0.5);
       drawCube(ctx, P, 1, t, { lines: 7, box: true });
+      placeWallPanel(st, P, walk);
       const ro = document.querySelector('.hero .readout');
       if (ro && ((t * 10) | 0) % 3 === 0) ro.textContent = `YAW ${(yaw * 57.3).toFixed(1).padStart(6)}°\nPITCH ${(pitch * 57.3).toFixed(1).padStart(5)}°\nSURFACES 5`;
     },
@@ -384,11 +417,12 @@
   const slides = tour ? [...tour.querySelectorAll('.slide')] : [];
   const pips = tour ? [...tour.querySelectorAll('.rail i')] : [];
   const tourNum = tour && tour.querySelector('.rail b');
-  const heroText = document.querySelector('.hero .wrap');
+  const heroText = document.querySelector('.hero > .wrap');
   let lastChap = -1, ticking = false;
   const pinned = () => tour && getComputedStyle(tour).getPropertyValue('--pin').trim() === '1';
   function onScroll() {
     ticking = false;
+    if (SCENES) return; // the scene engine runs the page instead
     // the chapter readout in the top bar
     if (chapNum) {
       let k = -1;
@@ -461,7 +495,7 @@
   }
 
   // the tour's section is as tall as the sideways run is wide, so scrolling down moves it across
-  function sizeTour() { if (!tour) return; tour.style.height = pinned() ? `${track.scrollWidth - innerWidth + innerHeight}px` : ''; onScroll(); }
+  function sizeTour() { if (!tour || SCENES) return; tour.style.height = pinned() ? `${track.scrollWidth - innerWidth + innerHeight}px` : ''; onScroll(); }
   addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
   addEventListener('resize', sizeTour);
   addEventListener('load', sizeTour);
@@ -515,5 +549,279 @@
         }
       })
       .catch(() => { /* keep the details the page was built with */ });
+  }
+  // ======== the scene engine ========
+  // The page doesn't scroll. Each section ("stop") fills the window and holds still while you read it. Scrolling
+  // moves along a timeline: some time resting on a stop, then a transition into the next one. Every transition is
+  // different. Behind everything a field of gold and white lines drifts as you go.
+  if (SCENES) {
+    const stops = [...document.querySelectorAll('[data-stop]')];
+    const track = document.querySelector('[data-scene-track]');
+    const art = document.querySelector('[data-scene-art]');
+    const ringEl = document.querySelector('.iris-ring');
+    const shutterRows = [...document.querySelectorAll('.shutter i')];
+    const chapNumEl = document.querySelector('.chap .cn'), chapNameEl = document.querySelector('.chap .ct');
+    const heroTextEl = document.querySelector('.hero > .wrap');
+    const rnd = (i, k) => { const v = Math.sin(i * 91.7 + k * 47.3) * 24634.6345; return v - Math.floor(v); };
+    const P3 = 'perspective(1500px) ';
+
+    // each stop's content sits in an inner box that can be shrunk to fit the window
+    for (const stop of stops) {
+      if (stop.hasAttribute('data-nofit')) continue;
+      const inner = document.createElement('div');
+      inner.className = 'stop-in';
+      inner.append(...stop.childNodes);
+      stop.append(inner);
+    }
+    function fit(stop) {
+      const inner = stop.querySelector(':scope > .stop-in');
+      if (!inner) return;
+      inner.style.transform = '';
+      const room = stop.clientHeight - 40;
+      const scale = clamp(room / Math.max(1, inner.scrollHeight), 0.55, 1);
+      inner.style.transform = scale < 1 ? `scale(${scale})` : '';
+    }
+
+    // ---- what happens while resting on a stop ----
+    const tourEl = document.querySelector('.tour'), tourTrack = tourEl && tourEl.querySelector('.track');
+    const tourSlides = tourEl ? [...tourEl.querySelectorAll('.slide')] : [], tourPips = tourEl ? [...tourEl.querySelectorAll('.rail i')] : [];
+    const tourCount = tourEl && tourEl.querySelector('.rail b');
+    const litEl = document.querySelector('.lit'), litSpans = litEl ? [...litEl.querySelectorAll('span')] : [];
+    const deckEl = document.querySelector('.deck'), ringList = deckEl && deckEl.querySelector('.ring');
+    const deckCards = ringList ? [...ringList.querySelectorAll('.card')] : [], deckNum = deckEl && deckEl.querySelector('.deck-count');
+    const REST = {
+      statement: (p) => { const n = Math.round(clamp(p * 1.3, 0, 1) * litSpans.length); litSpans.forEach((w, i) => w.classList.toggle('on', i < n)); },
+      tour: (p) => {
+        if (!tourTrack) return;
+        tourTrack.style.transform = `translate3d(${-p * (tourTrack.scrollWidth - innerWidth)}px,0,0)`;
+        const k = clamp(Math.round(p * (tourSlides.length - 1)), 0, tourSlides.length - 1);
+        tourPips.forEach((pp, i) => pp.classList.toggle('on', i <= k));
+        if (tourCount) tourCount.textContent = `${String(k + 1).padStart(2, '0')} / ${String(tourSlides.length).padStart(2, '0')}`;
+      },
+      deck: (p) => {
+        if (!ringList) return;
+        const k = p * (deckCards.length - 1);
+        ringList.style.transform = `translateZ(calc(var(--r) * -1)) rotateY(${(-k * 360) / deckCards.length}deg)`;
+        const front = Math.round(k);
+        deckCards.forEach((c, i) => c.classList.toggle('front', i === front));
+        if (deckNum) deckNum.textContent = `${String(front + 1).padStart(2, '0')} / ${String(deckCards.length).padStart(2, '0')}`;
+      },
+    };
+    const restKind = (stop) => (stop === tourEl ? 'tour' : stop === deckEl ? 'deck' : stop.classList.contains('statement') ? 'statement' : '');
+
+    // the boxes in a stop come into place as it arrives, each block its own way (FX above)
+    function arriveFx(stop, p) {
+      for (const block of stop.querySelectorAll('[data-fx]')) {
+        const kind = block.dataset.fx;
+        [...block.children].forEach((it, i) => {
+          const q = 1 - ease(clamp(p * 1.5 - (i % 8) * 0.07, 0, 1));
+          it.classList.remove('rev');
+          it.style.transform = q > 0.001 ? FX[kind](q, i) : '';
+          it.style.opacity = (1 - q * 0.9).toFixed(3);
+        });
+      }
+    }
+
+    // ---- the transitions. Each gets the stop leaving (a), the stop arriving (b) and how far along it is (0 to 1) ----
+    const OUT = {
+      // the section folds down flat like a wall of the cube hinging onto the floor
+      fold(a, b, p) {
+        a.style.transformOrigin = '50% 100%';
+        a.style.transform = `${P3}rotateX(${ease(p) * 86}deg)`;
+        a.style.opacity = (1 - clamp((p - 0.6) / 0.4, 0, 1)).toFixed(3);
+        b.style.transform = `${P3}translateZ(${-(1 - ease(p)) * 500}px)`;
+        b.style.opacity = clamp((p - 0.45) / 0.4, 0, 1).toFixed(3);
+      },
+      // the words fly apart past you, and the next section comes up out of the distance
+      scatter(a, b, p) {
+        const e = ease(p);
+        litSpans.forEach((w, i) => {
+          w.style.transform = `translate3d(${(rnd(i, 1) - 0.5) * 1400 * e}px, ${(rnd(i, 2) - 0.5) * 800 * e}px, ${(rnd(i, 3) * 1500 - 300) * e}px) rotateY(${(rnd(i, 4) - 0.5) * 120 * e}deg)`;
+          w.style.opacity = (1 - clamp(p * 1.6 - rnd(i, 5) * 0.4, 0, 1)).toFixed(3);
+        });
+        a.style.opacity = (1 - clamp((p - 0.5) / 0.5, 0, 1)).toFixed(3);
+        b.style.transform = `${P3}translateZ(${-(1 - e) * 900}px)`;
+        b.style.opacity = clamp((p - 0.25) / 0.5, 0, 1).toFixed(3);
+      },
+      // the view turns to the next face, like the cube rotating
+      turn(a, b, p) {
+        const e = ease(p), back = Math.sin(Math.PI * p) * 380;
+        a.style.transformOrigin = '100% 50%';
+        a.style.transform = `${P3}translateZ(${-back}px) translateX(${-e * 100}%) rotateY(${-e * 90}deg)`;
+        b.style.transformOrigin = '0% 50%';
+        b.style.transform = `${P3}translateZ(${-back}px) translateX(${(1 - e) * 100}%) rotateY(${(1 - e) * 90}deg)`;
+      },
+      // the ring of cards bursts outward past you
+      burst(a, b, p) {
+        const e = ease(p);
+        if (ringList) ringList.style.setProperty('--r', `${860 + e * 2600}px`);
+        const head = a.querySelector('.deck-head');
+        if (head) head.style.opacity = (1 - clamp(p * 2.5, 0, 1)).toFixed(3);
+        a.style.opacity = (1 - clamp((p - 0.55) / 0.45, 0, 1)).toFixed(3);
+        b.style.transform = `${P3}translateZ(${-(1 - e) * 1100}px)`;
+        b.style.opacity = clamp((p - 0.2) / 0.5, 0, 1).toFixed(3);
+        arriveFx(b, clamp((p - 0.2) / 0.8, 0, 1));
+      },
+      // the grid flips over tile by tile in a wave across it
+      flip(a, b, p) {
+        const cells = [...a.querySelectorAll('.grid > *')];
+        cells.forEach((c, i) => {
+          const q = clamp(p * 1.7 - ((i % 4) + Math.floor(i / 4)) * 0.11, 0, 1);
+          c.style.transform = `perspective(900px) rotateY(${ease(q) * 180}deg)`;
+        });
+        const head = a.querySelector('.head');
+        if (head) head.style.opacity = (1 - clamp(p * 2, 0, 1)).toFixed(3);
+        a.style.opacity = (1 - clamp((p - 0.75) / 0.25, 0, 1)).toFixed(3);
+        b.style.opacity = clamp((p - 0.35) / 0.4, 0, 1).toFixed(3);
+        arriveFx(b, clamp((p - 0.35) / 0.65, 0, 1));
+      },
+      // a dive into the curved wall drawing, which opens out into the next section
+      dive(a, b, p) {
+        const vis = a.querySelectorAll('.room .vis')[1] || a;
+        const r = vis.getBoundingClientRect(), ar = a.getBoundingClientRect();
+        const origin = `${r.left + r.width / 2 - ar.left}px ${r.top + r.height / 2 - ar.top}px`;
+        const e = p * p * p;
+        a.style.transformOrigin = origin;
+        a.style.transform = `scale(${1 + e * 9})`;
+        a.style.opacity = (1 - clamp((p - 0.6) / 0.3, 0, 1)).toFixed(3);
+        b.style.transformOrigin = origin;
+        b.style.transform = `scale(${0.12 + 0.88 * ease(clamp((p - 0.45) / 0.55, 0, 1))})`;
+        b.style.opacity = clamp((p - 0.45) / 0.3, 0, 1).toFixed(3);
+      },
+      // a gold ring opens like an aperture and the next section is inside it
+      iris(a, b, p) {
+        const e = ease(p), radius = e * Math.hypot(innerWidth, innerHeight) * 0.55;
+        b.style.clipPath = `circle(${radius}px at 50% 50%)`;
+        b.style.background = '#0b0b0d'; // solid inside the ring, so the section behind doesn't show through
+        a.style.transform = `scale(${1 - e * 0.08})`;
+        a.style.opacity = (1 - e * 0.7).toFixed(3);
+        if (ringEl) {
+          ringEl.style.width = ringEl.style.height = `${radius * 2}px`;
+          ringEl.style.opacity = (p > 0.01 && p < 0.99 ? 1 : 0).toString();
+        }
+      },
+      // rows slide across like an LED wall switching over, then slide away to the other side
+      shutter(a, b, p) {
+        const closing = p < 0.5;
+        shutterRows.forEach((row, i) => {
+          const local = clamp((closing ? p / 0.5 : (p - 0.5) / 0.5) * 1.35 - i * 0.045, 0, 1);
+          const side = i % 2 ? 1 : -1;
+          const x = closing ? side * (1 - ease(local)) * 101 : -side * ease(local) * 101;
+          row.style.transform = `translateX(${x}%)`;
+        });
+        a.style.visibility = closing ? 'visible' : 'hidden';
+        b.style.visibility = closing ? 'hidden' : 'visible';
+        if (!closing) arriveFx(b, clamp((p - 0.5) / 0.5, 0, 1));
+      },
+    };
+
+    // ---- the timeline: [stop, kind, length in window heights] ----
+    const segments = [];
+    stops.forEach((stop, i) => {
+      if (i === 0) {
+        segments.push({ stop, kind: 'rest', len: 0.25 }, { stop, kind: 'walk', len: 1.5 }, { stop, kind: 'rest', len: 0.6, after: true });
+      } else {
+        const len = stop === tourEl ? Math.max(1, tourSlides.length * 0.75) : stop === deckEl ? 3.2 : stop.classList.contains('statement') ? 1 : 0.6;
+        segments.push({ stop, kind: 'rest', len });
+      }
+      if (i < stops.length - 1 && stop.dataset.out) segments.push({ stop, next: stops[i + 1], kind: stop.dataset.out, len: stop.dataset.out === 'turn' ? 1.3 : 1.1 });
+    });
+    const total = segments.reduce((sum, seg) => sum + seg.len, 0);
+    const sizeTrack = () => { track.style.height = `${(total * innerHeight + innerHeight).toFixed(0)}px`; };
+
+    function at(position) {
+      let start = 0;
+      for (const seg of segments) {
+        if (position < start + seg.len || seg === segments[segments.length - 1]) return { seg, p: clamp((position - start) / seg.len, 0, 1) };
+        start += seg.len;
+      }
+      return null;
+    }
+
+    // everything a segment may have moved, so it can be put back when the segment changes
+    function resetAll() {
+      for (const stop of stops) {
+        stop.classList.remove('shown');
+        for (const k of ['transform', 'transformOrigin', 'opacity', 'clipPath', 'visibility', 'background']) stop.style[k] = '';
+        for (const el of stop.querySelectorAll('.lit span, .grid > *, [data-fx] > *, .deck-head, .head')) { el.style.transform = ''; el.style.opacity = ''; }
+      }
+      if (ringList) ringList.style.removeProperty('--r');
+      if (ringEl) ringEl.style.opacity = '0';
+      for (const row of shutterRows) row.style.transform = 'translateX(-101%)';
+    }
+    function show(stop) {
+      if (stop.classList.contains('shown')) return;
+      stop.classList.add('shown');
+      fit(stop);
+    }
+
+    let current = null;
+    function apply(position) {
+      const { seg, p } = at(position);
+      if (seg !== current) { resetAll(); current = seg; }
+      const { stop } = seg;
+      show(stop);
+      const chapter = (el) => el.closest('[data-chapter]') || el.querySelector('[data-chapter]');
+      let named = stop;
+      if (seg.kind === 'walk' || seg.kind === 'rest') {
+        if (stop === stops[0]) {
+          sceneWalk = seg.kind === 'walk' ? p : seg.after ? 1 : 0;
+          if (heroTextEl) { const v = clamp(1 - sceneWalk * 3.5, 0, 1); heroTextEl.style.opacity = v.toFixed(3); heroTextEl.style.visibility = v === 0 ? 'hidden' : ''; }
+          named = sceneWalk > 0.6 ? stop.querySelector('[data-chapter]') : null;
+        }
+        const rest = restKind(stop);
+        if (seg.kind === 'rest' && REST[rest]) REST[rest](p);
+      } else {
+        show(seg.next);
+        OUT[seg.kind](stop, seg.next, p);
+        if (p > 0.5) named = seg.next;
+      }
+      // the chapter readout in the top bar
+      const ch = named && (named.dataset.chapter ? named : chapter(named));
+      const idx = ch ? [...document.querySelectorAll('[data-chapter]')].indexOf(ch) : -1;
+      if (chapNumEl && named !== undefined) { chapNumEl.textContent = idx < 0 ? '00' : String(idx + 1).padStart(2, '0'); chapNameEl.textContent = idx < 0 ? 'Start' : ch.dataset.chapter; }
+      drawArt(position);
+    }
+
+    // ---- the art behind everything: a field of gold and white lines, flown over as you scroll ----
+    const artCtx = art.getContext('2d');
+    let artW = 0, artH = 0, artT = 0;
+    function sizeArt() {
+      const dpr = Math.min(2, devicePixelRatio || 1);
+      artW = art.clientWidth; artH = art.clientHeight;
+      art.width = Math.round(artW * dpr); art.height = Math.round(artH * dpr);
+      artCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    function drawArt(position) {
+      if (!artW) return;
+      artCtx.clearRect(0, 0, artW, artH);
+      const st = { w: artW, h: artH };
+      const P = cam(st, 0.5 * Math.sin(position * 0.31 + artT * 0.03), 0.22 + 0.12 * Math.sin(position * 0.47), 4.4, [0, -0.6, 1.4], 1, 0.62);
+      const rows = 22, drift = (position * 0.9 + artT * 0.05) % 0.42;
+      for (let r = 0; r < rows; r++) {
+        const z = 4.2 - r * 0.42 + drift, gold = (r + Math.floor((position * 0.9 + artT * 0.05) / 0.42)) % 4 === 0, fade = clamp(1 - r / rows, 0, 1) * clamp((4.6 - z) * 1.5, 0, 1);
+        artCtx.beginPath();
+        path(artCtx, P, range(90, (u) => { const x = -7 + 14 * u; return [x, 0.24 * Math.sin(x * 1.05 + artT * 0.5 + r * 0.6 + position * 1.3) + 0.09 * Math.sin(x * 2.9 - artT * 0.35 + r), z]; }));
+        stroke(artCtx, gold ? HI : '#ebebeb', gold ? 1.2 : 1, (gold ? 0.55 : 0.16) * fade);
+      }
+    }
+
+    // ---- the loop: the flight eases after the scrollbar, so moves glide to a stop ----
+    let position = 0, last = 0;
+    function frame(now) {
+      const dt = last ? Math.min(0.05, (now - last) / 1000) : 0; last = now;
+      artT += dt;
+      const target = clamp(scrollY / innerHeight, 0, total);
+      position = dt ? position + (target - position) * (1 - Math.exp(-dt * 8)) : target;
+      if (Math.abs(target - position) < 0.0005) position = target;
+      apply(position);
+      requestAnimationFrame(frame);
+    }
+    function onResize() { sizeTrack(); sizeArt(); for (const stop of stops) if (stop.classList.contains('shown')) fit(stop); }
+    addEventListener('resize', onResize);
+    onResize();
+    resetAll();
+    position = clamp(scrollY / innerHeight, 0, total);
+    requestAnimationFrame(frame);
   }
 })();

@@ -92,8 +92,8 @@ canvas.fill { position: absolute; inset: 0; width: 100%; height: 100%; }
 @keyframes hero-floor { to { background-position: 0 72px; } }
 @media (prefers-reduced-motion: reduce) { .hero::before { animation: none; } }
 .hero canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; }
-.hero .wrap { position: relative; z-index: 2; height: 100%; display: flex; flex-direction: column; justify-content: center; pointer-events: none; }
-.hero .wrap > * { pointer-events: auto; }
+.hero > .wrap { position: relative; z-index: 2; height: 100%; display: flex; flex-direction: column; justify-content: center; pointer-events: none; }
+.hero > .wrap > * { pointer-events: auto; }
 /* the name in thin, widely spaced capitals, with an amber ³ */
 .hero h1 { font: 200 clamp(52px, 7vw, 100px) / 1 var(--sans); letter-spacing: .12em; margin-left: -.06em; }
 .hero h1 sup { font-size: .36em; font-weight: 300; letter-spacing: 0; vertical-align: 1.1em; margin-left: -.1em; color: var(--hi); }
@@ -208,7 +208,7 @@ td.mono { font-family: var(--mono); font-size: 13px; }
   .grid { grid-template-columns: 1fr; }
   .split > *, .dlbox > div, .center > div { padding: 32px 20px; }
   .hero { height: auto; min-height: 700px; }
-  .hero .wrap { justify-content: flex-start; padding-top: 48px; }
+  .hero > .wrap { justify-content: flex-start; padding-top: 48px; }
   .hero .readout { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
@@ -333,9 +333,48 @@ td.mono { font-family: var(--mono); font-size: 13px; }
 /* ---- the hero pins while its taller wrapper scrolls, and that scroll walks the camera into the cube ---- */
 .hero-scroll { height: 230vh; }
 .hero-scroll .hero { position: sticky; top: 52px; max-height: none; }
-.hero .wrap { will-change: opacity; }
+.hero > .wrap { will-change: opacity; }
 @media (max-width: 760px), (prefers-reduced-motion: reduce) {
   .hero-scroll { height: auto; }
   .hero-scroll .hero { position: relative; top: 0; }
 }
-.hero .wrap h1, .hero .wrap p { text-shadow: 0 0 18px #060607, 0 0 4px #060607; }
+.hero > .wrap h1, .hero > .wrap p { text-shadow: 0 0 18px #060607, 0 0 4px #060607; }
+
+/* the next section on the cube's back wall, warped to fit it by site.js */
+.wall-panel { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 1; transform-origin: 0 0; display: flex; align-items: center; background: var(--gap); outline: 1px solid var(--line2); pointer-events: none; backface-visibility: hidden; }
+.wall-panel.live { pointer-events: auto; outline-color: transparent; }
+.wall-panel > .wrap { width: 100%; }
+@media (max-width: 760px), (prefers-reduced-motion: reduce) {
+  .wall-panel { position: relative; height: auto; transform: none !important; outline: 0; border-top: 1px solid var(--line); }
+}
+
+/* ======== the scene engine (large screens with motion on): every section fills the window ======== */
+.scene-art, .scene-track, .iris-ring, .shutter { display: none; }
+.scenes .scene-track { display: block; }
+.scenes .scene-art { display: block; position: fixed; inset: 52px 0 0 0; width: 100%; height: calc(100vh - 52px); z-index: 0; pointer-events: none; }
+.scenes [data-stop] {
+  position: fixed; top: 52px; left: 0; right: 0; height: calc(100vh - 52px); z-index: 1;
+  display: none; flex-direction: column; justify-content: center; overflow: hidden;
+  border: 0; background: rgba(6, 6, 7, .5); will-change: transform, opacity;
+}
+.scenes [data-stop].shown { display: flex; }
+.scenes .band.dark[data-stop] { background: rgba(14, 14, 16, .62); }
+.scenes .stop-in { transform-origin: 50% 50%; }
+.scenes .ticker, .scenes .lines-band, .scenes .site-footer, .scenes .statement .behind, .scenes .deck .deck-lines { display: none; }
+/* sections that pinned themselves before now just fill their scene */
+.scenes .hero-scroll[data-stop] { height: calc(100vh - 52px); background: none; }
+.scenes .hero-scroll .hero { position: relative; top: 0; height: 100%; max-height: none; border: 0; }
+.scenes .tour { height: auto !important; }
+.scenes .tour .stick { position: relative; top: 0; height: calc(100vh - 52px); background: transparent; }
+.scenes .deck { height: auto; background: transparent; }
+.scenes .deck .stick { position: relative; top: 0; height: calc(100vh - 52px); }
+.scenes .statement { padding: 0; }
+.scenes .lit { perspective: 900px; }
+.scenes .lit span { display: inline-block; will-change: transform; }
+.scenes .grid > * { backface-visibility: hidden; }
+/* the gold ring of the aperture transition */
+.scenes .iris-ring { display: block; position: fixed; left: 50%; top: calc(50% + 26px); z-index: 3; transform: translate(-50%, -50%); border: 1px solid var(--hi); border-radius: 50%; box-shadow: 0 0 24px rgba(224, 184, 74, .35); opacity: 0; pointer-events: none; }
+/* the rows of the shutter transition, like an LED wall switching over */
+.scenes .shutter { display: grid; grid-template-rows: repeat(8, 1fr); position: fixed; inset: 52px 0 0 0; z-index: 3; pointer-events: none; overflow: hidden; }
+.scenes .shutter i { display: block; background: #0c0c0e; border-top: 1px solid rgba(224, 184, 74, .5); transform: translateX(-101%); }
+.scenes .shutter i:nth-child(3n) { border-top-color: rgba(235, 235, 235, .3); }
