@@ -1,10 +1,10 @@
 {
   "engine": {
-    "version": "1.7.8",
-    "file": "engine/1.7.8.tar.gz",
-    "sha256": "7896e8f649b6268b56fb0c3a7b86586826bd8e54c64aff6f26a33edd0627ace2",
+    "version": "1.7.9",
+    "file": "engine/1.7.9.tar.gz",
+    "sha256": "3fefcc3c60feeeeef0c778229a389c0f0d62e60db5eef59f2caf432e3c693ea5",
     "minShell": "1.1.0",
-    "size": 2012775
+    "size": 2012779
   },
   "shell": {
     "version": "1.4.4",
@@ -12,6 +12,6 @@
     "sha256": "4a7513ab974d304d95197032d071f129f67b14ea201ebe65dcd799107713d48a",
     "size": 39720
   },
-  "published": "2026-12-04T18:37:45.487Z",
-  "notes": "New visual example: Water droplet. A drop lands in the middle of a still pool every few seconds and its rings spread out across the floor."
+  "published": "2026-12-04T18:44:30.612Z",
+  "notes": "Water droplet visual is now pure black and white: thin white rings spreading out from the middle of the floor."
 }

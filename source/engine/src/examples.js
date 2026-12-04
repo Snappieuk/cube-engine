@@ -37,46 +37,38 @@ vec3 art(vec3 P, vec2 uv, float t) {
     ],
     links: [[0, 1, 0]], out: 1,
   })],
-  ['Water droplet', 'A still pool with a light overhead. A drop lands in the middle every few seconds and its rings spread out across the water. Fills the whole room: the pool is the floor', () => ({
+  ['Water droplet', 'Black and white. A drop lands in the middle of the floor every few seconds and thin white rings spread outwards from it. Fills the whole room: the rings cross the floor and run on towards the horizon', () => ({
     nodes: [
-      { type: 'code', x: 0, y: 0, params: { code: `// Water droplet: a still pool seen from just above. A drop lands in the middle and its rings spread outwards.
+      { type: 'code', x: 0, y: 0, params: { code: `// Water droplet, in black and white: a drop lands in the middle of the floor and thin white rings spread outwards.
 const float EVERY = 2.4;    // seconds between drops
 const float SPREAD = 0.5;   // how fast the rings travel
-// the height one drop adds at distance r from the middle, when it landed age seconds ago
-float rings(float r, float age) {
-  float behind = age * SPREAD - r;            // how far behind the first ring this point is
-  if (age < 0.0 || behind < 0.0) return 0.0;  // the first ring has not reached it yet
-  return sin(behind * 14.0) * exp(-behind * 0.9) * exp(-age * 0.22) / (1.0 + r * 0.4);
-}
-float water(vec2 p, float t) {
-  float r = length(p), h = 0.0, latest = floor(t / EVERY);
-  for (int i = 0; i < 6; i++) h += rings(r, t - (latest - float(i)) * EVERY);   // the last six drops are still moving
-  return h * 0.05 + 0.01 * (fbm(vec3(p * 0.7, t * 0.12)) - 0.5);                // and the pool is never quite flat
-}
-// what the water reflects: a soft light straight overhead, fading to dark at the edges
-vec3 above(vec3 d) {
-  float y = max(d.y, 0.0);
-  return mix(vec3(0.01, 0.05, 0.08), vec3(0.1, 0.36, 0.48), pow(y, 0.7)) + vec3(0.8, 0.95, 1.0) * pow(y, 6.0) * 0.9;
+const float GAP = 0.16;     // the distance from one ring to the next
+const float RINGS = 5.0;    // how many rings each drop makes
+const float REACH = 7.0;    // how far out the rings get before they are gone
+// 1.0 on a ring from one drop that landed age seconds ago, 0.0 between the rings
+float lines(float r, float age) {
+  float behind = age * SPREAD - r;                // how far behind the first ring this point is
+  if (age < 0.0 || behind < -GAP * 0.5 || behind > GAP * (RINGS - 0.5)) return 0.0;
+  float ring = floor(behind / GAP + 0.5);         // the ring this point is nearest to
+  float off = abs(behind - ring * GAP);           // and how far it is from that ring's line
+  // the first ring is the thickest. Every ring gets thinner as it travels, until it is gone.
+  float width = 0.022 * (1.0 + r * 0.35) * (1.0 - ring / RINGS) * (1.0 - smoothstep(REACH * 0.4, REACH, r));
+  if (width < 0.0005) return 0.0;
+  return 1.0 - smoothstep(width * 0.8, width, off);
 }
 vec3 art(vec3 P, vec2 uv, float t) {
   vec3 d = normalize(P);
-  vec3 dark = above(vec3(d.x, 0.001, d.z)) * 0.6;
-  if (d.y > 0.0) return mix(dark, above(d) * 0.6, smoothstep(0.0, 0.5, d.y));
-  vec2 p = d.xz / max(-d.y, 0.02) * 1.4;      // where this ray meets the water
-  float e = 0.02;
-  float h = water(p, t), hx = water(p + vec2(e, 0.0), t), hz = water(p + vec2(0.0, e), t);
-  vec3 n = normalize(vec3(h - hx, e, h - hz));
-  vec3 r = reflect(d, n);
-  float fres = pow(1.0 - max(dot(-d, n), 0.0), 3.0);
-  vec3 col = mix(vec3(0.0, 0.03, 0.05), above(normalize(vec3(r.x, abs(r.y), r.z))), 0.25 + 0.75 * fres);
-  col += vec3(0.6, 0.85, 1.0) * pow(max(dot(n, normalize(vec3(0.3, 1.0, 0.2))), 0.0), 60.0) * 0.5;   // light catching one side of each ring
-  col += vec3(0.8, 0.95, 1.0) * exp(-dot(p, p) * 60.0) * exp(-mod(t, EVERY) * 5.0);                 // the splash as the drop lands
-  return mix(col, dark, smoothstep(-0.06, 0.0, d.y));   // the far edge of the pool fades into the dark
+  if (d.y > -0.02) return vec3(0.0);              // everything above the floor is black
+  vec2 p = d.xz / -d.y * 1.4;                     // where this ray meets the floor
+  float r = length(p), white = 0.0, latest = floor(t / EVERY);
+  for (int i = 0; i < 8; i++) white = max(white, lines(r, t - (latest - float(i)) * EVERY));   // the last eight drops still have rings out
+  float splash = 0.07 * exp(-mod(t, EVERY) * 4.0);                                             // a dot where the drop lands, shrinking
+  if (splash > 0.002) white = max(white, 1.0 - smoothstep(splash * 0.8, splash, r));
+  return vec3(white);
 }
 ` } },
-      { type: 'levels', x: 230, y: 0, params: { contrast: 1.1 } },
     ],
-    links: [[0, 1, 0]], out: 1,
+    links: [], out: 0,
   })],
   ['Tunnel run', 'Flying down an endless tunnel of glowing rings that stretches away in front and passes round you', () => ({
     nodes: [
