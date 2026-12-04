@@ -1,17 +1,17 @@
 {
   "engine": {
-    "version": "1.7.3",
-    "file": "engine/1.7.3.tar.gz",
-    "sha256": "6ca0ce3ece34381193742cb1951518687cb6580fe36dabc6dbf94fe3a8b910fe",
+    "version": "1.7.4",
+    "file": "engine/1.7.4.tar.gz",
+    "sha256": "84cd53b848d19dc23efaf339953b32d6712b7163929d56a39f76b73bbb5124de",
     "minShell": "1.1.0",
-    "size": 2005074
+    "size": 2010330
   },
   "shell": {
-    "version": "1.4.3",
-    "file": "shell/1.4.3.tar.gz",
-    "sha256": "9d730413ce1564fd8f38481d81ecde23ccf46e917faddfd83f053e179d6aca16",
-    "size": 39274
+    "version": "1.4.4",
+    "file": "shell/1.4.4.tar.gz",
+    "sha256": "4a7513ab974d304d95197032d071f129f67b14ea201ebe65dcd799107713d48a",
+    "size": 39720
   },
-  "published": "2026-12-04T17:26:08.534Z",
-  "notes": "Mapping: five round handles along each edge, up from three. Curves you already set keep their shape. Curved edges are also lighter for the graphics card to draw."
+  "published": "2026-12-04T17:45:45.781Z",
+  "notes": "New Performance tab: a rolling log of how the canvas is keeping up, with the time the graphics card takes for each frame and a Copy report button. The frame rate readout and Drawn by have moved there from Settings."
 }

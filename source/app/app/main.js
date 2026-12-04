@@ -98,7 +98,7 @@ function displays() {
   return screen.getAllDisplays().map((d, i) => ({
     id: d.id, label: d.label || `Display ${i + 1}`, left: d.bounds.x, top: d.bounds.y, width: d.bounds.width, height: d.bounds.height,
     availLeft: d.workArea.x, availTop: d.workArea.y, availWidth: d.workArea.width, availHeight: d.workArea.height,
-    devicePixelRatio: d.scaleFactor, isPrimary: d.id === prim, num: winNumber(d),
+    devicePixelRatio: d.scaleFactor, isPrimary: d.id === prim, num: winNumber(d), refresh: Math.round(d.displayFrequency || 0),
     // where the display really is, in physical pixels. Windows scaling (125%, 150%...) makes the sizes above smaller
     // than this, and with different scaling on different displays they no longer line up edge to edge.
     phys: screen.dipToScreenRect(null, d.bounds),
@@ -371,6 +371,20 @@ ipcMain.handle('shell:info', () => {
 // one capture source per canvas window, with where the window is
 // pixels: how many real pixels the window covers, so the control panel can skip capturing a very large one
 ipcMain.handle('shell:canvasSources', () => liveWins().map((c, i) => ({ group: i, id: c.win.getMediaSourceId(), bounds: c.win.getBounds(), pixels: c.g.phys ? c.g.phys.width * c.g.phys.height : 0 })));
+// What is known about the graphics card, for the Performance tab: the cards in the PC, which Chromium features run
+// on the card, each display's refresh rate and scaling, and any time the graphics process had to be restarted.
+const graphicsRestarts = [];
+app.on('child-process-gone', (_e, details) => {
+  if (details.type !== 'GPU') return;
+  graphicsRestarts.push({ at: Date.now(), reason: details.reason });
+  if (controlWin && !controlWin.isDestroyed()) controlWin.webContents.send('shell:graphics-restarted', { at: Date.now(), reason: details.reason });
+});
+ipcMain.handle('shell:graphics', async () => {
+  let cards = [];
+  try { cards = ((await app.getGPUInfo('basic')).gpuDevice || []).map((d) => ({ vendorId: d.vendorId, deviceId: d.deviceId, active: !!d.active })); } catch (e) { /* not available */ }
+  const shown = displays().map((d) => { const phys = physOf(d); return { label: d.label || '', width: phys.width, height: phys.height, scale: d.devicePixelRatio || 1, refresh: d.refresh || 0 }; });
+  return { cards, features: app.getGPUFeatureStatus(), displays: shown, restarts: graphicsRestarts.slice(-20) };
+});
 ipcMain.handle('shell:setAutoStart', (_e, on) => { app.setLoginItemSettings({ openAtLogin: !!on }); return app.getLoginItemSettings().openAtLogin; });
 ipcMain.handle('shell:openContentFolder', () => shell.openPath(path.join(DATA, 'content')));
 // windows and screens that can be shown on the cube (not the engine's own windows)

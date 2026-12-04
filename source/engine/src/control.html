@@ -192,7 +192,7 @@
   .sw.on{outline:2px solid var(--sel);outline-offset:1px}
   .cpick{width:28px;height:22px;padding:1px;border:1px solid var(--line);border-radius:2px;background:var(--field);cursor:pointer}
   .row .palpick{margin:0}
-  #setup section.roomsec{padding:0;max-width:none;background:var(--pane);border-bottom:1px solid var(--gap)}
+  :is(#setup,#perf) section.roomsec{padding:0;max-width:none;background:var(--pane);border-bottom:1px solid var(--gap)}
   .roomhead .mini{height:18px;padding:0 8px;font-size:10px;margin-left:3px}
   .roomhead .dim{margin-right:4px}
   .roomwrap{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:1px;background:var(--gap)}
@@ -235,11 +235,11 @@
   #pv3d .roomview{flex:1;height:auto}
   #pvwrap.is3d #pvbox{opacity:0;pointer-events:none}
   .sharenote{flex:1;color:var(--faint);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  #setup section.sethead{border-bottom:0;padding:0;max-width:none}
-  #setup section.sethead h3{display:flex;align-items:center;margin:0;line-height:normal;overflow:visible}
-  #setup section.sethead .seg.setmode{flex:none;margin-left:auto;text-transform:none;letter-spacing:0}
-  #setup section.sethead .seg.setmode{margin-right:2px}
-  #setup section.sethead .seg.setmode button{height:18px;line-height:16px;padding:0 12px;font-size:10px;letter-spacing:.8px;text-transform:uppercase;box-sizing:border-box}
+  :is(#setup,#perf) section.sethead{border-bottom:0;padding:0;max-width:none}
+  :is(#setup,#perf) section.sethead h3{display:flex;align-items:center;margin:0;line-height:normal;overflow:visible}
+  :is(#setup,#perf) section.sethead .seg.setmode{flex:none;margin-left:auto;text-transform:none;letter-spacing:0}
+  :is(#setup,#perf) section.sethead .seg.setmode{margin-right:2px}
+  :is(#setup,#perf) section.sethead .seg.setmode button{height:18px;line-height:16px;padding:0 12px;font-size:10px;letter-spacing:.8px;text-transform:uppercase;box-sizing:border-box}
   .roomrows .row.quick button{flex:1;min-width:0;height:20px;padding:0 4px;font-size:11px;border-radius:0;margin-left:-7px}
   .roomrows .row.quick button:first-of-type{margin-left:0}
   .roomrows .row.quick button.on{background:var(--on);color:#fff}
@@ -339,13 +339,13 @@
   #props > .hint:first-child{margin-left:8px}
 
   /* setup */
-  #setup{padding:4px 0 20px}
-  #setup section{border-bottom:1px solid var(--gap);padding:4px 0 10px;max-width:760px}
-  #setup h3{margin:0 0 6px;height:24px;line-height:24px;padding:0 8px;background:#262626;font-size:10px;letter-spacing:1.2px;text-transform:uppercase;color:#9a9a9a;font-weight:600}
-  #setup .row>label:first-child{width:140px}
-  #setup .hint{margin-left:150px}
-  #setup .row>button{flex:none}
-  #setup .row label.inline{width:auto;text-align:left;color:var(--text)}
+  :is(#setup,#perf){padding:4px 0 20px}
+  :is(#setup,#perf) section{border-bottom:1px solid var(--gap);padding:4px 0 10px;max-width:760px}
+  :is(#setup,#perf) h3{margin:0 0 6px;height:24px;line-height:24px;padding:0 8px;background:#262626;font-size:10px;letter-spacing:1.2px;text-transform:uppercase;color:#9a9a9a;font-weight:600}
+  :is(#setup,#perf) .row>label:first-child{width:140px}
+  :is(#setup,#perf) .hint{margin-left:150px}
+  :is(#setup,#perf) .row>button{flex:none}
+  :is(#setup,#perf) .row label.inline{width:auto;text-align:left;color:var(--text)}
   .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:4px 8px 4px 150px}
   .grid3 label{display:flex;flex-direction:column;gap:3px;color:var(--dim);font-size:11px}
   .grid3.disabled{opacity:.4;pointer-events:none}
@@ -355,7 +355,7 @@
   table.crop th{background:#2c2c2c;color:var(--dim);font-weight:600}
   table.crop th:first-child,table.crop td:first-child{text-align:left}
   .testbtn{margin:2px 8px 6px 150px}
-  #setup input[type=checkbox]{accent-color:var(--on)}
+  :is(#setup,#perf) input[type=checkbox]{accent-color:var(--on)}
 
   /* dialog */
   .dlgback{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:50}
@@ -371,7 +371,7 @@
     --text:#ebebeb;--dim:#b0b0b0;--faint:#8a8a8a;--on:#2e2e2e;--fill:#383838;--line:#232323;
     --mono:"Cascadia Mono","Consolas","DejaVu Sans Mono",ui-monospace,monospace}
   html,body{font-family:"Segoe UI",system-ui,sans-serif;font-weight:400}
-  .ph,#viewpane .ph .tab,.ghead,#setup h3,.wiztitle,.brand,.roomhead,.roomrows .sub,.roomadd span,.sethead .seg button,.ph .seg.vm button,.roomtools .seg button,.roomtools .toggle{
+  .ph,#viewpane .ph .tab,.ghead,:is(#setup,#perf) h3,.wiztitle,.brand,.roomhead,.roomrows .sub,.roomadd span,.sethead .seg button,.ph .seg.vm button,.roomtools .seg button,.roomtools .toggle{
     font-family:var(--mono);text-transform:uppercase;letter-spacing:.22em;font-weight:600}
   .ph{background:var(--head);border-bottom:1px solid var(--line);color:#d2d2d2;font-size:10px;height:28px}
   #top{background:#0e0e0e;border-bottom:1px solid var(--line);height:34px}
@@ -399,8 +399,8 @@
   #viewpane .ph .tab{color:#a6a6a6;font-size:10px;background:none;border:0}
   #viewpane .ph .tab:hover{color:#ededed}
   #viewpane .ph .tab.on{color:#f0f0f0;box-shadow:inset 0 -1px 0 #f0f0f0;background:none}
-  #setup h3{background:none;border-bottom:1px solid var(--line);color:#cfcfcf;font-size:10px;padding-left:8px}
-  #setup section{border-bottom:0}
+  :is(#setup,#perf) h3{background:none;border-bottom:1px solid var(--line);color:#cfcfcf;font-size:10px;padding-left:8px}
+  :is(#setup,#perf) section{border-bottom:0}
   .ghead{font-size:9.5px;letter-spacing:.24em}
   /* lists: hairline rows, the family colour as a thin edge */
   .item,.layer{background:transparent;border-bottom:1px solid #1b1b1b}
@@ -446,12 +446,12 @@
     --text:#e4e6ea;--dim:#a0a6af;--faint:#737a84;--acc:#ededed;--acc2:#8a8f96;--accbg:rgba(255,255,255,.05);--on:#24272c;--fill:#34383e;--sel:var(--acc)}
   html,body{background:var(--gap)}
   /* headings in plain type; mono only for tags and numbers */
-  .ph,#viewpane .ph .tab,.ghead,#setup h3,.wiztitle,.roomhead,.roomrows .sub,.roomadd span,.sethead .seg button,.ph .seg.vm button,.roomtools .seg button,.roomtools .toggle,
+  .ph,#viewpane .ph .tab,.ghead,:is(#setup,#perf) h3,.wiztitle,.roomhead,.roomrows .sub,.roomadd span,.sethead .seg button,.ph .seg.vm button,.roomtools .seg button,.roomtools .toggle,
   #mousemode.mm button,#lookmode.mm button,.ne-title,.ne-mcat,.wizbody h2{font-family:"Segoe UI",system-ui,sans-serif;text-transform:none;letter-spacing:.01em}
   .ph{font-size:12px;font-weight:600;color:#cfd3d9;height:32px}
   .ph .dim{font-size:11px;font-weight:400;color:var(--faint)}
   .ghead{font-size:11px;font-weight:600;letter-spacing:.02em;color:var(--dim)}
-  #setup h3{font-size:12.5px;font-weight:600;color:#dfe2e6;padding-left:10px}
+  :is(#setup,#perf) h3{font-size:12.5px;font-weight:600;color:#dfe2e6;padding-left:10px}
   .wizbody h2{font-size:18px;font-weight:600}
   .brand{letter-spacing:.28em;font-family:var(--mono);font-size:11px}
   #top{background:#0b0c0f;height:38px;gap:8px}
@@ -483,12 +483,12 @@
   /* previews: a plain frame */
   #pvbox,.roomview{outline:1px solid #1c2026}
   ::-webkit-scrollbar-thumb{background:#22272e}::-webkit-scrollbar-thumb:hover{background:#2f353e}
-  .psub,.psub2,.foldhead,#cueloop,#cbfolders .fh,#setup section.sethead .seg.setmode button,.roomtools .seg button,.roomtools .toggle,.roomadd span,.roomrows .sub{
+  .psub,.psub2,.foldhead,#cueloop,#cbfolders .fh,:is(#setup,#perf) section.sethead .seg.setmode button,.roomtools .seg button,.roomtools .toggle,.roomadd span,.roomrows .sub{
     font-family:"Segoe UI",system-ui,sans-serif;text-transform:none;letter-spacing:.01em}
   .psub,.psub2{font-size:11.5px;font-weight:600;color:var(--dim);border-top-color:#1c2026}
   .foldhead{font-size:12px;font-weight:600}
   #cbfolders .fh{font-size:11px;font-weight:600}
-  #setup section.sethead .seg.setmode button,.ph .seg.vm button{font-size:11px;height:22px}
+  :is(#setup,#perf) section.sethead .seg.setmode button,.ph .seg.vm button{font-size:11px;height:22px}
   .roomtools .seg button,.roomtools .toggle{font-size:11px}
   .roomrows .sub,.roomadd span{font-size:10.5px;font-weight:600;border-bottom-color:#1c2026}
   .ophead{background:#13161a !important}
@@ -643,6 +643,27 @@
   #livenote button{pointer-events:auto;margin-top:8px}
   #livenote:empty{display:none}
   .brand sup{font-size:9px;letter-spacing:0;line-height:0;position:relative;top:-.5em;margin-left:-.42em;margin-right:.1em;vertical-align:baseline;color:#cfd1d4}
+
+  /* performance tab: the same sections and rows as Settings, plus the readouts, the graph and the log */
+  #perf section{max-width:980px}
+  .perfnow{display:grid;grid-template-columns:repeat(6,1fr);gap:1px;background:var(--line);border:1px solid var(--line);margin:8px}
+  .perfcell{background:var(--field);padding:8px 10px;display:flex;flex-direction:column;gap:6px;min-width:0}
+  .perfcell span{color:var(--dim);font-size:11px}
+  .perfcell b{font:600 20px var(--mono,monospace);color:var(--text);min-height:24px;white-space:nowrap}
+  .perfcell.warn b,.perfsay.warn{color:#d8a73a}
+  .perfsay{margin:8px 8px 4px;font-size:12px;line-height:1.5;color:var(--text)}
+  .perfgraph{display:block;width:calc(100% - 16px);height:120px;margin:8px;background:var(--field);border:1px solid var(--line)}
+  #perf .perfgraph+.hint{margin-left:8px}
+  #perf h3{display:flex;align-items:center}
+  .perftools{margin-left:auto;display:flex;gap:4px;text-transform:none;letter-spacing:0}
+  .perftools button{height:20px;padding:0 10px;font-size:11px}
+  table.perflog{border-collapse:collapse;width:calc(100% - 16px);margin:8px;font:11px var(--mono,monospace);font-variant-numeric:tabular-nums}
+  table.perflog th,table.perflog td{border:1px solid var(--line);padding:3px 10px;text-align:right;white-space:nowrap}
+  table.perflog th{color:var(--dim);font-weight:600;background:var(--raise);position:sticky;top:0}
+  table.perflog th:first-child,table.perflog td:first-child{text-align:left;width:80px}
+  table.perflog tr.note td{text-align:left;color:var(--dim);white-space:normal;font-family:inherit}
+  table.perflog tr.warn td{color:#d8a73a}
+  @media (max-width:1300px){.perfnow{grid-template-columns:repeat(3,1fr)}}
 </style>
 </head>
 <body>
@@ -683,7 +704,7 @@
       <div id="library" class="scroll"></div>
     </section>
     <section class="pane" id="viewpane">
-      <div class="ph tabs"><button id="tab-canvas" class="tab on">Canvas</button><button id="tab-nodes" class="tab" hidden title="The node editor for the selected visual layer">Nodes</button><button id="tab-content" class="tab">Content</button><button id="tab-setup" class="tab">Settings</button><button id="tab-help" class="tab">Help</button><span class="sp"></span><div id="mousemode" class="seg mm canvasonly"><button data-m="interact" title="INTERACT|Clicks are passed to the content, so you can use games and web pages, play and pause videos and look around 360 pictures. Press M on the canvas to switch modes.">Interact</button><button data-m="arrange" title="ARRANGE|Clicks are used for moving and resizing items, and are not passed to the content. Drag an item to move it and scroll over it to change its size. Press M on the canvas to switch modes.">Arrange</button></div><div id="lookmode" class="seg mm canvasonly"><button data-l="capture" title="CAPTURE|Clicking on a 360 picture or 3D model locks the mouse to the canvas. Moving the mouse then turns the view, as in a first-person game, and clicks go to the dot in the middle of the screen. Press Esc to unlock the mouse, or Ctrl+L to switch modes.">Capture</button><button data-l="drag" title="DRAG|The mouse is not locked. To turn the view, hold the left button and drag. Dragging with the right button turns the view in either mode. Press Ctrl+L to switch modes.">Drag</button></div><span class="dim canvasonly" id="canvashint">Unfolded</span><div id="viewmode" class="seg vm canvasonly"><button data-v="flat" class="on" title="FLAT|Shows the whole canvas laid out flat, with the screens side by side.">Flat</button><button data-v="3d" title="3D|Shows the screens as a 3D model with the content on them. You can click on the content here as well.">3D</button><button data-v="live" title="LIVE|Shows exactly what the canvas window is showing on the real screens, and lets you use it from here: click, drag, scroll and type as if you were in front of the cube.">Live</button></div></div>
+      <div class="ph tabs"><button id="tab-canvas" class="tab on">Canvas</button><button id="tab-nodes" class="tab" hidden title="The node editor for the selected visual layer">Nodes</button><button id="tab-content" class="tab">Content</button><button id="tab-setup" class="tab">Settings</button><button id="tab-perf" class="tab">Performance</button><button id="tab-help" class="tab">Help</button><span class="sp"></span><div id="mousemode" class="seg mm canvasonly"><button data-m="interact" title="INTERACT|Clicks are passed to the content, so you can use games and web pages, play and pause videos and look around 360 pictures. Press M on the canvas to switch modes.">Interact</button><button data-m="arrange" title="ARRANGE|Clicks are used for moving and resizing items, and are not passed to the content. Drag an item to move it and scroll over it to change its size. Press M on the canvas to switch modes.">Arrange</button></div><div id="lookmode" class="seg mm canvasonly"><button data-l="capture" title="CAPTURE|Clicking on a 360 picture or 3D model locks the mouse to the canvas. Moving the mouse then turns the view, as in a first-person game, and clicks go to the dot in the middle of the screen. Press Esc to unlock the mouse, or Ctrl+L to switch modes.">Capture</button><button data-l="drag" title="DRAG|The mouse is not locked. To turn the view, hold the left button and drag. Dragging with the right button turns the view in either mode. Press Ctrl+L to switch modes.">Drag</button></div><span class="dim canvasonly" id="canvashint">Unfolded</span><div id="viewmode" class="seg vm canvasonly"><button data-v="flat" class="on" title="FLAT|Shows the whole canvas laid out flat, with the screens side by side.">Flat</button><button data-v="3d" title="3D|Shows the screens as a 3D model with the content on them. You can click on the content here as well.">3D</button><button data-v="live" title="LIVE|Shows exactly what the canvas window is showing on the real screens, and lets you use it from here: click, drag, scroll and type as if you were in front of the cube.">Live</button></div></div>
       <div id="page-canvas">
         <div id="pvwrap"><div id="pvbox"><iframe id="pvframe" allow="camera; autoplay; fullscreen" src="/output?role=preview&aa=1" tabindex="-1" title="Live preview"></iframe><canvas id="preview" tabindex="0" data-tipoff="1"></canvas></div><div id="pv3d" hidden></div><div id="pvlive" hidden tabindex="0"><canvas id="livecv"></canvas><div id="livenote"></div></div></div>
         <div class="vfoot">
@@ -712,6 +733,7 @@
         </div>
       </div>
       <div id="page-setup" class="scroll" style="display:none"><div id="setup"></div></div>
+      <div id="page-perf" class="scroll" style="display:none"><div id="perf"></div></div>
       <div id="page-help" class="scroll" style="display:none"><div id="help"></div></div>
     </section>
     <section class="pane" id="rightpane">

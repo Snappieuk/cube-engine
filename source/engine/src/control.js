@@ -1,4 +1,6 @@
 // Engine³ control panel: library, canvas editor with live preview, layers, sessions, node editor and settings.
+import { h } from './dom.js';
+import { createPerformanceLog, createPerformanceView, softwareDrawn } from './perfview.js';
 import { createNodeEditor } from './nodeeditor.js';
 import { OPS, FAMS, nodeName, graphFromVisual, MAT_CODE, CODE_START } from './ops.js';
 import { LAYOUTS, contentUrl, newId, mergeConfig, eyeOf, surfacePx, autoAssign, screenInfo, matchScreen,
@@ -11,16 +13,6 @@ const chan = new BroadcastChannel('cube-engine');
 const SHELL = !!(window.cubeShell && window.cubeShell.isShell);
 let shellInfo = null;
 const $ = (id) => document.getElementById(id);
-const h = (tag, attrs = {}, ...kids) => {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (k === 'class') el.className = v;
-    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-    else if (v !== false && v !== null && v !== undefined) el.setAttribute(k, v === true ? '' : v);
-  }
-  for (const c of kids.flat()) if (c !== null && c !== undefined && c !== false) el.append(c.nodeType ? c : document.createTextNode(String(c)));
-  return el;
-};
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const fmt = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
@@ -211,7 +203,7 @@ async function openOutput() {
   if ($('page-setup').style.display !== 'none') renderSetup();
 }
 // the canvas is gone: say so straight away, so the status and the preview do not wait to notice
-function canvasGone() { lastSeen = 0; chan.postMessage({ t: 'canvasBye' }); renderHeader(); }
+function canvasGone() { lastSeen = 0; perfLog.closed(); perfView.refresh(); chan.postMessage({ t: 'canvasBye' }); renderHeader(); }
 function closeOutputs() { window.cubeShell.closeCanvas(); canvasGone(); }
 
 // ------------------------------------------------------------ library
@@ -1681,11 +1673,6 @@ function renderSetup() {
   sec.append(h('p', { class: 'hint' }, `Drawn at ${Math.round(P.wall * 100)}% of full resolution. `
     + `${P.shadow ? 'Shadows on' : 'Shadows off'}, smoothing ${P.aa ? 'on' : 'off'}. The canvas window reopens to apply changes.`
     + (status && status.render ? ` The main window is drawing ${status.render[0]}×${status.render[1]} at ${status.fps} fps.` : '')));
-  // which graphics card is drawing the canvas, once it is open
-  if (status && status.gpu) {
-    sec.append(h('div', { class: 'row' }, h('label', {}, 'Drawn by'), h('span', {}, status.gpu)));
-    if (softwareRenderer(status.gpu)) sec.append(h('p', { class: 'hint warn' }, 'The canvas is being drawn without the graphics card, which is very slow. Update the graphics driver, and in Windows Settings > System > Display > Graphics set Engine³ to High performance.'));
-  }
   sec.append(h('div', { class: 'row' }, h('label', {}, 'YouTube quality'),
     h('select', { onchange: (e) => { cfg.ytQuality = e.target.value; pushCfg(); } },
       [['hd1080', 'Up to 1080p'], ['hd1440', 'Up to 1440p'], ['hd2160', 'Up to 4K (recommended)'], ['highres', 'Up to 8K (needs a strong PC)']].map(([k, t]) => h('option', { value: k, selected: (cfg.ytQuality || 'hd2160') === k }, t)))),
@@ -1706,9 +1693,6 @@ function renderSetup() {
   box.append(h('section', {}, h('h3', {}, 'Screen orientation'),
     h('p', { class: 'hint' }, 'Turn on the test pattern. If a screen is upside down or mirrored, fix it here.'),
     h('button', { class: 'testbtn', onclick: toggleTest }, status && status.test ? 'Hide test pattern' : 'Show test pattern'), orient));
-  box.append(h('section', {}, h('h3', {}, 'Canvas window'),
-    seg('Performance stats', [['off', 'Hidden'], ['on', 'Shown']], cfg.showStats ? 'on' : 'off', (v) => { cfg.showStats = v === 'on'; pushModes(); renderSetup(); }),
-    h('p', { class: 'hint' }, 'Shows the frame rate in the corner of the main screen, with how each video and game is keeping up. Useful when something stutters.')));
   // updates last, at the bottom of Settings
   box.append(h('section', {}, h('h3', {}, 'Cues'),
     seg('Cues panel', [['off', 'Hidden'], ['on', 'Shown']], cfg.showCues ? 'on' : 'off', (v) => { cfg.showCues = v === 'on'; saveConfig(); applyCuesShown(); renderSetup(); pushLayers(); renderCues(); }),
@@ -2725,7 +2709,6 @@ function setMouseMode(m) {
   pushModes(); renderHeader();
 }
 // true when the canvas is drawn in software instead of on a graphics card
-const softwareRenderer = (name) => /swiftshader|llvmpipe|software|basic render/i.test(name || '');
 function renderHeader() {
   document.querySelectorAll('#lookmode button').forEach((b) => b.classList.toggle('on', b.dataset.l === (cfg.lookMode === 'drag' ? 'drag' : 'capture')));
   document.querySelectorAll('#mousemode button').forEach((b) => b.classList.toggle('on', b.dataset.m === (cfg.canvasMouse === 'arrange' ? 'arrange' : 'interact')));
@@ -2733,19 +2716,30 @@ function renderHeader() {
   const pill = $('outstatus');
   if (!ok) { pill.className = 'pill off'; pill.textContent = 'Canvas closed'; }
   else { pill.className = 'pill ok'; pill.textContent = status.hidden || shellHidden ? 'Canvas hidden. Open canvas shows it' : (status.windows > 1 ? `Canvas open in ${status.windows} windows, ${status.fps} fps` : `Canvas window open, ${status.outRes[0]}×${status.outRes[1]}, ${status.fps} fps`); }
-  if (ok && softwareRenderer(status.gpu)) { pill.className = 'pill warn'; pill.textContent += '. Not using the graphics card, see Settings'; }
+  if (ok && softwareDrawn(status.gpu)) { pill.className = 'pill warn'; pill.textContent += '. Not using the graphics card, see Performance'; }
   // one button: Open canvas when it is closed or hidden, Close canvas when it is showing
   $('openout').hidden = ok && !(status.hidden || shellHidden);
   $('closeout').hidden = !ok;
 }
+// The Performance tab: a rolling log of how the canvas window is keeping up (perfview.js)
+const perfLog = createPerformanceLog();
+const perfView = createPerformanceView(perfLog, {
+  status: () => (outputOpen() ? status : null),
+  shell: window.cubeShell || null,
+  versions: () => ({ engine: upd && upd.engine, app: upd && upd.shell }),
+  statsShown: () => !!cfg.showStats,
+  setStatsShown: (on) => { cfg.showStats = on; pushModes(); },
+});
+if (window.cubeShell && window.cubeShell.onGraphicsRestarted) window.cubeShell.onGraphicsRestarted((r) => { perfLog.note(`The graphics process stopped and was restarted (${r.reason})`, true); perfView.refresh(); });
 function showTab(name) {
   $('app').dataset.tab = name;
   // the node editor belongs to a visual layer: its tab only shows while a visual layer is selected
-  for (const t of ['canvas', 'nodes', 'content', 'setup', 'help']) $('tab-' + t).classList.toggle('on', t === name);
-  for (const t of ['canvas', 'content', 'setup', 'nodes', 'help']) $('page-' + t).style.display = t === name ? (t === 'setup' || t === 'help' ? '' : 'flex') : 'none';
+  for (const t of ['canvas', 'nodes', 'content', 'setup', 'perf', 'help']) $('tab-' + t).classList.toggle('on', t === name);
+  for (const t of ['canvas', 'content', 'setup', 'nodes', 'perf', 'help']) $('page-' + t).style.display = t === name ? (t === 'setup' || t === 'perf' || t === 'help' ? '' : 'flex') : 'none';
   if (name === 'help') renderHelp();
   if (name === 'nodes') openNodes(); else closeNodes();
   if (name === 'setup') renderSetup();
+  if (name === 'perf') perfView.mount($('perf'));
   if (name === 'content') renderBrowser();
   if (name === 'canvas') drawPreview();
 }
@@ -2790,10 +2784,11 @@ chan.onmessage = (e) => {
     if ($('page-setup').style.display !== 'none') renderSetup();
     return;
   }
-  if (m.t === 'canvasBye') { lastSeen = 0; return; }
+  if (m.t === 'canvasBye') { lastSeen = 0; perfLog.closed(); perfView.refresh(); return; }
   if (m.t === 'layerAction') { layerAction(m.id, m.action); return; }
   if (m.t === 'status') {
     status = m; lastSeen = Date.now();
+    if (perfLog.add(m)) perfView.refresh();
     for (const l of layers) {
       const s2 = m.layers && m.layers[l.id];
       if (l.type === 'youtube' && l.autoName && s2 && s2.title && !s2.ad && l.name !== s2.title) { l.name = s2.title; l.autoName = false; pushLayers(); saveLink('https://www.youtube.com/watch?v=' + l.yt, s2.title, true); }
@@ -3052,6 +3047,7 @@ $('tab-canvas').addEventListener('click', () => showTab('canvas'));
 $('tab-nodes').addEventListener('click', () => { const l = selLayer(); if (l && l.type === 'visual') editInNodes(l); });
 $('tab-help').addEventListener('click', () => showTab('help'));
 $('tab-setup').addEventListener('click', () => showTab('setup'));
+$('tab-perf').addEventListener('click', () => showTab('perf'));
 $('tab-content').addEventListener('click', () => showTab('content'));
 $('clear').addEventListener('click', async () => { if (!layers.length || await ask('Remove every layer from the canvas?', { ok: 'Clear canvas' })) { layers = []; sel = null; sessionName = ''; pushLayers(); } });
 $('sessions').addEventListener('change', (e) => openSession(e.target.value));

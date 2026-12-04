@@ -2,20 +2,10 @@
 // to input (left). Each family has its own colour: TOPs (pictures), CHOPs (numbers), SOPs (3D shapes), MATs and COMPs.
 // Dragging a CHOP's output onto another operator drives one of its settings, like exporting in TouchDesigner.
 // Drag empty space to pan, scroll to zoom, Tab or right-click for the operator menu.
+import { h } from './dom.js';
 import { OPS, OP_CATS, FAMS, PORT, nodeName, freshName, defaultsOf, insOf } from './ops.js';
 import { EXAMPLES } from './examples.js';
 
-const h = (tag, attrs = {}, ...kids) => {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (k === 'class') el.className = v;
-    else if (k === 'style') el.style.cssText = v;
-    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-    else if (v !== false && v !== null && v !== undefined) el.setAttribute(k, v === true ? '' : v);
-  }
-  for (const c of kids.flat()) if (c !== null && c !== undefined && c !== false) el.append(c.nodeType ? c : document.createTextNode(String(c)));
-  return el;
-};
 const NW = 176, TH = 88, HEAD = 30;   // box width, picture height and title height, in editor units
 const FAMC = Object.fromEntries(FAMS.map(([f, , c]) => [f, c]));
 const bodyH = (op) => Math.max(TH, op.ins.length * 18 + 8);

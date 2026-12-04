@@ -1,0 +1,216 @@
+// The Performance tab of the control panel: a rolling log of how the canvas window is keeping up.
+// The canvas window measures itself once a second (perfsample.js) and sends the sample with its status.
+// This file keeps the last few minutes of samples, notes what changed along the way, and shows it all.
+import { h } from './dom.js';
+
+const LOG_LIMIT = 900;          // rows kept: about fifteen minutes
+const ROWS_SHOWN = 150;         // rows in the table, newest first
+const GRAPH_SECONDS = 120;
+const SMOOTH_FRAMES = 30;       // fewer offered frames a second than this looks jerky
+const LONG_WAIT_MS = 100;
+const SLOW_CARD_MS = 33;        // more card time than this per frame cannot reach 30 frames a second
+const SLOW_PROCESSOR_MS = 33;
+const CARD_MAKERS = { 0x10de: 'NVIDIA', 0x8086: 'Intel', 0x1002: 'AMD', 0x1414: 'Microsoft software drawing' };
+const QUALITY_NAMES = { best: 'Best quality', balanced: 'Balanced', fastest: 'Fastest' };
+
+export const softwareDrawn = (name) => /swiftshader|llvmpipe|software|basic render/i.test(name || '');
+const clock = (at) => new Date(at).toLocaleTimeString('en-GB');
+const ms = (x) => (x === null || x === undefined ? 'not measured' : `${x} ms`);
+
+export function isSlow(sample) {
+  return sample.offered < SMOOTH_FRAMES || sample.longestWait > LONG_WAIT_MS || (sample.card !== null && sample.card > SLOW_CARD_MS) || sample.videoDrops > 5;
+}
+
+// ---- the log itself
+export function createPerformanceLog() {
+  const rows = [];   // oldest first: { kind: 'sample', ...sample } or { kind: 'note', at, text, warn }
+  let last = null, lastSize = '', open = false;
+  const push = (row) => { rows.push(row); if (rows.length > LOG_LIMIT) rows.splice(0, rows.length - LOG_LIMIT); };
+  const note = (text, warn = false) => push({ kind: 'note', at: Date.now(), text, warn });
+  return {
+    rows,
+    note,
+    clear() { rows.length = 0; },
+    latest: () => (open ? last : null),
+    // takes the canvas window's status and adds its sample if it is a new one. Returns true when a row was added.
+    add(status) {
+      const sample = status && status.stats;
+      if (!sample || (last && sample.n === last.n && sample.at === last.at)) return false;   // no new sample yet
+      const size = (status.render || []).join('×');
+      const restarted = !open || sample.n < last.n;
+      if (restarted || size !== lastSize) note(`${restarted ? 'Canvas opened' : 'Canvas size changed'}: drawing ${size} pixels, ${QUALITY_NAMES[status.perf] || status.perf} quality`);
+      if (restarted || sample.showing !== last.showing) note(`Showing ${sample.showing}`);
+      if (last && !restarted && sample.lost > last.lost) note('The graphics card dropped the canvas and it had to start again', true);
+      lastSize = size;
+      last = sample;
+      open = true;
+      push({ kind: 'sample', ...sample, at: Date.now() });   // timed by this window's clock, like the notes
+      return true;
+    },
+    closed() { if (open) { note('Canvas closed'); open = false; } },
+  };
+}
+
+// ---- reading the numbers: one plain sentence on what is holding things up
+function verdict(sample, status) {
+  if (!sample) return { text: 'Open the canvas to start measuring.', warn: false };
+  if (softwareDrawn(status && status.gpu)) return { text: 'The canvas is being drawn without the graphics card, which is very slow. Update the graphics driver, and in Windows Settings > System > Display > Graphics set Engine³ to High performance.', warn: true };
+  if (sample.card !== null && sample.card > SLOW_CARD_MS) return { text: `The graphics card takes ${sample.card} ms to draw each frame, so it cannot reach ${SMOOTH_FRAMES} frames a second. There is too much to draw. Try Fastest quality, or one window per display.`, warn: true };
+  if (sample.processor > SLOW_PROCESSOR_MS) return { text: `The processor takes ${sample.processor} ms to prepare each frame, which holds the canvas up.`, warn: true };
+  if (sample.offered < SMOOTH_FRAMES) return { text: `The canvas window is only being offered ${sample.offered} frames a second, and the drawing itself is quick. Something outside the drawing is holding the window up.`, warn: true };
+  if (sample.videoDrops > 5) return { text: `The canvas is keeping up, but video is dropping frames (${sample.videoDrops} in the last second). The video is too heavy to decode smoothly.`, warn: true };
+  if (sample.drawn === 0) return { text: 'Nothing on the canvas is moving, so nothing is being redrawn. The window is ready for a new frame whenever one is needed.', warn: false };
+  return { text: 'The canvas is keeping up.', warn: false };
+}
+
+// ---- the graph: frames drawn each second as bars, with a line for the frames the screen offered
+function drawGraph(canvas, samples) {
+  const dpr = devicePixelRatio, width = canvas.clientWidth, height = canvas.clientHeight;
+  if (!width) return;
+  canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr);
+  const g = canvas.getContext('2d'), css = getComputedStyle(canvas);
+  const colour = (name, fallback) => css.getPropertyValue(name).trim() || fallback;
+  g.scale(dpr, dpr);
+  g.clearRect(0, 0, width, height);
+  const shown = samples.slice(-GRAPH_SECONDS), top = Math.max(60, ...shown.map((s) => s.offered)) * 1.1;
+  const slot = width / GRAPH_SECONDS, y = (frames) => height - (frames / top) * (height - 4);
+  g.strokeStyle = colour('--line', '#232323'); g.lineWidth = 1; g.fillStyle = colour('--faint', '#737a84'); g.font = '10px Segoe UI, sans-serif';
+  for (const frames of [30, 60]) { g.beginPath(); g.moveTo(0, Math.round(y(frames)) + 0.5); g.lineTo(width, Math.round(y(frames)) + 0.5); g.stroke(); g.fillText(String(frames), 4, y(frames) - 3); }
+  const startAt = GRAPH_SECONDS - shown.length;
+  shown.forEach((s, i) => {
+    g.fillStyle = isSlow(s) ? '#d8a73a' : colour('--fill', '#34383e');
+    g.fillRect((startAt + i) * slot, y(s.drawn), Math.max(1, slot - 1), height - y(s.drawn));
+  });
+  g.strokeStyle = colour('--text', '#e4e6ea'); g.beginPath();
+  shown.forEach((s, i) => { const x = (startAt + i + 0.5) * slot; if (i) g.lineTo(x, y(s.offered)); else g.moveTo(x, y(s.offered)); });
+  g.stroke();
+}
+
+// ---- what the app knows about the graphics card and the displays
+function cardLines(graphics) {
+  if (!graphics) return [];
+  const on = (state) => (/^enabled/.test(state || '') ? 'on the graphics card' : 'on the processor');
+  const lines = [];
+  if (graphics.cards.length) lines.push(['Cards in this PC', graphics.cards.map((c) => `${CARD_MAKERS[c.vendorId] || 'Unknown maker'}${c.active ? ' (in use)' : ''}`).join(', ')]);
+  lines.push(['Canvas drawing', on(graphics.features.webgl2)], ['Window drawing', on(graphics.features.gpu_compositing)], ['Video decoding', on(graphics.features.video_decode)]);
+  graphics.displays.forEach((d, i) => lines.push([`Display ${i + 1}`, `${d.width}×${d.height}, ${Math.round(d.scale * 100)}% scaling${d.refresh ? `, ${d.refresh} Hz` : ''}`]));
+  lines.push(['Graphics restarts', graphics.restarts.length ? `${graphics.restarts.length}, last at ${clock(graphics.restarts[graphics.restarts.length - 1].at)}` : 'none']);
+  return lines;
+}
+
+const COLUMNS = [
+  ['Time', (s) => clock(s.at)],
+  ['Drawn', (s) => s.drawn],
+  ['Offered', (s) => s.offered],
+  ['Longest wait', (s) => `${s.longestWait} ms`],
+  ['Card', (s) => ms(s.card)],
+  ['Processor', (s) => `${s.processor} ms`],
+  ['Video dropped', (s) => (s.videoFrames ? `${s.videoDrops} of ${s.videoFrames}` : '')],
+];
+
+// The whole log as text, to paste into a message.
+function reportText(log, status, graphics, versions) {
+  const lines = [`Engine³ performance report, ${new Date().toLocaleString('en-GB')}`, `Engine ${versions.engine || '?'}, app ${versions.app || 'not the desktop app'}`];
+  if (status) lines.push(`Drawn by: ${status.gpu}`, `Canvas: ${(status.render || []).join('×')} drawn into a ${(status.outRes || []).join('×')} window, ${status.windows} window(s), ${QUALITY_NAMES[status.perf] || status.perf} quality`);
+  for (const [label, value] of cardLines(graphics)) lines.push(`${label}: ${value}`);
+  lines.push('', COLUMNS.map(([name]) => name).join(' | '));
+  for (const row of log.rows) lines.push(row.kind === 'note' ? `${clock(row.at)} | ${row.warn ? '! ' : ''}${row.text}` : COLUMNS.map(([, value]) => value(row)).join(' | ') + (row.surround ? ` | surround ${row.surround}` : ''));
+  return lines.join('\n');
+}
+
+// ---- the tab
+// host gives: status() the canvas window's latest status or null, shell the desktop app's bridge or null,
+// versions { engine, app }, statsShown() and setStatsShown(on) for the readout on the canvas itself.
+export function createPerformanceView(log, host) {
+  let root = null, graphics = null, parts = null;
+
+  async function loadGraphics() {
+    if (!host.shell || !host.shell.graphics) return;
+    try { graphics = await host.shell.graphics(); } catch (e) { graphics = null; }
+    refresh();
+  }
+  async function copyReport(button) {
+    const text = reportText(log, host.status(), graphics, host.versions());
+    try { await navigator.clipboard.writeText(text); button.textContent = 'Copied'; } catch (e) { button.textContent = 'Could not copy'; }
+    setTimeout(() => { button.textContent = 'Copy report'; }, 2000);
+  }
+
+  function build() {
+    const cell = (label) => { const value = h('b', {}, ''); return { el: h('div', { class: 'perfcell' }, h('span', {}, label), value), value }; };
+    const cells = { drawn: cell('Frames drawn a second'), offered: cell('Frames offered a second'), wait: cell('Longest wait'), card: cell('Graphics card, each frame'), processor: cell('Processor, each frame'), video: cell('Video frames dropped') };
+    parts = {
+      cells,
+      verdict: h('p', { class: 'perfsay' }),
+      graph: h('canvas', { class: 'perfgraph' }),
+      facts: h('div', {}),
+      body: h('tbody', {}),
+      stats: h('div', {}),
+    };
+    const copy = h('button', { onclick: () => copyReport(copy) }, 'Copy report');
+    root.replaceChildren(
+      h('section', {}, h('h3', {}, 'Now'), h('div', { class: 'perfnow' }, Object.values(cells).map((c) => c.el)), parts.verdict),
+      h('section', {}, h('h3', {}, 'Last two minutes'), parts.graph,
+        h('p', { class: 'hint' }, 'Bars are the frames drawn each second. The line is the frames the screen offered. A second that was slow is drawn in amber.')),
+      h('section', {}, h('h3', {}, 'Log', h('span', { class: 'perftools' }, copy, h('button', { onclick: () => { log.clear(); refresh(); } }, 'Clear'))),
+        h('table', { class: 'perflog' }, h('thead', {}, h('tr', {}, COLUMNS.map(([name]) => h('th', {}, name)))), parts.body)),
+      h('section', {}, h('h3', {}, 'Graphics'), parts.facts),
+      h('section', {}, h('h3', {}, 'On the canvas'), parts.stats),
+    );
+  }
+
+  function fillNow(sample, status) {
+    const { cells } = parts;
+    cells.drawn.value.textContent = sample ? sample.drawn : '';
+    cells.offered.value.textContent = sample ? sample.offered : '';
+    cells.wait.value.textContent = sample ? `${sample.longestWait} ms` : '';
+    cells.card.value.textContent = sample ? ms(sample.card) : '';
+    cells.processor.value.textContent = sample ? `${sample.processor} ms` : '';
+    cells.video.value.textContent = sample ? (sample.videoFrames ? `${sample.videoDrops} of ${sample.videoFrames}` : 'no video') : '';
+    cells.offered.el.classList.toggle('warn', !!sample && sample.offered < SMOOTH_FRAMES);
+    cells.wait.el.classList.toggle('warn', !!sample && sample.longestWait > LONG_WAIT_MS);
+    cells.card.el.classList.toggle('warn', !!sample && sample.card !== null && sample.card > SLOW_CARD_MS);
+    const said = verdict(sample, status);
+    parts.verdict.textContent = said.text;
+    parts.verdict.classList.toggle('warn', said.warn);
+  }
+  function fillFacts(status) {
+    const lines = [];
+    if (status) lines.push(['Drawn by', status.gpu], ['Canvas', `${(status.render || []).join('×')} pixels drawn, ${QUALITY_NAMES[status.perf] || status.perf} quality`]);
+    lines.push(...cardLines(graphics));
+    if (!lines.length) lines.push(['Canvas', 'closed']);
+    parts.facts.replaceChildren(...lines.map(([label, value]) => h('div', { class: 'row' }, h('label', {}, label), h('span', {}, value))));
+  }
+  function fillLog() {
+    const newest = log.rows.slice(-ROWS_SHOWN).reverse();
+    parts.body.replaceChildren(...newest.map((row) => (row.kind === 'note'
+      ? h('tr', { class: 'note' + (row.warn ? ' warn' : '') }, h('td', {}, clock(row.at)), h('td', { colspan: COLUMNS.length - 1 }, row.text))
+      : h('tr', { class: isSlow(row) ? 'warn' : '' }, COLUMNS.map(([, value]) => h('td', {}, value(row)))))));
+  }
+  function fillStats() {
+    const shown = host.statsShown();
+    parts.stats.replaceChildren(
+      h('div', { class: 'row' }, h('label', {}, 'Readout'),
+        h('div', { class: 'seg' }, [[false, 'Hidden'], [true, 'Shown']].map(([on, text]) => h('button', { class: on === shown ? 'on' : '', onclick: () => { host.setStatsShown(on); fillStats(); } }, text)))),
+      h('p', { class: 'hint' }, 'Shows the frame rate in the corner of the main screen, with how each video and game is keeping up.'));
+  }
+
+  function refresh() {
+    if (!root || !root.isConnected || root.offsetParent === null) return;
+    const status = host.status(), sample = status ? log.latest() : null;
+    fillNow(sample, status);
+    drawGraph(parts.graph, log.rows.filter((row) => row.kind === 'sample'));
+    fillFacts(status);
+    fillLog();
+  }
+
+  return {
+    // puts the tab's contents into el. Call again whenever the tab is opened.
+    mount(el) {
+      if (root !== el) { root = el; build(); }
+      fillStats();
+      refresh();
+      loadGraphics();
+    },
+    refresh,
+  };
+}

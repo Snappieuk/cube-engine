@@ -22,6 +22,8 @@ if (own) contextBridge.exposeInMainWorld('cubeShell', {
   showItem: (rel) => ipcRenderer.invoke('shell:showItem', rel),
   sources: () => ipcRenderer.invoke('shell:sources'),
   restart: () => ipcRenderer.invoke('shell:restart'),
+  graphics: () => ipcRenderer.invoke('shell:graphics'),
+  onGraphicsRestarted: (cb) => ipcRenderer.on('shell:graphics-restarted', (_e, r) => cb(r)),
   onDisplaysChanged: (cb) => ipcRenderer.on('shell:displays-changed', () => cb()),
   // web page layers
   webCreate: (o) => ipcRenderer.invoke('web:create', o),

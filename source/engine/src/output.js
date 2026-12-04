@@ -4,6 +4,7 @@
 // role=preview     : the preview inside the control panel. While the canvas window is open it shows a capture of that
 //                    window, so the preview is exactly what the screens show. While it is closed it plays everything itself.
 import * as THREE from 'three';
+import { createPerfSampler } from './perfsample.js';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { createVisual, setVisualMouse } from './visual.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -52,6 +53,10 @@ const GPU_NAME = (() => {
   const gl = renderer.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info');
   return String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
 })();
+// how the canvas is keeping up, measured once a second for the Performance tab (the preview is not measured)
+const perfSampler = PREVIEW ? null : createPerfSampler(renderer.getContext());
+let perfSample = null, surroundDrawn = false, contextLosses = 0, videoFramesSeen = 0, videoDropsSeen = 0;
+renderer.domElement.addEventListener('webglcontextlost', () => { contextLosses++; });
 renderer.setClearColor(0x000000, 1);
 renderer.autoClear = false;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -2033,7 +2038,7 @@ if (MASTER) {
   }, { passive: true });
 }
 
-// Settings > Performance stats: how fast it draws, and for each video how YouTube or the file is keeping up
+// Performance > Readout: how fast it draws, and for each video how YouTube or the file is keeping up
 let statsT = null;
 function setStats(on) {
   let el = document.getElementById('stats');
@@ -2289,7 +2294,7 @@ function postStatus() {
     t: 'status', role: ROLE, layers, test: testOn, windows: +Q.get('windows') || 1,
     outRes: [Math.round(innerWidth * devicePixelRatio), Math.round(innerHeight * devicePixelRatio)],
     hidden: document.visibilityState === 'hidden',
-    render: renderer.getSize(new THREE.Vector2()).toArray(), fps: Math.round(fpsNow), perf: cfg.perf, gpu: GPU_NAME,
+    render: renderer.getSize(new THREE.Vector2()).toArray(), fps: Math.round(fpsNow), perf: cfg.perf, gpu: GPU_NAME, stats: perfSample,
     gamepad: !!([...(navigator.getGamepads ? navigator.getGamepads() : [])].find((p) => p && p.connected)),
   });
 }
@@ -2718,6 +2723,7 @@ function cubeSize() {
 function updateCube(frameNo) {
   if (cubeFrame === frameNo) return;
   cubeFrame = frameNo;
+  surroundDrawn = true;
   const size = cubeSize();
   if (cubeRT.width !== size) cubeRT.setSize(size, size);
   const sc = renderer.getScissorTest(), vp = renderer.getViewport(new THREE.Vector4()), scs = renderer.getScissor(new THREE.Vector4());
@@ -2743,6 +2749,7 @@ function frame(now) {
   // the app can move the window after it opens (or after the displays change) without resizing it: place the surfaces again
   if (ROLE === 'span' && layoutAt && (window.screenX !== layoutAt[0] || window.screenY !== layoutAt[1])) resize();
   requestAnimationFrame(frame);
+  if (perfSampler) perfSampler.tick(now);
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
 
   // ---- what is showing
@@ -2799,6 +2806,7 @@ function frame(now) {
 
   if ((cubeShowing && !mirroring) || (!animating && !dirty)) { tick(dt); return; }
   dirty = false; videoFresh = false; lastVideoDraw = now; lastPvDraw = now;
+  if (perfSampler) perfSampler.drawStart();
 
   // ---- prepare the 3D scene
   applyNav();
@@ -2914,6 +2922,7 @@ function frame(now) {
     if (fade < 0.999) { dimMat.opacity = 1 - fade; dimQuad.render(renderer); }   // dip to black for cue changes
   });
   renderer.setScissorTest(false);
+  if (perfSampler) perfSampler.drawEnd();
   fpsN++; fpsFrame++;
   tick(dt);
 }
@@ -2946,8 +2955,43 @@ function takeSync(m) {
   }
   dirty = true;
 }
+// What is on the canvas, in a few words, for the performance log: "video 3840×2160, 2 × visual 2048×1024".
+function showingSummary() {
+  const counts = new Map();
+  for (const d of defs) {
+    const r = rt.get(d.id);
+    if (!r || !r.loaded || d.visible === false) continue;
+    let what = d.type;
+    if (r.video) what = `${r.kind === 'pano' ? '360 video' : 'video'} ${r.video.videoWidth}×${r.video.videoHeight}`;
+    else if (r.vis) what = `visual ${visualSize(d).map(Math.round).join('×')}`;
+    else if (r.kind === 'model') what = '3D model';
+    else if (r.kind === 'pano') what = '360 picture';
+    counts.set(what, (counts.get(what) || 0) + 1);
+  }
+  return [...counts].map(([what, n]) => (n > 1 ? `${n} × ${what}` : what)).join(', ') || 'nothing';
+}
+// Video frames the player had to skip since the last sample, across every playing video.
+function videoDropsSinceLast() {
+  let frames = 0, drops = 0;
+  for (const r of rt.values()) {
+    const q = r.video && r.video.getVideoPlaybackQuality ? r.video.getVideoPlaybackQuality() : null;
+    if (q) { frames += q.totalVideoFrames; drops += q.droppedVideoFrames; }
+  }
+  const since = { frames: Math.max(0, frames - videoFramesSeen), drops: Math.max(0, drops - videoDropsSeen) };
+  videoFramesSeen = frames; videoDropsSeen = drops;
+  return since;
+}
+function takePerfSample() {
+  const sample = perfSampler && perfSampler.take(performance.now());
+  if (!sample) return;
+  const video = videoDropsSinceLast();
+  perfSample = { ...sample, showing: showingSummary(), surround: surroundDrawn ? cubeSizeVal : 0, lost: contextLosses,
+    videoFrames: video.frames, videoDrops: video.drops, memory: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null };
+  surroundDrawn = false;
+}
 function tick(dt) {
   sendSync(dt);
+  takePerfSample();
   fpsAcc += dt;
   if (fpsAcc >= 1) { fpsNow = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
   statusAcc += dt;
