@@ -79,3 +79,85 @@ export const GET_IT = {
   ],
   after: 'After that the app updates itself.',
 };
+
+export const NUMBERS = [
+  // [number, what it counts]. The first two are filled in from the app's own lists when the site is built.
+  ['kinds', 'kinds of content'],
+  ['visuals', 'sample visuals'],
+  ['5', 'surfaces in the cube'],
+  ['30', 'days to get deleted content back'],
+];
+
+export const FEATURES = {
+  heading: 'What it does',
+  lead: 'The main things Engine³ does, in no particular order.',
+  // [name, description]
+  features: [
+    ['One canvas for the whole room', 'The walls, floor and ceiling are one surface. A picture can run over a corner onto the next one.'],
+    [
+      '360 from where you stand',
+      '360 pictures, videos and visuals are drawn for a viewer standing in the room, so they look right on every surface.',
+    ],
+    ['Undo on every tab', 'Ctrl+Z works on the canvas, in the library, in the node editor and in Settings.'],
+    ['Session history', 'Every save keeps the version before it. Any earlier version can be opened again.'],
+    ['Cue lists', 'Split a session into steps with a fade or a cut between them. Steps can move on by themselves after a set time.'],
+    ['Room check', 'A test pattern on every screen and a question about each one. Wrong rotation and mirroring get fixed as you answer.'],
+    ['Network remote', 'Step through a show, open sessions and place layers from a phone or tablet on the same network.'],
+    ['Screen capture', 'Put any window or display of the PC on the screens, live.'],
+    ['Game warp', "Wraps the view of a game round the room, matched to the game's field of view."],
+    ['Slides without PowerPoint', 'PDFs and PowerPoint decks play one slide at a time. A PC without PowerPoint draws the deck itself.'],
+    ['Only the displays you pick', "Displays that touch share one canvas window. A display that isn't part of the room is left alone."],
+    ['Recently deleted', 'Deleted content waits 30 days before it is removed, and can be put back.'],
+    ['Plain error messages', 'Shader errors say what is wrong in plain words, with a button that jumps to the line.'],
+    ['Frame rate warnings', 'If the canvas is running slowly, the app asks before adding another heavy layer.'],
+    ['Updates itself', 'New versions download in the background and are checked against a SHA-256 hash before they are used.'],
+  ],
+};
+
+export const NODES = {
+  heading: 'The node editor',
+  paragraphs: [
+    'Visuals are built from boxes joined by wires. There are boxes for noise, shapes, 3D objects, warps, colour, time, sound level and the mouse.',
+    'Each box shows a small preview of what it does, and the finished visual plays beside the network as it will on the screens.',
+    "Code boxes take GLSL for anything the other boxes don't cover.",
+  ],
+};
+
+export const SHOWS = {
+  heading: 'Sessions and cue lists',
+  paragraphs: [
+    'A session is everything on the canvas, saved under a name.',
+    'A cue list splits a session into steps. Move through them with the arrow keys, the control panel or the remote.',
+  ],
+  // the example cue list: [what the step shows, how many layers]
+  cues: [
+    ['Welcome title over the aurora', '2 layers'],
+    ['Slides for the talk', '1 layer'],
+    ['Ocean at dusk on every surface', '1 layer'],
+    ['Live camera on the back wall', '2 layers'],
+    ['Test pattern', '1 layer'],
+  ],
+};
+
+export const SETUP = {
+  heading: 'Setting up',
+  lead: 'From a fresh install to content on the screens. The same steps are in the Help tab of the app.',
+};
+
+export const SPECS = {
+  heading: 'Details',
+  // [label, value]
+  rows: [
+    ['System', 'Windows 10 or 11, 64-bit'],
+    ['Rooms', 'Cube, cube with one wall, curved wall, multi-monitor, or one you draw yourself'],
+    ['Pictures and video', 'Flat or 360. JPG, PNG, MP4 and WebM'],
+    ['Slides', 'PDF and PowerPoint'],
+    ['3D models', 'glTF, OBJ and FBX'],
+    ['Web', 'Any web page, and YouTube including 360 videos'],
+    ['Live sources', 'Webcams, capture cards, windows and whole displays'],
+    ['Visuals', 'Node editor with GLSL code boxes'],
+    ['Control', 'Control panel, keyboard, and a remote for phones and tablets'],
+    ['Updates', 'Automatic, with each one checked against its hash'],
+    ['Source', 'On GitHub'],
+  ],
+};

@@ -42,15 +42,17 @@ h3 {
 }
 h2 {
   font-size: var(--size-heading);
-  letter-spacing: -0.01em;
+  font-weight: var(--weight-light);
+  letter-spacing: 0;
 }
 h3 {
-  font: 600 var(--size-label) var(--font-mono);
+  font: var(--weight-label) var(--size-label) var(--font-mono);
   letter-spacing: 0.18em;
   text-transform: uppercase;
 }
 p {
   margin: 0 0 var(--space-2);
+  font-weight: var(--weight-light);
   color: var(--colour-text-dim);
 }
 code,
@@ -64,7 +66,7 @@ kbd {
   font-family: var(--font-mono);
 }
 .label {
-  font: 600 var(--size-label) var(--font-mono);
+  font: var(--weight-label) var(--size-label) var(--font-mono);
   letter-spacing: 0.2em;
   text-transform: uppercase;
   color: var(--colour-text-faint);
@@ -107,8 +109,8 @@ kbd {
   gap: 10px;
   margin-right: auto;
   text-decoration: none;
-  font: 700 14px var(--font-mono);
-  letter-spacing: 0.26em;
+  font: 400 14px var(--font-mono);
+  letter-spacing: 0.3em;
 }
 .brand sup {
   font-size: 9px;
@@ -122,18 +124,18 @@ kbd {
 .site-tab {
   height: 38px;
   padding: 9px 16px 8px;
-  font: 600 var(--size-label) var(--font-mono);
+  font: var(--weight-label) var(--size-label) var(--font-mono);
   letter-spacing: 0.18em;
   text-transform: uppercase;
   text-decoration: none;
   color: var(--colour-text-dim);
-  background: var(--colour-raised);
-  border: 1px solid var(--colour-line-strong);
+  background: transparent;
+  border: var(--hairline) solid var(--colour-line-strong);
   border-bottom: 0;
 }
 .site-tab:hover {
-  background: var(--colour-hover);
   color: var(--colour-text);
+  border-color: var(--colour-text-faint);
 }
 .site-tab[aria-current='page'] {
   position: relative;
@@ -141,39 +143,45 @@ kbd {
   padding-top: 8px;
   color: var(--colour-text);
   background: var(--colour-page);
-  border-top: 2px solid var(--colour-accent);
+  border-top: var(--hairline) solid var(--colour-accent);
+  padding-top: 9px;
 }
 .menu-button {
   display: none;
 }
 
-/* buttons */
+/* buttons are outlines that fill in when pointed at or switched on */
 .button {
   display: inline-flex;
   align-items: center;
   gap: 10px;
   height: 44px;
   padding: 0 18px;
-  font: 600 12px var(--font-mono);
+  font: var(--weight-label) 12px var(--font-mono);
   letter-spacing: 0.16em;
   text-transform: uppercase;
   text-decoration: none;
-  color: var(--colour-text);
-  background: var(--colour-raised);
-  border: 1px solid var(--colour-line-strong);
+  color: var(--colour-text-dim);
+  background: transparent;
+  border: var(--hairline) solid var(--colour-line-strong);
   border-radius: var(--radius);
   cursor: pointer;
+  transition:
+    background 0.15s,
+    color 0.15s,
+    border-color 0.15s;
 }
 .button:hover {
-  background: var(--colour-hover);
+  color: var(--colour-text);
+  border-color: var(--colour-text);
 }
 .button.primary {
-  color: var(--colour-on-light);
-  background: var(--colour-text);
+  color: var(--colour-text);
   border-color: var(--colour-text);
 }
 .button.primary:hover {
-  background: #fff;
+  color: var(--colour-on-light);
+  background: var(--colour-text);
 }
 .button small {
   font: 11px var(--font-mono);
@@ -182,8 +190,7 @@ kbd {
   opacity: 0.7;
 }
 .button[aria-pressed='true'] {
-  color: var(--colour-on-light);
-  background: var(--colour-accent);
+  color: var(--colour-accent);
   border-color: var(--colour-accent);
 }
 .button-row {
@@ -281,7 +288,7 @@ kbd {
     display: block;
     align-self: center;
     padding: 8px 12px;
-    font: 600 var(--size-label) var(--font-mono);
+    font: var(--weight-label) var(--size-label) var(--font-mono);
     letter-spacing: 0.18em;
     text-transform: uppercase;
     color: var(--colour-text);

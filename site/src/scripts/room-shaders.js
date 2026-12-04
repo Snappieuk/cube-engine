@@ -25,6 +25,7 @@ uniform int uDrawLine;      // 1 while drawing a surface's outline
 uniform vec3 uLineColour;
 
 const float TAU = 6.2831853;
+const float LINE_WIDTH = 0.006; // half the width of a drawn line, in room units
 const vec3 ROOM = vec3(${ROOM.width.toFixed(2)}, ${ROOM.height.toFixed(2)}, ${ROOM.depth.toFixed(2)}); // width, height, depth
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -112,29 +113,29 @@ vec3 mapping(vec3 position) {
   vec3 colour = vec3(0.022);
   bool onFloorOrCeiling = position.y < 0.001 || position.y > ROOM.y - 0.001;
   if (onFloorOrCeiling) {
-    float grid = max(gridLine(position.x * 4.0, 0.025), gridLine(position.z * 4.0, 0.025));
-    colour += vec3(0.11) * grid;
-    for (int i = 0; i < 3; i++) {
-      float lineX = (float(i) - 1.0) * 0.6 + 0.07 * sin(position.z * 6.0 + uTime * 1.4 + float(i));
-      colour += vec3(0.45) * smoothstep(0.012, 0.0, abs(position.x - lineX));
+    float grid = max(gridLine(position.x * 8.0, 0.02), gridLine(position.z * 8.0, 0.02));
+    colour += vec3(0.085) * grid;
+    for (int i = 0; i < 5; i++) {
+      float lineX = (float(i) - 2.0) * 0.36 + 0.07 * sin(position.z * 6.0 + uTime * 1.4 + float(i));
+      colour += vec3(0.5) * smoothstep(LINE_WIDTH, 0.0, abs(position.x - lineX));
     }
     return colour;
   }
   // how far along the wall strip this point is: left wall, then back wall, then right wall
   float along = position.z < 0.001 ? ROOM.z + position.x + ROOM.x * 0.5 : (position.x < 0.0 ? ROOM.z - position.z : ROOM.z + ROOM.x + position.z);
   float stripLength = ROOM.x + 2.0 * ROOM.z;
-  float grid = max(gridLine(along * 4.0, 0.025), gridLine(position.y * 4.0, 0.025));
-  colour += vec3(0.11) * grid;
-  for (int i = 0; i < 5; i++) {
-    float lineY = mod(float(i) * 0.24 + uTime * 0.05, ROOM.y) + 0.04 * sin(along * 5.0 + uTime * 1.3 + float(i) * 1.7);
-    vec3 lineColour = i == 1 || i == 4 ? amber : vec3(0.6);
-    colour += lineColour * smoothstep(0.012, 0.0, abs(position.y - lineY));
+  float grid = max(gridLine(along * 8.0, 0.02), gridLine(position.y * 8.0, 0.02));
+  colour += vec3(0.085) * grid;
+  for (int i = 0; i < 8; i++) {
+    float lineY = mod(float(i) * 0.15 + uTime * 0.05, ROOM.y) + 0.04 * sin(along * 5.0 + uTime * 1.3 + float(i) * 1.7);
+    vec3 lineColour = i == 1 || i == 5 ? amber : vec3(0.7);
+    colour += lineColour * smoothstep(LINE_WIDTH, 0.0, abs(position.y - lineY));
   }
   vec2 boxSize = vec2(0.55, 0.45);
   vec2 inBox = vec2(along - mod(uTime * 0.28, stripLength - boxSize.x), position.y - 0.38) / boxSize;
   if (inBox.x > 0.0 && inBox.x < 1.0 && inBox.y > 0.0 && inBox.y < 1.0) {
     vec2 edge = min(inBox, 1.0 - inBox) * boxSize;
-    colour = mix(colour + amber * 0.12, amber, smoothstep(0.014, 0.006, min(edge.x, edge.y)));
+    colour = mix(colour + amber * 0.08, amber, smoothstep(LINE_WIDTH * 1.2, LINE_WIDTH * 0.4, min(edge.x, edge.y)));
   }
   return colour;
 }

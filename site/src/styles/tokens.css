@@ -33,6 +33,11 @@
   --font-mono: 'Cascadia Mono', 'Consolas', 'DejaVu Sans Mono', ui-monospace, monospace;
   --font-sans: 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
 
+  /* weights: headings and lead text are light, so the page reads as thin lines */
+  --weight-light: 300;
+  --weight-label: 500;
+  --hairline: 1px;
+
   /* type scale */
   --size-label: 11px;
   --size-small: 14px;

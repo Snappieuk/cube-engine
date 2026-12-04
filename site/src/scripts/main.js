@@ -3,6 +3,8 @@
 import { setUpHero } from './hero.js';
 import { setUpAppViewer } from './app-viewer.js';
 import { setUpRoomDrawings } from './room-drawings.js';
+import { setUpNodeDrawing } from './node-drawing.js';
+import { setUpCueList } from './cue-list.js';
 import { showLatestRelease } from './releases.js';
 import { setUpScrollEffects } from './scroll-effects.js';
 
@@ -12,6 +14,8 @@ const room = setUpHero(reducedMotion);
 setUpScrollEffects(room, reducedMotion);
 setUpAppViewer();
 setUpRoomDrawings(reducedMotion);
+setUpNodeDrawing(reducedMotion);
+setUpCueList(reducedMotion);
 showLatestRelease();
 
 const menuButton = document.querySelector('[data-menu]');

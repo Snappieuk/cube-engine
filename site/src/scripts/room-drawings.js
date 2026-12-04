@@ -3,28 +3,40 @@
 import { SURFACES, foldAngle } from './room-geometry.js';
 
 const LINE = '#ebebeb';
+const GRID_DIVISIONS = 8;
 const TURN_SPEED = 0.25; // how fast the drawings sway, in radians of phase a second
 
 // A room is a list of outlines. Each outline is a list of [x, y, z] points, closed back to its start.
 const closedFold = foldAngle(1);
+const SURFACE_CORNERS = [
+  [0, 0],
+  [1, 0],
+  [1, 1],
+  [0, 1],
+];
 const ROOM_OUTLINES = {
   cube: {
     lookAt: [0, 0.6, 0.55],
     distance: 5,
-    outlines: SURFACES.map((surface) =>
-      [
-        [0, 0],
-        [1, 0],
-        [1, 1],
-        [0, 1],
-      ].map(([u, v]) => surface.point(u, v, closedFold)),
-    ),
+    outlines: SURFACES.map((surface) => SURFACE_CORNERS.map(([u, v]) => surface.point(u, v, closedFold))),
+    gridLines: SURFACES.flatMap(surfaceGrid),
   },
-  curved: { lookAt: [0, 0.55, 0.5], distance: 4.4, outlines: curvedWallOutlines() },
+  curved: { lookAt: [0, 0.55, 0.5], distance: 4.4, ...curvedWall() },
   desk: { lookAt: [0, 0.4, 0], distance: 4.2, outlines: deskOutlines() },
 };
 
-function curvedWallOutlines() {
+/** Lines across a surface of the cube, eight each way. */
+function surfaceGrid(surface) {
+  const lines = [];
+  for (let step = 1; step < GRID_DIVISIONS; step++) {
+    const along = step / GRID_DIVISIONS;
+    lines.push([surface.point(along, 0, closedFold), surface.point(along, 1, closedFold)]);
+    lines.push([surface.point(0, along, closedFold), surface.point(1, along, closedFold)]);
+  }
+  return lines;
+}
+
+function curvedWall() {
   const radius = 1.5;
   const sweep = 2.4;
   const height = 1.1;
@@ -44,7 +56,10 @@ function curvedWallOutlines() {
   };
   const floor = [];
   for (let step = 0; step <= steps; step++) floor.push(onWall(step, 0));
-  return [half(0, steps / 2), half(steps / 2, steps), floor, floor.map(([x, , z]) => [x, height, z])];
+  const uprights = [];
+  for (let step = 1; step < steps; step++) uprights.push([onWall(step, 0), onWall(step, height)]);
+  const outlines = [half(0, steps / 2), half(steps / 2, steps), floor, floor.map(([x, , z]) => [x, height, z])];
+  return { outlines, gridLines: uprights };
 }
 
 function deskOutlines() {
@@ -86,18 +101,23 @@ function drawRoom(context, width, height, room, seconds) {
   const project = projector(width, height, room, Math.sin(seconds * TURN_SPEED) * 0.6);
   context.clearRect(0, 0, width, height);
   context.strokeStyle = LINE;
-  context.lineWidth = 1.3;
-  context.globalAlpha = 0.7;
-  for (const outline of room.outlines) {
-    context.beginPath();
-    outline.forEach((point, i) => {
+  strokeLines(context, project, room.gridLines ?? [], { width: 0.5, opacity: 0.22, closed: false });
+  strokeLines(context, project, room.outlines, { width: 0.8, opacity: 0.8, closed: true });
+}
+
+function strokeLines(context, project, lines, { width, opacity, closed }) {
+  context.lineWidth = width;
+  context.globalAlpha = opacity;
+  context.beginPath();
+  for (const line of lines) {
+    line.forEach((point, i) => {
       const [x, y] = project(point);
       if (i === 0) context.moveTo(x, y);
       else context.lineTo(x, y);
     });
-    context.closePath();
-    context.stroke();
+    if (closed) context.closePath();
   }
+  context.stroke();
 }
 
 export function setUpRoomDrawings(reducedMotion) {

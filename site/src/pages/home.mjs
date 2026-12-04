@@ -2,11 +2,14 @@
 
 import { escapeHtml } from '../html.mjs';
 import { layout, downloadButton } from '../layout.mjs';
-import { HERO, APP, VISUALS, KINDS, ROOMS, GET_IT } from '../content/home.mjs';
+import { HERO, APP, NUMBERS, FEATURES, VISUALS, NODES, KINDS, SHOWS, ROOMS, SETUP, SPECS, GET_IT } from '../content/home.mjs';
 import { VISUALS as ROOM_VISUALS } from '../scripts/room-shaders.js';
 
+// the sections under the hero, in page order. Each is numbered by its place in this list.
+const SECTIONS = [appViewer, features, visualsWall, nodeEditor, contentKinds, shows, rooms, settingUp, specs, getIt];
+
 export function homePage(context) {
-  const body = [hero(context), appViewer(context), visualsWall(context), contentKinds(context), rooms(), getIt(context)].join('\n');
+  const sections = SECTIONS.map((section, i) => section(context, twoDigits(i + 1)));
   return {
     url: '/',
     html: layout(context, {
@@ -14,7 +17,7 @@ export function homePage(context) {
       tab: '/',
       title: 'Engine³ · run an LED cube from one PC',
       description: HERO.lead,
-      body,
+      body: [hero(context), numbers(context), ...sections].join('\n'),
     }),
   };
 }
@@ -52,7 +55,7 @@ function hero({ release }) {
 </div>`;
 }
 
-function appViewer({ asset }) {
+function appViewer({ asset }, number) {
   const tabs = APP.shots
     .map(
       ([file, label], i) =>
@@ -70,14 +73,14 @@ function appViewer({ asset }) {
     .join('');
   return `
 <section class="section"><div class="wrap">
-  ${sectionHead('01', APP.heading, APP.lead)}
+  ${sectionHead(number, APP.heading, APP.lead)}
   <div class="app-viewer" data-app-viewer data-scroll-effect="tilt-up">
     <div role="tablist" aria-label="Screenshots of the app">${tabs}</div>${panels}
   </div>
 </div></section>`;
 }
 
-function visualsWall({ asset, sampleVisuals }) {
+function visualsWall({ asset, sampleVisuals }, number) {
   const tiles = sampleVisuals
     .map(
       ({ slug, name, description }) => `
@@ -87,27 +90,28 @@ function visualsWall({ asset, sampleVisuals }) {
   const [noteTitle, noteText] = VISUALS.note;
   return `
 <section class="section panel">
-  <div class="wrap">${sectionHead('02', VISUALS.heading, VISUALS.lead)}</div>
+  <div class="wrap">${sectionHead(number, VISUALS.heading, VISUALS.lead)}</div>
   <div class="visual-wall-frame"><div class="visual-wall" data-scroll-effect="zoom-out">${tiles}
     <div class="visual-tile note"><h3>${escapeHtml(noteTitle)}</h3><p>${escapeHtml(noteText)}</p></div>
   </div></div>
 </section>`;
 }
 
-function contentKinds({ help }) {
-  const items = help.LAYER_HELP.map(
-    ([id, title, description]) => `
-    <li><span class="tag kind-${id}">${KINDS.tags[id]}</span><div><h3>${escapeHtml(title)}</h3><p>${escapeHtml(description)}</p></div></li>`,
-  ).join('');
+function contentKinds({ help }, number) {
+  const items = help.LAYER_HELP.map(([id, title, description, tips]) => {
+    const tipList = tips.length ? `<ul>${tips.map((tip) => `<li>${escapeHtml(tip)}</li>`).join('')}</ul>` : '';
+    return `
+    <li><span class="tag kind-${id}">${KINDS.tags[id]}</span><div><h3>${escapeHtml(title)}</h3><p>${escapeHtml(description)}</p>${tipList}</div></li>`;
+  }).join('');
   return `
 <section class="section"><div class="wrap">
-  ${sectionHead('03', KINDS.heading, KINDS.lead)}
+  ${sectionHead(number, KINDS.heading, KINDS.lead)}
   <ul class="kind-list">${items}
   </ul>
 </div></section>`;
 }
 
-function rooms() {
+function rooms(context, number) {
   const items = ROOMS.rooms
     .map(
       ([drawing, name, description]) => `
@@ -116,18 +120,20 @@ function rooms() {
     .join('');
   return `
 <section class="section panel"><div class="wrap">
-  ${sectionHead('04', ROOMS.heading, ROOMS.lead)}
+  ${sectionHead(number, ROOMS.heading, ROOMS.lead)}
   <div class="rooms" data-scroll-effect="zoom-in">${items}
   </div>
 </div></section>`;
 }
 
-function getIt({ release }) {
+function getIt({ release }, number) {
   return `
-<section class="section"><div class="wrap">
+<section class="section over-wireframe">
+  <div class="backdrop"><div class="drawing" data-scroll-effect="zoom-out"><canvas data-room="cube" aria-hidden="true"></canvas></div></div>
+  <div class="wrap">
   <div class="get-it" data-scroll-effect="zoom-in">
     <div>
-      <span class="label">05 · ${escapeHtml(GET_IT.heading)}</span>
+      <span class="label">${number} · ${escapeHtml(GET_IT.heading)}</span>
       <p class="version">Engine³ <span data-ver>${release.version}</span></p>
       <div class="button-row">${downloadButton(release)}<a class="button" href="/download/">Older versions</a></div>
     </div>
@@ -136,5 +142,81 @@ function getIt({ release }) {
       <p>${escapeHtml(GET_IT.after)}</p>
     </div>
   </div>
+</div></section>`;
+}
+
+function numbers({ help, sampleVisuals }) {
+  const filledIn = { kinds: help.LAYER_HELP.length, visuals: sampleVisuals.length };
+  const items = NUMBERS.map(([number, counts]) => `<div><b>${filledIn[number] ?? number}</b><span>${escapeHtml(counts)}</span></div>`).join(
+    '',
+  );
+  return `<div class="numbers"><div class="wrap">${items}</div></div>`;
+}
+
+function features(context, number) {
+  const items = FEATURES.features
+    .map(
+      ([name, description], i) => `
+    <li><span class="index">${twoDigits(i + 1)}</span><h3>${escapeHtml(name)}</h3><p>${escapeHtml(description)}</p></li>`,
+    )
+    .join('');
+  return `
+<section class="section panel"><div class="wrap">
+  ${sectionHead(number, FEATURES.heading, FEATURES.lead)}
+  <ul class="feature-grid" data-scroll-effect="zoom-in">${items}
+  </ul>
+</div></section>`;
+}
+
+/** A section with text on one side and a drawing or example on the other. */
+function splitSection(number, heading, paragraphs, aside, { flipped = false, panel = false } = {}) {
+  const text = `<div class="split-text"><span class="label">${number}</span><h2>${escapeHtml(heading)}</h2>${paragraphs.map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`).join('')}</div>`;
+  return `
+<section class="section${panel ? ' panel' : ''}"><div class="wrap">
+  <div class="split${flipped ? ' flipped' : ''}">${text}<div class="split-aside" data-scroll-effect="zoom-in">${aside}</div></div>
+</div></section>`;
+}
+
+function nodeEditor(context, number) {
+  const drawing =
+    '<div class="drawing node-drawing"><canvas data-node-drawing aria-label="A node network: boxes joined by wires feeding a moving pattern"></canvas></div>';
+  return splitSection(number, NODES.heading, NODES.paragraphs, drawing, { flipped: true });
+}
+
+function shows(context, number) {
+  const cues = SHOWS.cues
+    .map(
+      ([whatShows, layers], i) =>
+        `<li><span class="index">${twoDigits(i + 1)}</span><span>${escapeHtml(whatShows)}</span><span class="count">${escapeHtml(layers)}</span></li>`,
+    )
+    .join('');
+  return splitSection(
+    number,
+    SHOWS.heading,
+    SHOWS.paragraphs,
+    `<ol class="cue-list" data-cue-list aria-label="An example cue list">${cues}</ol>`,
+    { panel: true },
+  );
+}
+
+function settingUp({ help }, number) {
+  const steps = help.GETTING_STARTED.map(
+    ([title, description]) => `
+    <li><h3>${escapeHtml(title)}</h3><p>${escapeHtml(description)}</p></li>`,
+  ).join('');
+  return `
+<section class="section"><div class="wrap">
+  ${sectionHead(number, SETUP.heading, SETUP.lead)}
+  <ol class="setup-steps">${steps}
+  </ol>
+</div></section>`;
+}
+
+function specs(context, number) {
+  const rows = SPECS.rows.map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd>`).join('');
+  return `
+<section class="section panel"><div class="wrap">
+  <div class="section-head"><div><span class="label">${number}</span><h2>${escapeHtml(SPECS.heading)}</h2></div></div>
+  <dl class="spec-list">${rows}</dl>
 </div></section>`;
 }
