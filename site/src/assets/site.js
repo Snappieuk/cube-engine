@@ -142,7 +142,7 @@
       const sc = through(st.el.parentElement);   // the room turns and comes closer as the page scrolls
       const yaw = 0.55 * Math.sin(t * 0.16) + st.px * 0.5 + sc * 0.9, pitch = 0.18 + st.py * 0.25 + sc * 0.3;
       const narrow = st.w < 760;
-      const P = cam(st, yaw, pitch, 4.6 - sc * 1.2, [narrow ? 0 : -0.6, H / 2, D / 2], narrow ? 0.5 : 0.62, narrow ? 0.8 : 0.5);
+      const P = cam(st, yaw, pitch, 4.6 - sc * 1.2, [narrow ? 0 : -1, H / 2, D / 2], narrow ? 0.5 : 0.58, narrow ? 0.8 : 0.5);
       drawCube(ctx, P, 1, t, { lines: 7, box: true });
       person(ctx, P, 0, D * 0.55, '#ebebeb', 0.6);
       const ro = document.querySelector('.hero .readout');
