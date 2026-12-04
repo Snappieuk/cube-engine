@@ -1,7 +1,7 @@
 // The words on the home page. Edit them here; the layout is in src/pages/home.mjs.
 
 export const HERO = {
-  lead: 'Software for running an LED cube, a curved wall or a multi-monitor setup from one PC.',
+  lead: 'Software for mapping visuals onto any LED volume, from one PC.',
 };
 
 export const APP = {
@@ -12,9 +12,13 @@ export const APP = {
     [
       'canvas-flat',
       'Canvas',
-      'The canvas laid out flat: ceiling at the top, the three walls across the middle, floor at the bottom. You drag things round on it, and they can cross from one surface to the next.',
+      'The canvas laid out flat, with one area for each surface of the volume. You drag things round on it, and they can cross from one surface to the next.',
     ],
-    ['canvas-3d', '3D view', 'The same canvas folded back into the room, to check how it looks before it goes on the screens.'],
+    [
+      'canvas-3d',
+      '3D view',
+      'The same canvas folded back into the shape of the volume, to check how it looks before it goes on the screens.',
+    ],
     [
       'nodes',
       'Nodes',
@@ -25,7 +29,7 @@ export const APP = {
       'Content',
       'The library, with a picture of everything in the content folder. Deleted items stay in Recently deleted for 30 days.',
     ],
-    ['settings', 'Settings', 'The room is set up here as a 3D model of its screens. Each display gets assigned to a surface.'],
+    ['settings', 'Settings', 'The volume is set up here as a 3D model of its screens. Each display gets assigned to a surface.'],
     ['help', 'Help', 'Getting started, a check that every screen is the right way up, notes on each kind of layer, and the shortcuts.'],
   ],
 };
@@ -56,17 +60,13 @@ export const KINDS = {
 };
 
 export const ROOMS = {
-  heading: 'Rooms it works with',
-  lead: 'Settings holds the shape of the room. You can also draw your own.',
+  heading: 'Any shape of volume',
+  lead: 'These layouts are built in. Any other arrangement of screens can be drawn in Settings.',
   // [drawing, name, description]
   rooms: [
-    [
-      'cube',
-      'The cube',
-      'Three walls, a floor and a ceiling. The walls run as one strip on one output, and the floor and ceiling have an output each.',
-    ],
-    ['curved', 'Curved wall', 'A curved wall split into a left and a right output, with a floor and a ceiling.'],
-    ['desk', 'Multi-monitor setups', 'Any row of screens. Useful for making content before taking it into the room.'],
+    ['cube', 'Cube', 'Walls, a floor and a ceiling. Content runs round the corners and fills every surface.'],
+    ['curved', 'Curved wall', 'A curved wall across one or more outputs, with or without a floor and ceiling.'],
+    ['desk', 'Multi-monitor', 'Any row of screens. Useful for making content at a desk before it goes onto the volume.'],
   ],
 };
 
@@ -75,16 +75,16 @@ export const GET_IT = {
   steps: [
     'Download the zip and unzip it somewhere you can write to, like Documents.',
     'Run Cube Engine.exe.',
-    'Pick your room in Settings, then press Open canvas.',
+    'Pick your layout in Settings, then press Open canvas.',
   ],
   after: 'After that the app updates itself.',
 };
 
 export const NUMBERS = [
-  // [number, what it counts]. The first two are filled in from the app's own lists when the site is built.
+  // [number, what it counts]. The named ones are filled in from the app's own lists when the site is built.
   ['kinds', 'kinds of content'],
   ['visuals', 'sample visuals'],
-  ['5', 'surfaces in the cube'],
+  ['shortcuts', 'keyboard shortcuts'],
   ['30', 'days to get deleted content back'],
 ];
 
@@ -93,10 +93,10 @@ export const FEATURES = {
   lead: 'The main things Engine³ does, in no particular order.',
   // [name, description]
   features: [
-    ['One canvas for the whole room', 'The walls, floor and ceiling are one surface. A picture can run over a corner onto the next one.'],
+    ['One canvas for the whole volume', 'Every surface is part of one canvas. A picture can run over a corner onto the next surface.'],
     [
       '360 from where you stand',
-      '360 pictures, videos and visuals are drawn for a viewer standing in the room, so they look right on every surface.',
+      '360 pictures, videos and visuals are drawn for a viewer standing inside the volume, so they look right on every surface.',
     ],
     ['Undo on every tab', 'Ctrl+Z works on the canvas, in the library, in the node editor and in Settings.'],
     ['Session history', 'Every save keeps the version before it. Any earlier version can be opened again.'],
@@ -104,9 +104,9 @@ export const FEATURES = {
     ['Room check', 'A test pattern on every screen and a question about each one. Wrong rotation and mirroring get fixed as you answer.'],
     ['Network remote', 'Step through a show, open sessions and place layers from a phone or tablet on the same network.'],
     ['Screen capture', 'Put any window or display of the PC on the screens, live.'],
-    ['Game warp', "Wraps the view of a game round the room, matched to the game's field of view."],
+    ['Game warp', "Wraps the view of a game round the volume, matched to the game's field of view."],
     ['Slides without PowerPoint', 'PDFs and PowerPoint decks play one slide at a time. A PC without PowerPoint draws the deck itself.'],
-    ['Only the displays you pick', "Displays that touch share one canvas window. A display that isn't part of the room is left alone."],
+    ['Only the displays you pick', "Displays that touch share one canvas window. A display that isn't part of the volume is left alone."],
     ['Recently deleted', 'Deleted content waits 30 days before it is removed, and can be put back.'],
     ['Plain error messages', 'Shader errors say what is wrong in plain words, with a button that jumps to the line.'],
     ['Frame rate warnings', 'If the canvas is running slowly, the app asks before adding another heavy layer.'],
@@ -149,7 +149,7 @@ export const SPECS = {
   // [label, value]
   rows: [
     ['System', 'Windows 10 or 11, 64-bit'],
-    ['Rooms', 'Cube, cube with one wall, curved wall, multi-monitor, or one you draw yourself'],
+    ['Layouts', 'Cube, curved wall, flat wall, multi-monitor, or one you draw yourself'],
     ['Pictures and video', 'Flat or 360. JPG, PNG, MP4 and WebM'],
     ['Slides', 'PDF and PowerPoint'],
     ['3D models', 'glTF, OBJ and FBX'],

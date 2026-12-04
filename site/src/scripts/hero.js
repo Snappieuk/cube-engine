@@ -44,8 +44,13 @@ export function setUpHero(reducedMotion) {
     if (playing && !document.hidden) show(current + 1);
   }, SECONDS_PER_VISUAL * 1000);
 
-  wireSwitch(hero.querySelector('[data-unfold]'), (on) => room.setFolded(!on));
-  wireSwitch(hero.querySelector('[data-inside]'), (on) => room.setInside(on));
+  // unfolding only makes sense from outside, so its button goes away while standing inside
+  const unfoldButton = hero.querySelector('[data-unfold]');
+  wireSwitch(unfoldButton, (on) => room.setFolded(!on));
+  wireSwitch(hero.querySelector('[data-inside]'), (on) => {
+    room.setInside(on);
+    unfoldButton.hidden = on;
+  });
   show(0);
   setPlaying(playing);
   return room;

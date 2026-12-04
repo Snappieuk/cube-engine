@@ -15,7 +15,7 @@ export function homePage(context) {
     html: layout(context, {
       url: '/',
       tab: '/',
-      title: 'Engine³ · run an LED cube from one PC',
+      title: 'Engine³ · map visuals onto any LED volume',
       description: HERO.lead,
       body: [hero(context), numbers(context), ...sections].join('\n'),
     }),
@@ -36,7 +36,7 @@ function hero({ release }) {
   return `
 <div class="hero-scroll" data-hero-scroll>
 <section class="hero" data-hero aria-label="Engine³">
-  <canvas aria-label="A 3D view of the cube with a visual playing on its walls, floor and ceiling. It turns slowly on its own."></canvas>
+  <canvas aria-label="A 3D view of an LED volume with a visual mapped onto its walls, floor and ceiling. It turns slowly on its own."></canvas>
   <div class="hero-text" data-fades-on-scroll>
     <h1>ENGINE<sup>3</sup></h1>
     <p class="lead">${escapeHtml(HERO.lead)}</p>
@@ -146,7 +146,7 @@ function getIt({ release }, number) {
 }
 
 function numbers({ help, sampleVisuals }) {
-  const filledIn = { kinds: help.LAYER_HELP.length, visuals: sampleVisuals.length };
+  const filledIn = { kinds: help.LAYER_HELP.length, visuals: sampleVisuals.length, shortcuts: help.SHORTCUTS.length };
   const items = NUMBERS.map(([number, counts]) => `<div><b>${filledIn[number] ?? number}</b><span>${escapeHtml(counts)}</span></div>`).join(
     '',
   );
