@@ -283,9 +283,10 @@ function drawSceneThrough(key, width, height, pa, pb, pc) {
   renderer.setRenderTarget(drawingTo);
   return target.texture;
 }
-// A flat screen is itself the window: one drawing, the size of the screen.
+// A flat screen is itself the window: one drawing, the size of the screen at the quality setting's detail.
 function drawSceneFlat(name, region, corners) {
-  sceneMat.uniforms.uScene.value = drawSceneThrough(name, region.w, region.h, V(corners.pa), V(corners.pb), V(corners.pc));
+  const P = PERF[cfg.perf] || PERF.balanced, k = PREVIEW ? 1 : P.detail / P.canvas;   // the region is already at the canvas size
+  sceneMat.uniforms.uScene.value = drawSceneThrough(name, Math.ceil(region.w * k), Math.ceil(region.h * k), V(corners.pa), V(corners.pb), V(corners.pc));
   sceneQuad.render(renderer);
 }
 
@@ -350,7 +351,7 @@ function drawSceneCurved(name, index, region, corners) {
   const geo = rigOf(cfg).geo[name], u = sliceMat.uniforms;
   const slices = Math.max(1, Math.ceil(Math.abs(geo.cyl.a1 - geo.cyl.a0) / SLICE_MAX_ANGLE));
   // each slice is drawn at the screen's own sharpness: its share of the screen's pixels across, and all of them up
-  const quality = (PERF[cfg.perf] || PERF.balanced).wall, pixels = surfacePx(cfg, name);
+  const quality = (PERF[cfg.perf] || PERF.balanced).detail, pixels = surfacePx(cfg, name);
   const width = PREVIEW ? Math.ceil(region.w / slices) : Math.ceil(pixels[0] * quality / slices), height = PREVIEW ? region.h : Math.ceil(pixels[1] * quality);
   // the part of the screen, across, that this display shows: slices outside it are not drawn
   const ax = stAxes(PREVIEW ? NOROT() : cfg, name), ends = [ax.A[0], ax.A[0] + ax.B[0], ax.A[0] + ax.C[0], ax.A[0] + ax.B[0] + ax.C[0]];
@@ -735,7 +736,7 @@ function cornersOf(n) { return cornersFor(n, PREVIEW ? NOROT() : cfg); }
 function computeLayout() {
   const P = PERF[cfg.perf] || PERF.balanced;
   const dpr = devicePixelRatio;
-  scale = PREVIEW ? 1 : P.wall;
+  scale = PREVIEW ? 1 : P.canvas;
   const Wc = Math.max(16, Math.round(innerWidth * dpr * scale)), Hc = Math.max(16, Math.round(innerHeight * dpr * scale));
   if (ROLE === 'main') {
     regions = tiledLayout(Wc, Hc, cfg).regions;
@@ -751,7 +752,10 @@ function computeLayout() {
         const sub = (cfg.sub && cfg.sub[n]) || [0, 0, 1, 1];
         const css = { x: (f[0] + sub[0] * f[2]) * innerWidth, y: (f[1] + sub[1] * f[3]) * innerHeight, w: sub[2] * f[2] * innerWidth, h: sub[3] * f[3] * innerHeight };
         visible.push({ name: n, rect: css });
-        regions[n] = { x: Math.round(css.x * dpr * scale), y: Math.round(css.y * dpr * scale), w: Math.round(css.w * dpr * scale), h: Math.round(css.h * dpr * scale) };
+        // each edge is rounded to a whole pixel, and the size is the gap between edges. Rounding the size itself can
+        // leave a one-pixel black line between two screens that share a display.
+        const px = (v) => Math.round(v * dpr * scale), left = px(css.x), top = px(css.y);
+        regions[n] = { x: left, y: top, w: px(css.x + css.w) - left, h: px(css.y + css.h) - top };
       }
     } else {   // a normal window while the displays aren't all assigned: the surfaces side by side
       regions = tiledLayout(Wc, Hc, cfg).regions;
@@ -761,7 +765,7 @@ function computeLayout() {
     regions = {};
     // the canvas, unfolded, fills the preview
     const rg = rigOf(cfg);
-    for (const n of rg.names) { const c = rg.geo[n].canvas; regions[n] = { x: Math.round(c[0] * Wc), y: Math.round(c[1] * Hc), w: Math.round(c[2] * Wc), h: Math.round(c[3] * Hc) }; }
+    for (const n of rg.names) { const c = rg.geo[n].canvas, left = Math.round(c[0] * Wc), top = Math.round(c[1] * Hc); regions[n] = { x: left, y: top, w: Math.round((c[0] + c[2]) * Wc) - left, h: Math.round((c[1] + c[3]) * Hc) - top }; }
     visible = [];
   }
   const size = renderer.getSize(new THREE.Vector2());
@@ -955,7 +959,7 @@ function hookDirectFrame(f) {
 // show is drawn. A box: the number of screen pixels it covers. The preview draws at half size.
 function visualSize(d) {
   // a budget of pixels actually drawn, from the performance setting, so a visual never costs more than the card can take
-  const P = PERF[cfg.perf] || PERF.balanced, budget = (P.wall >= 1 ? 3.5e6 : P.wall >= 0.75 ? 2.0e6 : 1.1e6) * (PREVIEW ? 0.25 : 1);
+  const P = PERF[cfg.perf] || PERF.balanced, budget = (P.detail >= 1 ? 3.5e6 : P.detail >= 0.75 ? 2.0e6 : 1.1e6) * (PREVIEW ? 0.25 : 1);
   const max = Math.min(8192, renderer.capabilities.maxTextureSize || 8192);
   if ((d.visual || {}).fill !== 'box') {
     const b = panoBand(d), frac = Math.max(0.05, (b[2] - b[0]) * (b[3] - b[1]));
@@ -1187,10 +1191,10 @@ function panoPageAuto(d) {
     const a = dir(surfacePos(g, 0, 0.5)), m = dir(surfacePos(g, 0.5, 0.5)), b = dir(surfacePos(g, 1, 0.5));
     const ang = (p, q) => Math.acos(Math.max(-1, Math.min(1, p[0] * q[0] + p[1] * q[1] + p[2] * q[2])));
     const deg = (ang(a, m) + ang(m, b)) * 180 / Math.PI;
-    if (deg > 1) ppd = Math.max(ppd, px[0] * sub[2] * P.wall / deg);
+    if (deg > 1) ppd = Math.max(ppd, px[0] * sub[2] * P.detail / deg);
   }
   ppd /= fovK(d);   // on a desk the picture is shown zoomed out, so each screen pixel covers more of it
-  const strong = P.wall >= 1;
+  const strong = P.detail >= 1;
   const W = clamp(Math.ceil(ppd * 360 / 512) * 512, 2048, strong ? 7680 : 3072);
   const cube = clamp(Math.ceil(ppd * 90 / 256) * 256, 768, strong ? 2048 : 1536);
   return [W, W / 2, cube];

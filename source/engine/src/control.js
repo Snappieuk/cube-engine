@@ -735,6 +735,7 @@ $('props').addEventListener('pointerdown', () => { propsHold = true; }, true);
 addEventListener('pointerup', () => { if (propsHold) { propsHold = false; flushProps(); } }, true);
 addEventListener('pointercancel', () => { if (propsHold) { propsHold = false; flushProps(); } }, true);
 $('props').addEventListener('focusout', flushProps);
+const OVERSIZED_VIDEO = 1.5;   // a video with this many times the canvas's pixels gets a warning in its settings
 function renderProps(force) {
   if (!force && propsBusy()) { propsPending = true; return; }
   propsPending = false;
@@ -785,6 +786,10 @@ function renderProps(force) {
       box.append(h('p', { class: 'hint' }, (st.vsize ? `Stream ${st.vsize[0]}×${st.vsize[1]}. ` : '') + what));
     }
     box.append(h('p', { class: 'hint' }, 'If the picture looks folded or doubled, pick the format by hand. Most YouTube 360 videos are "360 (16:9)" while they stream. Adverts play on the wall before the video, just like on YouTube.'));
+  }
+  // a video file with more pixels than the canvas can show takes more work to play than it needs to
+  if (l.media === 'video' && l.type !== 'youtube' && st.vsize && status && status.render && st.vsize[0] * st.vsize[1] > OVERSIZED_VIDEO * status.render[0] * status.render[1]) {
+    box.append(h('p', { class: 'hint warn' }, `This video is ${st.vsize[0]}×${st.vsize[1]}, which is more than the screens can show (${status.render[0]}×${status.render[1]}). It takes more work to play than it needs to. A smaller copy of the file would play more smoothly.`));
   }
   // media transport
   if (l.media === 'video') {
@@ -1700,7 +1705,9 @@ function renderSetup() {
     h('select', { onchange: (e) => { cfg.perf = e.target.value; pushCfg(); renderSetup(); } },
       Object.entries(PERF).map(([k, p]) => h('option', { value: k, selected: cfg.perf === k }, p.label)))));
   const P = PERF[cfg.perf] || PERF.balanced;
-  sec.append(h('p', { class: 'hint' }, `Drawn at ${Math.round(P.wall * 100)}% of full resolution. `
+  const percent = (k) => `${Math.round(k * 100)}%`;
+  sec.append(h('p', { class: 'hint' }, (P.canvas < 1 ? `The whole canvas is drawn at ${percent(P.canvas)} size. ` : 'Pictures, video and text are drawn at full sharpness. ')
+    + (P.detail < 1 ? `3D models, visuals and 360 pictures are drawn at ${percent(P.detail)}. ` : '3D models, visuals and 360 pictures are too. ')
     + `${P.shadow ? 'Shadows on' : 'Shadows off'}, smoothing ${P.aa ? 'on' : 'off'}. The canvas window reopens to apply changes.`
     + (status && status.render ? ` The main window is drawing ${status.render[0]}×${status.render[1]} at ${status.fps} fps.` : '')));
   sec.append(h('div', { class: 'row' }, h('label', {}, 'YouTube quality'),

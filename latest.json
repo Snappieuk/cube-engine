@@ -1,10 +1,10 @@
 {
   "engine": {
-    "version": "1.8.2",
-    "file": "engine/1.8.2.tar.gz",
-    "sha256": "19961c44f2fee66e2ac237e147e4bd1746484ff34b72c8cad0cf57dd9a587ef4",
+    "version": "1.8.3",
+    "file": "engine/1.8.3.tar.gz",
+    "sha256": "77c31df74a6ad13f3c02e4ee56921c3a1ce8143498d7776eea2b8eeb1aa15925",
     "minShell": "1.1.0",
-    "size": 2015245
+    "size": 2015640
   },
   "shell": {
     "version": "1.4.4",
@@ -12,6 +12,6 @@
     "sha256": "4a7513ab974d304d95197032d071f129f67b14ea201ebe65dcd799107713d48a",
     "size": 39720
   },
-  "published": "2026-12-04T23:14:01.868Z",
-  "notes": "3D models on a curved wall are now drawn only where the wall is, in a few flat views, in place of six pictures all round the viewer. Shadows are only worked out again when the model or light moves. YouTube layers have their own Resolution setting. Fixes web pages not following a mapped screen's shape since 1.8.1."
+  "published": "2026-12-04T23:33:32.054Z",
+  "notes": "Quality settings now shrink only the costly things. On Balanced, pictures, video and text are drawn at full sharpness, and 3D models, visuals and 360 pictures at 75%. Fastest still draws the whole canvas at half size. A video file larger than the screens can show now gets a warning in its settings. Fixes a one-pixel black line between screens that share a display."
 }

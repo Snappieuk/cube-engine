@@ -57,9 +57,12 @@ const DEFAULTS = {
 
 // render resolution (fraction of the display), anti-aliasing and shadow quality
 export const PERF = {
-  best: { label: 'Best quality', wall: 1, side: 1, aa: true, shadow: 2048, soft: true },
-  balanced: { label: 'Balanced', wall: 0.75, side: 0.85, aa: true, shadow: 1024, soft: false },
-  fastest: { label: 'Fastest', wall: 0.5, side: 0.6, aa: false, shadow: 0, soft: false },
+  // canvas: the size the whole canvas is drawn at, against the displays' own pixels. Pictures, video and text are
+  //   cheap to draw, so only Fastest shrinks it.
+  // detail: the size the costly things are drawn at before they go on the canvas: 3D models, visuals, 360 pictures.
+  best: { label: 'Best quality', canvas: 1, detail: 1, aa: true, shadow: 2048, soft: true },
+  balanced: { label: 'Balanced', canvas: 1, detail: 0.75, aa: true, shadow: 1024, soft: false },
+  fastest: { label: 'Fastest', canvas: 0.5, detail: 0.5, aa: false, shadow: 0, soft: false },
 };
 
 export function mergeConfig(c) {
@@ -638,7 +641,7 @@ export function stackLayout(cfg) {
   let y = 0, Wc = 0;
   for (const n of rigNames(cfg)) {
     let [w, h] = surfacePx(cfg, n);
-    const k = n === rigMaster(cfg) ? PERF[cfg.perf].wall : PERF[cfg.perf].side;
+    const k = PERF[cfg.perf].canvas;
     w = Math.round(w * k); h = Math.round(h * k);
     regions[n] = { x: 0, y, w, h };
     y += h; Wc = Math.max(Wc, w);
