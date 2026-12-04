@@ -1,10 +1,10 @@
 {
   "engine": {
-    "version": "1.7.5",
-    "file": "engine/1.7.5.tar.gz",
-    "sha256": "09218412da01db1fcbe7b15fab3c39e92bf66b29bbc7777d681b462f5bf68d57",
+    "version": "1.7.6",
+    "file": "engine/1.7.6.tar.gz",
+    "sha256": "fca3056569e7f910a5082fe2a76750566287da75fc0e4430f7dc13bab0b37b4d",
     "minShell": "1.1.0",
-    "size": 2010540
+    "size": 2010813
   },
   "shell": {
     "version": "1.4.4",
@@ -12,6 +12,6 @@
     "sha256": "4a7513ab974d304d95197032d071f129f67b14ea201ebe65dcd799107713d48a",
     "size": 39720
   },
-  "published": "2026-12-04T17:54:58.504Z",
-  "notes": "Faster canvas: smoothing is now applied only to 3D models, not to the whole canvas. 3D models on curved or mapped screens now have the same brightness and colours as on flat screens. The sky behind a model is drawn more cheaply."
+  "published": "2026-12-04T18:00:10.806Z",
+  "notes": "Faster canvas: each layer is now drawn only inside its own box, not across every screen it touches. The canvas no longer keeps a depth layer it did not use."
 }

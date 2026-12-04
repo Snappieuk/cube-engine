@@ -47,7 +47,8 @@ if (PREVIEW) document.body.classList.add('preview');
 // the preview keeps its last frame, so the control panel's 3D view can copy it onto the screens
 // The canvas itself is drawn without smoothing (anti-aliasing): pictures, videos and visuals have no 3D edges to
 // smooth, and it would cost four samples for every pixel of the canvas. Only 3D models are smoothed, in their own pass.
-const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: PREVIEW });
+// It has no depth layer either: everything put on the canvas is a flat pass, and the 3D scene has its own depth.
+const renderer = new THREE.WebGLRenderer({ antialias: false, depth: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: PREVIEW });
 const MODEL_SAMPLES = Q.get('aa') !== '0' ? 4 : 0;
 renderer.setPixelRatio(1);
 // which graphics card is drawing the canvas, for the control panel to show. A software renderer here means the
@@ -1829,17 +1830,41 @@ function clientOfCanvas(cu, cv, keep) {
   const v = keep === false && vpSurf && ptrRegions().find((x) => x.name === vpSurf);
   return v ? surfPoint(v, cu, cv) : null;
 }
-function surfPoint(v, cu, cv) {
-  const c = rigOf(cfg).geo[v.name].canvas;
+// Where a point of the canvas (cu, cv) lands in a screen's display area: x across and y UP, both 0 to 1,
+// after the screen's turn and its mapping.
+function displayPointOf(name, cu, cv) {
+  const c = rigOf(cfg).geo[name].canvas;
   const st = [(cu - c[0]) / c[2], 1 - (cv - c[1]) / c[3]];
-  const ax = stAxes(PREVIEW ? NOROT() : cfg, v.name);
+  const ax = stAxes(PREVIEW ? NOROT() : cfg, name);
   // st = A + x B + y C: solve for the display-area point (x, y)
   const det = ax.B[0] * ax.C[1] - ax.B[1] * ax.C[0], dx = st[0] - ax.A[0], dy = st[1] - ax.A[1];
-  let q = [(dx * ax.C[1] - dy * ax.C[0]) / det, (ax.B[0] * dy - ax.B[1] * dx) / det];
-  const pins = !PREVIEW && pinsOf(cfg, v.name);
-  if (pins) q = patchPoint(pins, bowsOf(cfg, v.name), q[0], q[1]);
-  const R = v.rect;
+  const q = [(dx * ax.C[1] - dy * ax.C[0]) / det, (ax.B[0] * dy - ax.B[1] * dx) / det];
+  const pins = !PREVIEW && pinsOf(cfg, name);
+  return pins ? patchPoint(pins, bowsOf(cfg, name), q[0], q[1]) : q;
+}
+function surfPoint(v, cu, cv) {
+  const q = displayPointOf(v.name, cu, cv), R = v.rect;
   return [R.x + q[0] * R.w, R.y + (1 - q[1]) * R.h];
+}
+// The part of a screen's area on the canvas (region, in pixels from the top left) that a layer's box can reach,
+// as [x, y, width, height]. Null when the box misses the screen. The box's outline is followed round, so a turned
+// screen or one mapped with curved edges gets the right area.
+const BOX_OUTLINE_STEPS = 12, BOX_MARGIN_PX = 2;
+function layerAreaOn(name, region, box) {
+  const c = rigOf(cfg).geo[name].canvas;
+  const x0 = Math.max(box[0], c[0]), y0 = Math.max(box[1], c[1]), x1 = Math.min(box[0] + box[2], c[0] + c[2]), y1 = Math.min(box[1] + box[3], c[1] + c[3]);
+  if (x1 <= x0 || y1 <= y0) return null;
+  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+  for (let i = 0; i < BOX_OUTLINE_STEPS; i++) {
+    const t = i / BOX_OUTLINE_STEPS, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t;
+    for (const [cu, cv] of [[x, y0], [x1, y], [x1 - (x - x0), y1], [x0, y1 - (y - y0)]]) {   // once round the box
+      const q = displayPointOf(name, cu, cv), px = region.x + q[0] * region.w, py = region.y + (1 - q[1]) * region.h;
+      left = Math.min(left, px); right = Math.max(right, px); top = Math.min(top, py); bottom = Math.max(bottom, py);
+    }
+  }
+  left = Math.max(region.x, Math.floor(left) - BOX_MARGIN_PX); top = Math.max(region.y, Math.floor(top) - BOX_MARGIN_PX);
+  right = Math.min(region.x + region.w, Math.ceil(right) + BOX_MARGIN_PX); bottom = Math.min(region.y + region.h, Math.ceil(bottom) + BOX_MARGIN_PX);
+  return right > left && bottom > top ? [left, top, right - left, bottom - top] : null;
 }
 function canvasPoint(x, y) {
   for (const v of ptrRegions()) {
@@ -2905,12 +2930,13 @@ function frame(now) {
       cutIt();
       return;
     }
-    const sc = rigOf(cfg).geo[n].canvas;
     const drawFlat = (d) => {
       const lr = rt.get(d.id);
-      // only on the screens it touches
+      // only on the screens it touches, and only the part of each screen its box covers. A glow spreads past the
+      // box, so a glowing layer keeps the whole screen.
       const fr = lr.yt && lr.yt.ad ? presets(cfg).main.rect : d.rect || [0, 0, 1, 1];
-      if (fr[0] > sc[0] + sc[2] || fr[0] + fr[2] < sc[0] || fr[1] > sc[1] + sc[3] || fr[1] + fr[3] < sc[1]) return;
+      const area = d.glow ? [r.x, r.y, r.w, r.h] : layerAreaOn(n, r, fr);
+      if (!area) return;
       const u = flatMat.uniforms;
       setSurfaceUniforms(u, n, i, c);
       const cr = cropOf(d);
@@ -2918,12 +2944,14 @@ function frame(now) {
       u.uCrop.value.fromArray(cr); u.uAdj.value.fromArray(adjOf(d));
       const ky = d.key || {};
       u.uKey.value.set(...hexRgb(ky.color), ky.on ? 1 : 0); u.uKeyT.value.set((ky.sim ?? 12) / 100, (ky.smooth ?? 8) / 100);
-      u.uRect.value.fromArray(lr.yt && lr.yt.ad ? presets(cfg).main.rect : d.rect || [0, 0, 1, 1]);
+      u.uRect.value.fromArray(fr);
       u.uFit.value = { fit: 0, fill: 1, stretch: 2 }[d.fit] || 0;
       u.uGlow.value = d.glow ? 1 : 0; u.uOpacity.value = (d.opacity ?? 1); u.uSwap.value = lr.swap ? 1 : 0;
       const bl = blendOf(d);
       if (bl !== 'normal') setBlend(flatMat, bl);
+      renderer.setScissor(area[0], size.y - (area[1] + area[3]), area[2], area[3]);
       flatQuad.render(renderer);
+      renderer.setScissor(r.x, glY, r.w, r.h);
       if (bl !== 'normal') setBlend(flatMat, 'normal');
     };
     flatsBelow.forEach(drawFlat);
