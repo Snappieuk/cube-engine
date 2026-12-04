@@ -7,13 +7,12 @@
 // - inside a station, parts sit at different depths while it is in flight and close up as it settles:
 //   data-layer="n" moves an element n pixels towards you, data-cascade spreads a list's items back into the
 //   distance one after another, and data-scatter throws a grid's tiles about in space
-// - the wireframe corridor behind the stations (depth-field.js) and the camera in the room (camera-journey.js)
+// - the camera in the room behind the stations (camera-journey.js)
 // - the heading of each station decodes as it arrives, and a readout in the corner shows depth and speed
 //
 // On small screens, or with motion turned off, none of this runs and the page is an ordinary vertical one.
 
 import { clamp, mix, easeInOut } from './matrix.js';
-import { createDepthField } from './depth-field.js';
 import { decodeText } from './decode-text.js';
 
 const MIN_WIDTH = 1100;
@@ -175,11 +174,9 @@ export function setUpDepthScroll(room, reducedMotion) {
   const stage = document.querySelector('[data-stage]');
   const track = document.querySelector('[data-depth-track]');
   const rail = document.querySelector('[data-depth-rail]');
-  const fieldCanvas = document.querySelector('[data-depth-field]');
   if (!stage || !track || !rail || reducedMotion) return;
   const stations = [...stage.querySelectorAll('[data-station]')].map(readStation);
   const showWhereWeAre = createReadout(rail, document.querySelector('[data-depth-hud]'), stations);
-  const field = fieldCanvas ? createDepthField(fieldCanvas, stations.length) : null;
   // one screen of scrolling for each station, each with a point the scroll settles on
   track.replaceChildren(...stations.map(() => document.createElement('div')));
 
@@ -199,7 +196,6 @@ export function setUpDepthScroll(room, reducedMotion) {
 
     for (const station of stations) placeStation(station, station.index - flight.position);
     room?.setJourney(flight.position);
-    field?.draw(flight.position, flight.speed, time / 1000);
     showWhereWeAre(flight.position, flight.speed);
     if (!document.hidden) flight.frameRequest = requestAnimationFrame(frame);
   }

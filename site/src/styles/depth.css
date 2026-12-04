@@ -40,20 +40,6 @@ html.depth {
   display: none;
 }
 
-/* the wireframe corridor (depth-field.js) sits over the room and behind the stations */
-.depth-field {
-  display: none;
-}
-.depth .depth-field {
-  display: block;
-  position: fixed;
-  inset: var(--header-height) 0 0 0;
-  width: 100%;
-  height: calc(100vh - var(--header-height));
-  z-index: 0;
-  pointer-events: none;
-}
-
 /* Parts of a station move in depth while it is in flight (data-layer, data-cascade, data-scatter), so each
    station has its own perspective and the boxes between it and those parts pass the depth through. */
 .depth .station {

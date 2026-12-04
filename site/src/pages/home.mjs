@@ -29,7 +29,6 @@ export function homePage(context) {
   });
   const body = `
 <canvas class="room-canvas" data-room-canvas aria-label="A 3D view of an LED volume with a visual mapped onto its walls, floor and ceiling. It turns slowly on its own."></canvas>
-<canvas class="depth-field" data-depth-field aria-hidden="true"></canvas>
 <div class="stage" data-stage>
 ${stations.join('\n')}
 </div>
