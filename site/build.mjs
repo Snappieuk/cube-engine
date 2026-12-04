@@ -238,11 +238,11 @@ ${LAYER_HELP.map(([id, title, d]) => `    <div class="cell rev" data-hover><span
 <div class="lines-band" aria-hidden="true"><canvas data-scene="waves"></canvas></div>
 
 <div class="band dark" data-stop data-chapter="Download"><div class="wrap">
-  <div class="head"><div><span class="label">08 · Get it</span><h2>Download</h2></div><p>Download the zip, unzip it and run Cube Engine.exe. The app checks for new versions and updates itself.</p></div>
+  <div class="head"><div><span class="label">08 · Get it</span><h2>Download</h2></div><p>Engine³ is available for Windows 10 and Windows 11 as a zip file. There is no installer.</p></div>
   <ol class="steps" data-fx="stair">
-    <li class="rev"><b>Download the zip.</b> ${esc(ZIP)} from the download page.</li>
-    <li class="rev"><b>Unzip it somewhere you can write to.</b> Documents is fine. Program Files is not, because the app updates its own files.</li>
-    <li class="rev"><b>Run Cube Engine.exe.</b> Then pick your layout in Settings and press Open canvas.</li>
+    <li class="rev"><b>Download the zip file.</b> ${esc(ZIP)}</li>
+    <li class="rev"><b>Extract it to a folder you can write to,</b> such as Documents. Do not use Program Files, because Engine³ saves its updates into its own folder.</li>
+    <li class="rev"><b>Double-click Cube Engine.exe</b> to start Engine³. Then choose your layout in Settings and select Open canvas.</li>
   </ol>
   <div class="btns">${dlButton()}<a class="btn" href="/download/">Older versions and notes</a></div>
   <div class="head"></div>
@@ -256,7 +256,7 @@ ${LAYER_HELP.map(([id, title, d]) => `    <div class="cell rev" data-hover><span
 // ---------- download ----------
 write('/download/', page({
   url: '/download/', tab: '/download/', title: 'Download Engine³ for Windows',
-  desc: 'Download the latest version of Engine³ for Windows. The app updates itself after the first install.',
+  desc: 'Download the latest version of Engine³ for Windows 10 and Windows 11.',
   body: `
 <div class="wrap">
   <div class="dlbox">
@@ -275,22 +275,26 @@ write('/download/', page({
   </div>
 
   <div class="docs flat-docs">
-    <nav class="side" aria-label="On this page"><a href="#install" class="on">Install</a><a href="#warning">Windows warning</a><a href="#updates">Updates</a><a href="#changes">What changed</a><a href="#older">Older versions</a></nav>
+    <nav class="side" aria-label="On this page"><a href="#requirements" class="on">Requirements</a><a href="#install">Installing on Windows</a><a href="#warning">Windows SmartScreen</a><a href="#updates">Updating</a><a href="#changes">What changed</a><a href="#older">Older versions</a></nav>
     <div class="doc">
-      <section id="install"><h2>Install</h2>
+      <section id="requirements"><h2>Requirements</h2>
+        <p>Engine³ runs on Windows 10 and Windows 11, 64-bit. Before installing, update your graphics drivers and install any available Windows updates.</p>
+      </section>
+      <section id="install"><h2>Installing on Windows</h2>
         <ol class="big">
-          <li><span><b>Download the zip</b>Use the button above. It always points at the newest release.</span></li>
-          <li><span><b>Unzip it somewhere your account can write to</b>Documents or the desktop are fine. Avoid Program Files, because the app writes its own updates into its folder.</span></li>
-          <li><span><b>Run Cube Engine.exe</b>The control panel opens. Settings is where you set up your screens. The docs cover the rest.</span></li>
+          <li><span><b>Download the zip file</b>The download button on this page always links to the latest release.</span></li>
+          <li><span><b>Extract the zip file</b>Extract it to a folder your user account can write to, such as Documents or the Desktop. Do not extract it into Program Files. Engine³ saves its updates into its own folder and cannot do that there.</span></li>
+          <li><span><b>Start Engine³</b>Double-click Cube Engine.exe in the extracted folder. The control panel opens. To set up your screens, open Settings. See <a href="/docs/">Getting started</a> for the full steps.</span></li>
         </ol>
+        <p>There is no installer and administrator rights are not needed. Engine³ runs from the folder you extracted it to.</p>
       </section>
-      <section id="warning"><h2>If Windows shows a warning</h2>
-        <div class="note"><p>Engine³ isn't code signed yet, so the first time you run it Windows may show a blue box saying Windows protected your PC. Choose More info, then Run anyway. You only have to do this once for each download.</p></div>
-        <p>If your antivirus removes the file, check that the zip came from this site or the GitHub releases page, then report it to your antivirus as a false positive.</p>
+      <section id="warning"><h2>Windows SmartScreen</h2>
+        <div class="note"><p>Engine³ is not code signed yet. The first time you start a new download, Windows may show a dialog that says Windows protected your PC. Select More info, then Run anyway. This is needed once for each download.</p></div>
+        <p>If your antivirus software quarantines Cube Engine.exe, check that the zip file was downloaded from this site or from the GitHub releases page. Then report the file to your antivirus vendor as a false positive.</p>
       </section>
-      <section id="updates"><h2>Updates</h2>
-        <p>The app checks for updates itself. Settings &gt; Updates shows the version you have and has a Check for updates button. When an update is ready, a button in the top bar applies it. Most updates only need a reload. Bigger ones restart the app.</p>
-        <p>Every update is checked against its SHA-256 hash before it is used.</p>
+      <section id="updates"><h2>Updating</h2>
+        <p>Engine³ checks for updates by itself. To check manually, open Settings &gt; Updates and select Check for updates. The same page shows which version is installed.</p>
+        <p>When an update has downloaded, an update button appears in the top bar of the control panel. Most updates are applied by reloading the control panel. Larger updates restart Engine³. Each update is verified against its SHA-256 hash before it is installed.</p>
       </section>
       <section id="changes"><h2>What changed in ${VER}</h2>
         <p>${esc(latest.notes || 'See the release notes on GitHub.')}</p>
@@ -408,7 +412,7 @@ ${SHORTCUTS.map(([k, w, where]) => `      <tr><td class="mono">${esc(k)}</td><td
 
 doc('/docs/troubleshooting/', 'Troubleshooting', 'Fixes for common problems with Engine³.', `
     <section id="warning"><h2>Windows says it protected your PC</h2>
-      <p>Engine³ isn't code signed yet. Choose More info, then Run anyway. You only need to do this once for each download.</p>
+      <p>Engine³ is not code signed yet, so Windows SmartScreen may block the first start of a new download. Select More info, then Run anyway. This is needed once for each download.</p>
     </section>
     <section id="wrong"><h2>A surface is upside down, mirrored or on the wrong screen</h2>
       <p>Run the room check in the Help tab. It fixes rotation and mirroring as you answer, and sends you to Settings if a surface is on the wrong display.</p>
@@ -420,7 +424,7 @@ doc('/docs/troubleshooting/', 'Troubleshooting', 'Fixes for common problems with
       <p>Layers with a problem show a short explanation in the layer list and in their settings. Web pages and YouTube need an internet connection. Screen capture needs the window to stay open and not minimised. Code errors in visuals have a Line button that jumps to the problem.</p>
     </section>
     <section id="updates"><h2>Updates don't install</h2>
-      <p>The app needs to be able to write to its own folder. If it was unzipped into Program Files, move the folder to Documents and run it from there.</p>
+      <p>Engine³ needs write access to its own folder to install updates. If it was extracted into Program Files, close Engine³, move the folder to Documents and start it from there.</p>
     </section>
 `, [['warning', 'Windows warning'], ['wrong', 'Wrong surface'], ['slow', 'Slow canvas'], ['blank', 'Blank layers'], ['updates', 'Updates']]);
 
