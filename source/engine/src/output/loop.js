@@ -49,27 +49,72 @@ function frame(now) {
   if (perfSampler) perfSampler.tick(now);
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
 
-  // ---- what is showing
+  const { pano, model, overs, volumeShowing, animating, mirroring } = findWhatIsShowing(now, dt);
+
+  showVolumeAndOverlay(volumeShowing, mirroring);
+
+  if ((volumeShowing && !mirroring) || (!animating && !dirty)) { tick(dt); return; }
+  setDirty(false); setVideoFresh(false); setLastVideoDraw(now); setLastPvDraw(now);
+  if (perfSampler) perfSampler.drawStart();
+
+  prepareScene(pano, model);
+  if (!model && sceneTargets.size) freeSceneTargets();
+
+  drawEveryScreen(now, pano, model, overs);
+  if (perfSampler) perfSampler.drawEnd();
+  fpsN++; fpsFrame++;
+  tick(dt);
+}
+
+// ---- a volume page: the canvas window shows the build's frame, the preview (playing it itself) a live feed of it
+function showVolumeAndOverlay(volumeShowing, mirroring) {
+  const showFeed = volumeShowing && !mirroring && PREVIEW && volumeFeedFor(rigNames(settings));
+  if (!showFeed) feedVideos.forEach((v) => { v.style.display = 'none'; });
+  if (MASTER) { $('stage').style.visibility = volumeShowing ? 'hidden' : 'visible'; $('world').style.visibility = volumeShowing ? 'visible' : 'hidden'; }
+  else $('stage').style.visibility = showFeed ? 'hidden' : 'visible';
+
+  const okey = [testOn, layerList.some((layer) => layer.visible !== false), innerWidth, innerHeight, settingsVersion, mapping.on, mapping.tool, (mapping.focus || []).join('+'), mapping.key, mapping.wizard].join('|');
+  if (okey !== overlayKey) { overlayKey = okey; drawOverlay(); }
+}
+
+// ---- what is showing
+function findWhatIsShowing(now, dt) {
+  const shown = gatherShownLayers(now);
+  for (const layer of layerList) { const parts = layerParts.get(layer.id); if (parts && parts.page && parts.page.cull) updateCull(layer, parts, !!shown.pano && shown.pano.r === parts && !testOn); }
+  const { pano, overs } = pickBackdrop(shown.pano, shown.panos);
+  const volumeShowing = activeVolume() && !testOn;
+  const { animating, mirroring } = decideWhetherToDraw(now, dt, shown.videoPlaying, shown.visNew);
+  return { pano, model: shown.model, overs, volumeShowing, animating, mirroring };
+}
+
+// Goes through the layers that are showing: keeps visuals up to date, and notes the 360 layers, the model and any playing video.
+function gatherShownLayers(now) {
   let pano = null, model = null, videoPlaying = false, visNew = false;
   const panos = [];
   for (const layer of layerList) {
     const parts = layerParts.get(layer.id);
     if (!parts || layer.visible === false || !parts.loaded) continue;
-    if (parts.vis && !testOn) {
-      const [width, height] = visualSize(layer);
-      const o = layer.visual || {}, room = o.fill !== 'box';
-      if (parts.vis.update(renderer, o, width, height, now, visualFps(), room ? panoBand(layer) : null, (o.graph && o.graph.nodes && o.graph.nodes.some((node) => node.type === 'audioin' || (node.params && node.params.sound > 0))) ? soundLevel() : 0)) {
-        parts.tex = parts.vis.tex(); parts.aspect = width / height; visNew = true;
-        const err = parts.vis.error ? 'Custom code: ' + parts.vis.error : '';
-        if (err !== (parts.visErr || '')) { parts.visErr = err; parts.error = err; if (MASTER) postStatus(); }
-      }
-    }
+    if (parts.vis && !testOn && updateVisual(layer, parts, now)) visNew = true;
     if (parts.kind === 'pano' && textureOf(parts)) { panos.push({ d: layer, r: parts }); pano = { d: layer, r: parts }; }
     if (parts.kind === 'model') model = { d: layer, r: parts };
     if (parts.video && !parts.video.paused) { videoPlaying = true; hookVideo(parts.video); }
   }
-  for (const layer of layerList) { const parts = layerParts.get(layer.id); if (parts && parts.page && parts.page.cull) updateCull(layer, parts, !!pano && pano.r === parts && !testOn); }
-  // see-through 360 layers on top are drawn over the first solid one below them
+  return { pano, model, videoPlaying, visNew, panos };
+}
+
+// Brings a visual's picture up to date. Says whether it drew a new one.
+function updateVisual(layer, parts, now) {
+  const [width, height] = visualSize(layer);
+  const o = layer.visual || {}, room = o.fill !== 'box';
+  if (!parts.vis.update(renderer, o, width, height, now, visualFps(), room ? panoBand(layer) : null, (o.graph && o.graph.nodes && o.graph.nodes.some((node) => node.type === 'audioin' || (node.params && node.params.sound > 0))) ? soundLevel() : 0)) return false;
+  parts.tex = parts.vis.tex(); parts.aspect = width / height;
+  const err = parts.vis.error ? 'Custom code: ' + parts.vis.error : '';
+  if (err !== (parts.visErr || '')) { parts.visErr = err; parts.error = err; if (MASTER) postStatus(); }
+  return true;
+}
+
+// see-through 360 layers on top are drawn over the first solid one below them
+function pickBackdrop(pano, panos) {
   let overs = [];
   if (panos.length > 1) {
     let b = panos.length - 1;
@@ -77,8 +122,11 @@ function frame(now) {
     overs = panos.slice(b + 1); pano = panos[b];
   } else if (panos.length === 1 && seeThrough(panos[0].d)) { overs = panos.slice(); pano = null; }
   if (pano && roomText(pano.d)) { overs.unshift(pano); pano = null; }   // text in the room never acts as the backdrop
-  const vol = activeVolume();
-  const volumeShowing = vol && !testOn;
+  return { overs, pano };
+}
+
+// Whether anything has changed enough to draw a new picture.
+function decideWhetherToDraw(now, dt, videoPlaying, visNew) {
   let animating = visNew;
   if (MASTER) {
     if (fade < 0.999) animating = true;   // keep drawing while a cue fades (the fade itself is timed in startCue)
@@ -89,165 +137,202 @@ function frame(now) {
   // the mirror of the canvas window changes every frame of the capture
   const mirroring = PREVIEW && !mapping.on && !!mirrorVideo();
   if (mirroring) animating = true;
-  // while the canvas window is open the preview is only a guide: 15 pictures a second is plenty (30 when mirroring)
-  if (PREVIEW && canvasOpen() && now - lastPvDraw < (mirroring ? 33 : 66)) { animating = false; if (dirty) setDirtyLater(true); setDirty(false); }
-  else if (dirtyLater) { setDirty(true); setDirtyLater(false); }
+  if (previewShouldWait(now, mirroring)) animating = false;
+  return { animating, mirroring };
+}
+// While the canvas window is open the preview is only a guide: 15 pictures a second is plenty (30 when mirroring).
+// A change that arrives while it waits is drawn on its next turn.
+function previewShouldWait(now, mirroring) {
+  if (PREVIEW && canvasOpen() && now - lastPvDraw < (mirroring ? 33 : 66)) { if (dirty) setDirtyLater(true); setDirty(false); return true; }
+  if (dirtyLater) { setDirty(true); setDirtyLater(false); }
+  return false;
+}
 
-  // ---- a volume page: the canvas window shows the build's frame, the preview (playing it itself) a live feed of it
-  const showFeed = volumeShowing && !mirroring && PREVIEW && volumeFeedFor(rigNames(settings));
-  if (!showFeed) feedVideos.forEach((v) => { v.style.display = 'none'; });
-  if (MASTER) { $('stage').style.visibility = volumeShowing ? 'hidden' : 'visible'; $('world').style.visibility = volumeShowing ? 'visible' : 'hidden'; }
-  else $('stage').style.visibility = showFeed ? 'hidden' : 'visible';
 
-  const okey = [testOn, layerList.some((layer) => layer.visible !== false), innerWidth, innerHeight, settingsVersion, mapping.on, mapping.tool, (mapping.focus || []).join('+'), mapping.key, mapping.wizard].join('|');
-  if (okey !== overlayKey) { overlayKey = okey; drawOverlay(); }
-
-  if ((volumeShowing && !mirroring) || (!animating && !dirty)) { tick(dt); return; }
-  setDirty(false); setVideoFresh(false); setLastVideoDraw(now); setLastPvDraw(now);
-  if (perfSampler) perfSampler.drawStart();
-
-  // ---- prepare the 3D scene
+// ---- prepare the 3D scene
+function prepareScene(pano, model) {
   applyNav();
   for (const layer of layerList) { const parts = layerParts.get(layer.id); if (parts && parts.kind === 'model' && parts.loaded) applyModel(layer, parts); }
   const mo = model ? modelOpts(model.d) : null;
   if (pano) {
     setSkyUniforms(skyUniforms, pano);
   } else skyUniforms.uMode.value = mo && mo.light === 'outdoor' ? 3 : 2;
-  if (mo) {
-    renderer.toneMappingExposure = mo.exposure; sceneExposure.value = mo.exposure;
-    const usePano = mo.light === 'pano' && pano && !pano.r.video;
-    if (usePano && panoEnvSrc !== pano.r.tex) {
-      if (panoEnv) panoEnv.dispose();
-      const t = pano.r.tex.clone(); t.colorSpace = THREE.SRGBColorSpace; t.mapping = THREE.EquirectangularReflectionMapping; t.needsUpdate = true;
-      setPanoEnv(pmrem.fromEquirectangular(t).texture); setPanoEnvSrc(pano.r.tex);
-    }
-    scene.environment = usePano ? panoEnv : studioEnv;
-    scene.environmentIntensity = mo.light === 'outdoor' ? 0.6 : 1.0;
-    hemi.intensity = mo.light === 'outdoor' ? 1.1 : 0.4;
-    sun.intensity = mo.light === 'outdoor' ? 3.2 : mo.light === 'pano' ? 1.2 : 2.0;
-    const showcase = mo.mode !== 'walk';
-    const focus = showcase ? model.r.pivot.position : new THREE.Vector3(EYE.x, 0, EYE.z - 4);
-    sun.position.set(focus.x + 6, 12, focus.z + 8); sun.target.position.copy(focus);
-    const span = showcase ? Math.max(mo.size * 1.5, 4) : 30;
-    Object.assign(sun.shadow.camera, { left: -span, right: span, top: span, bottom: -span, near: 0.5, far: 60 });
-    sun.shadow.camera.updateProjectionMatrix();
-    groundShadow.visible = mo.ground && showcase && sun.castShadow; stage.visible = mo.ground && showcase && !pano;
-    if (showcase) { stage.scale.setScalar(mo.size * 1.6); stage.position.set(model.r.pivot.position.x, 0.002, model.r.pivot.position.z); }
-    grid.visible = mo.ground && !showcase;
-  } else { groundShadow.visible = false; stage.visible = false; grid.visible = false; scene.environment = null; }
-  // The shadow is worked out again only when something that casts or shapes it has changed: the model's position
-  // and turn, a moving part of an animated model, the light, or the shadow settings.
+  lightTheModel(pano, model, mo);
+  markShadowIfChanged(model);
+}
+
+// Sets the lights, reflections, ground and shadow area for the model showing, or hides them when there is none.
+function lightTheModel(pano, model, mo) {
+  if (!mo) { groundShadow.visible = false; stage.visible = false; grid.visible = false; scene.environment = null; return; }
+  renderer.toneMappingExposure = mo.exposure; sceneExposure.value = mo.exposure;
+  setReflections(pano, mo);
+  scene.environmentIntensity = mo.light === 'outdoor' ? 0.6 : 1.0;
+  hemi.intensity = mo.light === 'outdoor' ? 1.1 : 0.4;
+  sun.intensity = mo.light === 'outdoor' ? 3.2 : mo.light === 'pano' ? 1.2 : 2.0;
+  const showcase = mo.mode !== 'walk';
+  const focus = showcase ? model.r.pivot.position : new THREE.Vector3(EYE.x, 0, EYE.z - 4);
+  sun.position.set(focus.x + 6, 12, focus.z + 8); sun.target.position.copy(focus);
+  const span = showcase ? Math.max(mo.size * 1.5, 4) : 30;
+  Object.assign(sun.shadow.camera, { left: -span, right: span, top: span, bottom: -span, near: 0.5, far: 60 });
+  sun.shadow.camera.updateProjectionMatrix();
+  groundShadow.visible = mo.ground && showcase && sun.castShadow; stage.visible = mo.ground && showcase && !pano;
+  if (showcase) { stage.scale.setScalar(mo.size * 1.6); stage.position.set(model.r.pivot.position.x, 0.002, model.r.pivot.position.z); }
+  grid.visible = mo.ground && !showcase;
+}
+
+// What a shiny model reflects: the 360 layer behind it, or a plain studio.
+function setReflections(pano, mo) {
+  const usePano = mo.light === 'pano' && pano && !pano.r.video;
+  if (usePano && panoEnvSrc !== pano.r.tex) {
+    if (panoEnv) panoEnv.dispose();
+    const t = pano.r.tex.clone(); t.colorSpace = THREE.SRGBColorSpace; t.mapping = THREE.EquirectangularReflectionMapping; t.needsUpdate = true;
+    setPanoEnv(pmrem.fromEquirectangular(t).texture); setPanoEnvSrc(pano.r.tex);
+  }
+  scene.environment = usePano ? panoEnv : studioEnv;
+}
+
+// The shadow is worked out again only when something that casts or shapes it has changed: the model's position
+// and turn, a moving part of an animated model, the light, or the shadow settings.
+function markShadowIfChanged(model) {
   if (model) scene.updateMatrixWorld();   // so the model's place this frame can be compared with the last
   const shadowNow = model && sun.castShadow ? [model.d.id, model.r.mixer ? fpsFrame : 0, ...model.r.obj.matrixWorld.elements, ...sun.position.toArray(), sun.shadow.camera.right, sun.shadow.mapSize.x].join(',') : '';
   renderer.shadowMap.needsUpdate = shadowNow !== '' && shadowNow !== shadowDrawnFor;
   shadowDrawnFor = shadowNow;
-  if (!model && sceneTargets.size) freeSceneTargets();
+}
 
-  // ---- draw in layer order: flat layers below the 3D content, then the 3D scene, then flat layers above it
-  const vis = layerList.filter((layer) => { const parts = layerParts.get(layer.id); return layer.visible !== false && parts && parts.loaded; });
-  const i3d = vis.findIndex((layer) => { const k = layerParts.get(layer.id).kind; return (k === 'pano' && !roomText(layer)) || k === 'model'; });
-  const isFlat = (layer) => { const parts = layerParts.get(layer.id); return parts.kind === 'flat' && textureOf(parts); };
-  const isAd = (layer) => { const parts = layerParts.get(layer.id); return !!(parts.yt && parts.yt.ad); };   // YouTube adverts always show on top
-  const flatsBelow = (i3d < 0 ? vis.filter(isFlat) : vis.slice(0, i3d).filter(isFlat)).filter((d) => !isAd(d));
-  const flatsAbove = (i3d < 0 ? [] : vis.slice(i3d + 1).filter(isFlat)).concat(i3d < 0 ? [] : vis.filter((d) => isFlat(d) && isAd(d) && vis.indexOf(d) < i3d));
-  const skyShows = !!pano || flatsBelow.length === 0;   // behind a 3D model: the 360 layer, or a plain sky when nothing else is behind it
-  glassSky.visible = !!model && skyShows; glassSky.position.copy(EYE); glassSky.rotation.y = skyTurn;
-  const empty = !layerList.some((layer) => layer.visible !== false);
-  const size = renderer.getSize(new THREE.Vector2());
+// Draws each screen in layer order: flat layers below the 3D content, then the 3D scene, then flat layers above it.
+// ---- draw in layer order: flat layers below the 3D content, then the 3D scene, then flat layers above it
+// The scissor boxes, kept between frames so none are made while drawing.
+const layerArea = new THREE.Vector4(), wholeArea = new THREE.Vector4();
+
+function drawEveryScreen(now, pano, model, overs) {
+  const plan = planFrame(pano, model, overs);
+  const { size } = plan;
+  glassSky.visible = !!model && plan.skyShows; glassSky.position.copy(EYE); glassSky.rotation.y = skyTurn;
   renderer.setRenderTarget(null);
   renderer.setScissorTest(false);
   renderer.setViewport(0, 0, size.x, size.y);
   renderer.clear();
   renderer.setScissorTest(true);
-  const mappedNames = new Set(), layerArea = new THREE.Vector4(), wholeArea = new THREE.Vector4();
-  rigNames(settings).forEach((screenName, i) => {
-    const r = regions[screenName];
-    if (!r) return;
-    const c = cornersOf(screenName);
-    const glY = size.y - (r.y + r.h);
-    // A mapped screen is drawn into its own flat picture, and that picture is bent onto the canvas at the end.
-    // Any other screen is drawn straight onto its area of the canvas. "box" is where this screen is being drawn.
-    const pins = !PREVIEW && pinsOf(settings, screenName);
-    const picture = pins ? flatPictureFor(screenName, r.w, r.h, pins, bowsOf(settings, screenName)) : null;
-    const box = picture ? { x: 0, y: 0, w: r.w, h: r.h } : r, boxHeight = picture ? r.h : size.y;
-    if (picture) { mappedNames.add(screenName); renderer.setRenderTarget(picture.target); }
-    else { renderer.setViewport(r.x, glY, r.w, r.h); renderer.setScissor(r.x, glY, r.w, r.h); }
-    wholeArea.set(box.x, boxHeight - (box.y + box.h), box.w, box.h);
-    renderer.clear();
-    const drawScreen = () => {
-    const cutIt = () => { if (curvedSurface(screenName) || rigOf(settings).geo[screenName].cut) { setSurfaceUniforms(cutMat.uniforms, screenName, i, c); cutQuad.render(renderer); } };
-    if (PREVIEW && !mapping.on && mirrorVideo() && drawMirror(screenName)) { cutIt(); return; }
-    if (testOn || empty) {
-      setSurfaceUniforms(baseMat.uniforms, screenName, i, c);
-      baseMat.uniforms.uMode.value = testOn ? 4 : 0; baseMat.uniforms.uEye.value.copy(EYE);
-      baseMat.uniforms.uFade.value = 1; baseMat.uniforms.uTime.value = 0;
-      baseQuad.render(renderer);
-      cutIt();
-      return;
-    }
-    const drawFlat = (layer) => {
-      const lr = layerParts.get(layer.id);
-      // only on the screens it touches, and only the part of each screen its box covers. A glow spreads past the
-      // box, so a glowing layer keeps the whole screen.
-      const fr = lr.yt && lr.yt.ad ? presets(settings).main.rect : layer.rect || [0, 0, 1, 1];
-      const area = layer.glow ? [box.x, box.y, box.w, box.h] : layerAreaOn(screenName, box, fr);
-      if (!area) return;
-      const u = flatMat.uniforms;
-      setSurfaceUniforms(u, screenName, i, c);
-      const cr = cropOf(layer);
-      u.uTex.value = textureOf(lr); u.uAspect.value = (lr.aspect || 16 / 9) * (1 - cr[0] - cr[2]) / Math.max(0.05, 1 - cr[1] - cr[3]);
-      u.uCrop.value.fromArray(cr); u.uAdj.value.fromArray(adjustmentsOf(layer));
-      const ky = layer.key || {};
-      u.uKey.value.set(...hexRgb(ky.color), ky.on ? 1 : 0); u.uKeyT.value.set((ky.sim ?? 12) / 100, (ky.smooth ?? 8) / 100);
-      u.uRect.value.fromArray(fr);
-      u.uFit.value = { fit: 0, fill: 1, stretch: 2 }[layer.fit] || 0;
-      u.uGlow.value = layer.glow ? 1 : 0; u.uOpacity.value = (layer.opacity ?? 1); u.uSwap.value = lr.swap ? 1 : 0;
-      const bl = blendOf(layer);
-      if (bl !== 'normal') setBlend(flatMat, bl);
-      renderer.state.setScissorTest(true);
-      renderer.state.scissor(layerArea.set(area[0], boxHeight - (area[1] + area[3]), area[2], area[3]));
-      flatQuad.render(renderer);
-      renderer.state.scissor(wholeArea);
-      if (bl !== 'normal') setBlend(flatMat, 'normal');
-    };
-    flatsBelow.forEach(drawFlat);
-    const drawSky = () => { const u = skyDirectMat.uniforms; setSurfaceUniforms(u, screenName, i, c); u.uEye.value.copy(EYE); u.uTurn.value = skyTurn; skyDirectQuad.render(renderer); };
-    const drawOver = (o) => {
-        const u = skyOverMat.uniforms;
-        setSkyUniforms(u, o); setSurfaceUniforms(u, screenName, i, c); u.uEye.value.copy(EYE);
-        const ky = o.d.key || {};
-        u.uKey.value.set(...hexRgb(ky.color), ky.on ? 1 : 0); u.uKeyT.value.set((ky.sim ?? 12) / 100, (ky.smooth ?? 8) / 100);
-        u.uAlpha.value = o.d.opacity ?? 1;
-        setBlend(skyOverMat, blendOf(o.d));
-        skyOverQuad.render(renderer);
-    };
-    if (!model) {
-      if (pano) drawSky();
-      overs.forEach(drawOver);
-    } else {
-      if (skyShows) drawSky();
-      if (curvedSurface(screenName)) drawSceneCurved(screenName, i, box, c);
-      else drawSceneFlat(screenName, box, c);
-      renderer.shadowMap.needsUpdate = false;
-      overs.filter((o) => roomText(o.d)).forEach(drawOver);
-    }
-    flatsAbove.forEach(drawFlat);
-    cutIt();
-    };
-    drawScreen();
-    if (fade < 0.999) { dimMat.opacity = 1 - fade; dimQuad.render(renderer); }   // dip to black for cue changes
-    if (!picture) return;
-    renderer.setRenderTarget(null);
-    renderer.setViewport(r.x, glY, r.w, r.h); renderer.setScissor(r.x, glY, r.w, r.h);
-    warpMat.uniforms.uPicture.value = picture.target.texture;
-    renderer.render(picture.mesh, warpCamera);
-  });
+  const mappedNames = new Set();
+  rigNames(settings).forEach((screenName, index) => drawOneScreen(plan, screenName, index, mappedNames));
   freeFlatPicturesExcept(mappedNames);
   renderer.setScissorTest(false);
   if (canvasCopier && canvasCopier.due(now)) canvasCopier.capture(size.x, size.y, now);
-  if (perfSampler) perfSampler.drawEnd();
-  fpsN++; fpsFrame++;
-  tick(dt);
+}
+
+// What is the same for every screen this frame: which flat layers go under the 3D content and which over it.
+function planFrame(pano, model, overs) {
+  const vis = layerList.filter((layer) => { const parts = layerParts.get(layer.id); return layer.visible !== false && parts && parts.loaded; });
+  const i3d = vis.findIndex((layer) => { const k = layerParts.get(layer.id).kind; return (k === 'pano' && !roomText(layer)) || k === 'model'; });
+  const isFlat = (layer) => { const parts = layerParts.get(layer.id); return parts.kind === 'flat' && textureOf(parts); };
+  const isAd = (layer) => { const parts = layerParts.get(layer.id); return !!(parts.yt && parts.yt.ad); };   // YouTube adverts always show on top
+  const flatsBelow = (i3d < 0 ? vis.filter(isFlat) : vis.slice(0, i3d).filter(isFlat)).filter((layer) => !isAd(layer));
+  const flatsAbove = (i3d < 0 ? [] : vis.slice(i3d + 1).filter(isFlat)).concat(i3d < 0 ? [] : vis.filter((layer) => isFlat(layer) && isAd(layer) && vis.indexOf(layer) < i3d));
+  const skyShows = !!pano || flatsBelow.length === 0;   // behind a 3D model: the 360 layer, or a plain sky when nothing else is behind it
+  const empty = !layerList.some((layer) => layer.visible !== false);
+  return { pano, model, overs, flatsBelow, flatsAbove, skyShows, empty, size: renderer.getSize(new THREE.Vector2()) };
+}
+
+// One screen. A mapped screen is drawn into its own flat picture, and that picture is bent onto the canvas at the end.
+// Any other screen is drawn straight onto its area of the canvas. "box" is where this screen is being drawn.
+function drawOneScreen(plan, screenName, index, mappedNames) {
+  const region = regions[screenName];
+  if (!region) return;
+  const glY = plan.size.y - (region.y + region.h);
+  const pins = !PREVIEW && pinsOf(settings, screenName);
+  const picture = pins ? flatPictureFor(screenName, region.w, region.h, pins, bowsOf(settings, screenName)) : null;
+  const box = picture ? { x: 0, y: 0, w: region.w, h: region.h } : region, boxHeight = picture ? region.h : plan.size.y;
+  if (picture) { mappedNames.add(screenName); renderer.setRenderTarget(picture.target); }
+  else { renderer.setViewport(region.x, glY, region.w, region.h); renderer.setScissor(region.x, glY, region.w, region.h); }
+  wholeArea.set(box.x, boxHeight - (box.y + box.h), box.w, box.h);
+  renderer.clear();
+  drawScreenContent(plan, { screenName, index, corners: cornersOf(screenName), box, boxHeight });
+  if (fade < 0.999) { dimMat.opacity = 1 - fade; dimQuad.render(renderer); }   // dip to black for cue changes
+  if (!picture) return;
+  renderer.setRenderTarget(null);
+  renderer.setViewport(region.x, glY, region.w, region.h); renderer.setScissor(region.x, glY, region.w, region.h);
+  warpMat.uniforms.uPicture.value = picture.target.texture;
+  renderer.render(picture.mesh, warpCamera);
+}
+
+// Everything on one screen, back to front. "target" says which screen and where on the canvas it is being drawn.
+function drawScreenContent(plan, target) {
+  const { screenName, index, corners, box } = target;
+  if (PREVIEW && !mapping.on && mirrorVideo() && drawMirror(screenName)) { cutToShape(target); return; }
+  if (testOn || plan.empty) {
+    setSurfaceUniforms(baseMat.uniforms, screenName, index, corners);
+    baseMat.uniforms.uMode.value = testOn ? 4 : 0; baseMat.uniforms.uEye.value.copy(EYE);
+    baseMat.uniforms.uFade.value = 1; baseMat.uniforms.uTime.value = 0;
+    baseQuad.render(renderer);
+    cutToShape(target);
+    return;
+  }
+  plan.flatsBelow.forEach((layer) => drawFlatLayer(layer, target));
+  if (!plan.model) {
+    if (plan.pano) drawSky(target);
+    plan.overs.forEach((over) => drawOver(over, target));
+  } else {
+    if (plan.skyShows) drawSky(target);
+    if (curvedSurface(screenName)) drawSceneCurved(screenName, index, box, corners);
+    else drawSceneFlat(screenName, box, corners);
+    renderer.shadowMap.needsUpdate = false;
+    plan.overs.filter((over) => roomText(over.d)).forEach((over) => drawOver(over, target));
+  }
+  plan.flatsAbove.forEach((layer) => drawFlatLayer(layer, target));
+  cutToShape(target);
+}
+
+// A curved screen, or a floor cut by a curved wall, has the part outside its shape blacked out.
+function cutToShape({ screenName, index, corners }) {
+  if (curvedSurface(screenName) || rigOf(settings).geo[screenName].cut) { setSurfaceUniforms(cutMat.uniforms, screenName, index, corners); cutQuad.render(renderer); }
+}
+
+// A flat layer is drawn only on the screens it touches, and only the part of each screen its box covers.
+// A glow spreads past the box, so a glowing layer keeps the whole screen.
+function drawFlatLayer(layer, { screenName, index, corners, box, boxHeight }) {
+  const parts = layerParts.get(layer.id);
+  const rect = parts.yt && parts.yt.ad ? presets(settings).main.rect : layer.rect || [0, 0, 1, 1];
+  const area = layer.glow ? [box.x, box.y, box.w, box.h] : layerAreaOn(screenName, box, rect);
+  if (!area) return;
+  const uniforms = flatMat.uniforms;
+  setSurfaceUniforms(uniforms, screenName, index, corners);
+  const crop = cropOf(layer);
+  uniforms.uTex.value = textureOf(parts); uniforms.uAspect.value = (parts.aspect || 16 / 9) * (1 - crop[0] - crop[2]) / Math.max(0.05, 1 - crop[1] - crop[3]);
+  uniforms.uCrop.value.fromArray(crop); uniforms.uAdj.value.fromArray(adjustmentsOf(layer));
+  setKeyUniforms(uniforms, layer.key);
+  uniforms.uRect.value.fromArray(rect);
+  uniforms.uFit.value = { fit: 0, fill: 1, stretch: 2 }[layer.fit] || 0;
+  uniforms.uGlow.value = layer.glow ? 1 : 0; uniforms.uOpacity.value = (layer.opacity ?? 1); uniforms.uSwap.value = parts.swap ? 1 : 0;
+  const blend = blendOf(layer);
+  if (blend !== 'normal') setBlend(flatMat, blend);
+  renderer.state.setScissorTest(true);
+  renderer.state.scissor(layerArea.set(area[0], boxHeight - (area[1] + area[3]), area[2], area[3]));
+  flatQuad.render(renderer);
+  renderer.state.scissor(wholeArea);
+  if (blend !== 'normal') setBlend(flatMat, 'normal');
+}
+
+// The colour a layer treats as see-through, and how wide a band round that colour goes with it.
+function setKeyUniforms(uniforms, layerKey) {
+  const key = layerKey || {};
+  uniforms.uKey.value.set(...hexRgb(key.color), key.on ? 1 : 0); uniforms.uKeyT.value.set((key.sim ?? 12) / 100, (key.smooth ?? 8) / 100);
+}
+
+function drawSky({ screenName, index, corners }) {
+  const uniforms = skyDirectMat.uniforms;
+  setSurfaceUniforms(uniforms, screenName, index, corners); uniforms.uEye.value.copy(EYE); uniforms.uTurn.value = skyTurn;
+  skyDirectQuad.render(renderer);
+}
+
+// A 360 layer drawn over what is already there.
+function drawOver(over, { screenName, index, corners }) {
+  const uniforms = skyOverMat.uniforms;
+  setSkyUniforms(uniforms, over); setSurfaceUniforms(uniforms, screenName, index, corners); uniforms.uEye.value.copy(EYE);
+  setKeyUniforms(uniforms, over.d.key);
+  uniforms.uAlpha.value = over.d.opacity ?? 1;
+  setBlend(skyOverMat, blendOf(over.d));
+  skyOverQuad.render(renderer);
 }
 function tick(dt) {
   sendSync(dt);
@@ -259,21 +344,23 @@ function tick(dt) {
   if (statusAcc > 0.25) {
     statusAcc = 0;
     if (MASTER) postStatus();
-    if (PREVIEW && ++beat % 2 === 0) {
-      const layers = {};
-      // while the canvas is closed the preview plays everything, so it also reports playback
-      for (const layer of layerList) {
-        const parts = layerParts.get(layer.id); if (!parts) continue;
-        const v = parts.video;
-        layers[layer.id] = { loaded: parts.loaded, error: parts.error, kind: parts.kind, aspect: parts.aspect, direct: !!parts.direct, size: parts.size0 ? parts.size0.toArray().map((x) => +x.toFixed(3)) : null, anim: !!parts.mixer,
-          playing: v ? !v.paused : false, time: v ? v.currentTime : 0, duration: ytDuration(parts) || (v && isFinite(v.duration) ? v.duration : 0), muted: v ? v.muted : false,
-          ad: !!(parts.yt && parts.yt.ad), title: parts.yt ? parts.yt.title : undefined, proj: parts.yt ? parts.yt.proj : undefined, vsize: v ? [v.videoWidth, v.videoHeight] : null,
-          slide: parts.slides ? parts.slides.index : null, slides: parts.slides ? parts.slides.files.length : null };
-      }
-      channel.postMessage({ t: 'pstatus', layers });
-    }
+    if (PREVIEW && ++beat % 2 === 0) sendPreviewStatus();
   }
 }
+// While the canvas is closed the preview plays everything, so it also reports playback.
+function sendPreviewStatus() {
+  const layers = {};
+  for (const layer of layerList) {
+    const parts = layerParts.get(layer.id); if (!parts) continue;
+    const v = parts.video;
+    layers[layer.id] = { loaded: parts.loaded, error: parts.error, kind: parts.kind, aspect: parts.aspect, direct: !!parts.direct, size: parts.size0 ? parts.size0.toArray().map((x) => +x.toFixed(3)) : null, anim: !!parts.mixer,
+      playing: v ? !v.paused : false, time: v ? v.currentTime : 0, duration: ytDuration(parts) || (v && isFinite(v.duration) ? v.duration : 0), muted: v ? v.muted : false,
+      ad: !!(parts.yt && parts.yt.ad), title: parts.yt ? parts.yt.title : undefined, proj: parts.yt ? parts.yt.proj : undefined, vsize: v ? [v.videoWidth, v.videoHeight] : null,
+      slide: parts.slides ? parts.slides.index : null, slides: parts.slides ? parts.slides.files.length : null };
+  }
+  channel.postMessage({ t: 'pstatus', layers });
+}
+
 
 export function resize() { computeLayout(); placeFrames(); overlayKey = ''; setDirty(true); }
 addEventListener('resize', resize);
