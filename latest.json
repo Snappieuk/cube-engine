@@ -1,19 +1,19 @@
 {
   "engine": {
-    "version": "2.0.2",
-    "file": "engine/2.0.2.tar.gz",
-    "url": "https://github.com/Snappieuk/cube-engine/releases/download/v2.0.2/engine-2.0.2.tar.gz",
-    "sha256": "618868a40d142859d1f0a4d314ee8bdb5bca197767c7e7639bf5cbf7f4b22278",
+    "version": "2.0.3",
+    "file": "engine/2.0.3.tar.gz",
+    "url": "https://github.com/Snappieuk/cube-engine/releases/download/v2.0.3/engine-2.0.3.tar.gz",
+    "sha256": "490d778670f2f6178b2a89d60b95a95efa5d6c4202b31fb35e2a5366e10411c7",
     "minShell": "1.6.0",
-    "size": 2018865
+    "size": 2020634
   },
   "shell": {
     "version": "1.6.0",
     "file": "shell/1.6.0.tar.gz",
-    "url": "https://github.com/Snappieuk/cube-engine/releases/download/v2.0.2/app-1.6.0.tar.gz",
+    "url": "https://github.com/Snappieuk/cube-engine/releases/download/v2.0.3/app-1.6.0.tar.gz",
     "sha256": "4c3e196e5e166a85337b98fedbc856f8bd4886367abb890fc78f78bcc094f739",
     "size": 43881
   },
-  "published": "2026-12-05T20:16:25.701Z",
-  "notes": "The code is easier to read and extend: clear names everywhere and the drawing loop in small steps. The app is Engine3 throughout, and cube builds are now volume pages. Nothing should look or behave differently."
+  "published": "2026-12-05T20:40:49.058Z",
+  "notes": "Every long function is now split into small named ones, including the node editor, the room editor and the code that runs visuals. Nothing should look or behave differently."
 }
