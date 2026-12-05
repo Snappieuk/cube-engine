@@ -15,6 +15,8 @@ const display = (id, label, left, width, height, isPrimary = false) => ({ id, la
 
 // A control screen and three outputs side by side, as a cube room's wall, ceiling and floor.
 export const CUBE_ROOM_DISPLAYS = [display(1, 'Main', 0, 1600, 1000, true), display(2, 'H9 output 1', 1600, 640, 360), display(3, 'H9 output 2', 2240, 640, 360), display(4, 'H9 output 3', 2880, 640, 360)];
+// The same room with a gap after the first output, so the canvas has to be two windows.
+export const SPLIT_ROOM_DISPLAYS = [display(1, 'Main', 0, 1600, 1000, true), display(2, 'H9 output 1', 1600, 640, 360), display(3, 'H9 output 2', 2400, 640, 360), display(4, 'H9 output 3', 3040, 640, 360)];
 export const CUBE_ROOM_CONFIG = JSON.parse(fs.readFileSync(path.join(HERE, 'fixtures', 'cube-room.json'), 'utf8'));
 
 function freePort() {
@@ -72,6 +74,13 @@ export async function startApp({ displays = CUBE_ROOM_DISPLAYS, config = CUBE_RO
     control,
     errors,
     canvas: () => pages().find((page) => page.url().includes('/output') && !page.url().includes('preview')),
+    // presses a button of the control panel by its text. (A real click waits for the page to settle, which a busy
+    // canvas drawn in software can hold up for a long time.)
+    press: (text) => control.evaluate((label) => {
+      const button = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === label && b.offsetParent !== null);
+      if (!button) throw new Error(`No "${label}" button on screen.`);
+      button.click();
+    }, text),
     // what the canvas last reported, or null while it is closed
     status: () => control.evaluate(() => window.__ctl.status),
     async close() {

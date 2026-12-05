@@ -3,12 +3,14 @@
 
 export const GETTING_STARTED = [
   ['Connect the displays', 'Plug in every screen, projector or HDMI input of the room. Windows should list them all under Display settings.'],
-  ['Tell Engine³ the room', 'In Settings, pick the kind of room (half-cube, curved wall, a row of screens) and which display is which surface. Assign automatically gets most setups right.'],
+  ['Tell Engine³ the room', 'In Settings, pick the kind of room (the cube, curved wall, a row of screens) and which display is which surface. Assign automatically gets most setups right.'],
   ['Open the canvas', 'Press Open canvas at the top. The canvas fills the room\'s displays, and Esc on the canvas hides it again.'],
   ['Check the room', 'Use Check the room below. It shows a labelled test pattern on every surface and asks whether each one looks right.'],
   ['Add content', 'Double-click anything in the library, or use + Add for files, YouTube, web pages, text, colours and visuals. Sample content has ready-made things to try.'],
   ['Arrange it', 'Drag boxes in the preview to move them and drag a corner to resize. The layer settings on the right change the rest.'],
   ['Save a session', 'Save at the bottom keeps everything on the canvas as a session to open again later. History gets back earlier versions.'],
+  ['Watch the real canvas', 'Live, above the preview, shows the canvas itself as the room sees it, and passes your clicks and keys on to it. It costs very little, so it can stay on.'],
+  ['If it runs slowly', 'Open the Performance tab while the canvas is open. It says in one sentence what is holding the canvas up, and keeps a log of the last fifteen minutes. Copy report puts the whole log on the clipboard. In Settings, Performance on Balanced keeps pictures, video and text at full sharpness and draws 3D models and visuals a little smaller. Fastest draws everything at half size.'],
 ];
 
 // [id, title, what it is for, tips]
@@ -20,7 +22,9 @@ export const LAYER_HELP = [
   ['flat', 'Pictures and videos', 'Sit in a box on any surface. They can fold across a corner onto the floor or ceiling.', [
     'Place on puts it on a whole surface in one click.',
     'Size chooses whether it fits inside the box, fills it, or stretches.',
-    'Space plays and pauses the video on top.']],
+    'Space plays and pauses the video on top.',
+    'A YouTube layer has its own Resolution setting. Lower it if that video stutters or is shown small.',
+    'A video file with more pixels than the screens can show gets a note in its settings. A smaller copy plays more smoothly.']],
   ['slides', 'Slides', 'PDFs and PowerPoint decks, one slide at a time.', [
     'The arrow keys or Page Up and Page Down change slide, here or on the canvas.',
     'Without PowerPoint on this PC, decks are drawn by Engine³ and may look slightly different.']],

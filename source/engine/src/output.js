@@ -539,6 +539,27 @@ const SKYFN = /* glsl */`
 const skyUniforms = { uTex: { value: blankTex }, uMode: { value: 0 }, uYaw: { value: 0 }, uPitch: { value: 0 }, uOpacity: { value: 1 }, uHf: { value: Math.PI * 2 }, uVf: { value: Math.PI }, uProj: { value: 0 }, uStereo: { value: 0 }, uPad: { value: new THREE.Vector2() }, uSrcRot: { value: 0 }, uZoom: { value: 1 }, uAdj: { value: new THREE.Vector4(0, 1, 1, 0) } };
 // Each screen pixel works out which way it faces from the viewer and reads the sky directly. No sphere, no 3D scene
 // and no cube texture, so it is cheap and as sharp as it can be.
+// Glass in a model shows what is behind it. The 3D library works that out from a picture it takes of the solid
+// things in the scene, and the sky is not one of them, so see-through parts would show black. This sphere carries
+// the sky for that picture only. In the scene's own drawing it writes nothing, and the direct pass below draws the sky.
+const glassSky = new THREE.Mesh(new THREE.SphereGeometry(800, 48, 24), new THREE.ShaderMaterial({
+  uniforms: skyUniforms, side: THREE.BackSide, depthTest: false, depthWrite: false,
+  vertexShader: `varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: /* glsl */`
+  precision highp float;
+  uniform sampler2D uTex; uniform int uMode; uniform float uYaw, uPitch, uOpacity, uHf, uVf;
+  uniform int uProj, uStereo, uSrcRot; uniform vec2 uPad; uniform float uZoom;
+  varying vec3 vDir;
+  ${SKYFN}
+  void main(){
+    gl_FragColor = skyColor(normalize(vDir));
+    if(uMode == 1) gl_FragColor.rgb = adjust(gl_FragColor.rgb);
+  }`,
+}));
+glassSky.renderOrder = -1000; glassSky.frustumCulled = false;
+// the scene's own drawing goes to one of sceneTargets: anything else is the library's picture for glass
+glassSky.onBeforeRender = (drawer) => { glassSky.material.colorWrite = ![...sceneTargets.values()].includes(drawer.getRenderTarget()); };
+scene.add(glassSky);
 const skyDirectMat = new THREE.ShaderMaterial({
   uniforms: { ...skyUniforms, ...surfUniforms(), uEye: { value: new THREE.Vector3() }, uTurn: { value: 0 } },
   vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.0,1.0); }`,
@@ -3089,6 +3110,7 @@ function frame(now) {
   const flatsBelow = (i3d < 0 ? vis.filter(isFlat) : vis.slice(0, i3d).filter(isFlat)).filter((d) => !isAd(d));
   const flatsAbove = (i3d < 0 ? [] : vis.slice(i3d + 1).filter(isFlat)).concat(i3d < 0 ? [] : vis.filter((d) => isFlat(d) && isAd(d) && vis.indexOf(d) < i3d));
   const skyShows = !!pano || flatsBelow.length === 0;   // behind a 3D model: the 360 layer, or a plain sky when nothing else is behind it
+  glassSky.visible = !!model && skyShows; glassSky.position.copy(EYE); glassSky.rotation.y = skyTurn;
   const empty = !defs.some((d) => d.visible !== false);
   const size = renderer.getSize(new THREE.Vector2());
   renderer.setRenderTarget(null);

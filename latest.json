@@ -1,10 +1,10 @@
 {
   "engine": {
-    "version": "1.8.5",
-    "file": "engine/1.8.5.tar.gz",
-    "sha256": "75ecb8786f7bf67268d644f1c6e8da0a0920da1148301e551ff30b6a4e9869de",
+    "version": "1.8.6",
+    "file": "engine/1.8.6.tar.gz",
+    "sha256": "fcb2154daae8580e6d21261d8a53e2ca116f1d29c2b5fb8ad23351c0b2830587",
     "minShell": "1.1.0",
-    "size": 2016118
+    "size": 2016875
   },
   "shell": {
     "version": "1.5.1",
@@ -12,6 +12,6 @@
     "sha256": "4384d8033a437e90bfd1625fa5b00f9c3c1a5d30c10c0042ff11b56d52a8324a",
     "size": 42371
   },
-  "published": "2026-12-05T00:21:22.073Z",
-  "notes": "Fixes a still web page on a curved or mapped screen waiting four seconds and then using the slow way. The app's main file is split into smaller files, with no change to how it behaves."
+  "published": "2026-12-05T00:33:31.290Z",
+  "notes": "See-through parts of a 3D model show the sky behind them again. Help now covers the Performance tab, Live view, the quality settings and YouTube resolution."
 }
