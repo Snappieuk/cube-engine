@@ -297,7 +297,7 @@ ${LAYER_HELP.map(([id, title, d]) => `    <div class="cell rev" data-hover><span
 <div class="band" data-stop data-chapter="Layouts"><div class="wrap">
   <div class="head"><div><span class="label">05 · Layouts</span><h2>Any shape of volume</h2></div><p>These layouts are built in. Any other arrangement of screens can be drawn in Settings, and the canvas opens one window for each group of displays that touch.</p></div>
   <div class="rooms" data-fx="swing">
-    <div class="room rev" data-hover><div class="vis"><canvas class="fill" data-scene="cube" aria-hidden="true"></canvas></div><div class="txt"><h3>Half-cube</h3><p>A room with walls, a floor and a ceiling. Content can run round the corners onto any surface.</p></div></div>
+    <div class="room rev" data-hover><div class="vis"><canvas class="fill" data-scene="cube" aria-hidden="true"></canvas></div><div class="txt"><h3>Room</h3><p>A room with walls, a floor and a ceiling. Content can run round the corners onto any surface.</p></div></div>
     <div class="room rev" data-hover><div class="vis"><canvas class="fill" data-scene="curved" aria-hidden="true"></canvas></div><div class="txt"><h3>Curved wall</h3><p>A curved wall across one or more outputs, with or without a floor and ceiling.</p></div></div>
     <div class="room rev" data-hover><div class="vis"><canvas class="fill" data-scene="desk" aria-hidden="true"></canvas></div><div class="txt"><h3>Multi-monitor</h3><p>Screens in a row, such as monitors on a desk. It is useful for making content before it goes onto the volume.</p></div></div>
   </div>
@@ -494,8 +494,8 @@ doc(
   `
     <p>Settings holds the shape of the volume. Engine³ uses it to work out which part of the canvas each display shows, so it only has to be set up once for each PC.</p>
     <section id="kinds"><h2>Layouts</h2>
-      <h3>Half-cube</h3>
-      <p>Walls, a floor and a ceiling, open at the front. The walls can run as one strip on one display, with the floor and ceiling on their own. The canvas is all the surfaces folded together, so content can run round the corners from wall to wall and onto the floor or ceiling.</p>
+      <h3>Room</h3>
+      <p>Walls, a floor and a ceiling, open at the front. In Settings this is Room, three walls or Room, one wall. The walls can run as one strip on one display, with the floor and ceiling on their own. The canvas is all the surfaces folded together, so content can run round the corners from wall to wall and onto the floor or ceiling.</p>
       <h3>Curved wall</h3>
       <p>A curved wall across one or more outputs, with or without a floor and ceiling. Engine³ joins the parts so the wall shows as one picture.</p>
       <h3>Multi-monitor</h3>
