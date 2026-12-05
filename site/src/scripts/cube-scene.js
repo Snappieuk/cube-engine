@@ -213,6 +213,22 @@ function chapterReadout() {
   };
 }
 
+/**
+ * The move from the last section inside the cube to the view outside it. The camera lowers its gaze early and leaves
+ * through the open front of the cube, so the cube stays in view the whole way out.
+ */
+// the two halves of one eased move, for the two legs either side of the view outside the cube, so the camera passes
+// through it without slowing down
+const easeInHalf = (progress) => ease(progress / 2) * 2;
+const easeOutHalf = (progress) => (ease(0.5 + progress / 2) - 0.5) * 2;
+function leavingCamera(from, to, progress) {
+  const amount = easeInHalf(progress);
+  const exit = [0.4, CUBE.height * 0.8, CUBE.depth + 1.4];
+  const eye = add(add(scale(from.eye, (1 - amount) ** 2), scale(exit, 2 * amount * (1 - amount))), scale(to.eye, amount ** 2));
+  const turn = ease(clamp(progress * 1.8, 0, 1));
+  return { eye, yaw: from.yaw + (to.yaw - from.yaw) * amount, pitch: from.pitch + (to.pitch - from.pitch) * turn };
+}
+
 /** Where the camera is, which sections lie flat, and which section is current, at one point of the timeline. */
 function shotAt(part, progress, cubeCentre) {
   const flat = new Map();
@@ -224,9 +240,12 @@ function shotAt(part, progress, cubeCentre) {
   if (part.from.face) flat.set(part.from.face, 1 - ease(clamp(progress / 0.4, 0, 1)));
   if (part.to.face) flat.set(part.to.face, ease(clamp((progress - 0.6) / 0.4, 0, 1)));
   return {
-    camera: travelCamera(part.from.view, part.to.view, progress, cubeCentre),
+    camera: part.to.passing
+      ? leavingCamera(part.from.view, part.to.view, progress)
+      : travelCamera(part.from.view, part.to.view, progress, cubeCentre, part.from.passing ? easeOutHalf : ease),
     flat,
-    current: progress < 0.5 ? part.from.face : part.to.face,
+    // a move through a view with no section keeps showing the last section until the next one arrives
+    current: (progress < 0.5 ? part.from.face : part.to.face) || part.from.face || part.to.face,
   };
 }
 

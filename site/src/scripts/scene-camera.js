@@ -78,8 +78,8 @@ export function sheetMatrix(camera, [topLeft, topRight, , bottomLeft], view) {
  * The camera part of the way from one view to the next. The eye curves outwards from the middle of the cube, so it
  * doesn't cut through a wall.
  */
-export function travelCamera(from, to, progress, cubeCentre) {
-  const amount = ease(progress);
+export function travelCamera(from, to, progress, cubeCentre, curve = ease) {
+  const amount = curve(progress);
   const middle = mixPoints(from.eye, to.eye, 0.5);
   const outwards = subtract(middle, cubeCentre);
   const bow = Math.hypot(...outwards) > 0.3 ? scale(normalise(outwards), Math.hypot(...subtract(from.eye, to.eye)) * 0.25) : [0, 0, 0];
