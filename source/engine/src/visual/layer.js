@@ -84,7 +84,7 @@ vec4 tex1(vec2 q){ return texture2D(uIn1, uRoom == 1 ? vec2(fract(q.x), clamp(q.
 `;
 export function opFragment(type, code) {
   const op = OPS[type];
-  const decl = (op.params || []).filter((param) => param.type !== 'code').map((param) => `uniform ${param.type === 'col' ? 'vec3' : param.type === 'seg' ? 'int' : 'float'} u_${param.k};`).join('\n');
+  const decl = (op.params || []).filter((param) => param.type !== 'code').map((param) => `uniform ${glslType(param)} u_${param.k};`).join('\n');
   let user = '', body;
   if (type === 'code') {
     const src = code || '';
@@ -111,3 +111,8 @@ export let MOUSE = [0.5, 0.5];
 export function setVisualMouse(u, v) { MOUSE = [u, v]; }
 export const RAD = Math.PI / 180;
 export const linHex = (colour, hx) => colour.setHex(parseInt(String(hx || '#000000').replace('#', ''), 16) || 0, THREE.LinearSRGBColorSpace);
+
+function glslType(param) {
+  if (param.type === 'col') return 'vec3';
+  return param.type === 'seg' ? 'int' : 'float';
+}

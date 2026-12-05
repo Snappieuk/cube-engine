@@ -255,11 +255,11 @@ for (const [type, op] of Object.entries(OPS)) {
   op.base = op.name.toLowerCase().replace(/[^a-z]/g, '');
 }
 // the inputs a box has: usually fixed, but a Mix has as many as its settings say
-export function insOf(node) { const op = OPS[node.type]; return op ? (op.dynIns ? op.dynIns(node) : op.ins) : []; }
+export function insOf(node) { const op = OPS[node.type]; return inputsOf(op, node); }
 // a node's name, TouchDesigner style: noise1, level2
 export function nodeName(node) { return node.name || (OPS[node.type] ? OPS[node.type].base : node.type) + String(node.id).replace(/\D/g, ''); }
 export function defaultsOf(type) {
-  return Object.fromEntries((OPS[type].params || []).filter((param) => !param.hidden).map((param) => [param.k, param.type === 'code' ? (type === 'glslmat' ? MAT_CODE : CODE_START) : param.def]));
+  return Object.fromEntries((OPS[type].params || []).filter((param) => !param.hidden).map((param) => [param.k, startValue(param, type)]));
 }
 export function freshName(graph, type) {
   const base = OPS[type].base, used = new Set(graph.nodes.map(nodeName));
@@ -290,7 +290,8 @@ vec3 art(vec3 P, vec2 uv, float t) {
 // the graph a simple visual turns into when it is opened in the node editor
 export function graphFromVisual(visual) {
   const style = visual.style || 'flow';
-  const gen = { id: 'n1', type: style === 'custom' ? 'code' : style === 'contours' ? 'noise' : style, x: 60, y: 80, params: {} };
+  const pickType = () => { if (style === 'custom') return 'code'; if (style === 'contours') return 'noise'; return style; };
+  const gen = { id: 'n1', type: pickType(), x: 60, y: 80, params: {} };
   if (gen.type === 'code') gen.params.code = visual.code || CODE_START;
   else {
     const entries = Object.fromEntries((OPS[gen.type].params || []).map((param) => [param.k, param.def]));
@@ -309,4 +310,15 @@ export function graphFromVisual(visual) {
   const out = { id: 'out', type: 'out', x, y: 80, params: {} };
   nodes.push(out); links.push({ from: last.id, to: out.id, port: 0 });
   return { nodes, links, next: nodes.length + 1 };
+}
+
+function inputsOf(op, node) {
+  if (!op) return [];
+  return op.dynIns ? op.dynIns(node) : op.ins;
+}
+
+// What a setting holds in a new box. Code boxes start with a working example.
+function startValue(param, type) {
+  if (param.type !== 'code') return param.def;
+  return type === 'glslmat' ? MAT_CODE : CODE_START;
 }

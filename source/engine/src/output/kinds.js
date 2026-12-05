@@ -109,7 +109,11 @@ async function makePicture(layer, parts) {
 }
 
 // Pictures, videos and slide decks share the kinds 'auto', 'flat' and 'pano'. What the file is decides how it is made.
-const makeMedia = (layer, parts) => (layer.media === 'slides' ? makeSlides(layer, parts) : layer.media === 'video' ? makeVideo(layer, parts) : makePicture(layer, parts));
+const makeMedia = (layer, parts) => {
+  if (layer.media === 'slides') return makeSlides(layer, parts);
+  if (layer.media === 'video') return makeVideo(layer, parts);
+  return makePicture(layer, parts);
+};
 
 const surroundIf = (yes) => (yes ? 'pano' : 'flat');
 

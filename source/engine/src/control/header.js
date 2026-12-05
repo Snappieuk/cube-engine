@@ -40,7 +40,7 @@ export function renderHeader() {
   const ok = outputOpen();
   const pill = $('outstatus');
   if (!ok) { pill.className = 'pill off'; pill.textContent = 'Canvas closed'; }
-  else { pill.className = 'pill ok'; pill.textContent = status.hidden || shellHidden ? 'Canvas hidden. Open canvas shows it' : (status.windows > 1 ? `Canvas open in ${status.windows} windows, ${status.fps} fps` : `Canvas window open, ${status.outRes[0]}×${status.outRes[1]}, ${status.fps} fps`); }
+  else { pill.className = 'pill ok'; if (status.hidden || shellHidden) pill.textContent = 'Canvas hidden. Open canvas shows it'; else if (status.windows > 1) pill.textContent = `Canvas open in ${status.windows} windows, ${status.fps} fps`; else pill.textContent = `Canvas window open, ${status.outRes[0]}×${status.outRes[1]}, ${status.fps} fps`; }
   if (ok && softwareDrawn(status.gpu)) { pill.className = 'pill warn'; pill.textContent += '. Not using the graphics card, see Performance'; }
   // one button: Open canvas when it is closed or hidden, Close canvas when it is showing
   $('openout').hidden = ok && !(status.hidden || shellHidden);
@@ -60,7 +60,7 @@ export function showTab(name) {
   $('app').dataset.tab = name;
   // the node editor belongs to a visual layer: its tab only shows while a visual layer is selected
   for (const tab of ['canvas', 'nodes', 'content', 'setup', 'perf', 'help']) $('tab-' + tab).classList.toggle('on', tab === name);
-  for (const tab of ['canvas', 'content', 'setup', 'nodes', 'perf', 'help']) $('page-' + tab).style.display = tab === name ? (tab === 'setup' || tab === 'perf' || tab === 'help' ? '' : 'flex') : 'none';
+  for (const tab of ['canvas', 'content', 'setup', 'nodes', 'perf', 'help']) $('page-' + tab).style.display = tabDisplay(tab, name);
   if (name === 'help') renderHelp();
   if (name === 'nodes') openNodes(); else closeNodes();
   if (name === 'setup') renderSetup();
@@ -144,3 +144,9 @@ $('closeout').addEventListener('click', async () => {
 document.querySelectorAll('#mousemode button').forEach((b) => b.addEventListener('click', () => setMouseMode(b.dataset.m)));
 document.querySelectorAll('#lookmode button').forEach((b) => b.addEventListener('click', () => setLookMode(b.dataset.l)));
 $('refresh').addEventListener('click', loadLibrary);
+
+// The Settings, Performance and Help tabs use the page's own layout. The others are flex boxes.
+function tabDisplay(tab, name) {
+  if (tab !== name) return 'none';
+  return tab === 'setup' || tab === 'perf' || tab === 'help' ? '' : 'flex';
+}

@@ -97,13 +97,13 @@ export function renderRoomProps() {
   const list = dom('div', { class: 'roomlist' });
   surfs.forEach((x, i) => list.append(dom('div', { class: 'layer' + (room.sel === x.n ? ' on' : ''), style: `--c:${ROOM_COL[i % ROOM_COL.length]}`, onclick: () => pickScreen(panel, x.n) },
     dom('span', { class: 'lname' }, x.label), x.n === master ? dom('span', { class: 'tag main', title: 'Main screen' }, 'MAIN') : null,
-    dom('span', { class: 'tag' }, x.shape === 'curved' ? 'CURVED' : screenBand(x) === 'top' ? 'CEILING' : screenBand(x) === 'bottom' ? 'FLOOR' : 'FLAT'))));
+    dom('span', { class: 'tag' }, shapeBadge(x)))));
   list.append(dom('div', { class: 'layer' + (room.sel === '@eye' ? ' on' : ''), style: '--c:var(--sel)', onclick: () => pickScreen(panel, '@eye') },
     dom('span', { class: 'lname' }, 'Viewer'), dom('span', { class: 'tag' }, settings.eye ? 'SET' : 'AUTO')));
   box.append(list, dom('div', { class: 'roomadd' }, dom('span', {}, 'Add'),
     ...[['flat', 'Flat'], ['curved', 'Curved'], ['floor', 'Floor'], ['ceiling', 'Ceiling']].map(([k, label]) => dom('button', { title: 'Add a ' + label.toLowerCase() + ' screen in front of the viewer', onclick: () => addScreen(k) }, label))));
   if (room.sel === '@eye') {
-    const viewer = viewerOf(settings), set = (k, v) => { const eye = settings.eye || { x: viewer[0], y: viewer[1], z: viewer[2] }; editScreen('@eye', { eye: k === 0 ? [v, eye.y, eye.z] : k === 1 ? [eye.x, v, eye.z] : [eye.x, eye.y, v] }, 'slider'); };
+    const viewer = viewerOf(settings), set = (k, v) => { const eye = settings.eye || { x: viewer[0], y: viewer[1], z: viewer[2] }; const pickEye = () => { if (k === 0) return [v, eye.y, eye.z]; if (k === 1) return [eye.x, v, eye.z]; return [eye.x, eye.y, v]; }; editScreen('@eye', { eye: pickEye() }, 'slider'); };
     box.append(dom('div', { class: 'ophead', style: '--c:var(--sel)' }, dom('span', { class: 'tag' }, 'VIEW'), dom('span', { class: 'ptitle' }, 'Viewer')),
       dom('div', { class: 'roomrows' },
         check('Automatic', !settings.eye, (v) => { if (v) settings.eye = null; else settings.eye = { x: viewer[0], y: viewer[1], z: viewer[2] }; roomSync(); roomPush(true); renderRoomProps(); }),
@@ -135,7 +135,7 @@ function renderScreenProps(panel, box, surfs, master) {
     dom('div', { class: 'row quick' }, dom('label', {}, 'Turn'),
       ...[[-90, '⟲ 90°'], [-15, '−15°'], [15, '+15°'], [90, '90° ⟳']].map(([degrees, label]) => dom('button', { title: 'Turn the screen round (Q and E over the model)', onclick: () => turnSel(degrees) }, label))),
     panel.x.shape === 'flat' ? dom('div', { class: 'row quick' }, dom('label', {}, 'Face'),
-      ...[[0, 'Upright'], [90, 'Down'], [-90, 'Up']].map(([degrees, label]) => dom('button', { class: Math.round(panel.x.pitch) === degrees ? 'on' : '', title: degrees === 0 ? 'Stand it up like a wall' : degrees === 90 ? 'Face down, like a ceiling' : 'Face up, like a floor', onclick: () => setP(panel, { pitch: degrees, roll: 0 }) }, label))) : null,
+      ...[[0, 'Upright'], [90, 'Down'], [-90, 'Up']].map(([degrees, label]) => dom('button', { class: Math.round(panel.x.pitch) === degrees ? 'on' : '', title: tiltHint(degrees), onclick: () => setP(panel, { pitch: degrees, roll: 0 }) }, label))) : null,
     dom('div', { class: 'row quick' }, dom('label', {}, 'Picture'),
       dom('button', { title: 'Rotate the picture on this display', onclick: () => turnPic(panel.x.n, -90) }, '⟲'),
       dom('button', { title: 'Rotate the picture on this display', onclick: () => turnPic(panel.x.n, 90) }, '⟳'),
@@ -170,4 +170,16 @@ function areaAspect(screenName) {
   const pixels = surfacePx(settings, screenName), part = (settings.sub && settings.sub[screenName]) || [0, 0, 1, 1];
   const width = pixels[0] * part[2], hh = pixels[1] * part[3];
   return ((settings.rot && settings.rot[screenName]) || 0) % 180 === 90 ? hh / width : width / hh;
+}
+
+function shapeBadge(screen) {
+  if (screen.shape === 'curved') return 'CURVED';
+  const band = screenBand(screen);
+  if (band === 'top') return 'CEILING';
+  return band === 'bottom' ? 'FLOOR' : 'FLAT';
+}
+
+function tiltHint(degrees) {
+  if (degrees === 0) return 'Stand it up like a wall';
+  return degrees === 90 ? 'Face down, like a ceiling' : 'Face up, like a floor';
 }

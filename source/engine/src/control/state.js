@@ -22,13 +22,7 @@ export const selectedLayer = () => layers.find((layer) => layer.id === selectedI
 export let previewStatus = {};   // what the preview has loaded, used while the canvas window is closed
 export const layerStatus = (id) => (outputOpen() && status && status.layers && status.layers[id]) || previewStatus[id] || {};
 export const outputOpen = () => status && lastSeen > 0 && Date.now() - lastSeen < 8000;   // a busy canvas may report late
-export const kindOf = (layer) => (layer.type === 'auto' ? layerStatus(layer.id).kind || 'auto'
-  : layer.type === 'youtube' ? (layer.as === 'flat' ? 'flat' : 'pano')
-  : layer.type === 'camera' || layer.type === 'screen' ? (layer.as === 'pano' ? 'pano' : 'flat')
-  : layer.type === 'text' ? (layer.place === 'room' ? 'pano' : 'flat')
-  : layer.type === 'colour' ? 'flat'
-  : layer.type === 'visual' ? ((layer.visual || {}).fill === 'box' ? 'flat' : 'pano')
-  : layer.type === 'web' && layer.as === 'pano' && (layerStatus(layer.id).loaded ? layerStatus(layer.id).kind === 'pano' : layer.view === '360') ? 'pano' : layer.type);
+export const kindOf = (layer) => (shownKind(layer));
 
 // other parts change these through here
 export function setSettings(value) { settings = value; return value; }
@@ -41,3 +35,20 @@ export function setSelectedId(value) { selectedId = value; return value; }
 export function setSessionName(value) { sessionName = value; return value; }
 export function setShellInfo(value) { shellInfo = value; return value; }
 export function setStatus(value) { status = value; return value; }
+
+// How a layer is shown: 'flat' in a box, 'pano' as a surround, or its own kind for a model or a page.
+function shownKind(layer) {
+  const flatOr = (surround) => (surround ? 'pano' : 'flat');
+  switch (layer.type) {
+    case 'auto': return layerStatus(layer.id).kind || 'auto';
+    case 'youtube': return flatOr(layer.as !== 'flat');
+    case 'camera': case 'screen': return flatOr(layer.as === 'pano');
+    case 'text': return flatOr(layer.place === 'room');
+    case 'colour': return 'flat';
+    case 'visual': return flatOr((layer.visual || {}).fill !== 'box');
+    default: break;
+  }
+  if (layer.type !== 'web' || layer.as !== 'pano') return layer.type;
+  const reported = layerStatus(layer.id);
+  return (reported.loaded ? reported.kind === 'pano' : layer.view === '360') ? 'pano' : layer.type;
+}

@@ -132,7 +132,8 @@ export function renderLiveProps(box, layer) {
 export function renderPageProps(box, layer, st) {
   if (layer.as !== 'pano') return;
   const is360 = st.loaded ? st.kind === 'pano' : layer.view === '360';
-  const v = layer.view || (layer.display === 'direct' ? 'flat' : layer.display === 'mapped' ? '360' : 'auto');
+  const pickValue = () => { if (layer.display === 'direct') return 'flat'; if (layer.display === 'mapped') return '360'; return 'auto'; };
+  const v = layer.view || (pickValue());
   box.append(seg('Show as', [['auto', 'Auto'], ['flat', 'Flat game'], ['360', '360']], v, (x) => updateLayer(layer.id, { view: x === 'auto' ? undefined : x, display: undefined }, true)),
     dom('p', { class: 'hint' }, 'Flat game runs fastest and uses the game\'s own controls. 360 spreads it across the screens around you. Auto uses 360 when the screens surround you.'));
   if (is360) box.append(seg('Detail', [['auto', 'Auto'], ['low', 'Low'], ['std', 'Standard'], ['high', 'High'], ['max', 'Max']], layer.res || 'auto', (x) => updateLayer(layer.id, { res: x === 'auto' ? undefined : x }, true)),

@@ -29,7 +29,12 @@ const noBows = () => Array.from({ length: 4 }, () => Array.from({ length: BOW_PO
 function edgeOffset(bows, position, k) {
   const count = bows.length;
   const x = Math.max(0, Math.min(1, position)) * (count + 1), i = Math.min(Math.floor(x), count), fraction = x - i;
-  const at = (j) => (j < 0 ? -bows[0][k] : j === 0 || j === count + 1 ? 0 : j > count + 1 ? -bows[count - 1][k] : bows[j - 1][k]);
+  const at = (j) => {
+    if (j < 0) return -bows[0][k];
+    if (j === 0 || j === count + 1) return 0;
+    if (j > count + 1) return -bows[count - 1][k];
+    return bows[j - 1][k];
+  };
   const p0 = at(i - 1), p1 = at(i), p2 = at(i + 1), p3 = at(i + 2);
   return 0.5 * (2 * p1 + (p2 - p0) * fraction + (2 * p0 - 5 * p1 + 4 * p2 - p3) * fraction * fraction + (3 * p1 - p0 - 3 * p2 + p3) * fraction * fraction * fraction);
 }

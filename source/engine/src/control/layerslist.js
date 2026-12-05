@@ -61,7 +61,10 @@ export function renderLayers() {
   if (!layers.length) { box.append(dom('div', { class: 'empty' }, 'The canvas is empty. Press a name in the library to show it, or "+ Add" to stack layers.')); return; }
   [...layers].reverse().forEach((layer) => {
     const st = layerStatus(layer.id);
-    const state = st.error ? dom('span', { class: 'lerr', title: String(st.error).split('\nDetails:\n')[0] }, 'error') : st.loaded === false ? dom('span', { class: 'lload' }, 'loading') : null;
+    let state;
+    if (st.error) state = dom('span', { class: 'lerr', title: String(st.error).split('\nDetails:\n')[0] }, 'error');
+    else if (st.loaded === false) state = dom('span', { class: 'lload' }, 'loading');
+    else state = null;
     const [ft, fc] = famOf(kindOf(layer), layer.media, layer.type === 'web' && layer.as === 'pano' ? 'web360' : layer.type);
     const outOfStep = stepsOn() && !inStep(layer, curStep());
     box.append(dom('div', { class: 'layer ' + fc + (layer.id === selectedId ? ' on' : '') + (layer.visible === false || outOfStep ? ' off' : ''), title: outOfStep ? 'Not in this step' : '', onclick: (event) => { if (event.target.closest('button,input')) return; setSelectedId(layer.id); renderLayers(); renderProps(); },

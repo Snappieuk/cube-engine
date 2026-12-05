@@ -124,10 +124,15 @@ export function canvasCursor(event) {
   const under = flatUnder(cp);
   if (under) { if (arranging()) return canvasDrag ? 'grabbing' : 'move'; const parts = layerParts.get(under.id); return parts && (parts.slides || (parts.video && !parts.live)) ? 'pointer' : 'default'; }
   if (canvasDrag && canvasDrag.text) return 'grabbing';
-  return turnTarget(event.clientX, event.clientY) ? (canvasDrag ? 'grabbing' : 'grab') : 'default';
+  return turnCursor(event.clientX, event.clientY);
 }
 
 // other parts change these through here
 export function setCanvasDrag(value) { canvasDrag = value; return value; }
 export function setVpSurf(value) { vpSurf = value; return value; }
 export function setWheelT(value) { wheelT = value; return value; }
+
+function turnCursor(x, y) {
+  if (!turnTarget(x, y)) return 'default';
+  return canvasDrag ? 'grabbing' : 'grab';
+}

@@ -8,7 +8,13 @@ import { openOutput } from './canvaswindow.js';
 import { showTab } from './header.js';
 import { importStatus } from './importing.js';
 
-export const helpIdOf = (layer, kind) => (layer.media === 'slides' ? 'slides' : ['web', 'volume', 'visual', 'text', 'colour', 'camera', 'screen'].includes(layer.type) ? layer.type : kind === 'model' ? 'model' : kind === 'pano' ? 'pano' : 'flat');
+export const helpIdOf = (layer, kind) => {
+  if (layer.media === 'slides') return 'slides';
+  if (['web', 'volume', 'visual', 'text', 'colour', 'camera', 'screen'].includes(layer.type)) return layer.type;
+  if (kind === 'model') return 'model';
+  if (kind === 'pano') return 'pano';
+  return 'flat';
+};
 export function openHelp(id) {
   showTab('help');
   const el = id && document.getElementById('help-' + id);

@@ -238,7 +238,7 @@ export function setSkyUniforms(uniforms, pano) {
   const ptex = textureOf(pano.r), pimg = ptex && ptex.image;
   const pw = pimg && (pimg.videoWidth || pimg.width), ph = pimg && (pimg.videoHeight || pimg.height);
   // the 2 pixel margin, measured in the cubemap's own (unturned) frame
-  const ew = pw ? (pr.stereo === 'sbs' ? pw / 2 : pw) : 0, eh = ph ? (pr.stereo === 'tb' ? ph / 2 : ph) : 0;
+  const ew = eyeSize(pw, pr.stereo === 'sbs'), eh = eyeSize(ph, pr.stereo === 'tb');
   const odd = pr.rot % 2 === 1;
   uniforms.uPad.value.set(ew ? 2 / (odd ? eh : ew) : 0, eh ? 2 / (odd ? ew : eh) : 0);
   uniforms.uSrcRot.value = pr.rot;
@@ -304,3 +304,9 @@ export const toVector = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 export function setPanoEnv(value) { panoEnv = value; return value; }
 export function setPanoEnvSrc(value) { panoEnvSrc = value; return value; }
 export function setSkyTurn(value) { skyTurn = value; return value; }
+
+// A 3D video holds both eyes' pictures in one frame, so one eye's picture is half of it.
+function eyeSize(size, halved) {
+  if (!size) return 0;
+  return halved ? size / 2 : size;
+}

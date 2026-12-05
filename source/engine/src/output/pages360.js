@@ -35,7 +35,8 @@ function panoPageAuto(layer) {
 export async function createPanoPage(layer, parts) {
   let url = layer.url || location.origin + contentUrl(layer.src);
   // Igloo mode, and a cube camera sharp enough for the detail chosen (unless the address already sets them)
-  const [pageWidth, pageHeight, cubeRes] = layer.res === 'max' ? [7680, 3840, 2048] : layer.res === 'high' ? [4096, 2048, 2048] : layer.res === 'low' ? [2048, 1024, 1024] : layer.res === 'std' ? [3072, 1536, 1536] : panoPageAuto(layer);
+  const pickValue = () => { if (layer.res === 'max') return [7680, 3840, 2048]; if (layer.res === 'high') return [4096, 2048, 2048]; if (layer.res === 'low') return [2048, 1024, 1024]; if (layer.res === 'std') return [3072, 1536, 1536]; return panoPageAuto(layer); };
+  const [pageWidth, pageHeight, cubeRes] = pickValue();
   const add = (k, v) => { if (!new RegExp('[?&]' + k + '=').test(url)) url += (url.includes('?') ? '&' : '?') + k + '=' + v; };
   add('mode', 'igloo'); add('cube', cubeRes);
   const element = document.createElement('iframe');

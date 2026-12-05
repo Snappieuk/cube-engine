@@ -134,13 +134,11 @@ function newName() { const used = new Set(rigNames(settings)); let i = 1; while 
 export function addScreen(kind) {
   ensureCustom();
   const viewer = viewerOf(settings), newScreen = newName();
-  const x = kind === 'curved'
-    ? { n: newScreen, label: 'Curved ' + newScreen.slice(1), shape: 'curved', x: viewer[0], y: viewer[1], z: viewer[2] - 3, yaw: 0, pitch: 0, roll: 0, w: 6, h: 2.25, bend: 90, trim: '' }
-    : kind === 'floor'
-      ? { n: newScreen, label: 'Floor ' + newScreen.slice(1), shape: 'flat', x: viewer[0], y: 0, z: viewer[2] - 1.5, yaw: 0, pitch: -90, roll: 0, w: 4, h: 2.25, bend: 90, trim: '' }
-      : kind === 'ceiling'
-        ? { n: newScreen, label: 'Ceiling ' + newScreen.slice(1), shape: 'flat', x: viewer[0], y: viewer[1] + 1, z: viewer[2] - 1.5, yaw: 0, pitch: 90, roll: 0, w: 4, h: 2.25, bend: 90, trim: '' }
-        : { n: newScreen, label: 'Screen ' + newScreen.slice(1), shape: 'flat', x: viewer[0], y: viewer[1], z: viewer[2] - 3, yaw: 0, pitch: 0, roll: 0, w: 4, h: 2.25, bend: 90, trim: '' };
+  let x;
+  if (kind === 'curved') x = { n: newScreen, label: 'Curved ' + newScreen.slice(1), shape: 'curved', x: viewer[0], y: viewer[1], z: viewer[2] - 3, yaw: 0, pitch: 0, roll: 0, w: 6, h: 2.25, bend: 90, trim: '' };
+  else if (kind === 'floor') x = { n: newScreen, label: 'Floor ' + newScreen.slice(1), shape: 'flat', x: viewer[0], y: 0, z: viewer[2] - 1.5, yaw: 0, pitch: -90, roll: 0, w: 4, h: 2.25, bend: 90, trim: '' };
+  else if (kind === 'ceiling') x = { n: newScreen, label: 'Ceiling ' + newScreen.slice(1), shape: 'flat', x: viewer[0], y: viewer[1] + 1, z: viewer[2] - 1.5, yaw: 0, pitch: 90, roll: 0, w: 4, h: 2.25, bend: 90, trim: '' };
+  else x = { n: newScreen, label: 'Screen ' + newScreen.slice(1), shape: 'flat', x: viewer[0], y: viewer[1], z: viewer[2] - 3, yaw: 0, pitch: 0, roll: 0, w: 4, h: 2.25, bend: 90, trim: '' };
   settings.rig = { ...settings.rig, surfs: [...settings.rig.surfs, x] };
   room.sel = newScreen; roomSync(); room.ed && room.ed.select(newScreen); roomPush(true); renderSetup();
 }

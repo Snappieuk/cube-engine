@@ -11,11 +11,13 @@ import { fixGroups, room } from './room.js';
 import { renderModel } from './roomprops.js';
 
 const BASIC = [['halfcube', 'Room: the wall wraps round three sides'], ['onewall', 'Room: one back wall'], ['row', 'Screens side by side'], ['curved', 'Curved or split wall, with floor and ceiling']];
-function basicOf() { return settings.rig.basic || (settings.rig.kind === 'row' || settings.rig.kind === 'curved' ? settings.rig.kind : settings.rig.kind === 'custom' ? '' : 'halfcube'); }
+function basicOf() { const pickValue = () => { if (settings.rig.kind === 'row' || settings.rig.kind === 'curved') return settings.rig.kind; if (settings.rig.kind === 'custom') return ''; return 'halfcube'; }; return settings.rig.basic || (pickValue()); }
 // the pixel size of the half-cube's wall display(s) and ceiling, from whatever is assigned
 function wallPxOf(wallOutputs) {
   const x = settings.rig.kind === 'custom' && settings.rig.surfs.find((screen) => (screen.group === 'wall' || screen.group === 'wo1' || screen.n === 'wall') && settings.screens[screen.n]);
-  return x ? surfacePx(settings, x.n) : wallOutputs > 1 ? [1920, 1080] : [3840, 1080];
+  if (x) return surfacePx(settings, x.n);
+  if (wallOutputs > 1) return [1920, 1080];
+  return [3840, 1080];
 }
 export function setBasic(kind, outs) {
   const wallOutputs = outs || settings.rig.wallOuts || 1;

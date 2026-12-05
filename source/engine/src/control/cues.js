@@ -18,7 +18,7 @@ export const curStep = () => clamp(settings.cueStep || 1, 1, stepCount());
 export function shown() { if (!stepsOn()) return layers; const step = curStep(); return layers.filter((layer) => inStep(layer, step)); }
 // a layer made while on a step belongs to that step
 export function stepNew(layer) { if (stepsOn() && stepCount() > 1) layer.steps = [curStep()]; return layer; }
-const nextStep = () => { const step = curStep(), count = stepCount(); return step < count ? step + 1 : settings.cueLoop ? 1 : step; };
+const nextStep = () => { const step = curStep(), count = stepCount(); if (step < count) return step + 1; if (settings.cueLoop) return 1; return step; };
 // back: decks that come into view start on their last slide, so stepping backwards runs the show in reverse
 export function goStep(stepNumber, back) {
   stepNumber = clamp(stepNumber, 1, stepCount());

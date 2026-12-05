@@ -11,7 +11,12 @@ import { importStatus } from './importing.js';
 
 export let browserFolder = 'all', browserSelection = null, cbQuery = '';
 export const MOVE_TO = [['360', '360°'], ['flat', 'Flat'], ['slides', 'Slides'], ['3d', '3D models'], ['web', 'Web pages'], ['volume', 'Volume pages'], ['visuals', 'Visuals']];
-const fmtSize = (b) => (!b ? '' : b < 1024 * 1024 ? Math.max(1, Math.round(b / 1024)) + ' KB' : b < 1024 ** 3 ? (b / 1024 / 1024).toFixed(b < 10 * 1024 * 1024 ? 1 : 0) + ' MB' : (b / 1024 ** 3).toFixed(1) + ' GB');
+const fmtSize = (b) => {
+  if (!b) return '';
+  if (b < 1024 * 1024) return Math.max(1, Math.round(b / 1024)) + ' KB';
+  if (b < 1024 ** 3) return (b / 1024 / 1024).toFixed(b < 10 * 1024 * 1024 ? 1 : 0) + ' MB';
+  return (b / 1024 ** 3).toFixed(1) + ' GB';
+};
 const fmtDate = (time) => (time ? new Date(time).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 function typeName(it) {
   return { model: '3D model', pano: '360°', web360: '360 web page', youtube: 'YouTube', flat: 'Flat', slides: 'Slides', web: 'Web page', volume: 'Volume page', visual: 'Visual' }[it.kind]
@@ -96,7 +101,7 @@ export function renderBrowser() {
   for (const it of list) {
     const [bt, bc] = BADGE[it.kind] || [it.media === 'video' ? 'VIDEO' : 'IMAGE', 'b-flat'];
     const img = dom('img', { alt: '', draggable: 'false' });
-    const ph = dom('span', { class: 'ph' }, it.kind === 'model' ? (it.fmt || '3D').toUpperCase() : it.kind === 'web' ? (it.url ? 'LINK' : 'HTML') : it.kind === 'volume' ? 'PAGE' : '');
+    const ph = dom('span', { class: 'ph' }, kindBadge(it));
     img.addEventListener('load', () => { img.classList.add('ok'); ph.remove(); });
     const card = dom('div', { class: 'card' + (browserSelection === it.id ? ' on' : ''), title: it.id,
       onclick: () => { browserSelection = it.id; grid.querySelectorAll('.card.on').forEach((x) => x.classList.remove('on')); card.classList.add('on'); renderCbInfo(); },
@@ -190,7 +195,11 @@ export function relinkLayers(oldId, newId) {
   let changed = false;
   for (const layer of layers) {
     if (layer.src === oldId) { layer.src = newId; changed = true; }
-    if (layer.files && layer.files.some((file) => file === oldId || file.startsWith(oldId + '/'))) { layer.files = layer.files.map((file) => (file === oldId ? newId : file.startsWith(oldId + '/') ? newId + file.slice(oldId.length) : file)); changed = true; }
+    if (layer.files && layer.files.some((file) => file === oldId || file.startsWith(oldId + '/'))) { layer.files = layer.files.map((file) => {
+      if (file === oldId) return newId;
+      if (file.startsWith(oldId + '/')) return newId + file.slice(oldId.length);
+      return file;
+    }); changed = true; }
   }
   if (changed) pushLayers();
 }
@@ -237,3 +246,9 @@ $('cbopen').addEventListener('click', () => window.engineShell.openContentFolder
 // other parts change these through here
 export function setBrowserFolder(value) { browserFolder = value; return value; }
 export function setBrowserSelection(value) { browserSelection = value; return value; }
+
+function kindBadge(it) {
+  if (it.kind === 'model') return (it.fmt || '3D').toUpperCase();
+  if (it.kind === 'web') return it.url ? 'LINK' : 'HTML';
+  return it.kind === 'volume' ? 'PAGE' : '';
+}

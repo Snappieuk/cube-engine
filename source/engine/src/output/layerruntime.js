@@ -18,7 +18,7 @@ import { kindOf } from './kinds.js';
 // show is drawn. A box: the number of screen pixels it covers. The preview draws at half size.
 export function visualSize(layer) {
   // a budget of pixels actually drawn, from the performance setting, so a visual never costs more than the card can take
-  const quality = PERF[settings.perf] || PERF.balanced, budget = (quality.detail >= 1 ? 3.5e6 : quality.detail >= 0.75 ? 2.0e6 : 1.1e6) * (PREVIEW ? 0.25 : 1);
+  const quality = PERF[settings.perf] || PERF.balanced, budget = (pixelBudget(quality.detail)) * (PREVIEW ? 0.25 : 1);
   const max = Math.min(8192, renderer.capabilities.maxTextureSize || 8192);
   if ((layer.visual || {}).fill !== 'box') {
     const b = panoBand(layer), frac = Math.max(0.05, (b[2] - b[0]) * (b[3] - b[1]));
@@ -51,7 +51,7 @@ export function soundLevel() {
   return sound.level;
 }
 export const visualFps = () => (PREVIEW && canvasOpen() ? 10 : 30);
-export function sourceKey(layer) { return [layer.type === 'visual' ? 'vis-' + ((layer.visual || {}).fill || 'room') : '', pageMode(layer), directMode(layer) ? (ownsDirect(layer) ? 'direct' : 'away') : '', layer.type === 'auto' || layer.type === 'pano' || layer.type === 'flat' ? 'media' : layer.type, layer.src, layer.url, (layer.files || []).join('|'), layer.media, layer.yt, layer.type === 'web' ? (layer.as === 'pano' ? 'pano' + (layer.res || '') : 'flat') : ''].join('#'); }
+export function sourceKey(layer) { return [layer.type === 'visual' ? 'vis-' + ((layer.visual || {}).fill || 'room') : '', pageMode(layer), directKey(layer), layer.type === 'auto' || layer.type === 'pano' || layer.type === 'flat' ? 'media' : layer.type, layer.src, layer.url, (layer.files || []).join('|'), layer.media, layer.yt, pageKey(layer)].join('#'); }
 // a short message in the middle of the main screen (canvas only)
 export function toast(msg, ms = 2500) {
   if (PREVIEW || !LEAD) return;
@@ -99,4 +99,19 @@ export async function createLayerParts(layer) {
   }
   setDirty(true);
   if (MASTER) postStatus();
+}
+
+function pixelBudget(detail) {
+  if (detail >= 1) return 3.5e6;
+  return detail >= 0.75 ? 2.0e6 : 1.1e6;
+}
+
+function directKey(layer) {
+  if (!directMode(layer)) return '';
+  return ownsDirect(layer) ? 'direct' : 'away';
+}
+
+function pageKey(layer) {
+  if (layer.type !== 'web') return '';
+  return layer.as === 'pano' ? 'pano' + (layer.res || '') : 'flat';
 }

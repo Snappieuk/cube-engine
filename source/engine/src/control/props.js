@@ -121,8 +121,7 @@ export function renderProps(force) {
 // A YouTube layer's format and resolution.
 function renderYouTubeProps(box, layer, st) {
   if (layer.type === 'youtube') {
-    const fmtv = layer.as === 'flat' ? 'flat' : layer.proj === 'auto' && layer.stereo === 'auto' ? 'auto'
-      : layer.proj === 'eac' ? (layer.stereo === 'sbs' || layer.stereo === 'tb' ? 'eac3d' : 'eac') : layer.stereo === 'tb' ? '3d' : 'equi';
+    const fmtv = formatKey(layer);
     const formats = { auto: { as: 'pano', proj: 'auto', stereo: 'auto' }, equi: { as: 'pano', proj: 'equirect', stereo: 'mono' },
       eac: { as: 'pano', proj: 'eac', stereo: 'mono' }, '3d': { as: 'pano', proj: 'equirect', stereo: 'tb' },
       eac3d: { as: 'pano', proj: 'eac', stereo: 'sbs' }, flat: { as: 'flat' } };
@@ -138,9 +137,11 @@ function renderYouTubeProps(box, layer, st) {
     dom('p', { class: 'hint' }, 'If the picture is on its side or upside down, turn it here. Auto turns YouTube\'s 3D cubemaps the right way.'));
     if (st.loaded) {
       const pr = resolveProj(layer, st.aspect || 2, st.proj);
-      const what = st.ad ? 'Advert playing on the wall. The video starts after it.'
-        : layer.as === 'flat' ? 'Showing as a flat video.'
-        : `Showing as ${pr.proj === 'eac' ? 'YouTube cubemap' : 'equirectangular'}${pr.stereo === 'tb' ? ', 3D top and bottom, left eye' : pr.stereo === 'sbs' ? ', 3D side by side, left eye' : ''}${pr.rot ? `, turned ${pr.rot * 90}°` : ''}.`;
+      let what;
+      const pickText = () => { if (pr.stereo === 'tb') return ', 3D top and bottom, left eye'; if (pr.stereo === 'sbs') return ', 3D side by side, left eye'; return ''; };
+      if (st.ad) what = 'Advert playing on the wall. The video starts after it.';
+      else if (layer.as === 'flat') what = 'Showing as a flat video.';
+      else what = `Showing as ${pr.proj === 'eac' ? 'YouTube cubemap' : 'equirectangular'}${pickText()}${pr.rot ? `, turned ${pr.rot * 90}°` : ''}.`;
       box.append(dom('p', { class: 'hint' }, (st.vsize ? `Stream ${st.vsize[0]}×${st.vsize[1]}. ` : '') + what));
     }
     box.append(dom('p', { class: 'hint' }, 'If the picture looks folded or doubled, pick the format by hand. Most YouTube 360 videos are "360 (16:9)" while they stream. Adverts play on the wall before the video, just like on YouTube.'));
@@ -221,4 +222,12 @@ function renderSurroundProps(box, layer, st, kind) {
         dom('div', { class: 'transport' }, dom('button', { onclick: () => updateLayer(layer.id, { hfov: null, vfov: null }, true) }, 'Detect from picture shape')),
         dom('p', { class: 'hint' }, 'How much of the view the picture covers. A full 360° picture is 360° × 180°. A phone panorama usually covers about 360° × 60°. Any part it doesn\'t cover is shown as black.')));
   }
+}
+
+// Which of the YouTube formats a layer's settings add up to.
+function formatKey(layer) {
+  if (layer.as === 'flat') return 'flat';
+  if (layer.proj === 'auto' && layer.stereo === 'auto') return 'auto';
+  if (layer.proj === 'eac') return layer.stereo === 'sbs' || layer.stereo === 'tb' ? 'eac3d' : 'eac';
+  return layer.stereo === 'tb' ? '3d' : 'equi';
 }

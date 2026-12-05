@@ -107,7 +107,11 @@ export function webHit(clientX, clientY) {
 }
 export let webFocus = null, webDown = null;
 if (WEB) {
-  const btn = (b) => (b === 2 ? 'right' : b === 1 ? 'middle' : 'left');
+  const btn = (b) => {
+    if (b === 2) return 'right';
+    if (b === 1) return 'middle';
+    return 'left';
+  };
   addEventListener('pointerdown', (event) => {
     if (activeVolume() || arranging()) return;
     const hit = webHit(event.clientX, event.clientY);

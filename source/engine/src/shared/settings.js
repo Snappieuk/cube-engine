@@ -126,8 +126,11 @@ export function mergeConfig(saved) {
     if (Array.isArray(v.pins) && v.pins.length === 4 && v.pins.every(pt)) mapping.pins = v.pins.map(pt);
     if (Array.isArray(v.bows) && v.bows.length === 4) {
       // 1.7.0 saved one bow per edge and 1.7.2 saved three: both are redrawn as the same curve with today's points
-      const edge = (points) => (pt(points) ? resampleBows([0.75, 1, 0.75].map((scale) => [points[0] * scale, points[1] * scale]))
-        : Array.isArray(points) && points.length >= 1 && points.length <= 9 && points.every(pt) ? resampleBows(points.map(pt)) : null);
+      const edge = (points) => {
+        if (pt(points)) return resampleBows([0.75, 1, 0.75].map((scale) => [points[0] * scale, points[1] * scale]));
+        if (Array.isArray(points) && points.length >= 1 && points.length <= 9 && points.every(pt)) return resampleBows(points.map(pt));
+        return null;
+      };
       if (v.bows.every(edge)) mapping.bows = v.bows.map(edge);
     }
     if (Array.isArray(v.mask) && v.mask.length >= 1 && v.mask.every(pt)) mapping.mask = v.mask.map(pt).slice(0, 64);   // used once it has 3 points
@@ -141,7 +144,8 @@ export function mergeConfig(saved) {
   if (saved.items && typeof saved.items === 'object') out.items = saved.items;
   // unless the room was set by hand, its shape follows the displays: the wall's shape, and the ceiling's for the depth
   if (!out.roomManual && out.screens.wall) {
-    const wp = surfacePx(out, 'wall'), cp = out.screens.ceiling ? surfacePx(out, 'ceiling') : out.screens.floor ? surfacePx(out, 'floor') : [16, 9];
+    const pickCp = () => { if (out.screens.ceiling) return surfacePx(out, 'ceiling'); if (out.screens.floor) return surfacePx(out, 'floor'); return [16, 9]; };
+    const wp = surfacePx(out, 'wall'), cp = pickCp();
     out.room = { W: 8, H: +(8 * wp[1] / wp[0]).toFixed(4), D: +(8 * cp[1] / cp[0]).toFixed(4) };
   }
   if (saved.canvas && Array.isArray(saved.canvas.layers)) out.canvas = { layers: saved.canvas.layers, cues: Array.isArray(saved.canvas.cues) ? saved.canvas.cues : [] };

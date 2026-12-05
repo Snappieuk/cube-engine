@@ -28,8 +28,12 @@ function directSafe(layer) {
 export function pageMode(layer) {
   if (layer.type !== 'web') return '';
   if (layer.as !== 'pano') return 'page';
-  const v = layer.view || (layer.display === 'direct' ? 'flat' : layer.display === 'mapped' ? '360' : '');
-  return v === 'flat' ? 'game' : v === '360' ? '360' : surrounds() ? '360' : 'game';
+  const pickValue = () => { if (layer.display === 'direct') return 'flat'; if (layer.display === 'mapped') return '360'; return ''; };
+  const v = layer.view || (pickValue());
+  if (v === 'flat') return 'game';
+  if (v === '360') return '360';
+  if (surrounds()) return '360';
+  return 'game';
 }
 // A page shown directly is one frame, so with several canvas windows it lives in the window whose screen holds most of it
 export function ownsDirect(layer) {

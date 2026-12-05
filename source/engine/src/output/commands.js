@@ -104,7 +104,10 @@ export function layerCmd(message) {
 export let fromAfar = false;
 function pointAt(message, spot) { fromAfar = true; try { pointAt1(message, spot); } finally { fromAfar = false; } }
 function pointAt1(event, spot) {
-  const btns = event.buttons !== undefined ? event.buttons : event.type === 'up' ? 0 : 1;
+  let btns;
+  if (event.buttons !== undefined) btns = event.buttons;
+  else if (event.type === 'up') btns = 0;
+  else btns = 1;
   // a page shown directly in a frame takes the point itself
   for (let i = layerList.length - 1; i >= 0; i--) {
     const layer = layerList[i], parts = layerParts.get(layer.id);
@@ -136,7 +139,8 @@ export const commands = {
   vpointer: (message) => {
     // to the canvas window when it is open, else to the preview, which is then playing everything itself
     if (message.to === 'preview' ? !PREVIEW : !MASTER) return;
-    const canvas = clientOfCanvas(message.cu, message.cv, message.type === 'down' ? true : message.type === 'move' || message.type === 'up' ? false : undefined);
+    const pickValue = () => { if (message.type === 'down') return true; if (message.type === 'move' || message.type === 'up') return false; return undefined; };
+    const canvas = clientOfCanvas(message.cu, message.cv, pickValue());
     if (message.type === 'up') setVpSurf(null);
     if (!canvas) return;
     if (message.remote) remoteCursor(canvas);
@@ -163,7 +167,7 @@ export const commands = {
     try { Object.defineProperty(k, 'keyCode', { get: () => kc }); } catch (error) { /* fine */ }
     dispatchEvent(k);
   },
-  mapMode: (event) => { mapping.on = !!event.on; mapping.tool = event.tool === 'mask' ? 'mask' : 'pins'; mapping.focus = Array.isArray(event.focus) ? event.focus : event.focus ? [event.focus] : null; mapping.key = event.key || (mapping.focus && mapping.focus[0]); mapping.label = event.label || ''; mapping.wizard = !!event.wizard; if (mapping.on) { clearTimeout(cursorT); document.body.style.cursor = mapping.wizard ? 'default' : 'crosshair'; } setTestOn(mapping.on ? true : !!event.test); setOverlayKey(''); setDirty(true); if (MASTER) postStatus(); },
+  mapMode: (event) => { mapping.on = !!event.on; mapping.tool = event.tool === 'mask' ? 'mask' : 'pins'; if (Array.isArray(event.focus)) mapping.focus = event.focus; else if (event.focus) mapping.focus = [event.focus]; else mapping.focus = null; mapping.key = event.key || (mapping.focus && mapping.focus[0]); mapping.label = event.label || ''; mapping.wizard = !!event.wizard; if (mapping.on) { clearTimeout(cursorT); document.body.style.cursor = mapping.wizard ? 'default' : 'crosshair'; } setTestOn(mapping.on ? true : !!event.test); setOverlayKey(''); setDirty(true); if (MASTER) postStatus(); },
   canvasBye: () => { if (PREVIEW) { setCanvasSeen(0); canvasLayouts.clear(); } },
   status: (message) => { if (PREVIEW && (message.role === 'span' || message.role === 'main')) setCanvasSeen(performance.now()); },
   cvlayout: (message) => { if (PREVIEW) canvasLayouts.set(message.group || 0, { win: message.win, vis: new Map(message.vis.map(([screenName, x, y, width, height]) => [screenName, [x, y, width, height]])) }); },

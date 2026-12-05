@@ -71,7 +71,7 @@ function rcSend(type, button = 0, deltaY = 0) { channel.postMessage({ t: 'vpoint
     }
     else if (message.c === 'nudge') {
       const layer = layers.find((x) => x.id === message.id);
-      if (layer && layer.rect) { let [x, y, width, hh] = layer.rect; const k = message.ds ? (message.ds > 0 ? 1.1 : 1 / 1.1) : 1; const nw = clamp(width * k, 0.02, 3), nh = nw * hh / width; x += (width - nw) / 2 + (+message.dx || 0); y += (hh - nh) / 2 + (+message.dy || 0); updateLayer(layer.id, { rect: [x, y, nw, nh] }, true); }
+      if (layer && layer.rect) { let [x, y, width, hh] = layer.rect; const k = zoomStep(message.ds); const nw = clamp(width * k, 0.02, 3), nh = nw * hh / width; x += (width - nw) / 2 + (+message.dx || 0); y += (hh - nh) / 2 + (+message.dy || 0); updateLayer(layer.id, { rect: [x, y, nw, nh] }, true); }
     }
     else if (message.c === 'place') { const layer = layers.find((x) => x.id === message.id), place = presets(settings)[message.place]; if (layer && place) updateLayer(layer.id, { rect: place.rect.slice() }, true); }
     else if (message.c === 'media' && layers.some((layer) => layer.id === message.id)) {
@@ -88,4 +88,9 @@ function rcSend(type, button = 0, deltaY = 0) { channel.postMessage({ t: 'vpoint
     remoteState();
   };
   setInterval(remoteState, 1500);
+}
+
+function zoomStep(change) {
+  if (!change) return 1;
+  return change > 0 ? 1.1 : 1 / 1.1;
 }

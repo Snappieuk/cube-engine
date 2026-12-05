@@ -85,7 +85,11 @@ function rowRig(settings, rig) {
   const size = px.map((pixelSize) => [pixelSize[0] * scale, pixelSize[1] * scale]);
   const mainIndex = names.indexOf(rigMaster(settings));
   const eyeY = 1.6, maxH = Math.max(...size.map((z) => z[1]));
-  const yOf = (height) => (rig.align === 'bottom' ? eyeY - maxH / 2 : rig.align === 'top' ? eyeY + maxH / 2 - height : eyeY - height / 2);
+  const yOf = (height) => {
+    if (rig.align === 'bottom') return eyeY - maxH / 2;
+    if (rig.align === 'top') return eyeY + maxH / 2 - height;
+    return eyeY - height / 2;
+  };
   const a = rig.angle * Math.PI / 180;
   const [mw, mh] = size[mainIndex];
   geo[names[mainIndex]] = { O: [-mw / 2, yOf(mh), 0], U: [mw, 0, 0], V: [0, mh, 0] };
@@ -285,7 +289,9 @@ export function rigToScreens(settings) {
 export function screenBand(x) {
   if (x.shape === 'curved') return 'side';
   const normalY = screenAxes(x).nrm[1];
-  return normalY < -0.7 ? 'top' : normalY > 0.7 ? 'bottom' : 'side';
+  if (normalY < -0.7) return 'top';
+  if (normalY > 0.7) return 'bottom';
+  return 'side';
 }
 function customRig(settings, rig) {
   const surfs = rig.surfs, geo = {};

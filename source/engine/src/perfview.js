@@ -181,7 +181,7 @@ function fillNow(view, sample, status) {
   cells.wait.value.textContent = sample ? `${sample.longestWait} ms` : '';
   cells.card.value.textContent = sample ? ms(sample.card) : '';
   cells.processor.value.textContent = sample ? `${sample.processor} ms` : '';
-  cells.video.value.textContent = sample ? (sample.videoFrames ? `${sample.videoDrops} of ${sample.videoFrames}` : 'no video') : '';
+  cells.video.value.textContent = videoDropsText(sample);
   cells.offered.el.classList.toggle('warn', !!sample && sample.offered < SMOOTH_FRAMES);
   cells.wait.el.classList.toggle('warn', !!sample && sample.longestWait > LONG_WAIT_MS);
   cells.card.el.classList.toggle('warn', !!sample && sample.card !== null && sample.card > SLOW_CARD_MS);
@@ -220,4 +220,9 @@ function refresh(view) {
   drawGraph(view.parts.graph, view.log.rows.filter((row) => row.kind === 'sample'));
   fillFacts(view, status);
   fillLog(view);
+}
+
+function videoDropsText(sample) {
+  if (!sample) return '';
+  return sample.videoFrames ? `${sample.videoDrops} of ${sample.videoFrames}` : 'no video';
 }

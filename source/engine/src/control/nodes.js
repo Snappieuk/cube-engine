@@ -98,9 +98,10 @@ export function renderNodeProps(box, layer, node) {
         dom('button', { class: 'mini', onclick: () => { graph.links = graph.links.filter((x) => !(x.to === node.id && x.param === param.k)); saveG(); renderProps(); } }, 'Unlink')));
       continue;
     }
+    const pickValue = () => { if (param.step < 0.01) return 3; if (param.step < 1) return 2; return 0; };
     if (param.type === 'num' && param.k === 'count' && op.dynIns) box.append(slider(param.label, param.min, param.max, param.step, val(param), (v) => {   // how many inputs: the box grows or shrinks to match
       graph.links = graph.links.filter((x) => !(x.to === node.id && !x.param && (x.port | 0) >= v)); setP(param.k, v); if (nodeEditor) nodeEditor.render(); }, '', 0));
-    else if (param.type === 'num') box.append(slider(param.label, param.min, param.max, param.step, val(param), (v) => setP(param.k, v), '', param.step < 0.01 ? 3 : param.step < 1 ? 2 : 0));
+    else if (param.type === 'num') box.append(slider(param.label, param.min, param.max, param.step, val(param), (v) => setP(param.k, v), '', pickValue()));
     else if (param.type === 'seg') box.append(seg(param.label, param.opts.map((option, i) => [String(i), option]), String(val(param) | 0), (v) => { setP(param.k, +v, true); if (nodeEditor) nodeEditor.render(); }));
     else if (param.type === 'code') {
       const ta = dom('textarea', { class: 'code', spellcheck: 'false', rows: 16 }); ta.value = val(param) || (node.type === 'glslmat' ? MAT_CODE : CODE_START);

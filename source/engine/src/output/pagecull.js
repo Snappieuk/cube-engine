@@ -253,7 +253,7 @@ export function forwardKey(frame, event, type) {
   const make = (kind) => {
     const ev = new KeyboardEventOf(kind, { key: event.key, code: event.code, location: event.location, repeat: event.repeat, shiftKey: event.shiftKey, ctrlKey: event.ctrlKey, altKey: event.altKey, metaKey: event.metaKey, bubbles: true, cancelable: true, view: win });
     // the browser leaves the old number codes at 0 on made-up key events, and many games still read them
-    const kc = event.keyCode || 0, cc = kind === 'keypress' ? (event.key.length === 1 ? event.key.charCodeAt(0) : 13) : 0;
+    const kc = event.keyCode || 0, cc = charCodeFor(kind, event);
     Object.defineProperty(ev, 'keyCode', { get: () => (kind === 'keypress' ? cc : kc) });
     Object.defineProperty(ev, 'which', { get: () => (kind === 'keypress' ? cc : kc) });
     Object.defineProperty(ev, 'charCode', { get: () => cc });
@@ -263,4 +263,9 @@ export function forwardKey(frame, event, type) {
   target.dispatchEvent(make(type));
   // older games listen for keypress as well
   if (type === 'keydown' && (event.key.length === 1 || event.key === 'Enter') && !event.ctrlKey && !event.metaKey) target.dispatchEvent(make('keypress'));
+}
+
+function charCodeFor(kind, event) {
+  if (kind !== 'keypress') return 0;
+  return event.key.length === 1 ? event.key.charCodeAt(0) : 13;
 }

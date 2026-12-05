@@ -168,7 +168,9 @@ function lightTheModel(pano, model, mo) {
   setReflections(pano, mo);
   scene.environmentIntensity = mo.light === 'outdoor' ? 0.6 : 1.0;
   hemi.intensity = mo.light === 'outdoor' ? 1.1 : 0.4;
-  sun.intensity = mo.light === 'outdoor' ? 3.2 : mo.light === 'pano' ? 1.2 : 2.0;
+  if (mo.light === 'outdoor') sun.intensity = 3.2;
+  else if (mo.light === 'pano') sun.intensity = 1.2;
+  else sun.intensity = 2.0;
   const showcase = mo.mode !== 'walk';
   const focus = showcase ? model.r.pivot.position : new THREE.Vector3(EYE.x, 0, EYE.z - 4);
   sun.position.set(focus.x + 6, 12, focus.z + 8); sun.target.position.copy(focus);

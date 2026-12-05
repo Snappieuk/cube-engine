@@ -70,10 +70,17 @@ export function resolveProj(layer, aspect, seen) {
     if (seenProj.stereo) stereo = seenProj.stereo;
     else if (proj === 'equirect' && aspect > 0.9 && aspect < 1.1 && (layer.type === 'youtube' || layer.folder360)) stereo = 'tb';
   }
-  const eyeAspect = stereo === 'tb' ? aspect * 2 : stereo === 'sbs' ? aspect / 2 : aspect;
+  let eyeAspect;
+  if (stereo === 'tb') eyeAspect = aspect * 2;
+  else if (stereo === 'sbs') eyeAspect = aspect / 2;
+  else eyeAspect = aspect;
   // turn: quarter turns the picture is rotated by. YouTube's 3D cubemaps have each eye turned a quarter turn
   // anticlockwise, so they read as narrower than tall.
-  let rot = layer.rot !== undefined && layer.rot !== 'auto' ? (+layer.rot || 0) : (seenProj.rot !== undefined ? seenProj.rot : (proj === 'eac' && eyeAspect < 1 ? 1 : 0));
+  let rot;
+  if (layer.rot !== undefined && layer.rot !== 'auto') rot = +layer.rot || 0;
+  else if (seenProj.rot !== undefined) rot = seenProj.rot;
+  else if (proj === 'eac' && eyeAspect < 1) rot = 1;
+  else rot = 0;
   rot = ((rot % 4) + 4) % 4;
   return { proj, stereo, eyeAspect, rot };
 }

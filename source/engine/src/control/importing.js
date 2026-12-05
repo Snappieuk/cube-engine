@@ -114,7 +114,10 @@ export async function importFiles(list) {
       } else if (ext === '.html' || ext === '.htm') {
         const text = await file.text();
         // pages that draw a 360 picture (the Igloo games) go in the 360 folder, volume pages in theirs
-        const folder = /data-(volume|cube)-output|mode=cube/.test(text) ? 'volume' : /mode=igloo|igloo/i.test(text) ? '360' : 'web';
+        let folder;
+        if (/data-(volume|cube)-output|mode=cube/.test(text)) folder = 'volume';
+        else if (/mode=igloo|igloo/i.test(text)) folder = '360';
+        else folder = 'web';
         added.push((await upload(folder, name, file)).path);
       } else if (ext === '.url') {
         added.push((await upload(/youtu\.?be/i.test(await file.text()) ? 'youtube' : 'web', name, file)).path);

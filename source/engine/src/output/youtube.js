@@ -77,7 +77,11 @@ function ytDetect(parts) {
   if (a < 1.6 || a > 1.9) return null;
   parts.yt.det = parts.yt.det || { eac: 0, equi: 0, last: 0 };
   const det = parts.yt.det, now = performance.now();
-  const verdict = () => (det.sbs >= 2 ? { proj: 'eac', stereo: 'sbs', rot: 1 } : det.eac + det.equi >= 3 ? { proj: det.eac > det.equi ? 'eac' : 'equirect' } : null);
+  const verdict = () => {
+    if (det.sbs >= 2) return { proj: 'eac', stereo: 'sbs', rot: 1 };
+    if (det.eac + det.equi >= 3) return { proj: det.eac > det.equi ? 'eac' : 'equirect' };
+    return null;
+  };
   det.sbs = det.sbs || 0;
   if (now - det.last < 1500 || det.eac + det.equi + det.sbs >= 6) return verdict();
   det.last = now;

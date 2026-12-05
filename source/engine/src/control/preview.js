@@ -72,7 +72,8 @@ export function drawPreview() {
   if (selected && (kindOf(selected) === 'model' || kindOf(selected) === 'pano') && selected.type !== 'text') {
     pctx.font = `600 ${11 * dpr}px system-ui`; pctx.fillStyle = '#c9a866'; pctx.textAlign = 'center'; pctx.textBaseline = 'bottom';
     const walk = kindOf(selected) === 'model' && (selected.model || {}).mode === 'walk';
-    pctx.fillText(kindOf(selected) === 'pano' ? 'Drag to turn the 360° picture' : walk ? 'Click here, then W A S D to walk, Q E to turn' : 'Drag to turn the model, scroll to zoom', Wp / 2, Hp - 6 * dpr);
+    const pickValue = () => { if (kindOf(selected) === 'pano') return 'Drag to turn the 360° picture'; if (walk) return 'Click here, then W A S D to walk, Q E to turn'; return 'Drag to turn the model, scroll to zoom'; };
+    pctx.fillText(pickValue(), Wp / 2, Hp - 6 * dpr);
   }
 }
 function corners(rect) { const [u, v, width, hh] = rect; return [[u, v], [u + width, v], [u, v + hh], [u + width, v + hh]]; }
@@ -160,9 +161,13 @@ export function previewMove(event) {
     let nu = drag.start[0] + (u - drag.u0), nv = drag.start[1] + (v - drag.v0);
     const width = drag.start[2], hh = drag.start[3];
     const su = snap(nu, SL.u, 8, rect.width), su2 = snap(nu + width, SL.u, 8, rect.width);
-    nu = su !== nu ? su : su2 !== nu + width ? su2 - width : nu;
+    if (su !== nu) nu = su;
+    else if (su2 !== nu + width) nu = su2 - width;
+    else nu = nu;
     const sv = snap(nv, SL.v, 8, rect.height), sv2 = snap(nv + hh, SL.v, 8, rect.height);
-    nv = sv !== nv ? sv : sv2 !== nv + hh ? sv2 - hh : nv;
+    if (sv !== nv) nv = sv;
+    else if (sv2 !== nv + hh) nv = sv2 - hh;
+    else nv = nv;
     layer.rect = [nu, nv, width, hh];
     pushLayers(false);
   } else if (drag.mode === 'resize') {

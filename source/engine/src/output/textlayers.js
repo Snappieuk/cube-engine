@@ -50,7 +50,10 @@ export function drawGenerated(layer, parts) {
     context.font = font(px); context.fillStyle = text.color || '#e6e6e6'; context.textBaseline = 'middle';
     const align = text.align || 'center';
     context.textAlign = align;
-    const x = align === 'left' ? pad : align === 'right' ? canvas.width - pad : canvas.width / 2;
+    let x;
+    if (align === 'left') x = pad;
+    else if (align === 'right') x = canvas.width - pad;
+    else x = canvas.width / 2;
     const lh = px * 1.2, y0 = canvas.height / 2 - (lines.length - 1) * lh / 2;
     lines.forEach((ln, i) => context.fillText(ln, x, y0 + i * lh));
     parts.aspect = canvas.width / canvas.height;

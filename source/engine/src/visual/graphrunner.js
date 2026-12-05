@@ -72,7 +72,7 @@ function matFor(shared, renderer, type, code) {
   if (shared.runner.mats.has(key)) return shared.runner.mats.get(key);
   const op = OPS[type];
   const uniforms = { uTime: { value: 0 }, uAspect: { value: 1 }, uLevel: { value: 0 }, uRoom: { value: 1 }, uRes: { value: new THREE.Vector2(1, 1) }, uIn0: { value: BLACK }, uIn1: { value: BLACK }, uPrev: { value: BLACK }, uC1: { value: new THREE.Vector3() }, uC2: { value: new THREE.Vector3() }, uC3: { value: new THREE.Vector3() } };
-  for (const param of op.params || []) if (param.type !== 'code') uniforms['u_' + param.k] = { value: param.type === 'col' ? hexV(param.def) : param.type === 'seg' ? 0 : param.def };
+  for (const param of op.params || []) if (param.type !== 'code') uniforms['u_' + param.k] = { value: uniformStart(param) };
   const mat = new THREE.ShaderMaterial({ uniforms, vertexShader: shared.vert, fragmentShader: opFragment(type, code), depthTest: false, depthWrite: false });
   let err = '';
   const prev = renderer.debug.onShaderError;
@@ -176,7 +176,10 @@ function paramOf(pass, node, k) {
   const driver = pass.drive.get(node.id + '|' + k);
   if (driver) { const v = nodeValue(pass, driver); if (Number.isFinite(v)) return v; }
   const param = OPS[node.type].params.find((x) => x.k === k);
-  const v = node.params && node.params[k] !== undefined ? node.params[k] : param ? param.def : 0;
+  let v;
+  if (node.params && node.params[k] !== undefined) v = node.params[k];
+  else if (param) v = param.def;
+  else v = 0;
   return param && param.type === 'num' ? +v : v;
 }
 
@@ -518,4 +521,9 @@ function buildSop(type, v, ins, time) {
     }
   }
   return null;
+}
+
+function uniformStart(param) {
+  if (param.type === 'col') return hexV(param.def);
+  return param.type === 'seg' ? 0 : param.def;
 }

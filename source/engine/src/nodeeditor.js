@@ -143,10 +143,10 @@ function render(shared) {
     if (!OPS[node.type]) continue;
     const op = opOf(node), bh = bodyH(op);
     const cv = keepCv.get(node.id) || dom('canvas', { width: 128, height: Math.round(128 * bh / NW), class: 'ne-pic' });
-    const ins = op.ins.map((input, k) => dom('span', { class: 'ne-port in', 'data-k': k, 'data-t': input, style: `top:${portY(op, k) - 7}px;--pc:${PORT[input][1]}`, title: (op.inNames ? op.inNames[k] + ': ' : op.ins.length > 1 ? 'Input ' + (k + 1) + ': ' : 'Input: ') + PORT[input][0] }));
+    const ins = op.ins.map((input, k) => dom('span', { class: 'ne-port in', 'data-k': k, 'data-t': input, style: `top:${portY(op, k) - 7}px;--pc:${PORT[input][1]}`, title: (inputLabel(op, k)) + PORT[input][0] }));
     const outp = op.out ? dom('span', { class: 'ne-port out', style: `top:${HEAD + bh / 2 - 7}px;--pc:${PORT[op.out][1]}`, title: 'Output: ' + PORT[op.out][0] + '. Drag from here to connect.' }) : null;
     const box = dom('div', { class: `ne-node fam-${op.fam}` + (node.id === selectedId || shared.editor.multi.has(node.id) ? ' on' : ''), style: `left:${node.x}px;top:${node.y}px;width:${NW}px;--fc:${FAMC[op.fam]}`, 'data-id': node.id },
-      dom('div', { class: 'ne-head' }, dom('span', { class: 'ne-name' }, nodeName(node)), dom('span', { class: 'ne-tag' }, node.type === 'out' ? ((node.params && (node.params.show | 0)) ? 'hidden' : 'canvas') : op.kind)),
+      dom('div', { class: 'ne-head' }, dom('span', { class: 'ne-name' }, nodeName(node)), dom('span', { class: 'ne-tag' }, kindLabel(node, op))),
       dom('div', { class: 'ne-body', style: `height:${bh}px` }, cv), ...ins, outp);
     shared.world.append(box);
     shared.editor.boxes.set(node.id, { box, cv, n: node, op });
@@ -346,7 +346,7 @@ function fit(shared) {
 // ---- selecting several boxes
 function markSel(shared) { const one = shared.api.selected(); for (const [id, b] of shared.editor.boxes) b.box.classList.toggle('on', shared.editor.multi.has(id) || id === one); }
 
-function setSelectedId(shared, ids, focus) { shared.editor.multi = new Set(ids); shared.api.select(focus !== undefined ? focus : ids.length === 1 ? ids[0] : null); markSel(shared); }
+function setSelectedId(shared, ids, focus) { shared.editor.multi = new Set(ids); const pickValue = () => { if (focus !== undefined) return focus; if (ids.length === 1) return ids[0]; return null; }; shared.api.select(pickValue()); markSel(shared); }
 
 function removeSelected(shared) {
   let keepOut = outCount(shared) - 1;   // at least one Out stays
@@ -540,4 +540,16 @@ async function onTimer(shared) {
     }
   } catch (err) { /* the preview is not ready */ }
   shared.busy = false;
+}
+
+// The text before an input's name on a box.
+function inputLabel(op, k) {
+  if (op.inNames) return op.inNames[k] + ': ';
+  return op.ins.length > 1 ? 'Input ' + (k + 1) + ': ' : 'Input: ';
+}
+
+// The word in the corner of a box: its kind, or for an Out whether it is on the canvas.
+function kindLabel(node, op) {
+  if (node.type !== 'out') return op.kind;
+  return (node.params && (node.params.show | 0)) ? 'hidden' : 'canvas';
 }

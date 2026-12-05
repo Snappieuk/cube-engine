@@ -105,7 +105,7 @@ export function drawSurfaceLabels(overlayContext, screenName, region, settings) 
   const corners = [[cornerSet.pc, region.x, region.y, 'left', 'top'], [cornerSet.pd, region.x + region.w, region.y, 'right', 'top'], [cornerSet.pa, region.x, region.y + region.h, 'left', 'bottom'], [cornerSet.pb, region.x + region.w, region.y + region.h, 'right', 'bottom']];
   for (const [corner, x, y, ha, va] of corners) {
     const side = corner[0] < 0 ? 'left' : 'right';
-    const where = screenName === 'wall' ? (corner[1] === 0 ? 'bottom' : 'top') : (Math.abs(corner[2]) < 1e-6 ? 'wall edge' : 'open edge');
+    const where = edgeName(screenName, corner);
     overlayContext.textAlign = ha; overlayContext.textBaseline = va;
     overlayContext.fillText(`${side}, ${where}`, x + (ha === 'left' ? 1 : -1) * big * 0.15, y + (va === 'top' ? 1 : -1) * big * 0.12);
   }
@@ -118,7 +118,10 @@ export function drawSurfaceLabels(overlayContext, screenName, region, settings) 
 export function canvasDims(settings) {
   const rg = rigOf(settings);
   if (rg.kind === 'halfcube') { const { W: roomWidth, H: roomHeight, D: roomDepth } = settings.room; return { W: roomWidth, H: roomHeight, D: roomDepth, T: 2 * roomDepth + roomHeight }; }
-  const fl = rg.kind === 'curved' ? rg.geo.floor : rg.kind === 'custom' && rg.bottoms.length ? rg.geo[rg.bottoms[0]] : null;
+  let fl;
+  if (rg.kind === 'curved') fl = rg.geo.floor;
+  else if (rg.kind === 'custom' && rg.bottoms.length) fl = rg.geo[rg.bottoms[0]];
+  else fl = null;
   return { W: rg.W, T: rg.T, H: rg.geo[rg.master].canvas[3] * rg.T, D: fl ? fl.canvas[3] * rg.T : 0 };
 }
 // ready-made places on the canvas: the whole thing, each screen, and 'main' (the wall or the middle screen)
@@ -148,4 +151,9 @@ export function presetKeys(settings) {
   if (rg.kind === 'curved') return ['whole', ...(rg.walls.length > 1 ? ['walls'] : []), ...rg.names];
   if (rg.kind === 'custom') return ['whole', ...(rg.side.length > 1 ? ['walls'] : []), ...rg.names];
   return rg.kind === 'halfcube' ? ['whole', 'wall', 'wallfloor', 'floor', 'ceiling'] : ['whole', ...rg.names];
+}
+
+function edgeName(screenName, corner) {
+  if (screenName === 'wall') return corner[1] === 0 ? 'bottom' : 'top';
+  return Math.abs(corner[2]) < 1e-6 ? 'wall edge' : 'open edge';
 }
