@@ -25,38 +25,38 @@ function setLibFold(shut) {
   $('app').classList.toggle('libshut', shut);
   $('libfold').textContent = shut ? '»' : '«';
   $('libfold').title = shut ? 'Show the library' : 'Fold the library away';
-  try { localStorage.setItem('e3.libFold', shut ? '1' : ''); } catch (e) { /* ignore */ }
+  try { localStorage.setItem('e3.libFold', shut ? '1' : ''); } catch (error) { /* ignore */ }
   setTimeout(() => { sizePreview(); drawPreview(); }, 30);
 }
 $('libfold').addEventListener('click', () => setLibFold(!$('app').classList.contains('libshut')));
-try { if (localStorage.getItem('e3.libFold')) setLibFold(true); } catch (e) { /* ignore */ }
+try { if (localStorage.getItem('e3.libFold')) setLibFold(true); } catch (error) { /* ignore */ }
 // the same for the right side: layers, cues and parameters
 function setSideFold(shut) {
   $('app').classList.toggle('sideshut', shut);
   $('sidefold').textContent = shut ? '«' : '»';
   $('sidefold').title = shut ? 'Show layers, cues and parameters' : 'Fold this side away';
-  try { localStorage.setItem('e3.sideFold', shut ? '1' : ''); } catch (e) { /* ignore */ }
+  try { localStorage.setItem('e3.sideFold', shut ? '1' : ''); } catch (error) { /* ignore */ }
   setTimeout(() => { sizePreview(); drawPreview(); }, 30);
 }
 $('sidefold').addEventListener('click', () => setSideFold(!$('app').classList.contains('sideshut')));
-try { if (localStorage.getItem('e3.sideFold')) setSideFold(true); } catch (e) { /* ignore */ }
-$('search').addEventListener('input', (e) => { setFilter(e.target.value); renderLibrary(); });
+try { if (localStorage.getItem('e3.sideFold')) setSideFold(true); } catch (error) { /* ignore */ }
+$('search').addEventListener('input', (event) => { setFilter(event.target.value); renderLibrary(); });
 $('tab-canvas').addEventListener('click', () => showTab('canvas'));
-$('tab-nodes').addEventListener('click', () => { const l = selectedLayer(); if (l && l.type === 'visual') editInNodes(l); });
+$('tab-nodes').addEventListener('click', () => { const layer = selectedLayer(); if (layer && layer.type === 'visual') editInNodes(layer); });
 $('tab-help').addEventListener('click', () => showTab('help'));
 $('tab-setup').addEventListener('click', () => showTab('setup'));
 $('tab-perf').addEventListener('click', () => showTab('perf'));
 $('tab-content').addEventListener('click', () => showTab('content'));
 $('clear').addEventListener('click', async () => { if (!layers.length || await ask('Remove every layer from the canvas?', { ok: 'Clear canvas' })) { setLayers([]); setSelectedId(null); setSessionName(''); pushLayers(); } });
-$('sessions').addEventListener('change', (e) => openSession(e.target.value));
+$('sessions').addEventListener('change', (event) => openSession(event.target.value));
 $('savesess').addEventListener('click', () => saveSession(false));
 $('saveas').addEventListener('click', () => saveSession(true));
 $('delsess').addEventListener('click', deleteSession);
-$('sesshist').addEventListener('click', (e) => sessionHistory(e.currentTarget));
+$('sesshist').addEventListener('click', (event) => sessionHistory(event.currentTarget));
 addEventListener('resize', drawPreview);
 
 (async () => {
-  try { const r = await fetch('/api/config', { cache: 'no-store' }); const raw = await r.json(); setSettings(mergeConfig(raw)); migrateHalfCube(); setLayers((settings.canvas && settings.canvas.layers) || []); setCues((settings.canvas && settings.canvas.cues) || []); } catch (e) { /* defaults */ }
+  try { const response = await fetch('/api/config', { cache: 'no-store' }); const raw = await response.json(); setSettings(mergeConfig(raw)); migrateHalfCube(); setLayers((settings.canvas && settings.canvas.layers) || []); setCues((settings.canvas && settings.canvas.cues) || []); } catch (error) { /* defaults */ }
   undoBaseline();
   // the window's own minimise, maximise and close buttons, in the top bar's colours
   if (window.engineShell.setTitleBar) window.engineShell.setTitleBar({ color: '#0a0b0d', symbolColor: '#b8bbbf', height: 38 });

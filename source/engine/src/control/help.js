@@ -8,7 +8,7 @@ import { openOutput } from './canvaswindow.js';
 import { showTab } from './header.js';
 import { importStatus } from './importing.js';
 
-export const helpIdOf = (l, kind) => (l.media === 'slides' ? 'slides' : ['web', 'volume', 'visual', 'text', 'colour', 'camera', 'screen'].includes(l.type) ? l.type : kind === 'model' ? 'model' : kind === 'pano' ? 'pano' : 'flat');
+export const helpIdOf = (layer, kind) => (layer.media === 'slides' ? 'slides' : ['web', 'volume', 'visual', 'text', 'colour', 'camera', 'screen'].includes(layer.type) ? layer.type : kind === 'model' ? 'model' : kind === 'pano' ? 'pano' : 'flat');
 export function openHelp(id) {
   showTab('help');
   const el = id && document.getElementById('help-' + id);
@@ -40,21 +40,21 @@ function renderCheck() {
       } }, outputOpen() ? 'Start the check' : 'Open the canvas and start')));
     return wrap;
   }
-  const n = names[roomCheck.i];
-  if (!n) {
+  const screenName = names[roomCheck.i];
+  if (!screenName) {
     wrap.append(h('p', { class: 'q' }, 'All surfaces checked.'), h('div', { class: 'btns' }, h('button', { onclick: () => { roomCheck = null; channel.postMessage({ t: 'test', on: false }); renderHelp(); } }, 'Finish and hide the test pattern')));
     return wrap;
   }
-  const label = screenLabel(settings, n);
+  const label = screenLabel(settings, screenName);
   const fix = (patch, again) => { patch(); pushSettings(); if (!again) roomCheck.i++; renderHelp(); };
-  const turn = (d) => { settings.rot = settings.rot || {}; settings.rot[n] = (((settings.rot[n] || 0) + d) % 360 + 360) % 360; };
+  const turn = (d) => { settings.rot = settings.rot || {}; settings.rot[screenName] = (((settings.rot[screenName] || 0) + d) % 360 + 360) % 360; };
   wrap.append(h('p', {}, `Surface ${roomCheck.i + 1} of ${names.length}`),
     h('p', { class: 'q' }, `Look at the ${label.toLowerCase()}. Does it show "${label.toUpperCase()}", the right way up and reading normally?`),
     h('div', { class: 'btns' },
       h('button', { class: 'primary', onclick: () => { roomCheck.i++; renderHelp(); } }, 'Yes, it looks right'),
       h('button', { onclick: () => fix(() => turn(180), true) }, 'It\'s upside down'),
       h('button', { onclick: () => fix(() => turn(90), true) }, 'It\'s on its side'),
-      h('button', { onclick: () => fix(() => { settings.flip = settings.flip || {}; settings.flip[n] = !settings.flip[n]; }, true) }, 'It reads backwards'),
+      h('button', { onclick: () => fix(() => { settings.flip = settings.flip || {}; settings.flip[screenName] = !settings.flip[screenName]; }, true) }, 'It reads backwards'),
       h('button', { onclick: () => { roomCheck = null; channel.postMessage({ t: 'test', on: false }); showTab('setup'); importStatus(`The ${label.toLowerCase()} is on the wrong display. Pick the right display for it here, then run the check again from Help.`); } }, 'It\'s on a different screen'),
       h('button', { onclick: () => { roomCheck = null; channel.postMessage({ t: 'test', on: false }); renderHelp(); } }, 'Stop')),
     h('p', {}, 'After a fix, look again: the same question stays until you say it looks right.'));

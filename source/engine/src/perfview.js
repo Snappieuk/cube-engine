@@ -68,22 +68,22 @@ function drawGraph(canvas, samples) {
   const dpr = devicePixelRatio, width = canvas.clientWidth, height = canvas.clientHeight;
   if (!width) return;
   canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr);
-  const g = canvas.getContext('2d'), css = getComputedStyle(canvas);
+  const context = canvas.getContext('2d'), css = getComputedStyle(canvas);
   const colour = (name, fallback) => css.getPropertyValue(name).trim() || fallback;
-  g.scale(dpr, dpr);
-  g.clearRect(0, 0, width, height);
+  context.scale(dpr, dpr);
+  context.clearRect(0, 0, width, height);
   const shown = samples.slice(-GRAPH_SECONDS), top = Math.max(60, ...shown.map((s) => s.offered)) * 1.1;
   const slot = width / GRAPH_SECONDS, y = (frames) => height - (frames / top) * (height - 4);
-  g.strokeStyle = colour('--line', '#232323'); g.lineWidth = 1; g.fillStyle = colour('--faint', '#737a84'); g.font = '10px Segoe UI, sans-serif';
-  for (const frames of [30, 60]) { g.beginPath(); g.moveTo(0, Math.round(y(frames)) + 0.5); g.lineTo(width, Math.round(y(frames)) + 0.5); g.stroke(); g.fillText(String(frames), 4, y(frames) - 3); }
+  context.strokeStyle = colour('--line', '#232323'); context.lineWidth = 1; context.fillStyle = colour('--faint', '#737a84'); context.font = '10px Segoe UI, sans-serif';
+  for (const frames of [30, 60]) { context.beginPath(); context.moveTo(0, Math.round(y(frames)) + 0.5); context.lineTo(width, Math.round(y(frames)) + 0.5); context.stroke(); context.fillText(String(frames), 4, y(frames) - 3); }
   const startAt = GRAPH_SECONDS - shown.length;
   shown.forEach((s, i) => {
-    g.fillStyle = isSlow(s) ? '#d8a73a' : colour('--fill', '#34383e');
-    g.fillRect((startAt + i) * slot, y(s.drawn), Math.max(1, slot - 1), height - y(s.drawn));
+    context.fillStyle = isSlow(s) ? '#d8a73a' : colour('--fill', '#34383e');
+    context.fillRect((startAt + i) * slot, y(s.drawn), Math.max(1, slot - 1), height - y(s.drawn));
   });
-  g.strokeStyle = colour('--text', '#e4e6ea'); g.beginPath();
-  shown.forEach((s, i) => { const x = (startAt + i + 0.5) * slot; if (i) g.lineTo(x, y(s.offered)); else g.moveTo(x, y(s.offered)); });
-  g.stroke();
+  context.strokeStyle = colour('--text', '#e4e6ea'); context.beginPath();
+  shown.forEach((s, i) => { const x = (startAt + i + 0.5) * slot; if (i) context.lineTo(x, y(s.offered)); else context.moveTo(x, y(s.offered)); });
+  context.stroke();
 }
 
 // ---- what the app knows about the graphics card and the displays
@@ -93,7 +93,7 @@ function cardLines(graphics) {
   const lines = [];
   if (graphics.cards.length) lines.push(['Cards in this PC', graphics.cards.map((c) => `${CARD_MAKERS[c.vendorId] || 'Unknown maker'}${c.active ? ' (in use)' : ''}`).join(', ')]);
   lines.push(['Canvas drawing', on(graphics.features.webgl2)], ['Window drawing', on(graphics.features.gpu_compositing)], ['Video decoding', on(graphics.features.video_decode)]);
-  graphics.displays.forEach((d, i) => lines.push([`Display ${i + 1}`, `${d.width}×${d.height}, ${Math.round(d.scale * 100)}% scaling${d.refresh ? `, ${d.refresh} Hz` : ''}`]));
+  graphics.displays.forEach((display, i) => lines.push([`Display ${i + 1}`, `${display.width}×${display.height}, ${Math.round(display.scale * 100)}% scaling${display.refresh ? `, ${display.refresh} Hz` : ''}`]));
   lines.push(['Graphics restarts', graphics.restarts.length ? `${graphics.restarts.length}, last at ${clock(graphics.restarts[graphics.restarts.length - 1].at)}` : 'none']);
   return lines;
 }
@@ -126,12 +126,12 @@ export function createPerformanceView(log, host) {
 
   async function loadGraphics() {
     if (!host.shell || !host.shell.graphics) return;
-    try { graphics = await host.shell.graphics(); } catch (e) { graphics = null; }
+    try { graphics = await host.shell.graphics(); } catch (error) { graphics = null; }
     refresh();
   }
   async function copyReport(button) {
     const text = reportText(log, host.status(), graphics, host.versions());
-    try { await navigator.clipboard.writeText(text); button.textContent = 'Copied'; } catch (e) { button.textContent = 'Could not copy'; }
+    try { await navigator.clipboard.writeText(text); button.textContent = 'Copied'; } catch (error) { button.textContent = 'Could not copy'; }
     setTimeout(() => { button.textContent = 'Copy report'; }, 2000);
   }
 

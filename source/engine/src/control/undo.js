@@ -42,11 +42,11 @@ function restoreState(k, json) {
   undo[k].last = json;
   if (k === 'content') {
     setLayers(st);
-    if (!layers.find((l) => l.id === selectedId)) setSelectedId(null);
+    if (!layers.find((layer) => layer.id === selectedId)) setSelectedId(null);
     channel.postMessage({ t: 'state', layers: shown() });
     saveConfig();
     renderLayers(); renderProps();
-    if (nodeEditor) { if (layers.some((l) => l.id === nodeEdFor)) nodeEditor.render(); else showTab('canvas'); }
+    if (nodeEditor) { if (layers.some((layer) => layer.id === nodeEdFor)) nodeEditor.render(); else showTab('canvas'); }
   } else {
     Object.assign(settings, st);
     channel.postMessage({ t: 'cfg', cfg: { ...settings, canvas: { layers } } });
@@ -63,7 +63,7 @@ async function libStep(dir) {
   const from = dir < 0 ? libHist.past : libHist.future, to = dir < 0 ? libHist.future : libHist.past;
   const step = from.pop(); if (!step) return;
   try { await (dir < 0 ? step.undo() : step.redo()); to.push(step); await loadLibrary(); importStatus((dir < 0 ? 'Undone: ' : 'Redone: ') + step.label + '.'); }
-  catch (e) { importStatus((dir < 0 ? 'Could not undo: ' : 'Could not redo: ') + (e.message || e), true); }
+  catch (error) { importStatus((dir < 0 ? 'Could not undo: ' : 'Could not redo: ') + (error.message || error), true); }
 }
 export function undoStep(dir, area) {
   if (!area && $('page-content').style.display !== 'none') { libStep(dir); return; }
@@ -78,11 +78,11 @@ export function undoStep(dir, area) {
   restoreState(k, from.pop());
   if (k === 'layout' && roomCheck) renderHelp();
 }
-addEventListener('keydown', (e) => {
-  if (!(e.ctrlKey || e.metaKey)) return;
-  const t = e.target;
+addEventListener('keydown', (event) => {
+  if (!(event.ctrlKey || event.metaKey)) return;
+  const t = event.target;
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
-  const k = e.key.toLowerCase();
-  if (k === 'z' && !e.shiftKey) { e.preventDefault(); undoStep(-1); }
-  else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); undoStep(1); }
+  const k = event.key.toLowerCase();
+  if (k === 'z' && !event.shiftKey) { event.preventDefault(); undoStep(-1); }
+  else if (k === 'y' || (k === 'z' && event.shiftKey)) { event.preventDefault(); undoStep(1); }
 });

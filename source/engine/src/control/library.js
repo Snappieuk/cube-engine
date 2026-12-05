@@ -6,7 +6,7 @@ import { addItem, showItem } from './additem.js';
 import { openItemMenu } from './itemactions.js';
 
 export async function loadLibrary() {
-  try { const r = await fetch('/api/library', { cache: 'no-store' }); setLibrary((await r.json()).items || []); } catch (e) { setLibrary([]); }
+  try { const response = await fetch('/api/library', { cache: 'no-store' }); setLibrary((await response.json()).items || []); } catch (error) { setLibrary([]); }
   renderLibrary();
 }
 export function groupOf(it) { const f = (it.folder || '').toLowerCase(); return GROUPS.some((g) => g[0] === f) ? f : ''; }
@@ -15,7 +15,7 @@ const TYPE_BADGE = { visual: ['VISUAL', 'b-visual'], web360: ['360 PAGE', 'b-pan
 export const famOf = (k, media, type) => (TYPE_BADGE[type] || (k === 'flat' && media === 'slides' ? BADGE.slides : BADGE[k] || BADGE.auto));
 // sections start closed: this remembers the ones opened
 let libOpen = new Set();
-try { libOpen = new Set(JSON.parse(localStorage.getItem('e3.libOpen') || '[]')); } catch (e) { /* ignore */ }
+try { libOpen = new Set(JSON.parse(localStorage.getItem('e3.libOpen') || '[]')); } catch (error) { /* ignore */ }
 export function renderLibrary() {
   const box = $('library');
   box.innerHTML = '';
@@ -26,13 +26,13 @@ export function renderLibrary() {
     if (!items.length) continue;
     const shut = !q && !libOpen.has(key);     // a search opens every section
     box.append(h('button', { class: 'ghead' + (shut ? ' shut' : ''), title: shut ? 'Show this section' : 'Hide this section',
-      onclick: () => { if (libOpen.has(key)) libOpen.delete(key); else libOpen.add(key); try { localStorage.setItem('e3.libOpen', JSON.stringify([...libOpen])); } catch (e) { /* ignore */ } renderLibrary(); } },
+      onclick: () => { if (libOpen.has(key)) libOpen.delete(key); else libOpen.add(key); try { localStorage.setItem('e3.libOpen', JSON.stringify([...libOpen])); } catch (error) { /* ignore */ } renderLibrary(); } },
     h('span', { class: 'tw' }, shut ? '▸' : '▾'), title, h('span', { class: 'gn' }, String(items.length))));
     if (shut) { n += items.length; continue; }
     for (const it of items) {
       n++;
       const [bt, bc] = BADGE[it.kind] || [it.media === 'video' ? 'VIDEO' : 'IMAGE', 'b-flat'];
-      box.append(h('div', { class: 'item ' + bc, title: it.id, oncontextmenu: (e) => { e.preventDefault(); openItemMenu(e.clientX, e.clientY, it); } },
+      box.append(h('div', { class: 'item ' + bc, title: it.id, oncontextmenu: (event) => { event.preventDefault(); openItemMenu(event.clientX, event.clientY, it); } },
         h('button', { class: 'iname', onclick: () => showItem(it), title: 'Show on its own' }, it.name),
         h('span', { class: 'tag' }, bt),
         h('button', { class: 'add', onclick: () => addItem(it), title: 'Add as a new layer on top' }, '+')));

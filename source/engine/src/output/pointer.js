@@ -34,8 +34,8 @@ export function clientOfCanvas(cu, cv, keep) {
 // Where a point of the canvas (cu, cv) lands in a screen's flat picture: x across and y UP, both 0 to 1, after
 // the screen's turn and before its mapping.
 function flatPointOf(name, cu, cv) {
-  const c = rigOf(settings).geo[name].canvas;
-  const st = [(cu - c[0]) / c[2], 1 - (cv - c[1]) / c[3]];
+  const geometry = rigOf(settings).geo[name].canvas;
+  const st = [(cu - geometry[0]) / geometry[2], 1 - (cv - geometry[1]) / geometry[3]];
   const ax = screenCoordAxes(PREVIEW ? NOROT() : settings, name);
   // st = A + x B + y C: solve for the point (x, y)
   const det = ax.B[0] * ax.C[1] - ax.B[1] * ax.C[0], dx = st[0] - ax.A[0], dy = st[1] - ax.A[1];
@@ -55,8 +55,8 @@ export function screenPoint(v, cu, cv) {
 // still a straight-sided shape, so its four corners are enough.
 const BOX_MARGIN_PX = 2;
 export function layerAreaOn(name, region, box) {
-  const c = rigOf(settings).geo[name].canvas;
-  const x0 = Math.max(box[0], c[0]), y0 = Math.max(box[1], c[1]), x1 = Math.min(box[0] + box[2], c[0] + c[2]), y1 = Math.min(box[1] + box[3], c[1] + c[3]);
+  const geometry = rigOf(settings).geo[name].canvas;
+  const x0 = Math.max(box[0], geometry[0]), y0 = Math.max(box[1], geometry[1]), x1 = Math.min(box[0] + box[2], geometry[0] + geometry[2]), y1 = Math.min(box[1] + box[3], geometry[1] + geometry[3]);
   if (x1 <= x0 || y1 <= y0) return null;
   let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
   for (const [cu, cv] of [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]) {
@@ -79,10 +79,10 @@ export function canvasPoint(x, y) {
 }
 export function flatUnder(cp) {
   for (let i = layerList.length - 1; i >= 0; i--) {
-    const d = layerList[i], r = layerParts.get(d.id);
-    if (!r || !r.loaded || d.visible === false || r.kind !== 'flat' || !d.rect || (!arranging() && (r.web || (r.yt && r.yt.ad)))) continue;
-    const [x, y, w, h] = d.rect;
-    if (cp[0] >= x && cp[0] <= x + w && cp[1] >= y && cp[1] <= y + h) return d;
+    const layer = layerList[i], parts = layerParts.get(layer.id);
+    if (!parts || !parts.loaded || layer.visible === false || parts.kind !== 'flat' || !layer.rect || (!arranging() && (parts.web || (parts.yt && parts.yt.ad)))) continue;
+    const [x, y, width, height] = layer.rect;
+    if (cp[0] >= x && cp[0] <= x + width && cp[1] >= y && cp[1] <= y + height) return layer;
   }
   return null;
 }
@@ -98,33 +98,33 @@ export function lookDirAt(x, y) {
   return null;
 }
 // is the text placed in the room under this point?
-function roomTextAt(x, y, d, r) { const v = lookDirAt(x, y); return !!v && roomTextCovers(d, v.toArray(), r.aspect); }
+function roomTextAt(x, y, d, parts) { const v = lookDirAt(x, y); return !!v && roomTextCovers(d, v.toArray(), parts.aspect); }
 // what a drag turns: the top 360 layer or 3D model. Text in the room only moves when the drag starts on it.
 export function turnTarget(x, y) {
   for (let i = layerList.length - 1; i >= 0; i--) {
-    const d = layerList[i], r = layerParts.get(d.id);
-    if (!r || !r.loaded || d.visible === false || (r.kind !== 'model' && r.kind !== 'pano')) continue;
-    if (roomText(d)) { if (x !== undefined && roomTextAt(x, y, d, r)) return d; continue; }
-    return d;
+    const layer = layerList[i], parts = layerParts.get(layer.id);
+    if (!parts || !parts.loaded || layer.visible === false || (parts.kind !== 'model' && parts.kind !== 'pano')) continue;
+    if (roomText(layer)) { if (x !== undefined && roomTextAt(x, y, layer, parts)) return layer; continue; }
+    return layer;
   }
   return null;
 }
 export function sendEdit(id, patch, done) {
-  const d = layerList.find((x) => x.id === id); if (d) Object.assign(d, patch);
+  const layer = layerList.find((x) => x.id === id); if (layer) Object.assign(layer, patch);
   setDirty(true);
   const now = performance.now();
   if (done || now - cvSendT > 50) { cvSendT = now; channel.postMessage({ t: 'canvasEdit', id, patch, done: !!done }); }
 }
-export function canvasCursor(e) {
+export function canvasCursor(event) {
   if (ROLE !== 'span' && !MASTER) return 'default';
   if (activeVolume()) return 'default';
-  const cp = canvasPoint(e.clientX, e.clientY);
+  const cp = canvasPoint(event.clientX, event.clientY);
   if (!cp) return 'default';
-  if (!arranging() && SHELL && webHit(e.clientX, e.clientY)) return 'default';
+  if (!arranging() && SHELL && webHit(event.clientX, event.clientY)) return 'default';
   const f = flatUnder(cp);
-  if (f) { if (arranging()) return canvasDrag ? 'grabbing' : 'move'; const r = layerParts.get(f.id); return r && (r.slides || (r.video && !r.live)) ? 'pointer' : 'default'; }
+  if (f) { if (arranging()) return canvasDrag ? 'grabbing' : 'move'; const parts = layerParts.get(f.id); return parts && (parts.slides || (parts.video && !parts.live)) ? 'pointer' : 'default'; }
   if (canvasDrag && canvasDrag.text) return 'grabbing';
-  return turnTarget(e.clientX, e.clientY) ? (canvasDrag ? 'grabbing' : 'grab') : 'default';
+  return turnTarget(event.clientX, event.clientY) ? (canvasDrag ? 'grabbing' : 'grab') : 'default';
 }
 
 // other parts change these through here

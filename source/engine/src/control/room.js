@@ -29,7 +29,7 @@ export function ensureCustom() {
   if (settings.rig.basic) settings.rig = { ...settings.rig, basic: '' };
   if (settings.rig.kind === 'custom') return;
   const surfs = rigToScreens(settings);
-  if (!settings.eye) { const e = rigOf(settings).eye; settings.eye = { x: +e[0].toFixed(3), y: +e[1].toFixed(3), z: +e[2].toFixed(3) }; }
+  if (!settings.eye) { const rig = rigOf(settings).eye; settings.eye = { x: +rig[0].toFixed(3), y: +rig[1].toFixed(3), z: +rig[2].toFixed(3) }; }
   settings.rig = { ...settings.rig, kind: 'custom', surfs, master: rigMaster(settings) };
 }
 // Displays as the user sees them: screens that share a display (the half-cube's wrapped wall) are one entry,
@@ -37,8 +37,8 @@ export function ensureCustom() {
 export function displayUnits() {
   const out = [];
   for (const n of rigNames(settings)) {
-    const x = settings.rig.kind === 'custom' && settings.rig.surfs.find((q) => q.n === n);
-    const mates = x && x.group ? settings.rig.surfs.filter((q) => q.group === x.group) : [];
+    const x = settings.rig.kind === 'custom' && settings.rig.surfs.find((screen) => screen.n === n);
+    const mates = x && x.group ? settings.rig.surfs.filter((screen) => screen.group === x.group) : [];
     if (mates.length > 1) {
       if (out.some((u) => u.key === 'g' + x.group)) continue;
       const k = (x.group.match(/^wo(\d+)$/) || [])[1];
@@ -53,9 +53,9 @@ function deriveGroupMaps() {
   for (const u of displayUnits()) {
     if (!u.group) continue;
     const um = settings.map[u.key];
-    for (const n of u.names) {
-      const sb = settings.sub[n]; if (!sb) continue;
-      if (!um) { delete settings.map[n]; continue; }
+    for (const screenName of u.names) {
+      const sb = settings.sub[screenName]; if (!sb) continue;
+      if (!um) { delete settings.map[screenName]; continue; }
       // This screen's part of the shared display's patch: its own four corners, and how far each of its edges bows
       // (where the middle of the edge really is, against the straight line between its corners).
       const QUERY = um.pins || DEF_PINS();      // lower-left, lower-right, upper-right, upper-left, in display units, y down
@@ -64,20 +64,20 @@ function deriveGroupMaps() {
       const loc = (p) => [(p[0] - sb[0]) / sb[2], (p[1] - sb[1]) / sb[3]];
       const [x0, y0, x1, y1] = [sb[0], sb[1], sb[0] + sb[2], sb[1] + sb[3]];
       const corners = [at(x0, y1), at(x1, y1), at(x1, y0), at(x0, y0)];
-      const m = {};
-      if (um.pins || bowed) m.pins = corners.map(loc);
+      const mapping = {};
+      if (um.pins || bowed) mapping.pins = corners.map(loc);
       if (bowed) {
         // the points along each of this screen's edges (bottom, right, top, left): where each really is on the
         // shared patch, against the straight line between this screen's own corners
         const along = [(t) => [x0 + (x1 - x0) * t, y1], (t) => [x1, y1 + (y0 - y1) * t], (t) => [x0 + (x1 - x0) * t, y0], (t) => [x0, y1 + (y0 - y1) * t]];
         const ends = [[0, 1], [1, 2], [3, 2], [0, 3]];   // the corners each edge runs between, in the direction t runs
-        m.bows = along.map((edge, e) => BOW_POSITIONS.map((t) => {
+        mapping.bows = along.map((edge, e) => BOW_POSITIONS.map((t) => {
           const on = at(...edge(t)), a = corners[ends[e][0]], b = corners[ends[e][1]];
           return [(on[0] - (a[0] + (b[0] - a[0]) * t)) / sb[2], (on[1] - (a[1] + (b[1] - a[1]) * t)) / sb[3]];
         }));
       }
-      if (um.mask && um.mask.length) m.mask = um.mask.map(loc);
-      if (m.pins || m.mask) settings.map[n] = m; else delete settings.map[n];
+      if (um.mask && um.mask.length) mapping.mask = um.mask.map(loc);
+      if (mapping.pins || mapping.mask) settings.map[screenName] = mapping; else delete settings.map[screenName];
     }
   }
 }
@@ -90,8 +90,8 @@ export function fixGroups() {
   const gs = groupSubs(settings);
   // a shared display turned 180° or mirrored: its screens swap sides on it
   for (const [n, sb] of Object.entries(gs)) {
-    const x = settings.rig.surfs.find((q) => q.n === n);
-    const first = settings.rig.surfs.find((q) => q.group === x.group);
+    const x = settings.rig.surfs.find((screen) => screen.n === n);
+    const first = settings.rig.surfs.find((screen) => screen.group === x.group);
     if (((settings.rot[first.n] || 0) === 180) !== !!settings.flip[first.n]) sb[0] = +(1 - sb[0] - sb[2]).toFixed(6);
   }
   Object.assign(settings.sub, gs);
@@ -108,9 +108,9 @@ export function roomPush(full) {
 }
 function roomInfo() {
   const o = {};
-  for (const n of rigNames(settings)) {
-    const sc = settings.screens[n];
-    o[n] = sc ? `${displayName(sc)}, ${surfacePx(settings, n).join('×')}` : 'No display yet';
+  for (const screenName of rigNames(settings)) {
+    const sc = settings.screens[screenName];
+    o[screenName] = sc ? `${displayName(sc)}, ${surfacePx(settings, screenName).join('×')}` : 'No display yet';
   }
   return o;
 }
@@ -144,16 +144,16 @@ export function addScreen(kind) {
   settings.rig = { ...settings.rig, surfs: [...settings.rig.surfs, x] };
   room.sel = n; roomSync(); room.ed && room.ed.select(n); roomPush(true); renderSetup();
 }
-export function deleteScreen(n) {
+export function deleteScreen(screenName) {
   ensureCustom();
   if (settings.rig.surfs.length <= 1) return;
-  settings.rig = { ...settings.rig, surfs: settings.rig.surfs.filter((x) => x.n !== n).map((x) => (x.trim === n ? { ...x, trim: '' } : x)) };
-  delete settings.screens[n]; if (settings.map) delete settings.map[n];
+  settings.rig = { ...settings.rig, surfs: settings.rig.surfs.filter((x) => x.n !== screenName).map((x) => (x.trim === screenName ? { ...x, trim: '' } : x)) };
+  delete settings.screens[screenName]; if (settings.map) delete settings.map[screenName];
   room.sel = null; roomSync(); room.ed && room.ed.select(null); roomPush(true); renderSetup();
 }
 export function duplicateScreen(n) {
   ensureCustom();
-  const x = settings.rig.surfs.find((q) => q.n === n); if (!x) return;
+  const x = settings.rig.surfs.find((screen) => screen.n === n); if (!x) return;
   const m = newName();
   const { u } = screenAxes(x);
   settings.rig = { ...settings.rig, surfs: [...settings.rig.surfs, { ...x, n: m, label: x.label + ' copy', x: x.x + u[0] * x.w, y: x.y + u[1] * x.w, z: x.z + u[2] * x.w, canvas: undefined, group: undefined }] };

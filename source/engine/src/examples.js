@@ -332,8 +332,8 @@ vec3 art(vec3 P, vec2 uv, float t) {
 // a whole graph from an example, the same shape as a visual layer's graph
 export function exampleGraph(ex, defaultsOf, freshName) {
   const g = { nodes: [], links: [], next: 1 };
-  const made = ex.nodes.map((d) => {
-    const n = { id: 'n' + g.next++, type: d.type, name: freshName(g, d.type), x: d.x, y: d.y, params: { ...defaultsOf(d.type), ...d.params } };
+  const made = ex.nodes.map((layer) => {
+    const n = { id: 'n' + g.next++, type: layer.type, name: freshName(g, layer.type), x: layer.x, y: layer.y, params: { ...defaultsOf(layer.type), ...layer.params } };
     g.nodes.push(n); return n;
   });
   for (const [a, b, p] of ex.links) g.links.push(typeof p === 'string' ? { from: made[a].id, to: made[b].id, param: p } : { from: made[a].id, to: made[b].id, port: p });

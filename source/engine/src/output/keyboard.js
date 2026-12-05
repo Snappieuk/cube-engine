@@ -14,65 +14,65 @@ const KEYMAP = { ArrowLeft: 'Left', ArrowRight: 'Right', ArrowUp: 'Up', ArrowDow
 // the web page with the keyboard: the one clicked last, or the front layer if that is a web page
 function keyWeb() {
   if (webFocus && layerParts.get(webFocus) && layerParts.get(webFocus).web) return webFocus;
-  for (let i = layerList.length - 1; i >= 0; i--) { const d = layerList[i], r = layerParts.get(d.id); if (!r || !r.loaded || d.visible === false) continue; return r.web ? d.id : null; }
+  for (let i = layerList.length - 1; i >= 0; i--) { const layer = layerList[i], parts = layerParts.get(layer.id); if (!parts || !parts.loaded || layer.visible === false) continue; return parts.web ? layer.id : null; }
   return null;
 }
-function webKey(e, type) {
+function webKey(event, type) {
   const focused = keyWeb();
   if (!(WEB && focused) || arranging()) return false;
-  const code = KEYMAP[e.key] || (e.key.length === 1 ? e.key : null);
+  const code = KEYMAP[event.key] || (event.key.length === 1 ? event.key : null);
   if (!code) return true;
-  const mods = []; if (e.shiftKey) mods.push('shift'); if (e.ctrlKey) mods.push('control'); if (e.altKey) mods.push('alt');
+  const mods = []; if (event.shiftKey) mods.push('shift'); if (event.ctrlKey) mods.push('control'); if (event.altKey) mods.push('alt');
   window.engineShell.webInput(focused, { type, keyCode: code, modifiers: mods });
-  if (type === 'keyDown' && e.key.length === 1 && !e.ctrlKey && !e.altKey) window.engineShell.webInput(focused, { type: 'char', keyCode: e.key, modifiers: mods });
-  e.preventDefault();
+  if (type === 'keyDown' && event.key.length === 1 && !event.ctrlKey && !event.altKey) window.engineShell.webInput(focused, { type: 'char', keyCode: event.key, modifiers: mods });
+  event.preventDefault();
   return true;
 }
 addEventListener('keyup', (e) => { webKey(e, 'keyUp'); });
-addEventListener('keydown', (e) => {
+addEventListener('keydown', (event) => {
   if (PREVIEW) return;
   // Escape leaves mapping, or else gets out of the canvas back to the control panel. Shift+Esc goes to the page.
-  if (e.key === 'Escape' && !e.shiftKey) {
-    e.preventDefault(); e.stopImmediatePropagation();
+  if (event.key === 'Escape' && !event.shiftKey) {
+    event.preventDefault(); event.stopImmediatePropagation();
     if (document.pointerLockElement) { document.exitPointerLock(); return; }
     if (mapping.on) { channel.postMessage({ t: 'mapEsc' }); return; }
     if (SHELL) window.engineShell.hideCanvas();
     return;
   }
   // Ctrl+L: capture the mouse on 360 content (FPS style), or drag to look. Never sent to games.
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'l' && MASTER) {
-    e.preventDefault();
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'l' && MASTER) {
+    event.preventDefault();
     const next = settings.lookMode === 'drag' ? 'capture' : 'drag';
     if (next === 'drag' && document.pointerLockElement) document.exitPointerLock();
     channel.postMessage({ t: 'lookMode', mode: next });
     return;
   }
   // Ctrl+Z / Ctrl+Y undo and redo in the control panel, unless a web page has the keyboard
-  if ((e.ctrlKey || e.metaKey) && ['z', 'y'].includes(e.key.toLowerCase()) && MASTER && !(SHELL && webFocus && !arranging())) {
-    e.preventDefault(); channel.postMessage({ t: 'undo', dir: e.key.toLowerCase() === 'y' || e.shiftKey ? 1 : -1 }); return;
+  if ((event.ctrlKey || event.metaKey) && ['z', 'y'].includes(event.key.toLowerCase()) && MASTER && !(SHELL && webFocus && !arranging())) {
+    event.preventDefault(); channel.postMessage({ t: 'undo', dir: event.key.toLowerCase() === 'y' || event.shiftKey ? 1 : -1 }); return;
   }
   const dp = MASTER && !arranging() && frontDirect();
-  if (dp) { forwardKey(dp, e, 'keydown'); try { dp.contentWindow.focus(); } catch (err) { /* ignore */ } if (!['F11', 'F5'].includes(e.key)) e.preventDefault(); return; }
-  if (webKey(e, 'keyDown')) return;
+  if (dp) { forwardKey(dp, event, 'keydown'); try { dp.contentWindow.focus(); } catch (err) { /* ignore */ } if (!['F11', 'F5'].includes(event.key)) event.preventDefault(); return; }
+  if (webKey(event, 'keyDown')) return;
   const fp = MASTER && !arranging() && frontPage();
-  if (fp) { forwardKey(fp.r.page.frame, e, 'keydown'); if (!['F11', 'F5'].includes(e.key)) e.preventDefault(); return; }
-  const k = e.key.toLowerCase();
+  if (fp) { forwardKey(fp.r.page.frame, event, 'keydown'); if (!['F11', 'F5'].includes(event.key)) event.preventDefault(); return; }
+  const k = event.key.toLowerCase();
   if (!MASTER) return;
-  if (!LEAD) { e.preventDefault(); channel.postMessage({ t: 'rkey', to: 'canvas', type: 'down', key: e.key, code: e.code }); return; }
+  if (!LEAD) { event.preventDefault(); channel.postMessage({ t: 'rkey', to: 'canvas', type: 'down', key: event.key, code: event.code }); return; }
   if (k === 'm') { channel.postMessage({ t: 'mouseMode', mode: arranging() ? 'interact' : 'arrange' }); return; }
   if (k === 't') { commands.test({ on: !testOn }); if (SPLIT) channel.postMessage({ t: 'test', on: testOn }); return; }
-  if (k === ' ') { e.preventDefault(); togglePlay(); return; }
+  if (k === ' ') { event.preventDefault(); togglePlay(); return; }
   if (['pagedown', 'pageup', 'arrowright', 'arrowleft'].includes(k) && !(topModel() && modelOpts(topModel()).mode === 'walk')) {
-    e.preventDefault(); channel.postMessage({ t: 'canvasKey', dir: k === 'pagedown' || k === 'arrowright' ? 1 : -1 }); return;
+    event.preventDefault(); channel.postMessage({ t: 'canvasKey', dir: k === 'pagedown' || k === 'arrowright' ? 1 : -1 }); return;
   }
   keys.add(k); keyNav();
 });
-addEventListener('keyup', (e) => {
+addEventListener('keyup', (event) => {
   if (!MASTER) return;
-  { const dp = !arranging() && frontDirect(); if (dp) { forwardKey(dp, e, 'keyup'); return; } }
-  { const fp = frontPage(); if (fp) { forwardKey(fp.r.page.frame, e, 'keyup'); return; } }
-  if (!LEAD) { channel.postMessage({ t: 'rkey', to: 'canvas', type: 'up', key: e.key, code: e.code }); return; }
-  keys.delete(e.key.toLowerCase()); keyNav();
+  { const dp = !arranging() && frontDirect(); if (dp) { forwardKey(dp, event, 'keyup'); return; } }
+  { const fp = frontPage(); if (fp) { forwardKey(fp.r.page.frame, event, 'keyup'); return; } }
+  if (!LEAD) { channel.postMessage({ t: 'rkey', to: 'canvas', type: 'up', key: event.key, code: event.code }); return; }
+  keys.delete(event.key.toLowerCase()); keyNav();
 });
 function keyNav() {
   const t = topModel(); if (!t || modelOpts(t).mode !== 'walk') return;
@@ -86,8 +86,8 @@ if (MASTER) document.addEventListener('pointerdown', unlockAudio);
 // the first click lets the browser play sound: unmute what was muted only for autoplay, never what the user muted
 function unlockAudio() {
   if (!MASTER || muted) return;
-  for (const [id, r] of layerParts) {
-    const d = layerList.find((x) => x.id === id);
-    if (r.video && r.video.muted && !r.userMuted && !(d && d.muted)) r.video.muted = false;
+  for (const [id, parts] of layerParts) {
+    const layer = layerList.find((x) => x.id === id);
+    if (parts.video && parts.video.muted && !parts.userMuted && !(layer && layer.muted)) parts.video.muted = false;
   }
 }

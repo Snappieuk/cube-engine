@@ -44,22 +44,22 @@ export function drawDiagram(cv) {
 function drawDisplayMap(cv, ctx) {
   const units = displayUnits();
   const sameDisp = (a, b) => a && b && a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height;
-  const known = (detected && detected.length ? detected : []).map((d) => ({ left: d.left, top: d.top, width: d.width, height: d.height, label: displayName(d) }));
+  const known = (detected && detected.length ? detected : []).map((box) => ({ left: box.left, top: box.top, width: box.width, height: box.height, label: displayName(box) }));
   for (const u of units) { const sc = settings.screens[u.names[0]]; if (sc && !known.some((d) => sameDisp(d, sc))) known.push({ left: sc.left, top: sc.top, width: sc.width, height: sc.height, label: displayName(sc) }); }
   const missing = units.filter((u) => !settings.screens[u.names[0]]);
   const listH = missing.length ? 22 : 0;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   if (!known.length) { ctx.fillStyle = '#6a6a6a'; ctx.font = '13px system-ui'; ctx.fillText('No displays found yet. Press Detect again.', cv.width / 2, cv.height / 2); return; }
-  const x0 = Math.min(...known.map((d) => d.left)), y0 = Math.min(...known.map((d) => d.top));
-  const x1 = Math.max(...known.map((d) => d.left + d.width)), y1 = Math.max(...known.map((d) => d.top + d.height));
+  const x0 = Math.min(...known.map((box) => box.left)), y0 = Math.min(...known.map((box) => box.top));
+  const x1 = Math.max(...known.map((box) => box.left + box.width)), y1 = Math.max(...known.map((box) => box.top + box.height));
   const k = Math.min((cv.width - 12) / (x1 - x0), (cv.height - 12 - listH) / (y1 - y0));
-  const box = (d) => [6 + (d.left - x0) * k, 6 + (d.top - y0) * k, d.width * k, d.height * k];
+  const box = (bounds) => [6 + (bounds.left - x0) * k, 6 + (bounds.top - y0) * k, bounds.width * k, bounds.height * k];
   const fit = (t, max, size, weight) => { let px = size; do { ctx.font = `${weight} ${px}px system-ui`; px -= 1; } while (ctx.measureText(t).width > max && px > 8); };
   // every display, outlined
-  for (const d of known) {
-    const [x, y, w, hh] = box(d);
+  for (const layer of known) {
+    const [x, y, w, hh] = box(layer);
     ctx.strokeStyle = '#3a3a3a'; ctx.lineWidth = 1; ctx.strokeRect(x + 2.5, y + 2.5, w - 5, hh - 5);
-    ctx.fillStyle = '#5a5a5a'; fit(d.label, w - 12, 11, 400); ctx.fillText(d.label, x + w / 2, y + hh - 12);
+    ctx.fillStyle = '#5a5a5a'; fit(layer.label, w - 12, 11, 400); ctx.fillText(layer.label, x + w / 2, y + hh - 12);
   }
   // the part of the room on each one
   const PAL = ['#3e5a72', '#2f6b4a', '#7a5a2a', '#5a3e72', '#2a6b6b', '#6b2a3e'];

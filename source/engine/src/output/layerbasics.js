@@ -30,14 +30,14 @@ export async function fadeTo(to, ms, gen) {
     await sleep(16);
   }
 }
-export async function startCue(m) {
+export async function startCue(message) {
   const gen = ++cueGen;
-  if (m.trans !== 'fade') { setLayers(m.layers || []); fade = 1; dirty = true; return; }
-  const half = Math.max(50, (m.dur || 0.8) * 500);
+  if (message.trans !== 'fade') { setLayers(message.layers || []); fade = 1; dirty = true; return; }
+  const half = Math.max(50, (message.dur || 0.8) * 500);
   if (!(await fadeTo(0, half * fade, gen))) return;
-  setLayers(m.layers || []);
+  setLayers(message.layers || []);
   const t1 = performance.now();
-  while (performance.now() - t1 < 4000 && layerList.some((d) => { const r = layerParts.get(d.id); return r && !r.loaded && !r.error; })) { await sleep(60); if (gen !== cueGen) return; }
+  while (performance.now() - t1 < 4000 && layerList.some((layer) => { const parts = layerParts.get(layer.id); return parts && !parts.loaded && !parts.error; })) { await sleep(60); if (gen !== cueGen) return; }
   await fadeTo(1, half, gen);
 }
 // Field of view for 360 layers: 100% is true perspective. Auto keeps true perspective when the screens surround the
@@ -49,24 +49,24 @@ export function surrounds() {
   surroundAt = settingsVersion;
   // how far round the viewer the screens reach, from the left-most to the right-most edge
   const rg = rigOf(settings), az = [];
-  for (const n of rg.names) {
-    const g = rg.geo[n];
-    for (let k = 0; k <= 8; k++) { const p = surfacePos(g, k / 8, 0.5); if (Math.abs(p[1] - EYE.y) < 50) az.push(Math.atan2(p[0] - EYE.x, -(p[2] - EYE.z))); }
+  for (const screenName of rg.names) {
+    const geometry = rg.geo[screenName];
+    for (let k = 0; k <= 8; k++) { const p = surfacePos(geometry, k / 8, 0.5); if (Math.abs(p[1] - EYE.y) < 50) az.push(Math.atan2(p[0] - EYE.x, -(p[2] - EYE.z))); }
   }
   surroundVal = az.length > 0 && (Math.max(...az) - Math.min(...az)) * 180 / Math.PI >= 150;
   return surroundVal;
 }
-export function fovK(d) {
-  if (d.fov) return clamp(d.fov / 100, 0.3, 4);
+export function fovK(layer) {
+  if (layer.fov) return clamp(layer.fov / 100, 0.3, 4);
   if (surrounds()) return 1;
-  const g = rigOf(settings).geo[rigMaster(settings)];
-  const top = surfacePos(g, 0.5, 1), bot = surfacePos(g, 0.5, 0);
+  const geometry = rigOf(settings).geo[rigMaster(settings)];
+  const top = surfacePos(geometry, 0.5, 1), bot = surfacePos(geometry, 0.5, 0);
   const ang = (p) => Math.atan2(p[1] - EYE.y, Math.hypot(p[0] - EYE.x, p[2] - EYE.z));
   const v = ang(top) - ang(bot);
   return clamp((70 * Math.PI / 180) / Math.max(0.05, v), 1, 4);
 }
-export function adjustmentsOf(d) { const a = d.adj || {}; return [(a.b || 0) / 100, 1 + (a.c || 0) / 100, 1 + (a.s || 0) / 100, (a.h || 0) * Math.PI / 180]; }
-export function cropOf(d) { const c = d.crop || [0, 0, 0, 0]; return c.map((x) => clamp((x || 0) / 100, 0, 0.45)); }
+export function adjustmentsOf(layer) { const a = layer.adj || {}; return [(a.b || 0) / 100, 1 + (a.c || 0) / 100, 1 + (a.s || 0) / 100, (a.h || 0) * Math.PI / 180]; }
+export function cropOf(layer) { const c = layer.crop || [0, 0, 0, 0]; return c.map((x) => clamp((x || 0) / 100, 0, 0.45)); }
 export function hexRgb(hx) { const n = parseInt(String(hx || '#00ff00').replace('#', ''), 16) || 0; return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; }
 
 // other parts change these through here

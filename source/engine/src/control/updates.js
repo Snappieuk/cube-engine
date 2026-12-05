@@ -36,12 +36,12 @@ export async function seedExamples() {
     if (had && had.place) { localStorage.setItem('e3.seedWrap', '1'); return; }
     seeding = true;
     if (had) await contentAction('delete', { id: had.id });   // an earlier try was cut short
-    const r = await fetch('/engine/samples/wrap-example.pdf'); if (!r.ok) return;
-    await pdfToSlides(await r.arrayBuffer(), name, 'whole');
+    const response = await fetch('/engine/samples/wrap-example.pdf'); if (!response.ok) return;
+    await pdfToSlides(await response.arrayBuffer(), name, 'whole');
     localStorage.setItem('e3.seedWrap', '1');
     importStatus('');
     await loadLibrary();
-  } catch (e) { /* the example is only a nicety */ }
+  } catch (error) { /* the example is only a nicety */ }
 }
 export function applyCuesShown() { $('app').classList.toggle('nocues', !settings.showCues); }
 export function fillUpdates(box) {

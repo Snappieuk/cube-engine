@@ -21,8 +21,8 @@ export function importStatus(text, err = false) {
   if (text && !text.endsWith('…')) importStatus._t = setTimeout(() => { el.hidden = true; }, err ? 15000 : 6000);
 }
 export async function upload(folder, name, body, extra = '') {
-  const r = await fetch(`/api/upload?folder=${encodeURIComponent(folder)}&name=${encodeURIComponent(name)}${extra}`, { method: 'POST', body });
-  const j = await r.json();
+  const response = await fetch(`/api/upload?folder=${encodeURIComponent(folder)}&name=${encodeURIComponent(name)}${extra}`, { method: 'POST', body });
+  const j = await response.json();
   if (!j.ok) throw new Error(j.error || 'Upload failed');
   return j;
 }
@@ -54,7 +54,7 @@ function deckPlace(aspect) {
 function slideRenderWidth() {
   const rg = rigOf(settings);
   let w = 0;
-  for (const n of rg.names) { const px = surfacePx(settings, n), c = rg.geo[n].canvas; w = Math.max(w, px[0] / Math.max(0.01, c[2])); }
+  for (const screenName of rg.names) { const px = surfacePx(settings, screenName), geometry = rg.geo[screenName].canvas; w = Math.max(w, px[0] / Math.max(0.01, geometry[2])); }
   return Math.round(Math.min(12000, Math.max(1920, w)));
 }
 // a PDF, or a presentation drawn here, becomes a folder of slide pictures
@@ -81,45 +81,45 @@ export async function importFiles(list) {
   const modelMain = files.find((f) => ['.gltf', '.obj'].includes(extOf(f.name)));
   let modelDir = null;
   const isModelPart = (f) => modelMain && f !== modelMain && (['.bin', '.mtl'].includes(extOf(f.name)) || IMG_EXT.includes(extOf(f.name)));
-  for (const f of files) {
-    const ext = extOf(f.name), name = f.name;
+  for (const file of files) {
+    const ext = extOf(file.name), name = file.name;
     try {
       importStatus(`Adding ${name}…`);
-      if (modelMain && (f === modelMain || isModelPart(f))) {
+      if (modelMain && (file === modelMain || isModelPart(file))) {
         if (!modelDir) modelDir = (await upload('3d', baseOf(modelMain.name), '', '&dir=1')).folder;
-        const j = await upload(modelDir, name, f, '&replace=1');
-        if (f === modelMain) added.push(j.path);
-      } else if (MODEL_EXT.includes(ext)) added.push((await upload('3d', name, f)).path);
+        const j = await upload(modelDir, name, file, '&replace=1');
+        if (file === modelMain) added.push(j.path);
+      } else if (MODEL_EXT.includes(ext)) added.push((await upload('3d', name, file)).path);
       else if (IMG_EXT.includes(ext) || VID_EXT.includes(ext)) {
-        const a = await mediaAspect(f);
+        const a = await mediaAspect(file);
         if (!a && VID_EXT.includes(ext) && ext !== '.mp4') problems.push(`${name}: this video format may not play. H.264 MP4 is safest.`);
-        added.push((await upload(Math.abs(a - 2) < 0.05 ? '360' : 'flat', name, f)).path);
+        added.push((await upload(Math.abs(a - 2) < 0.05 ? '360' : 'flat', name, file)).path);
       } else if (ext === '.pdf') {
-        added.push((await pdfToSlides(await f.arrayBuffer(), baseOf(name))).id);
+        added.push((await pdfToSlides(await file.arrayBuffer(), baseOf(name))).id);
       } else if (PPT_EXT.includes(ext)) {
         // PowerPoint (or LibreOffice) when this PC has it, as that matches the original exactly.
         // Without either, a .pptx is drawn here instead.
         importStatus(`${name}: opening the presentation…`);
-        const r = await fetch('/api/convert?name=' + encodeURIComponent(name), { method: 'POST', body: f });
-        if (r.ok) added.push((await pdfToSlides(await r.arrayBuffer(), baseOf(name))).id);
+        const response = await fetch('/api/convert?name=' + encodeURIComponent(name), { method: 'POST', body: file });
+        if (response.ok) added.push((await pdfToSlides(await response.arrayBuffer(), baseOf(name))).id);
         else {
-          let m = 'Could not convert this presentation.'; try { m = (await r.json()).error || m; } catch (e) { /* ignore */ }
+          let m = 'Could not convert this presentation.'; try { m = (await response.json()).error || m; } catch (error) { /* ignore */ }
           if (!/PowerPoint or LibreOffice/.test(m)) throw new Error(m);
           if (!['.pptx', '.pptm', '.ppsx', '.potx'].includes(ext)) throw new Error('Older PowerPoint files (.ppt) need PowerPoint on this PC. Save it as .pptx or as a PDF and add that instead.');
           importStatus(`${name}: PowerPoint isn't on this PC, so the slides are being drawn here…`);
           const { renderPptx } = await loadMod('/engine/pptxrender.js');
-          const d = await deckToSlides(renderPptx, await f.arrayBuffer(), baseOf(name));
-          added.push(d.id); drawnHere.push(name);
+          const layer = await deckToSlides(renderPptx, await file.arrayBuffer(), baseOf(name));
+          added.push(layer.id); drawnHere.push(name);
         }
       } else if (ext === '.html' || ext === '.htm') {
-        const text = await f.text();
+        const text = await file.text();
         // pages that draw a 360 picture (the Igloo games) go in the 360 folder, volume pages in theirs
         const folder = /data-(volume|cube)-output|mode=cube/.test(text) ? 'volume' : /mode=igloo|igloo/i.test(text) ? '360' : 'web';
-        added.push((await upload(folder, name, f)).path);
+        added.push((await upload(folder, name, file)).path);
       } else if (ext === '.url') {
-        added.push((await upload(/youtu\.?be/i.test(await f.text()) ? 'youtube' : 'web', name, f)).path);
-      } else if (!isModelPart(f)) problems.push(`${name}: this kind of file can't be shown.`);
-    } catch (e) { problems.push(`${name}: ${e.message || e}`); }
+        added.push((await upload(/youtu\.?be/i.test(await file.text()) ? 'youtube' : 'web', name, file)).path);
+      } else if (!isModelPart(file)) problems.push(`${name}: this kind of file can't be shown.`);
+    } catch (error) { problems.push(`${name}: ${error.message || error}`); }
   }
   await loadLibrary();
   if (problems.length) importStatus(problems.join('  '), true);
@@ -128,20 +128,20 @@ export async function importFiles(list) {
   if (added.length === 1) { const it = library.find((x) => x.id === added[0]); if (it) addItem(it); }
 }
 export async function saveLink(url, name, rename = false) {
-  try { await fetch('/api/link', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url, name, rename }) }); await loadLibrary(); } catch (e) { /* not saved, still shown */ }
+  try { await fetch('/api/link', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url, name, rename }) }); await loadLibrary(); } catch (error) { /* not saved, still shown */ }
 }
-$('addbtn').addEventListener('click', (e) => { e.stopPropagation(); $('addmenu').hidden = !$('addmenu').hidden; });
-addEventListener('click', (e) => { if (!e.target.closest('#addmenu')) $('addmenu').hidden = true; });
+$('addbtn').addEventListener('click', (event) => { event.stopPropagation(); $('addmenu').hidden = !$('addmenu').hidden; });
+addEventListener('click', (event) => { if (!event.target.closest('#addmenu')) $('addmenu').hidden = true; });
 $('addfiles').addEventListener('click', () => { const fp = $('filepick'); fp.accept = ''; fp.value = ''; fp.click(); });
 $('addsamples').addEventListener('click', () => { $('addmenu').hidden = true; setBrowserFolder('@samples'); showTab('content'); renderBrowser(); });
 $('addppt').addEventListener('click', () => { const fp = $('filepick'); fp.accept = [...PPT_EXT, '.pdf'].join(','); fp.value = ''; fp.click(); });
-$('filepick').addEventListener('change', (e) => importFiles(e.target.files));
+$('filepick').addEventListener('change', (event) => importFiles(event.target.files));
 $('addweb').addEventListener('click', async () => {
   $('addmenu').hidden = true;
   let url = ((await ask('Web page address:', { input: 'https://', ok: 'Add' })) || '').trim();
   if (!url || url === 'https://') return;
   if (!/^[a-z]+:\/\//i.test(url)) url = 'https://' + url;
-  let name = url; try { const u = new URL(url); name = u.hostname.replace(/^www\./, '') + (u.pathname.length > 1 ? u.pathname.replace(/\/$/, '') : ''); } catch (e) { /* keep url */ }
+  let name = url; try { const u = new URL(url); name = u.hostname.replace(/^www\./, '') + (u.pathname.length > 1 ? u.pathname.replace(/\/$/, '') : ''); } catch (error) { /* keep url */ }
   // the Igloo games (their launcher or GitHub Pages site) draw a 360 picture: add them as a 360 page
   const igloo = /igloo/i.test(url);
   addItem({ id: url, name: igloo ? '360 games' : name, kind: igloo ? 'web360' : 'web', media: 'page', url });

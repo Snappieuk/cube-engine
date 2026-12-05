@@ -18,10 +18,10 @@ function pageCanvas(doc) {
 function panoPageAuto(d) {
   const P = PERF[settings.perf] || PERF.balanced, rg = rigOf(settings), eye = viewerOf(settings);
   let ppd = 6;
-  for (const n of rg.names) {
-    const g = rg.geo[n], px = surfacePx(settings, n), sub = (settings.sub && settings.sub[n]) || [0, 0, 1, 1];
+  for (const screenName of rg.names) {
+    const geometry = rg.geo[screenName], px = surfacePx(settings, screenName), sub = (settings.sub && settings.sub[screenName]) || [0, 0, 1, 1];
     const dir = (p) => { const v = [p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]], l = Math.hypot(...v) || 1; return v.map((c) => c / l); };
-    const a = dir(surfacePos(g, 0, 0.5)), m = dir(surfacePos(g, 0.5, 0.5)), b = dir(surfacePos(g, 1, 0.5));
+    const a = dir(surfacePos(geometry, 0, 0.5)), m = dir(surfacePos(geometry, 0.5, 0.5)), b = dir(surfacePos(geometry, 1, 0.5));
     const ang = (p, q) => Math.acos(Math.max(-1, Math.min(1, p[0] * q[0] + p[1] * q[1] + p[2] * q[2])));
     const deg = (ang(a, m) + ang(m, b)) * 180 / Math.PI;
     if (deg > 1) ppd = Math.max(ppd, px[0] * sub[2] * P.detail / deg);
@@ -32,10 +32,10 @@ function panoPageAuto(d) {
   const cube = clamp(Math.ceil(ppd * 90 / 256) * 256, 768, strong ? 2048 : 1536);
   return [W, W / 2, cube];
 }
-export async function createPanoPage(d, r) {
-  let url = d.url || location.origin + contentUrl(d.src);
+export async function createPanoPage(layer, parts) {
+  let url = layer.url || location.origin + contentUrl(layer.src);
   // Igloo mode, and a cube camera sharp enough for the detail chosen (unless the address already sets them)
-  const [W, H, cubeRes] = d.res === 'max' ? [7680, 3840, 2048] : d.res === 'high' ? [4096, 2048, 2048] : d.res === 'low' ? [2048, 1024, 1024] : d.res === 'std' ? [3072, 1536, 1536] : panoPageAuto(d);
+  const [W, H, cubeRes] = layer.res === 'max' ? [7680, 3840, 2048] : layer.res === 'high' ? [4096, 2048, 2048] : layer.res === 'low' ? [2048, 1024, 1024] : layer.res === 'std' ? [3072, 1536, 1536] : panoPageAuto(layer);
   const add = (k, v) => { if (!new RegExp('[?&]' + k + '=').test(url)) url += (url.includes('?') ? '&' : '?') + k + '=' + v; };
   add('mode', 'igloo'); add('cube', cubeRes);
   const f = document.createElement('iframe');
@@ -44,25 +44,25 @@ export async function createPanoPage(d, r) {
   Object.assign(f.style, { position: 'fixed', left: '0px', top: '0px', width: W + 'px', height: H + 'px', border: '0', zIndex: '-1', pointerEvents: 'none', background: '#000' });
   f.src = url;
   document.body.append(f);
-  r.page = { frame: f, W, H, canvas: null, poll: 0 };
+  parts.page = { frame: f, W, H, canvas: null, poll: 0 };
   const t0 = performance.now();
   let c = null;
-  while (!r.dead && !c) {
+  while (!parts.dead && !c) {
     let doc = null;
-    try { doc = f.contentDocument; } catch (e) { doc = null; }
+    try { doc = f.contentDocument; } catch (error) { doc = null; }
     if (doc && doc.readyState !== 'loading') { const k = pageCanvas(doc); if (k && k.width > 64) c = k; }
     if (!c && performance.now() - t0 > 25000) throw new Error(doc ? 'The page did not draw a 360 picture. It needs a canvas that fills its window.' : 'The page could not be opened.');
     if (!c) await new Promise((res) => setTimeout(res, 250));
   }
-  if (r.dead) return;
-  r.page.cull = { on: true, none: false, rect: null, gen: 0, key: '' };
-  try { hookGL(f.contentWindow, r.page.cull); } catch (e) { /* another address: drawn in full */ }
-  usePageCanvas(r, c);
-  r.page.poll = setInterval(() => {   // the page may replace its canvas (a new level, a resize)
-    let doc = null; try { doc = f.contentDocument; } catch (e) { return; }
+  if (parts.dead) return;
+  parts.page.cull = { on: true, none: false, rect: null, gen: 0, key: '' };
+  try { hookGL(f.contentWindow, parts.page.cull); } catch (error) { /* another address: drawn in full */ }
+  usePageCanvas(parts, c);
+  parts.page.poll = setInterval(() => {   // the page may replace its canvas (a new level, a resize)
+    let doc = null; try { doc = f.contentDocument; } catch (error) { return; }
     const k = doc && pageCanvas(doc);
-    if (k && k !== r.page.canvas) usePageCanvas(r, k);
-    try { if (f.contentWindow.__e3Cull !== r.page.cull) { r.page.cull.key = ''; hookGL(f.contentWindow, r.page.cull); } } catch (e) { /* ignore */ }   // reloaded
+    if (k && k !== parts.page.canvas) usePageCanvas(parts, k);
+    try { if (f.contentWindow.__e3Cull !== parts.page.cull) { parts.page.cull.key = ''; hookGL(f.contentWindow, parts.page.cull); } } catch (error) { /* ignore */ }   // reloaded
   }, 1000);
-  r.kind = 'pano'; r.loaded = true;
+  parts.kind = 'pano'; parts.loaded = true;
 }

@@ -3,14 +3,14 @@ import { rigMaster, rigNames, rigOf, screenBand, screenLabel } from './room.js';
 import { cornersFor } from './canvaslayout.js';
 import { screenKey } from './layers.js';
 
-export function screenInfo(s) {
-  return { key: screenKey(s), label: s.label || '', left: s.left, top: s.top, width: s.width, height: s.height, dpr: s.devicePixelRatio || 1, primary: !!s.isPrimary, num: s.num || 0 };
+export function screenInfo(display) {
+  return { key: screenKey(display), label: display.label || '', left: display.left, top: display.top, width: display.width, height: display.height, dpr: display.devicePixelRatio || 1, primary: !!display.isPrimary, num: display.num || 0 };
 }
 // find the live ScreenDetailed that matches a saved screen
 export function matchScreen(screens, saved) {
   if (!saved) return null;
-  return screens.find((s) => screenKey(s) === saved.key)
-    || screens.find((s) => s.label && s.label === saved.label && s.width === saved.width && s.height === saved.height)
+  return screens.find((screen) => screenKey(screen) === saved.key)
+    || screens.find((display) => display.label && display.label === saved.label && display.width === saved.width && display.height === saved.height)
     || null;
 }
 // best guess: wall = widest non-primary screen, then ceiling above floor (or left of it)
@@ -60,7 +60,7 @@ export function autoAssign(screens, settings) {
     pool = pool.sort((a, b) => a.left - b.left).slice(0, n);
     return Object.fromEntries(pool.map((s, i) => ['s' + (i + 1), screenInfo(s)]));
   }
-  const pool = screens.filter((s) => !s.isPrimary);
+  const pool = screens.filter((screen) => !screen.isPrimary);
   const list = pool.length >= 3 ? pool : screens.slice();
   if (list.length < 3) return null;
   const wall = list.slice().sort((a, b) => b.width / b.height - a.width / a.height)[0];
@@ -125,16 +125,16 @@ export function canvasDims(settings) {
 export function presets(settings) {
   const rg = rigOf(settings);
   const P = { whole: { label: rg.kind === 'row' ? 'All screens' : 'Whole canvas', rect: [0, 0, 1, 1] } };
-  for (const n of rg.names) P[n] = { label: screenLabel(settings, n), rect: rg.geo[n].canvas.slice() };
+  for (const screenName of rg.names) P[screenName] = { label: screenLabel(settings, screenName), rect: rg.geo[screenName].canvas.slice() };
   if (rg.kind === 'halfcube') { const { H, D, T } = canvasDims(settings); P.wallfloor = { label: 'Wall + floor', rect: [0, D / T, 1, (H + D) / T] }; }
   if (rg.kind === 'curved' && rg.walls.length > 1) {
-    const ws = rg.walls.map((n) => rg.geo[n].canvas);
+    const ws = rg.walls.map((screenName) => rg.geo[screenName].canvas);
     const x0 = Math.min(...ws.map((c) => c[0])), y0 = Math.min(...ws.map((c) => c[1]));
     const x1 = Math.max(...ws.map((c) => c[0] + c[2])), y1 = Math.max(...ws.map((c) => c[1] + c[3]));
     P.walls = { label: 'Whole wall', rect: [x0, y0, x1 - x0, y1 - y0] };
   }
   if (rg.kind === 'custom' && rg.side.length > 1) {
-    const ws = rg.side.map((n) => rg.geo[n].canvas);
+    const ws = rg.side.map((screenName) => rg.geo[screenName].canvas);
     const x0 = Math.min(...ws.map((c) => c[0])), y0 = Math.min(...ws.map((c) => c[1]));
     const x1 = Math.max(...ws.map((c) => c[0] + c[2])), y1 = Math.max(...ws.map((c) => c[1] + c[3]));
     P.walls = { label: settings.rig.surfs.some((x) => x.group) ? 'Whole wall' : 'All upright screens', rect: [x0, y0, x1 - x0, y1 - y0] };

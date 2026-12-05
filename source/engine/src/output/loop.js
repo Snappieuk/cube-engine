@@ -29,17 +29,17 @@ import { sendCanvasCopy, takePerfSample } from './report.js';
 
 let shadowDrawnFor = '';   // what the shadow was last worked out for (see the frame loop)
 export let fpsFrame = 0, fpsAcc = 0, fpsN = 0, last = performance.now(), statusAcc = 0, beat = 0, overlayKey = '';
-export function setSurfaceUniforms(u, n, i, c) {
+export function setSurfaceUniforms(u, screenName, i, c) {
   if (u.uPa) { u.uPa.value.fromArray(c.pa); u.uPb.value.fromArray(c.pb); u.uPc.value.fromArray(c.pc); }
   u.uSurf.value = i;
-  const rg = rigOf(settings), g = rg.geo[n];
-  u.uShape.value = g.shape === 'cyl' ? 1 : 0;
-  if (g.shape === 'cyl') { const k = g.cyl; u.uCyl.value.set(k.cx, k.cz, k.R, k.a0); u.uCyl2.value.set(k.a1, k.y0, k.h); }
-  else { u.uO.value.fromArray(g.O); u.uU.value.fromArray(g.U); u.uV.value.fromArray(g.V); }
-  u.uCR.value.fromArray(g.canvas); u.uCM.value.set(rg.W, rg.T); u.uTop.value = rg.top;
-  u.uCut.value.set(g.cut ? 1 : 0, g.cut ? g.cut.cx : 0, g.cut ? g.cut.cz : 0, g.cut ? g.cut.R : 0);
+  const rg = rigOf(settings), geometry = rg.geo[screenName];
+  u.uShape.value = geometry.shape === 'cyl' ? 1 : 0;
+  if (geometry.shape === 'cyl') { const k = geometry.cyl; u.uCyl.value.set(k.cx, k.cz, k.R, k.a0); u.uCyl2.value.set(k.a1, k.y0, k.h); }
+  else { u.uO.value.fromArray(geometry.O); u.uU.value.fromArray(geometry.U); u.uV.value.fromArray(geometry.V); }
+  u.uCR.value.fromArray(geometry.canvas); u.uCM.value.set(rg.W, rg.T); u.uTop.value = rg.top;
+  u.uCut.value.set(geometry.cut ? 1 : 0, geometry.cut ? geometry.cut.cx : 0, geometry.cut ? geometry.cut.cz : 0, geometry.cut ? geometry.cut.R : 0);
   const sc = PREVIEW ? NOROT() : settings;
-  const ax = screenCoordAxes(sc, n);
+  const ax = screenCoordAxes(sc, screenName);
   u.uSTA.value.fromArray(ax.A); u.uSTB.value.fromArray(ax.B); u.uSTC.value.fromArray(ax.C);
 }
 function frame(now) {
@@ -52,23 +52,23 @@ function frame(now) {
   // ---- what is showing
   let pano = null, model = null, videoPlaying = false, visNew = false;
   const panos = [];
-  for (const d of layerList) {
-    const r = layerParts.get(d.id);
-    if (!r || d.visible === false || !r.loaded) continue;
-    if (r.vis && !testOn) {
-      const [w, h] = visualSize(d);
-      const o = d.visual || {}, room = o.fill !== 'box';
-      if (r.vis.update(renderer, o, w, h, now, visualFps(), room ? panoBand(d) : null, (o.graph && o.graph.nodes && o.graph.nodes.some((n) => n.type === 'audioin' || (n.params && n.params.sound > 0))) ? soundLevel() : 0)) {
-        r.tex = r.vis.tex(); r.aspect = w / h; visNew = true;
-        const err = r.vis.error ? 'Custom code: ' + r.vis.error : '';
-        if (err !== (r.visErr || '')) { r.visErr = err; r.error = err; if (MASTER) postStatus(); }
+  for (const layer of layerList) {
+    const parts = layerParts.get(layer.id);
+    if (!parts || layer.visible === false || !parts.loaded) continue;
+    if (parts.vis && !testOn) {
+      const [width, height] = visualSize(layer);
+      const o = layer.visual || {}, room = o.fill !== 'box';
+      if (parts.vis.update(renderer, o, width, height, now, visualFps(), room ? panoBand(layer) : null, (o.graph && o.graph.nodes && o.graph.nodes.some((node) => node.type === 'audioin' || (node.params && node.params.sound > 0))) ? soundLevel() : 0)) {
+        parts.tex = parts.vis.tex(); parts.aspect = width / height; visNew = true;
+        const err = parts.vis.error ? 'Custom code: ' + parts.vis.error : '';
+        if (err !== (parts.visErr || '')) { parts.visErr = err; parts.error = err; if (MASTER) postStatus(); }
       }
     }
-    if (r.kind === 'pano' && textureOf(r)) { panos.push({ d, r }); pano = { d, r }; }
-    if (r.kind === 'model') model = { d, r };
-    if (r.video && !r.video.paused) { videoPlaying = true; hookVideo(r.video); }
+    if (parts.kind === 'pano' && textureOf(parts)) { panos.push({ d: layer, r: parts }); pano = { d: layer, r: parts }; }
+    if (parts.kind === 'model') model = { d: layer, r: parts };
+    if (parts.video && !parts.video.paused) { videoPlaying = true; hookVideo(parts.video); }
   }
-  for (const d of layerList) { const r = layerParts.get(d.id); if (r && r.page && r.page.cull) updateCull(d, r, !!pano && pano.r === r && !testOn); }
+  for (const layer of layerList) { const parts = layerParts.get(layer.id); if (parts && parts.page && parts.page.cull) updateCull(layer, parts, !!pano && pano.r === parts && !testOn); }
   // see-through 360 layers on top are drawn over the first solid one below them
   let overs = [];
   if (panos.length > 1) {
@@ -99,7 +99,7 @@ function frame(now) {
   if (MASTER) { $('stage').style.visibility = volumeShowing ? 'hidden' : 'visible'; $('world').style.visibility = volumeShowing ? 'visible' : 'hidden'; }
   else $('stage').style.visibility = showFeed ? 'hidden' : 'visible';
 
-  const okey = [testOn, layerList.some((d) => d.visible !== false), innerWidth, innerHeight, settingsVersion, mapping.on, mapping.tool, (mapping.focus || []).join('+'), mapping.key, mapping.wizard].join('|');
+  const okey = [testOn, layerList.some((layer) => layer.visible !== false), innerWidth, innerHeight, settingsVersion, mapping.on, mapping.tool, (mapping.focus || []).join('+'), mapping.key, mapping.wizard].join('|');
   if (okey !== overlayKey) { overlayKey = okey; drawOverlay(); }
 
   if ((volumeShowing && !mirroring) || (!animating && !dirty)) { tick(dt); return; }
@@ -108,7 +108,7 @@ function frame(now) {
 
   // ---- prepare the 3D scene
   applyNav();
-  for (const d of layerList) { const r = layerParts.get(d.id); if (r && r.kind === 'model' && r.loaded) applyModel(d, r); }
+  for (const layer of layerList) { const parts = layerParts.get(layer.id); if (parts && parts.kind === 'model' && parts.loaded) applyModel(layer, parts); }
   const mo = model ? modelOpts(model.d) : null;
   if (pano) {
     setSkyUniforms(skyUniforms, pano);
@@ -144,15 +144,15 @@ function frame(now) {
   if (!model && sceneTargets.size) freeSceneTargets();
 
   // ---- draw in layer order: flat layers below the 3D content, then the 3D scene, then flat layers above it
-  const vis = layerList.filter((d) => { const r = layerParts.get(d.id); return d.visible !== false && r && r.loaded; });
-  const i3d = vis.findIndex((d) => { const k = layerParts.get(d.id).kind; return (k === 'pano' && !roomText(d)) || k === 'model'; });
-  const isFlat = (d) => { const r = layerParts.get(d.id); return r.kind === 'flat' && textureOf(r); };
-  const isAd = (d) => { const r = layerParts.get(d.id); return !!(r.yt && r.yt.ad); };   // YouTube adverts always show on top
+  const vis = layerList.filter((layer) => { const parts = layerParts.get(layer.id); return layer.visible !== false && parts && parts.loaded; });
+  const i3d = vis.findIndex((layer) => { const k = layerParts.get(layer.id).kind; return (k === 'pano' && !roomText(layer)) || k === 'model'; });
+  const isFlat = (layer) => { const parts = layerParts.get(layer.id); return parts.kind === 'flat' && textureOf(parts); };
+  const isAd = (layer) => { const parts = layerParts.get(layer.id); return !!(parts.yt && parts.yt.ad); };   // YouTube adverts always show on top
   const flatsBelow = (i3d < 0 ? vis.filter(isFlat) : vis.slice(0, i3d).filter(isFlat)).filter((d) => !isAd(d));
   const flatsAbove = (i3d < 0 ? [] : vis.slice(i3d + 1).filter(isFlat)).concat(i3d < 0 ? [] : vis.filter((d) => isFlat(d) && isAd(d) && vis.indexOf(d) < i3d));
   const skyShows = !!pano || flatsBelow.length === 0;   // behind a 3D model: the 360 layer, or a plain sky when nothing else is behind it
   glassSky.visible = !!model && skyShows; glassSky.position.copy(EYE); glassSky.rotation.y = skyTurn;
-  const empty = !layerList.some((d) => d.visible !== false);
+  const empty = !layerList.some((layer) => layer.visible !== false);
   const size = renderer.getSize(new THREE.Vector2());
   renderer.setRenderTarget(null);
   renderer.setScissorTest(false);
@@ -160,49 +160,49 @@ function frame(now) {
   renderer.clear();
   renderer.setScissorTest(true);
   const mappedNames = new Set(), layerArea = new THREE.Vector4(), wholeArea = new THREE.Vector4();
-  rigNames(settings).forEach((n, i) => {
-    const r = regions[n];
+  rigNames(settings).forEach((screenName, i) => {
+    const r = regions[screenName];
     if (!r) return;
-    const c = cornersOf(n);
+    const c = cornersOf(screenName);
     const glY = size.y - (r.y + r.h);
     // A mapped screen is drawn into its own flat picture, and that picture is bent onto the canvas at the end.
     // Any other screen is drawn straight onto its area of the canvas. "box" is where this screen is being drawn.
-    const pins = !PREVIEW && pinsOf(settings, n);
-    const picture = pins ? flatPictureFor(n, r.w, r.h, pins, bowsOf(settings, n)) : null;
+    const pins = !PREVIEW && pinsOf(settings, screenName);
+    const picture = pins ? flatPictureFor(screenName, r.w, r.h, pins, bowsOf(settings, screenName)) : null;
     const box = picture ? { x: 0, y: 0, w: r.w, h: r.h } : r, boxHeight = picture ? r.h : size.y;
-    if (picture) { mappedNames.add(n); renderer.setRenderTarget(picture.target); }
+    if (picture) { mappedNames.add(screenName); renderer.setRenderTarget(picture.target); }
     else { renderer.setViewport(r.x, glY, r.w, r.h); renderer.setScissor(r.x, glY, r.w, r.h); }
     wholeArea.set(box.x, boxHeight - (box.y + box.h), box.w, box.h);
     renderer.clear();
     const drawScreen = () => {
-    const cutIt = () => { if (curvedSurface(n) || rigOf(settings).geo[n].cut) { setSurfaceUniforms(cutMat.uniforms, n, i, c); cutQuad.render(renderer); } };
-    if (PREVIEW && !mapping.on && mirrorVideo() && drawMirror(n)) { cutIt(); return; }
+    const cutIt = () => { if (curvedSurface(screenName) || rigOf(settings).geo[screenName].cut) { setSurfaceUniforms(cutMat.uniforms, screenName, i, c); cutQuad.render(renderer); } };
+    if (PREVIEW && !mapping.on && mirrorVideo() && drawMirror(screenName)) { cutIt(); return; }
     if (testOn || empty) {
-      setSurfaceUniforms(baseMat.uniforms, n, i, c);
+      setSurfaceUniforms(baseMat.uniforms, screenName, i, c);
       baseMat.uniforms.uMode.value = testOn ? 4 : 0; baseMat.uniforms.uEye.value.copy(EYE);
       baseMat.uniforms.uFade.value = 1; baseMat.uniforms.uTime.value = 0;
       baseQuad.render(renderer);
       cutIt();
       return;
     }
-    const drawFlat = (d) => {
-      const lr = layerParts.get(d.id);
+    const drawFlat = (layer) => {
+      const lr = layerParts.get(layer.id);
       // only on the screens it touches, and only the part of each screen its box covers. A glow spreads past the
       // box, so a glowing layer keeps the whole screen.
-      const fr = lr.yt && lr.yt.ad ? presets(settings).main.rect : d.rect || [0, 0, 1, 1];
-      const area = d.glow ? [box.x, box.y, box.w, box.h] : layerAreaOn(n, box, fr);
+      const fr = lr.yt && lr.yt.ad ? presets(settings).main.rect : layer.rect || [0, 0, 1, 1];
+      const area = layer.glow ? [box.x, box.y, box.w, box.h] : layerAreaOn(screenName, box, fr);
       if (!area) return;
       const u = flatMat.uniforms;
-      setSurfaceUniforms(u, n, i, c);
-      const cr = cropOf(d);
+      setSurfaceUniforms(u, screenName, i, c);
+      const cr = cropOf(layer);
       u.uTex.value = textureOf(lr); u.uAspect.value = (lr.aspect || 16 / 9) * (1 - cr[0] - cr[2]) / Math.max(0.05, 1 - cr[1] - cr[3]);
-      u.uCrop.value.fromArray(cr); u.uAdj.value.fromArray(adjustmentsOf(d));
-      const ky = d.key || {};
+      u.uCrop.value.fromArray(cr); u.uAdj.value.fromArray(adjustmentsOf(layer));
+      const ky = layer.key || {};
       u.uKey.value.set(...hexRgb(ky.color), ky.on ? 1 : 0); u.uKeyT.value.set((ky.sim ?? 12) / 100, (ky.smooth ?? 8) / 100);
       u.uRect.value.fromArray(fr);
-      u.uFit.value = { fit: 0, fill: 1, stretch: 2 }[d.fit] || 0;
-      u.uGlow.value = d.glow ? 1 : 0; u.uOpacity.value = (d.opacity ?? 1); u.uSwap.value = lr.swap ? 1 : 0;
-      const bl = blendOf(d);
+      u.uFit.value = { fit: 0, fill: 1, stretch: 2 }[layer.fit] || 0;
+      u.uGlow.value = layer.glow ? 1 : 0; u.uOpacity.value = (layer.opacity ?? 1); u.uSwap.value = lr.swap ? 1 : 0;
+      const bl = blendOf(layer);
       if (bl !== 'normal') setBlend(flatMat, bl);
       renderer.state.setScissorTest(true);
       renderer.state.scissor(layerArea.set(area[0], boxHeight - (area[1] + area[3]), area[2], area[3]));
@@ -211,10 +211,10 @@ function frame(now) {
       if (bl !== 'normal') setBlend(flatMat, 'normal');
     };
     flatsBelow.forEach(drawFlat);
-    const drawSky = () => { const u = skyDirectMat.uniforms; setSurfaceUniforms(u, n, i, c); u.uEye.value.copy(EYE); u.uTurn.value = skyTurn; skyDirectQuad.render(renderer); };
+    const drawSky = () => { const u = skyDirectMat.uniforms; setSurfaceUniforms(u, screenName, i, c); u.uEye.value.copy(EYE); u.uTurn.value = skyTurn; skyDirectQuad.render(renderer); };
     const drawOver = (o) => {
         const u = skyOverMat.uniforms;
-        setSkyUniforms(u, o); setSurfaceUniforms(u, n, i, c); u.uEye.value.copy(EYE);
+        setSkyUniforms(u, o); setSurfaceUniforms(u, screenName, i, c); u.uEye.value.copy(EYE);
         const ky = o.d.key || {};
         u.uKey.value.set(...hexRgb(ky.color), ky.on ? 1 : 0); u.uKeyT.value.set((ky.sim ?? 12) / 100, (ky.smooth ?? 8) / 100);
         u.uAlpha.value = o.d.opacity ?? 1;
@@ -226,8 +226,8 @@ function frame(now) {
       overs.forEach(drawOver);
     } else {
       if (skyShows) drawSky();
-      if (curvedSurface(n)) drawSceneCurved(n, i, box, c);
-      else drawSceneFlat(n, box, c);
+      if (curvedSurface(screenName)) drawSceneCurved(screenName, i, box, c);
+      else drawSceneFlat(screenName, box, c);
       renderer.shadowMap.needsUpdate = false;
       overs.filter((o) => roomText(o.d)).forEach(drawOver);
     }
@@ -262,13 +262,13 @@ function tick(dt) {
     if (PREVIEW && ++beat % 2 === 0) {
       const layers = {};
       // while the canvas is closed the preview plays everything, so it also reports playback
-      for (const d of layerList) {
-        const r = layerParts.get(d.id); if (!r) continue;
-        const v = r.video;
-        layers[d.id] = { loaded: r.loaded, error: r.error, kind: r.kind, aspect: r.aspect, direct: !!r.direct, size: r.size0 ? r.size0.toArray().map((x) => +x.toFixed(3)) : null, anim: !!r.mixer,
-          playing: v ? !v.paused : false, time: v ? v.currentTime : 0, duration: ytDuration(r) || (v && isFinite(v.duration) ? v.duration : 0), muted: v ? v.muted : false,
-          ad: !!(r.yt && r.yt.ad), title: r.yt ? r.yt.title : undefined, proj: r.yt ? r.yt.proj : undefined, vsize: v ? [v.videoWidth, v.videoHeight] : null,
-          slide: r.slides ? r.slides.index : null, slides: r.slides ? r.slides.files.length : null };
+      for (const layer of layerList) {
+        const parts = layerParts.get(layer.id); if (!parts) continue;
+        const v = parts.video;
+        layers[layer.id] = { loaded: parts.loaded, error: parts.error, kind: parts.kind, aspect: parts.aspect, direct: !!parts.direct, size: parts.size0 ? parts.size0.toArray().map((x) => +x.toFixed(3)) : null, anim: !!parts.mixer,
+          playing: v ? !v.paused : false, time: v ? v.currentTime : 0, duration: ytDuration(parts) || (v && isFinite(v.duration) ? v.duration : 0), muted: v ? v.muted : false,
+          ad: !!(parts.yt && parts.yt.ad), title: parts.yt ? parts.yt.title : undefined, proj: parts.yt ? parts.yt.proj : undefined, vsize: v ? [v.videoWidth, v.videoHeight] : null,
+          slide: parts.slides ? parts.slides.index : null, slides: parts.slides ? parts.slides.files.length : null };
       }
       channel.postMessage({ t: 'pstatus', layers });
     }
@@ -279,9 +279,9 @@ export function resize() { computeLayout(); placeFrames(); overlayKey = ''; setD
 addEventListener('resize', resize);
 
 (async () => {
-  try { const r = await fetch('/api/config', { cache: 'no-store' }); setConfig(await r.json()); } catch (e) { /* defaults */ }
+  try { const response = await fetch('/api/config', { cache: 'no-store' }); setConfig(await response.json()); } catch (error) { /* defaults */ }
   if (!MASTER) {   // start from the canvas saved by the control panel, then follow live updates
-    try { const r = await fetch('/api/config', { cache: 'no-store' }); const c = await r.json(); if (c.canvas && Array.isArray(c.canvas.layers)) setLayers(c.canvas.layers); } catch (e) { /* ignore */ }
+    try { const response = await fetch('/api/config', { cache: 'no-store' }); const c = await response.json(); if (c.canvas && Array.isArray(c.canvas.layers)) setLayers(c.canvas.layers); } catch (error) { /* ignore */ }
   }
   resize();
   setFade(MASTER ? 0 : 1);
@@ -295,15 +295,15 @@ addEventListener('resize', resize);
   if (MASTER) setTimeout(() => hintOnce('open', 'Esc hides the canvas. Ctrl+Alt+C shows it again'), 2500);
 })();
 
-window.__visThumbs = (id, tw = 128, th = 64, bw = 0, bh = 0, only = null) => { const r = layerParts.get(id); if (!(r && r.vis && r.vis.graph)) return null; const x = r.vis.graph.thumbs(renderer, tw, th, bw, bh, only); return { thumbs: x.thumbs, chops: x.chops, big: x.big, errors: r.vis.graph.errors }; };
+window.__visThumbs = (id, tw = 128, th = 64, bw = 0, bh = 0, only = null) => { const parts = layerParts.get(id); if (!(parts && parts.vis && parts.vis.graph)) return null; const x = parts.vis.graph.thumbs(renderer, tw, th, bw, bh, only); return { thumbs: x.thumbs, chops: x.chops, big: x.big, errors: parts.vis.graph.errors }; };
 // the mouse over the canvas, for Mouse In CHOPs
-addEventListener('pointermove', (e) => setVisualMouse(e.clientX / innerWidth, 1 - e.clientY / innerHeight), { passive: true });
+addEventListener('pointermove', (event) => setVisualMouse(event.clientX / innerWidth, 1 - event.clientY / innerHeight), { passive: true });
 window.__out = {
 
   get state() {
     return { role: ROLE, test: testOn, fade, fps: fpsNow, cfg: settings, regions, render: renderer.getSize(new THREE.Vector2()).toArray(),
       nav: { pos: nav.pos.toArray(), yaw: nav.yaw, owner: nav.owner },
-      layers: layerList.map((d) => { const r = layerParts.get(d.id) || {}; return { id: d.id, type: d.type, kind: r.kind, loaded: !!r.loaded, error: r.error, spin: r.spin, slide: r.slides ? r.slides.index : null, stream: !!(r.video && r.video.srcObject), web: r.web ? [r.web.w, r.web.h] : undefined, rect: d.rect, yaw: d.yaw, muted: r.video ? r.video.muted : null, time: r.video ? r.video.currentTime : null, paused: r.video ? r.video.paused : null }; }) };
+      layers: layerList.map((layer) => { const parts = layerParts.get(layer.id) || {}; return { id: layer.id, type: layer.type, kind: parts.kind, loaded: !!parts.loaded, error: parts.error, spin: parts.spin, slide: parts.slides ? parts.slides.index : null, stream: !!(parts.video && parts.video.srcObject), web: parts.web ? [parts.web.w, parts.web.h] : undefined, rect: layer.rect, yaw: layer.yaw, muted: parts.video ? parts.video.muted : null, time: parts.video ? parts.video.currentTime : null, paused: parts.video ? parts.video.paused : null }; }) };
   },
   get frames() { return fpsN; },
   probe(cu, cv) { return { master: MASTER, preview: PREVIEW, at: clientOfCanvas(cu, cv), visible: visible.map((v) => v.name) }; },

@@ -22,10 +22,10 @@ import { takeSync } from './sync.js';
 import { pageOnTop } from './report.js';
 
 export let fpsNow = 0;
-export function ytDuration(r) { if (!r.yt) return 0; try { const p = ytPlayer(r); const t = p && p.getDuration && p.getDuration(); return isFinite(t) && t > 0 && !r.yt.ad ? t : 0; } catch (e) { return 0; } }
+export function ytDuration(parts) { if (!parts.yt) return 0; try { const p = ytPlayer(parts); const t = p && p.getDuration && p.getDuration(); return isFinite(t) && t > 0 && !parts.yt.ad ? t : 0; } catch (error) { return 0; } }
 // Space: pause or play every video that is showing
 export function togglePlay() {
-  for (const r of layerParts.values()) if (r.video) { if (r.video.paused) r.video.play().catch(() => {}); else r.video.pause(); }
+  for (const parts of layerParts.values()) if (parts.video) { if (parts.video.paused) parts.video.play().catch(() => {}); else parts.video.pause(); }
   if (MASTER) postStatus();
 }
 export let statusAt = 0;
@@ -38,16 +38,16 @@ export function postStatus() {
   channel.postMessage({ t: 'cvlayout', group: GROUP, win: [innerWidth, innerHeight], vis: visible.map((v) => [v.name, v.rect.x, v.rect.y, v.rect.w, v.rect.h]), map });
   if (!LEAD) return;
   const layers = {};
-  for (const d of layerList) {
-    const r = layerParts.get(d.id);
-    if (!r) continue;
-    const v = r.video;
-    layers[d.id] = {
-      loaded: r.loaded, error: r.error, kind: r.kind, aspect: r.aspect, direct: !!r.direct,
-      playing: v ? !v.paused : false, time: v ? v.currentTime : 0, duration: ytDuration(r) || (v && isFinite(v.duration) ? v.duration : 0), muted: v ? v.muted : false,
-      ad: !!(r.yt && r.yt.ad), title: r.yt ? r.yt.title : undefined, proj: r.yt ? r.yt.proj : undefined, vsize: v ? [v.videoWidth, v.videoHeight] : null,
-      slide: r.slides ? r.slides.index : null, slides: r.slides ? r.slides.files.length : null,
-      size: r.size0 ? r.size0.toArray().map((x) => +x.toFixed(3)) : null, anim: !!r.mixer,
+  for (const layer of layerList) {
+    const parts = layerParts.get(layer.id);
+    if (!parts) continue;
+    const v = parts.video;
+    layers[layer.id] = {
+      loaded: parts.loaded, error: parts.error, kind: parts.kind, aspect: parts.aspect, direct: !!parts.direct,
+      playing: v ? !v.paused : false, time: v ? v.currentTime : 0, duration: ytDuration(parts) || (v && isFinite(v.duration) ? v.duration : 0), muted: v ? v.muted : false,
+      ad: !!(parts.yt && parts.yt.ad), title: parts.yt ? parts.yt.title : undefined, proj: parts.yt ? parts.yt.proj : undefined, vsize: v ? [v.videoWidth, v.videoHeight] : null,
+      slide: parts.slides ? parts.slides.index : null, slides: parts.slides ? parts.slides.files.length : null,
+      size: parts.size0 ? parts.size0.toArray().map((x) => +x.toFixed(3)) : null, anim: !!parts.mixer,
     };
   }
   channel.postMessage({
@@ -63,9 +63,9 @@ export function setConfig(c) {
   const before = geo();
   setSettings(mergeConfig(c)); setSettingsVersion(settingsVersion + 1);
   computeLayout();
-  for (const r of layerParts.values()) if (r.video && MASTER) r.video.volume = settings.volume;
-  if (MASTER && before !== geo()) for (const d of layerList) { const r = layerParts.get(d.id); if (d.type === 'volume' && r && r.iframe) r.iframe.src = volumeSrc(d); }
-  for (const d of layerList) { const r = layerParts.get(d.id); if (r && d.type === 'web' && r.key !== sourceKey(d)) { disposeLayerParts(r); layerParts.delete(d.id); createLayerParts(d); } }
+  for (const parts of layerParts.values()) if (parts.video && MASTER) parts.video.volume = settings.volume;
+  if (MASTER && before !== geo()) for (const layer of layerList) { const parts = layerParts.get(layer.id); if (layer.type === 'volume' && parts && parts.iframe) parts.iframe.src = volumeSrc(layer); }
+  for (const layer of layerList) { const event = layerParts.get(layer.id); if (event && layer.type === 'web' && event.key !== sourceKey(layer)) { disposeLayerParts(event); layerParts.delete(layer.id); createLayerParts(layer); } }
   placeFrames();
   setStats(settings.showStats);
   setDirty(true);
@@ -73,27 +73,27 @@ export function setConfig(c) {
 // the window playing the content: the canvas, or the preview while the canvas is closed
 // does this window play the content right now? The canvas window always, the preview only while the canvas is closed
 function hosting() { return MASTER || !canvasOpen(); }
-export function layerCmd(m) {
-  const r = layerParts.get(m.id);
-  if (!r) return;
-  const v = r.video;
-  const yp = r.yt && ytPlayer(r);
+export function layerCmd(message) {
+  const parts = layerParts.get(message.id);
+  if (!parts) return;
+  const v = parts.video;
+  const yp = parts.yt && ytPlayer(parts);
   if (yp && yp.seekTo) {
     try {
-      if (m.cmd === 'seek' && isFinite(m.time)) { yp.seekTo(Math.max(0, m.time), true); postStatus(); return; }
-      if (m.cmd === 'restart') { yp.seekTo(0, true); yp.playVideo(); postStatus(); return; }
-    } catch (e) { /* fall back to the video element */ }
+      if (message.cmd === 'seek' && isFinite(message.time)) { yp.seekTo(Math.max(0, message.time), true); postStatus(); return; }
+      if (message.cmd === 'restart') { yp.seekTo(0, true); yp.playVideo(); postStatus(); return; }
+    } catch (error) { /* fall back to the video element */ }
   }
-  switch (m.cmd) {
+  switch (message.cmd) {
     case 'toggle': if (v) { if (v.paused) v.play().catch(() => {}); else v.pause(); } break;
     case 'play': if (v) v.play().catch(() => {}); break;
     case 'pause': if (v) v.pause(); break;
-    case 'seek': if (v && isFinite(m.time)) v.currentTime = Math.max(0, m.time); break;
+    case 'seek': if (v && isFinite(message.time)) v.currentTime = Math.max(0, message.time); break;
     case 'restart': if (v) { v.currentTime = 0; v.play().catch(() => {}); } break;
-    case 'mute': r.userMuted = !!m.on; if (v) v.muted = !!m.on; break;
-    case 'nav': if (r.web && (!SPLIT || LEAD)) window.engineShell.webNav(r.id, m.action, m.url); break;
-    case 'reload': if (r.web) { if (!SPLIT || LEAD) window.engineShell.webNav(r.id, 'reload'); } else if (r.direct && r.iframe) { try { r.iframe.contentWindow.location.reload(); } catch (e) { r.iframe.src = r.iframe.src; } } else if (r.page && r.page.frame) { try { r.page.frame.contentWindow.location.reload(); } catch (e) { r.page.frame.src = r.page.frame.src; } } break;
-    case 'slide': if (r.slides) gotoSlide(r, m.index !== undefined ? m.index : r.slides.index + (m.delta || 0)); break;
+    case 'mute': parts.userMuted = !!message.on; if (v) v.muted = !!message.on; break;
+    case 'nav': if (parts.web && (!SPLIT || LEAD)) window.engineShell.webNav(parts.id, message.action, message.url); break;
+    case 'reload': if (parts.web) { if (!SPLIT || LEAD) window.engineShell.webNav(parts.id, 'reload'); } else if (parts.direct && parts.iframe) { try { parts.iframe.contentWindow.location.reload(); } catch (error) { parts.iframe.src = parts.iframe.src; } } else if (parts.page && parts.page.frame) { try { parts.page.frame.contentWindow.location.reload(); } catch (error) { parts.page.frame.src = parts.page.frame.src; } } break;
+    case 'slide': if (parts.slides) gotoSlide(parts, message.index !== undefined ? message.index : parts.slides.index + (message.delta || 0)); break;
     default: break;
   }
   setDirty(true);
@@ -103,25 +103,25 @@ export function layerCmd(m) {
 // While it runs, fromAfar is set: the mouse can't be locked from another window, so looking around works by dragging.
 export let fromAfar = false;
 function pointAt(m, p) { fromAfar = true; try { pointAt1(m, p); } finally { fromAfar = false; } }
-function pointAt1(m, p) {
-  const btns = m.buttons !== undefined ? m.buttons : m.type === 'up' ? 0 : 1;
+function pointAt1(event, p) {
+  const btns = event.buttons !== undefined ? event.buttons : event.type === 'up' ? 0 : 1;
   // a page shown directly in a frame takes the point itself
   for (let i = layerList.length - 1; i >= 0; i--) {
-    const d = layerList[i], r = layerParts.get(d.id);
-    if (!r || !r.direct || !r.iframe || d.visible === false) continue;
-    const b = r.iframe.getBoundingClientRect();
+    const layer = layerList[i], parts = layerParts.get(layer.id);
+    if (!parts || !parts.direct || !parts.iframe || layer.visible === false) continue;
+    const b = parts.iframe.getBoundingClientRect();
     if (p[0] < b.left || p[0] > b.right || p[1] < b.top || p[1] > b.bottom) continue;
-    framePointer(r.iframe, { type: m.type, x: p[0] - b.left, y: p[1] - b.top, buttons: btns, deltaY: m.deltaY });
+    framePointer(parts.iframe, { type: event.type, x: p[0] - b.left, y: p[1] - b.top, buttons: btns, deltaY: event.deltaY });
     return;
   }
   // everything else (web pages drawn on the canvas included) hears it as a pointer event on this window
   const target = document.elementFromPoint(p[0], p[1]) || document.body;
-  const base = { bubbles: true, cancelable: true, clientX: p[0], clientY: p[1], screenX: p[0], screenY: p[1], button: m.button || 0, buttons: btns, movementX: +m.mx || 0, movementY: +m.my || 0 };
+  const base = { bubbles: true, cancelable: true, clientX: p[0], clientY: p[1], screenX: p[0], screenY: p[1], button: event.button || 0, buttons: btns, movementX: +event.mx || 0, movementY: +event.my || 0 };
   const pe = (type) => new PointerEvent(type, { ...base, pointerId: 77, pointerType: 'mouse', isPrimary: true });
-  if (m.type === 'down') target.dispatchEvent(pe('pointerdown'));
-  else if (m.type === 'move') target.dispatchEvent(pe('pointermove'));
-  else if (m.type === 'up') { target.dispatchEvent(pe('pointerup')); target.dispatchEvent(new MouseEvent((m.button | 0) === 2 ? 'contextmenu' : 'click', base)); }
-  else if (m.type === 'wheel') target.dispatchEvent(new WheelEvent('wheel', { ...base, deltaY: m.deltaY || 0 }));
+  if (event.type === 'down') target.dispatchEvent(pe('pointerdown'));
+  else if (event.type === 'move') target.dispatchEvent(pe('pointermove'));
+  else if (event.type === 'up') { target.dispatchEvent(pe('pointerup')); target.dispatchEvent(new MouseEvent((event.button | 0) === 2 ? 'contextmenu' : 'click', base)); }
+  else if (event.type === 'wheel') target.dispatchEvent(new WheelEvent('wheel', { ...base, deltaY: event.deltaY || 0 }));
 }
 // where the network remote's pointer is, shown as a ring so people can follow it
 let rcurEl = null, rcurT = null;
@@ -143,57 +143,57 @@ export const commands = {
     pointAt(m, p);
   },
   gsync: (m) => takeSync(m),
-  nodeFocus: (m) => { if (PREVIEW) { setNodeFocus(m.id || null); recheckPreview(); } },
+  nodeFocus: (message) => { if (PREVIEW) { setNodeFocus(message.id || null); recheckPreview(); } },
   // keys from the network remote, played here as if typed on this PC
-  rkey: (m) => {
-    if (m.to === 'preview' ? !PREVIEW : !LEAD) return;
-    const type = m.type === 'up' ? 'keyup' : 'keydown';
-    const kc = { ' ': 32, Enter: 13, Backspace: 8, Escape: 27, Tab: 9, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 }[m.key] || (m.key.length === 1 ? m.key.toUpperCase().charCodeAt(0) : 0);
-    const ev = { key: m.key, code: m.code || '', keyCode: kc, location: 0, repeat: false };
+  rkey: (event) => {
+    if (event.to === 'preview' ? !PREVIEW : !LEAD) return;
+    const type = event.type === 'up' ? 'keyup' : 'keydown';
+    const kc = { ' ': 32, Enter: 13, Backspace: 8, Escape: 27, Tab: 9, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 }[event.key] || (event.key.length === 1 ? event.key.toUpperCase().charCodeAt(0) : 0);
+    const ev = { key: event.key, code: event.code || '', keyCode: kc, location: 0, repeat: false };
     // a game or page in front takes the key, as it would from this keyboard
     const fp = !arranging() && frontPage();
-    if (PREVIEW || m.key === 'Escape') {   // the preview ignores the keyboard, and Esc from a remote must not close the canvas
+    if (PREVIEW || event.key === 'Escape') {   // the preview ignores the keyboard, and Esc from a remote must not close the canvas
       if (fp) { forwardKey(fp.r.page.frame, ev, type); return; }
       if (type === 'keyup') return;
-      if (m.key === ' ') { togglePlay(); return; }
-      if (['ArrowRight', 'ArrowLeft', 'PageDown', 'PageUp'].includes(m.key)) channel.postMessage({ t: 'canvasKey', dir: m.key === 'ArrowRight' || m.key === 'PageDown' ? 1 : -1 });
+      if (event.key === ' ') { togglePlay(); return; }
+      if (['ArrowRight', 'ArrowLeft', 'PageDown', 'PageUp'].includes(event.key)) channel.postMessage({ t: 'canvasKey', dir: event.key === 'ArrowRight' || event.key === 'PageDown' ? 1 : -1 });
       return;
     }
-    const k = new KeyboardEvent(type, { key: m.key, code: m.code || '', bubbles: true, cancelable: true });
-    try { Object.defineProperty(k, 'keyCode', { get: () => kc }); } catch (e) { /* fine */ }
+    const k = new KeyboardEvent(type, { key: event.key, code: event.code || '', bubbles: true, cancelable: true });
+    try { Object.defineProperty(k, 'keyCode', { get: () => kc }); } catch (error) { /* fine */ }
     dispatchEvent(k);
   },
-  mapMode: (m) => { mapping.on = !!m.on; mapping.tool = m.tool === 'mask' ? 'mask' : 'pins'; mapping.focus = Array.isArray(m.focus) ? m.focus : m.focus ? [m.focus] : null; mapping.key = m.key || (mapping.focus && mapping.focus[0]); mapping.label = m.label || ''; mapping.wizard = !!m.wizard; if (mapping.on) { clearTimeout(cursorT); document.body.style.cursor = mapping.wizard ? 'default' : 'crosshair'; } setTestOn(mapping.on ? true : !!m.test); setOverlayKey(''); setDirty(true); if (MASTER) postStatus(); },
+  mapMode: (event) => { mapping.on = !!event.on; mapping.tool = event.tool === 'mask' ? 'mask' : 'pins'; mapping.focus = Array.isArray(event.focus) ? event.focus : event.focus ? [event.focus] : null; mapping.key = event.key || (mapping.focus && mapping.focus[0]); mapping.label = event.label || ''; mapping.wizard = !!event.wizard; if (mapping.on) { clearTimeout(cursorT); document.body.style.cursor = mapping.wizard ? 'default' : 'crosshair'; } setTestOn(mapping.on ? true : !!event.test); setOverlayKey(''); setDirty(true); if (MASTER) postStatus(); },
   canvasBye: () => { if (PREVIEW) { setCanvasSeen(0); canvasLayouts.clear(); } },
   status: (m) => { if (PREVIEW && (m.role === 'span' || m.role === 'main')) setCanvasSeen(performance.now()); },
-  cvlayout: (m) => { if (PREVIEW) canvasLayouts.set(m.group || 0, { win: m.win, vis: new Map(m.vis.map(([n, x, y, w, h]) => [n, [x, y, w, h]])) }); },
-  cfg: (m) => { const wasLook = settings.lookMode; const was = settings.canvasMouse; setConfig(m.cfg);
+  cvlayout: (m) => { if (PREVIEW) canvasLayouts.set(m.group || 0, { win: m.win, vis: new Map(m.vis.map(([n, x, y, width, height]) => [n, [x, y, width, height]])) }); },
+  cfg: (message) => { const wasLook = settings.lookMode; const was = settings.canvasMouse; setConfig(message.cfg);
     if (MASTER && wasLook && wasLook !== settings.lookMode) { if (settings.lookMode === 'drag' && document.pointerLockElement) document.exitPointerLock(); toast(settings.lookMode === 'drag' ? 'Drag to look around' : 'Click to lock the mouse, Esc to unlock it'); } if (MASTER && was && was !== settings.canvasMouse) toast(settings.canvasMouse === 'arrange' ? 'Arrange: drag to move, scroll to resize' : 'Interact: clicks go to the content'); },
-  state: (m) => setLayers(m.layers || []),
+  state: (message) => setLayers(message.layers || []),
   layerCmd: (m) => { if (hosting()) layerCmd(m); },
-  nav: (m) => { if (!hosting()) return; nav.v = { fwd: 0, strafe: 0, turn: 0, rise: 0, ...(m.v || {}) }; nav.vt = performance.now(); if (m.id) nav.owner = m.id; },
-  spin: (m) => {
+  nav: (message) => { if (!hosting()) return; nav.v = { fwd: 0, strafe: 0, turn: 0, rise: 0, ...(message.v || {}) }; nav.vt = performance.now(); if (message.id) nav.owner = message.id; },
+  spin: (message) => {
     if (!hosting()) return;
-    const r = layerParts.get(m.id); if (!r) return;
-    const d = layerList.find((x) => x.id === m.id);
-    if (d && modelOpts(d).mode === 'walk') { nav.yaw += (m.dyaw || 0); nav.owner = m.id; setDirty(true); return; }
-    r.spin.yaw += m.dyaw || 0; r.spin.pitch = clamp(r.spin.pitch + (m.dpitch || 0), -1.3, 1.3); r.spin.zoom += m.dzoom || 0;
+    const parts = layerParts.get(message.id); if (!parts) return;
+    const layer = layerList.find((x) => x.id === message.id);
+    if (layer && modelOpts(layer).mode === 'walk') { nav.yaw += (message.dyaw || 0); nav.owner = message.id; setDirty(true); return; }
+    parts.spin.yaw += message.dyaw || 0; parts.spin.pitch = clamp(parts.spin.pitch + (message.dpitch || 0), -1.3, 1.3); parts.spin.zoom += message.dzoom || 0;
     setDirty(true);
   },
-  resetView: (m) => {
+  resetView: (message) => {
     if (!hosting()) return;
-    const r = layerParts.get(m.id); const d = layerList.find((x) => x.id === m.id);
-    if (!r || !d) return;
-    r.spin = { yaw: 0, pitch: 0, zoom: 0, auto: 0 };
-    if (r.loaded && modelOpts(d).mode === 'walk') resetWalk(d, r);
+    const parts = layerParts.get(message.id); const layer = layerList.find((x) => x.id === message.id);
+    if (!parts || !layer) return;
+    parts.spin = { yaw: 0, pitch: 0, zoom: 0, auto: 0 };
+    if (parts.loaded && modelOpts(layer).mode === 'walk') resetWalk(layer, parts);
     setDirty(true);
   },
-  walkStart: (m) => { if (!hosting()) return; const r = layerParts.get(m.id); const d = layerList.find((x) => x.id === m.id); if (r && d && r.loaded) resetWalk(d, r); },
-  volume: (m) => { settings.volume = m.v; if (hosting()) for (const r of layerParts.values()) if (r.video) r.video.volume = m.v; },
-  test: (m) => { setTestOn(!!m.on); placeFrames(); if (MASTER) postStatus(); setDirty(true); },
+  walkStart: (message) => { if (!hosting()) return; const parts = layerParts.get(message.id); const layer = layerList.find((x) => x.id === message.id); if (parts && layer && parts.loaded) resetWalk(layer, parts); },
+  volume: (m) => { settings.volume = m.v; if (hosting()) for (const parts of layerParts.values()) if (parts.video) parts.video.volume = m.v; },
+  test: (message) => { setTestOn(!!message.on); placeFrames(); if (MASTER) postStatus(); setDirty(true); },
   hello: () => { postStatus(); if (MASTER) setDirty(true); },   // a control panel that has just opened needs a fresh copy of the picture
 };
-channel.onmessage = (e) => { const m = e.data; if (m && commands[m.t]) commands[m.t](m); };
+channel.onmessage = (event) => { const message = event.data; if (message && commands[message.t]) commands[message.t](message); };
 
 // other parts change these through here
 export function setFpsNow(value) { fpsNow = value; return value; }

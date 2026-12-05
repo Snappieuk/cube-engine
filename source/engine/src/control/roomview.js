@@ -9,14 +9,14 @@ import { loadMod } from './importing.js';
 
 // The preview draws the whole canvas, so its picture is streamed onto each screen at that screen's place on the canvas.
 export function liveCanvas() {
-  try { return $('pvframe').contentDocument.querySelector('#stage canvas'); } catch (e) { return null; }
+  try { return $('pvframe').contentDocument.querySelector('#stage canvas'); } catch (error) { return null; }
 }
 $('pvframe').addEventListener('load', () => { setTimeout(() => { if (view3d.ed) view3d.ed.setContent(liveCanvas()); if (room.ed && room.content) room.ed.setContent(liveCanvas()); }, 800); });
 // the 3D view on the Canvas tab: the canvas on the screens. Content works on the picture, Screens moves the screens.
 export const view3d = { on: false, el: null, ed: null, tool: 'content' };
 const v3 = { live: false };
 // to the canvas window when it is open, else to the preview (which plays everything itself while the canvas is closed)
-export function vpointer(type, e) { channel.postMessage({ t: 'vpointer', to: outputOpen() ? 'canvas' : 'preview', type, cu: e.cuv[0], cv: e.cuv[1], button: e.button || 0 }); }
+export function vpointer(type, event) { channel.postMessage({ t: 'vpointer', to: outputOpen() ? 'canvas' : 'preview', type, cu: event.cuv[0], cv: event.cuv[1], button: event.button || 0 }); }
 // the preview may not be ready when a 3D view opens: keep trying until its picture is there
 setInterval(() => {
   const c = liveCanvas(); if (!c) return;
@@ -45,9 +45,9 @@ async function setView(v) {
   if (!view3d.el) {
     view3d.el = h('div', { class: 'roomview' });
     const tools = h('div', { class: 'roomtools' },
-      h('div', { class: 'seg' }, [['content', 'Content'], ['screens', 'Screens']].map(([t, label]) => h('button', { class: view3d.tool === t ? 'on' : '', title: t === 'content' ? 'Drag pictures and turn 360s on the screens' : 'Pick and move the screens themselves', onclick: (e) => {
+      h('div', { class: 'seg' }, [['content', 'Content'], ['screens', 'Screens']].map(([t, label]) => h('button', { class: view3d.tool === t ? 'on' : '', title: t === 'content' ? 'Drag pictures and turn 360s on the screens' : 'Pick and move the screens themselves', onclick: (event) => {
         view3d.tool = t; view3d.ed && view3d.ed.setTool(t);
-        e.target.parentNode.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === e.target)); } }, label))),
+        event.target.parentNode.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === event.target)); } }, label))),
       h('span', { class: 'sp' }),
       h('div', { class: 'seg views' }, [['fit', 'Fit'], ['front', 'Front'], ['top', 'Top'], ['viewer', 'Viewer']].map(([k, t]) => h('button', { onclick: () => view3d.ed && (k === 'fit' ? view3d.ed.frame() : view3d.ed.view(k)) }, t))));
     box.append(tools, view3d.el, h('div', { class: 'roomkeys' }, 'Click and drag on a screen to use what is on it, the same as on the real screens. Drag empty space to look around.'));

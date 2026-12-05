@@ -8,7 +8,7 @@ import { importStatus, importFiles, loadMod } from './importing.js';
 const H9_WALL = [3840, 1080], H9_CEIL = [1920, 1080];
 function screensFor(c) {
   const rg = rigOf(c), dims = canvasDims(c);
-  return { W: dims.W, T: dims.T, master: rigMaster(c), screens: rg.names.map((n) => ({ name: n, label: screenLabel(c, n), canvas: rg.geo[n].canvas })) };
+  return { W: dims.W, T: dims.T, master: rigMaster(c), screens: rg.names.map((screenName) => ({ name: screenName, label: screenLabel(c, screenName), canvas: rg.geo[screenName].canvas })) };
 }
 async function saveTemplate(which) {
   $('addmenu').hidden = true;
@@ -34,7 +34,7 @@ async function saveTemplate(which) {
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
     importStatus('Template saved. When the slides are done, add the file with "+ Add" > "PowerPoint or PDF".');
-  } catch (e) { importStatus('Could not make the template: ' + (e.message || e), true); }
+  } catch (error) { importStatus('Could not make the template: ' + (error.message || error), true); }
 }
 $('gettpl-wrap').addEventListener('click', () => saveTemplate('wrap'));
 $('gettpl-one').addEventListener('click', () => saveTemplate('one'));
@@ -45,9 +45,9 @@ $('addbtn').addEventListener('click', renderTplMenu, true);
 $('cbadd').addEventListener('click', renderTplMenu, true);
 // drag files from Explorer onto the control panel
 let dragDepth = 0;
-const hasFiles = (e) => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
-addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth++; $('dropzone').hidden = false; });
-addEventListener('dragover', (e) => { if (hasFiles(e)) e.preventDefault(); });
+const hasFiles = (event) => event.dataTransfer && [...event.dataTransfer.types].includes('Files');
+addEventListener('dragenter', (event) => { if (!hasFiles(event)) return; event.preventDefault(); dragDepth++; $('dropzone').hidden = false; });
+addEventListener('dragover', (event) => { if (hasFiles(event)) event.preventDefault(); });
 addEventListener('dragleave', (e) => { if (!hasFiles(e)) return; if (--dragDepth <= 0) { dragDepth = 0; $('dropzone').hidden = true; } });
-addEventListener('drop', (e) => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth = 0; $('dropzone').hidden = true; importFiles(e.dataTransfer.files); });
+addEventListener('drop', (event) => { if (!hasFiles(event)) return; event.preventDefault(); dragDepth = 0; $('dropzone').hidden = true; importFiles(event.dataTransfer.files); });
 document.body.classList.add('shell');

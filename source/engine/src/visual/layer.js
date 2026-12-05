@@ -41,13 +41,13 @@ export function createVisual() {
   };
   v.tex = () => v.tex0;
   // draws the next picture when it is due; clip [u0, v0, u1, v1] limits it to the part on show. True when it changed.
-  v.update = (renderer, o, w, h, now, fps, clip, level) => {
+  v.update = (renderer, o, width, height, now, fps, clip, level) => {
     if (now - v.last < 1000 / fps) return false;
     const dt = v.last ? Math.min(0.2, (now - v.last) / 1000) : 0;
     v.last = now;
     v.t += dt * ((o.speed ?? 50) / 50);
     if (!v.graph) v.graph = createGraphRunner();
-    v.tex0 = v.graph.run(renderer, graphOf(o), o, w, h, v.t, clip, level || 0);
+    v.tex0 = v.graph.run(renderer, graphOf(o), o, width, height, v.t, clip, level || 0);
     const errs = Object.values(v.graph.errors);
     v.error = errs.length ? errs[0] : '';
     return true;

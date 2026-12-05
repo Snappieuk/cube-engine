@@ -15,24 +15,24 @@ import { activeVolume } from './frames.js';
 export const WEB_STREAM = WEB && !!window.engineShell.webStream;
 const WEB_STREAM_WAIT_MS = 4000;   // how long to wait for the page to exist and for its first picture
 const WEB_STREAM_RELOAD_MS = 1200;  // with no picture after this long, the page is loaded again to make it draw
-export function stopWebStream(r) {
-  if (!r.web || !r.web.stream) return;
-  r.web.stream.getTracks().forEach((track) => track.stop());
-  r.web.stream = null;
+export function stopWebStream(parts) {
+  if (!parts.web || !parts.web.stream) return;
+  parts.web.stream.getTracks().forEach((track) => track.stop());
+  parts.web.stream = null;
 }
 // Starts (or restarts) the stream of layer r's page and shows it as the layer's picture. False if there is no stream.
-export async function startWebStream(id, r) {
-  stopWebStream(r);
+export async function startWebStream(id, parts) {
+  stopWebStream(parts);
   const giveUpAt = performance.now() + WEB_STREAM_WAIT_MS;
   try {
     let source = null;   // with several canvas windows the lead may not have made the page yet: ask until it has
     while (!(source = await window.engineShell.webStream(id))) {
-      if (r.dead || performance.now() > giveUpAt) return false;
+      if (parts.dead || performance.now() > giveUpAt) return false;
       await new Promise((done) => setTimeout(done, 200));
     }
-    const { w, h } = r.web;
+    const { w: width, h: height } = parts.web;
     const stream = await navigator.mediaDevices.getUserMedia({ audio: false,
-      video: { mandatory: { chromeMediaSource: 'tab', chromeMediaSourceId: source, minWidth: w, maxWidth: w, minHeight: h, maxHeight: h, maxFrameRate: 30 } } });
+      video: { mandatory: { chromeMediaSource: 'tab', chromeMediaSourceId: source, minWidth: width, maxWidth: width, minHeight: height, maxHeight: height, maxFrameRate: 30 } } });
     const video = Object.assign(document.createElement('video'), { muted: true, playsInline: true, srcObject: stream });
     video.play().catch(() => {});   // not waited for: it only finishes once a picture has arrived
     // The stream has its first picture once the video knows its size. A page that is not changing sends nothing by
@@ -40,25 +40,25 @@ export async function startWebStream(id, r) {
     // If that is not enough the page is loaded again once, which always makes it draw.
     const reloadAt = performance.now() + WEB_STREAM_RELOAD_MS;
     let reloaded = false;
-    while (!video.videoWidth && !r.dead && performance.now() < giveUpAt) {
+    while (!video.videoWidth && !parts.dead && performance.now() < giveUpAt) {
       if (!reloaded && performance.now() > reloadAt && (!SPLIT || LEAD)) { reloaded = true; window.engineShell.webNav(id, 'reload'); }
       else window.engineShell.webInvalidate(id);
       await new Promise((done) => setTimeout(done, 200));
     }
-    if (!video.videoWidth || r.dead || !r.web) { stream.getTracks().forEach((track) => track.stop()); return false; }
-    const redraw = () => { if (r.web && r.web.stream === stream) { setDirty(true); video.requestVideoFrameCallback(redraw); } };
+    if (!video.videoWidth || parts.dead || !parts.web) { stream.getTracks().forEach((track) => track.stop()); return false; }
+    const redraw = () => { if (parts.web && parts.web.stream === stream) { setDirty(true); video.requestVideoFrameCallback(redraw); } };
     video.requestVideoFrameCallback(redraw);
-    r.web.stream = stream;
-    if (r.tex) r.tex.dispose();
-    r.tex = new THREE.VideoTexture(video);
-    r.tex.generateMipmaps = false; r.tex.minFilter = THREE.LinearFilter; r.tex.colorSpace = THREE.NoColorSpace;
-    r.swap = 0;   // a stream's colours arrive the right way round, raw frames arrive with red and blue swapped
+    parts.web.stream = stream;
+    if (parts.tex) parts.tex.dispose();
+    parts.tex = new THREE.VideoTexture(video);
+    parts.tex.generateMipmaps = false; parts.tex.minFilter = THREE.LinearFilter; parts.tex.colorSpace = THREE.NoColorSpace;
+    parts.swap = 0;   // a stream's colours arrive the right way round, raw frames arrive with red and blue swapped
     setDirty(true);
     return true;
-  } catch (e) { return false; }
+  } catch (error) { return false; }
 }
-export function makeWebTexture(w, h) {
-  const t = new THREE.DataTexture(new Uint8Array(w * h * 4), w, h, THREE.RGBAFormat);
+export function makeWebTexture(width, height) {
+  const t = new THREE.DataTexture(new Uint8Array(width * height * 4), width, height, THREE.RGBAFormat);
   t.flipY = true; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.magFilter = THREE.LinearFilter;
   t.needsUpdate = true;
   return t;
@@ -68,17 +68,17 @@ if (WEB) {
   const ack = (id) => { if (window.engineShell.webAck && (!SPLIT || LEAD)) window.engineShell.webAck(id); };
   window.engineShell.onWebFrame((f) => {
     ack(f.id);
-    const r = layerParts.get(f.id);
-    if (!r || !r.web || !r.tex || r.web.stream) return;
-    const img = r.tex.image;
+    const parts = layerParts.get(f.id);
+    if (!parts || !parts.web || !parts.tex || parts.web.stream) return;
+    const img = parts.tex.image;
     if (f.W !== img.width || f.H !== img.height) {     // page size changed: start a fresh texture and ask for a full frame
-      r.tex.dispose(); r.tex = makeWebTexture(f.W, f.H); r.web.w = f.W; r.web.h = f.H; r.aspect = f.W / f.H;
+      parts.tex.dispose(); parts.tex = makeWebTexture(f.W, f.H); parts.web.w = f.W; parts.web.h = f.H; parts.aspect = f.W / f.H;
       if (!(f.x === 0 && f.y === 0 && f.w === f.W && f.h === f.H)) { window.engineShell.webInvalidate(f.id); return; }
     }
     const src = f.data instanceof Uint8Array ? f.data : new Uint8Array(f.data);
-    const dst = r.tex.image.data, rowBytes = f.w * 4;
+    const dst = parts.tex.image.data, rowBytes = f.w * 4;
     for (let y = 0; y < f.h; y++) dst.set(src.subarray(y * rowBytes, y * rowBytes + rowBytes), ((f.y + y) * f.W + f.x) * 4);
-    r.tex.needsUpdate = true;
+    parts.tex.needsUpdate = true;
     setDirty(true);
   });
 }
@@ -91,13 +91,13 @@ export function webHit(clientX, clientY) {
     if (st[0] < 0 || st[0] > 1 || st[1] < 0 || st[1] > 1) return null;
     const [cu, cv] = surfaceCanvas(rigOf(settings).geo[v.name], st[0], st[1]);
     for (let i = layerList.length - 1; i >= 0; i--) {
-      const d = layerList[i], r = layerParts.get(d.id);
-      if (!r || d.visible === false) continue;
-      if (r.kind === 'flat' && d.rect) {
-        const [x, y, w, h] = d.rect;
-        if (cu >= x && cu <= x + w && cv >= y && cv <= y + h) {
-          if (!r.web) return null;   // a picture is on top here
-          return { id: d.id, x: Math.round((cu - x) / w * r.web.w), y: Math.round((cv - y) / h * r.web.h) };
+      const layer = layerList[i], parts = layerParts.get(layer.id);
+      if (!parts || layer.visible === false) continue;
+      if (parts.kind === 'flat' && layer.rect) {
+        const [x, y, width, height] = layer.rect;
+        if (cu >= x && cu <= x + width && cv >= y && cv <= y + height) {
+          if (!parts.web) return null;   // a picture is on top here
+          return { id: layer.id, x: Math.round((cu - x) / width * parts.web.w), y: Math.round((cv - y) / height * parts.web.h) };
         }
       }
     }
@@ -108,27 +108,27 @@ export function webHit(clientX, clientY) {
 export let webFocus = null, webDown = null;
 if (WEB) {
   const btn = (b) => (b === 2 ? 'right' : b === 1 ? 'middle' : 'left');
-  addEventListener('pointerdown', (e) => {
+  addEventListener('pointerdown', (event) => {
     if (activeVolume() || arranging()) return;
-    const hit = webHit(e.clientX, e.clientY);
+    const hit = webHit(event.clientX, event.clientY);
     webFocus = hit ? hit.id : null; webDown = hit;
-    if (hit) window.engineShell.webInput(hit.id, { type: 'mouseDown', x: hit.x, y: hit.y, button: btn(e.button), clickCount: e.detail || 1 });
+    if (hit) window.engineShell.webInput(hit.id, { type: 'mouseDown', x: hit.x, y: hit.y, button: btn(event.button), clickCount: event.detail || 1 });
   });
-  addEventListener('pointermove', (e) => {
+  addEventListener('pointermove', (event) => {
     showCursor();
     if (activeVolume() || arranging()) return;
-    const hit = webDown ? webHit(e.clientX, e.clientY) || webDown : webHit(e.clientX, e.clientY);
+    const hit = webDown ? webHit(event.clientX, event.clientY) || webDown : webHit(event.clientX, event.clientY);
     if (hit) window.engineShell.webInput(hit.id, { type: 'mouseMove', x: hit.x, y: hit.y, button: webDown ? 'left' : undefined });
   });
-  addEventListener('pointerup', (e) => {
+  addEventListener('pointerup', (event) => {
     if (activeVolume() || arranging()) return;
-    const hit = webHit(e.clientX, e.clientY) || webDown;
-    if (hit) window.engineShell.webInput(hit.id, { type: 'mouseUp', x: hit.x, y: hit.y, button: btn(e.button), clickCount: e.detail || 1 });
+    const hit = webHit(event.clientX, event.clientY) || webDown;
+    if (hit) window.engineShell.webInput(hit.id, { type: 'mouseUp', x: hit.x, y: hit.y, button: btn(event.button), clickCount: event.detail || 1 });
     webDown = null;
   });
-  addEventListener('wheel', (e) => {
+  addEventListener('wheel', (event) => {
     if (activeVolume() || arranging()) return;
-    const hit = webHit(e.clientX, e.clientY);
-    if (hit) window.engineShell.webInput(hit.id, { type: 'mouseWheel', x: hit.x, y: hit.y, deltaX: -e.deltaX, deltaY: -e.deltaY, canScroll: true });
+    const hit = webHit(event.clientX, event.clientY);
+    if (hit) window.engineShell.webInput(hit.id, { type: 'mouseWheel', x: hit.x, y: hit.y, deltaX: -event.deltaX, deltaY: -event.deltaY, canScroll: true });
   }, { passive: true });
 }

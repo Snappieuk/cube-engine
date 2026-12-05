@@ -41,7 +41,7 @@ export function hookGL(win, cull) {
             const cf = gl.getFramebufferAttachmentParameter(FB, 0x8CE0, 0x8CD3);       // which cube side, 0 if none
             if (cf >= CUBE0 && cf < CUBE0 + 6) f = cf - CUBE0;
           }
-        } catch (e) { f = -1; }
+        } catch (error) { f = -1; }
         faces.set(fb, f);
       }
       return f;
@@ -56,10 +56,10 @@ export function hookGL(win, cull) {
       if (s.fbo) faces.set(s.fbo, f);
       s.face = f; s.key = '';
     };
-    P.viewport = function (x, y, w, h) { o.viewport.call(this, x, y, w, h); const s = st(this); s.vp = [x, y, w, h]; s.key = ''; };
+    P.viewport = function (x, y, width, height) { o.viewport.call(this, x, y, width, height); const s = st(this); s.vp = [x, y, width, height]; s.key = ''; };
     P.enable = function (c) { if (c === SC) { const s = st(this); s.sc = true; s.key = ''; } return o.enable.call(this, c); };
     P.disable = function (c) { if (c === SC) { const s = st(this); s.sc = false; s.key = ''; } return o.disable.call(this, c); };
-    P.scissor = function (x, y, w, h) { const s = st(this); s.sr = [x, y, w, h]; s.key = ''; return o.scissor.call(this, x, y, w, h); };
+    P.scissor = function (x, y, width, height) { const s = st(this); s.sr = [x, y, width, height]; s.key = ''; return o.scissor.call(this, x, y, width, height); };
     // false: skip this draw. Otherwise clip it to the part of the 360 picture on show.
     const prep = (gl) => {
       const c = win.__e3Cull, s = st(gl);
@@ -72,14 +72,14 @@ export function hookGL(win, cull) {
       const key = c.gen + ':' + s.vp.join(',');
       if (s.key === key) return true;
       s.key = key;
-      const [x, y, w, h] = s.vp, cw = gl.drawingBufferWidth, ch = gl.drawingBufferHeight;
+      const [x, y, width, height] = s.vp, cw = gl.drawingBufferWidth, ch = gl.drawingBufferHeight;
       // the 360 picture and the bloom steps: the whole canvas, or the same shape at a half, a quarter...
       let full = false;
-      for (let k = 0; k < 7 && !full; k++) full = Math.abs(w - (cw >> k)) <= 1 && Math.abs(h - (ch >> k)) <= 1;
+      for (let k = 0; k < 7 && !full; k++) full = Math.abs(width - (cw >> k)) <= 1 && Math.abs(height - (ch >> k)) <= 1;
       if (!full || !c.rect || s.sc) { s.sc ? o.enable.call(gl, SC) : o.disable.call(gl, SC); o.scissor.apply(gl, s.sr); return true; }
       const [u0, v0, u1, v1] = c.rect;
       o.enable.call(gl, SC);
-      o.scissor.call(gl, Math.floor(x + u0 * w), Math.floor(y + v0 * h), Math.ceil((u1 - u0) * w) + 1, Math.ceil((v1 - v0) * h) + 1);
+      o.scissor.call(gl, Math.floor(x + u0 * width), Math.floor(y + v0 * height), Math.ceil((u1 - u0) * width) + 1, Math.ceil((v1 - v0) * height) + 1);
       return true;
     };
     for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'drawRangeElements', 'clear']) {
@@ -93,17 +93,17 @@ export function hookGL(win, cull) {
 let cullGen = 1;
 // The part of a 360 picture [u0, v0, u1, v1] the screens show, for a layer's turn, tilt and field of view.
 const bandCache = new Map();
-export function panoBand(d) {
-  const zoom = fovK(d), yaw = (d.yaw || 0) * Math.PI / 180, pitch = (d.pitch || 0) * Math.PI / 180;
+export function panoBand(layer) {
+  const zoom = fovK(layer), yaw = (layer.yaw || 0) * Math.PI / 180, pitch = (layer.pitch || 0) * Math.PI / 180;
   const key = `${settingsVersion}:${zoom}:${yaw}:${pitch}`;
   if (bandCache.has(key)) return bandCache.get(key);
   const rg = rigOf(settings), lons = [];
   let la0 = 9, la1 = -9;
   const cp = Math.cos(pitch), sp = Math.sin(pitch);
-  for (const n of rg.names) {
-    const g = rg.geo[n];
+  for (const screenName of rg.names) {
+    const geometry = rg.geo[screenName];
     for (let i = 0; i <= 16; i++) for (let j = 0; j <= 10; j++) {
-      const p = surfacePos(g, i / 16, j / 10);
+      const p = surfacePos(geometry, i / 16, j / 10);
       let x = p[0] - EYE.x, y = p[1] - EYE.y, z = p[2] - EYE.z;
       const l = Math.hypot(x, y, z) || 1; x /= l; y /= l; z /= l;
       if (zoom !== 1) {
@@ -137,8 +137,8 @@ export function panoBand(d) {
   bandCache.set(key, rect);
   return rect;
 }
-export function updateCull(d, r, showing) {
-  const c = r.page && r.page.cull; if (!c) return;
+export function updateCull(d, parts, showing) {
+  const c = parts.page && parts.page.cull; if (!c) return;
   if (!showing) { if (!c.none) { c.none = true; c.gen = ++cullGen; } return; }
   const rect = panoBand(d);
   if (rect === c.rect && !c.none) return;
@@ -148,10 +148,10 @@ export function updateCull(d, r, showing) {
 export function panoPpd(d) {
   const rg = rigOf(settings), eye = viewerOf(settings);
   let ppd = 4;
-  for (const n of rg.names) {
-    const g = rg.geo[n], px = surfacePx(settings, n), sub = (settings.sub && settings.sub[n]) || [0, 0, 1, 1];
+  for (const screenName of rg.names) {
+    const geometry = rg.geo[screenName], px = surfacePx(settings, screenName), sub = (settings.sub && settings.sub[screenName]) || [0, 0, 1, 1];
     const dir = (p) => { const v = [p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]], l = Math.hypot(...v) || 1; return v.map((c) => c / l); };
-    const a = dir(surfacePos(g, 0, 0.5)), m = dir(surfacePos(g, 0.5, 0.5)), b = dir(surfacePos(g, 1, 0.5));
+    const a = dir(surfacePos(geometry, 0, 0.5)), m = dir(surfacePos(geometry, 0.5, 0.5)), b = dir(surfacePos(geometry, 1, 0.5));
     const ang = (p, q) => Math.acos(Math.max(-1, Math.min(1, p[0] * q[0] + p[1] * q[1] + p[2] * q[2])));
     const deg = (ang(a, m) + ang(m, b)) * 180 / Math.PI;
     if (deg > 1) ppd = Math.max(ppd, px[0] * sub[2] / deg);
@@ -160,92 +160,92 @@ export function panoPpd(d) {
 }
 // WebGL games clear their picture once it is on screen, so copying the canvas from outside gets nothing.
 // A capture stream takes each frame as it is shown, so the picture comes through a video element instead.
-export function usePageCanvas(r, c) {
-  r.page.canvas = c;
-  r.aspect = c.width / c.height;
-  if (r.pageStream) r.pageStream.getTracks().forEach((t) => t.stop());
-  r.pageStream = null;
+export function usePageCanvas(parts, c) {
+  parts.page.canvas = c;
+  parts.aspect = c.width / c.height;
+  if (parts.pageStream) parts.pageStream.getTracks().forEach((t) => t.stop());
+  parts.pageStream = null;
   // A page on our own address: copy each finished frame straight from its canvas into the engine's texture, on the
   // graphics card, the moment the game has drawn it (before the browser clears it). No video capture is involved.
-  let hooked = false; try { hooked = r.page.frame.contentWindow.__e3Cull === r.page.cull; } catch (e) { hooked = false; }
+  let hooked = false; try { hooked = parts.page.frame.contentWindow.__e3Cull === parts.page.cull; } catch (error) { hooked = false; }
   if (hooked) {
-    if (r.video) { r.video.srcObject = null; r.video = null; }
-    if (r.tex) r.tex.dispose();
-    r.tex = prepareTexture(new THREE.Texture(c)); r.tex.generateMipmaps = false; r.tex.minFilter = THREE.LinearFilter;
-    r.page.cull.onFrame = () => {
-      if (r.dead || !r.tex || r.tex.image !== c || !c.width) return;
-      r.tex.needsUpdate = true;
-      try { renderer.initTexture(r.tex); } catch (e) { /* drawn on the next picture instead */ }
+    if (parts.video) { parts.video.srcObject = null; parts.video = null; }
+    if (parts.tex) parts.tex.dispose();
+    parts.tex = prepareTexture(new THREE.Texture(c)); parts.tex.generateMipmaps = false; parts.tex.minFilter = THREE.LinearFilter;
+    parts.page.cull.onFrame = () => {
+      if (parts.dead || !parts.tex || parts.tex.image !== c || !c.width) return;
+      parts.tex.needsUpdate = true;
+      try { renderer.initTexture(parts.tex); } catch (error) { /* drawn on the next picture instead */ }
       setDirty(true);
     };
     return;
   }
   // another address: the picture comes through a capture stream instead
-  if (r.page.cull) r.page.cull.onFrame = null;
-  try { r.pageStream = c.captureStream(); } catch (e) { r.pageStream = null; }
-  if (!r.pageStream) return;
-  const v = r.video || document.createElement('video');
+  if (parts.page.cull) parts.page.cull.onFrame = null;
+  try { parts.pageStream = c.captureStream(); } catch (error) { parts.pageStream = null; }
+  if (!parts.pageStream) return;
+  const v = parts.video || document.createElement('video');
   v.muted = true; v.playsInline = true; v.autoplay = true;
-  v.srcObject = r.pageStream; v.play().catch(() => {});
-  if (r.video !== v) {
-    r.video = v;
-    if (r.tex) r.tex.dispose();
-    r.tex = prepareTexture(new THREE.VideoTexture(v)); r.tex.generateMipmaps = false; r.tex.minFilter = THREE.LinearFilter;
+  v.srcObject = parts.pageStream; v.play().catch(() => {});
+  if (parts.video !== v) {
+    parts.video = v;
+    if (parts.tex) parts.tex.dispose();
+    parts.tex = prepareTexture(new THREE.VideoTexture(v)); parts.tex.generateMipmaps = false; parts.tex.minFilter = THREE.LinearFilter;
   }
 }
 // the 360 page in front, if it is the 3D item showing
 export function frontPage() {
   for (let i = layerList.length - 1; i >= 0; i--) {
-    const d = layerList[i], r = layerParts.get(d.id);
-    if (!r || !r.loaded || d.visible === false) continue;
-    if (r.kind === 'model') return null;
-    if (r.kind === 'pano') return r.page ? { d, r } : null;
+    const layer = layerList[i], parts = layerParts.get(layer.id);
+    if (!parts || !parts.loaded || layer.visible === false) continue;
+    if (parts.kind === 'model') return null;
+    if (parts.kind === 'pano') return parts.page ? { d: layer, r: parts } : null;
   }
   return null;
 }
 // a point in this window -> where that direction lands in the page's picture (page CSS pixels)
-export function pagePointAt(x, y, d, r) {
+export function pagePointAt(x, y, layer, parts) {
   for (const v of ptrRegions()) {
     const R = v.rect;
     if (x < R.x || x > R.x + R.w || y < R.y || y > R.y + R.h) continue;
     const st = screenCoordsAt(settings, v.name, (x - R.x) / R.w, 1 - (y - R.y) / R.h);
-    const P = new THREE.Vector3(...surfacePos(rigOf(settings).geo[v.name], st[0], st[1]));
-    let dir = P.sub(EYE).normalize();
-    const k = fovK(d);
+    const geometry = new THREE.Vector3(...surfacePos(rigOf(settings).geo[v.name], st[0], st[1]));
+    let dir = geometry.sub(EYE).normalize();
+    const k = fovK(layer);
     if (k !== 1) {
       const lo = Math.atan2(dir.x, -dir.z) * k, la = clamp(Math.asin(clamp(dir.y, -1, 1)) * k, -Math.PI / 2, Math.PI / 2);
       dir = new THREE.Vector3(Math.cos(la) * Math.sin(lo), Math.sin(la), -Math.cos(la) * Math.cos(lo));
     }
-    const pt = (d.pitch || 0) * Math.PI / 180, cp = Math.cos(pt), sp = Math.sin(pt);
+    const pt = (layer.pitch || 0) * Math.PI / 180, cp = Math.cos(pt), sp = Math.sin(pt);
     const e = [dir.x, dir.y * cp - dir.z * sp, dir.y * sp + dir.z * cp];
-    const lon = Math.atan2(e[0], -e[2]) + (d.yaw || 0) * Math.PI / 180;
+    const lon = Math.atan2(e[0], -e[2]) + (layer.yaw || 0) * Math.PI / 180;
     const lat = Math.asin(clamp(e[1], -1, 1));
     let pu = lon / (2 * Math.PI) + 0.5; pu -= Math.floor(pu);
     const pv = 0.5 - lat / Math.PI;
-    return { x: pu * r.page.W, y: pv * r.page.H };
+    return { x: pu * parts.page.W, y: pv * parts.page.H };
   }
   return null;
 }
-export function forwardToFrame(frame, m) {
-  let doc; try { doc = frame.contentDocument; } catch (e) { return; }
+export function forwardToFrame(frame, event) {
+  let doc; try { doc = frame.contentDocument; } catch (error) { return; }
   if (!doc) return;
-  const target = doc.elementFromPoint(m.x, m.y) || doc.body;
+  const target = doc.elementFromPoint(event.x, event.y) || doc.body;
   const win = frame.contentWindow;
-  const base = { bubbles: true, cancelable: true, composed: true, clientX: m.x, clientY: m.y, screenX: m.x, screenY: m.y, button: m.button || 0, buttons: m.buttons || 0, view: win };
+  const base = { bubbles: true, cancelable: true, composed: true, clientX: event.x, clientY: event.y, screenX: event.x, screenY: event.y, button: event.button || 0, buttons: event.buttons || 0, view: win };
   const P = win.PointerEvent || PointerEvent, M = win.MouseEvent || MouseEvent;
   const pe = (type) => new P(type, { ...base, pointerId: 1, pointerType: 'mouse', isPrimary: true });
-  if (m.type === 'down') { target.dispatchEvent(pe('pointerdown')); target.dispatchEvent(new M('mousedown', base)); }
-  else if (m.type === 'move') { target.dispatchEvent(pe('pointermove')); target.dispatchEvent(new M('mousemove', base)); }
-  else if (m.type === 'up') { target.dispatchEvent(pe('pointerup')); target.dispatchEvent(new M('mouseup', base)); if (!m.button) target.dispatchEvent(new M('click', base)); }
-  else if (m.type === 'wheel') target.dispatchEvent(new (win.WheelEvent || WheelEvent)('wheel', { ...base, deltaY: m.deltaY || 0 }));
+  if (event.type === 'down') { target.dispatchEvent(pe('pointerdown')); target.dispatchEvent(new M('mousedown', base)); }
+  else if (event.type === 'move') { target.dispatchEvent(pe('pointermove')); target.dispatchEvent(new M('mousemove', base)); }
+  else if (event.type === 'up') { target.dispatchEvent(pe('pointerup')); target.dispatchEvent(new M('mouseup', base)); if (!event.button) target.dispatchEvent(new M('click', base)); }
+  else if (event.type === 'wheel') target.dispatchEvent(new (win.WheelEvent || WheelEvent)('wheel', { ...base, deltaY: event.deltaY || 0 }));
 }
-export function forwardKey(frame, e, type) {
+export function forwardKey(frame, event, type) {
   let win; try { win = frame.contentWindow; if (!win.document) return; } catch (err) { return; }
   const K = win.KeyboardEvent || KeyboardEvent;
   const make = (t) => {
-    const ev = new K(t, { key: e.key, code: e.code, location: e.location, repeat: e.repeat, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, altKey: e.altKey, metaKey: e.metaKey, bubbles: true, cancelable: true, view: win });
+    const ev = new K(t, { key: event.key, code: event.code, location: event.location, repeat: event.repeat, shiftKey: event.shiftKey, ctrlKey: event.ctrlKey, altKey: event.altKey, metaKey: event.metaKey, bubbles: true, cancelable: true, view: win });
     // the browser leaves the old number codes at 0 on made-up key events, and many games still read them
-    const kc = e.keyCode || 0, cc = t === 'keypress' ? (e.key.length === 1 ? e.key.charCodeAt(0) : 13) : 0;
+    const kc = event.keyCode || 0, cc = t === 'keypress' ? (event.key.length === 1 ? event.key.charCodeAt(0) : 13) : 0;
     Object.defineProperty(ev, 'keyCode', { get: () => (t === 'keypress' ? cc : kc) });
     Object.defineProperty(ev, 'which', { get: () => (t === 'keypress' ? cc : kc) });
     Object.defineProperty(ev, 'charCode', { get: () => cc });
@@ -254,5 +254,5 @@ export function forwardKey(frame, e, type) {
   const target = win.document.activeElement && win.document.activeElement !== win.document.body ? win.document.activeElement : (win.document.body || win.document.documentElement);
   target.dispatchEvent(make(type));
   // older games listen for keypress as well
-  if (type === 'keydown' && (e.key.length === 1 || e.key === 'Enter') && !e.ctrlKey && !e.metaKey) target.dispatchEvent(make('keypress'));
+  if (type === 'keydown' && (event.key.length === 1 || event.key === 'Enter') && !event.ctrlKey && !event.metaKey) target.dispatchEvent(make('keypress'));
 }

@@ -11,7 +11,7 @@ export function drawOverlay() {
   const W = Math.round(innerWidth * dpr), H = Math.round(innerHeight * dpr);
   if (overlay.width !== W || overlay.height !== H) { overlay.width = W; overlay.height = H; }
   overlayContext.setTransform(1, 0, 0, 1, 0, 0); overlayContext.clearRect(0, 0, W, H); overlayContext.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const empty = !layerList.some((d) => d.visible !== false);
+  const empty = !layerList.some((layer) => layer.visible !== false);
   const wallV = visible.find((v) => v.name === rigMaster(settings));
   if (empty && !testOn && wallV) {
     const wall = wallV.rect;

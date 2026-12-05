@@ -257,7 +257,7 @@ for (const [type, op] of Object.entries(OPS)) {
 // the inputs a box has: usually fixed, but a Mix has as many as its settings say
 export function insOf(n) { const op = OPS[n.type]; return op ? (op.dynIns ? op.dynIns(n) : op.ins) : []; }
 // a node's name, TouchDesigner style: noise1, level2
-export function nodeName(n) { return n.name || (OPS[n.type] ? OPS[n.type].base : n.type) + String(n.id).replace(/\D/g, ''); }
+export function nodeName(node) { return node.name || (OPS[node.type] ? OPS[node.type].base : node.type) + String(node.id).replace(/\D/g, ''); }
 export function defaultsOf(type) {
   return Object.fromEntries((OPS[type].params || []).filter((p) => !p.hidden).map((p) => [p.k, p.type === 'code' ? (type === 'glslmat' ? MAT_CODE : CODE_START) : p.def]));
 }

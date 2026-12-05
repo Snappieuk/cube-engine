@@ -11,33 +11,33 @@ const COLOURS = ['#4a7fc1', '#45a85f', '#b9a53c', '#8a62c4', '#c0618f', '#a07ad6
 function faceTexture(x, i, info, picked) {
   const asp = Math.max(0.2, Math.min(6, x.w / x.h));
   const W = 768, H = Math.round(Math.max(128, Math.min(1536, W / asp)));
-  const c = document.createElement('canvas'); c.width = W; c.height = H;
-  const g = c.getContext('2d'), col = COLOURS[i % COLOURS.length];
-  g.fillStyle = '#262626'; g.fillRect(0, 0, W, H);
+  const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
+  const context = canvas.getContext('2d'), col = COLOURS[i % COLOURS.length];
+  context.fillStyle = '#262626'; context.fillRect(0, 0, W, H);
   // a fine grid like the test pattern, brighter every fourth line
   for (let k = 1; k < 16; k++) {
-    g.fillStyle = k % 4 ? 'rgba(255,255,255,0.035)' : 'rgba(255,255,255,0.08)';
-    g.fillRect(Math.round(k * W / 16), 0, 1, H); g.fillRect(0, Math.round(k * H / 16), W, 1);
+    context.fillStyle = k % 4 ? 'rgba(255,255,255,0.035)' : 'rgba(255,255,255,0.08)';
+    context.fillRect(Math.round(k * W / 16), 0, 1, H); context.fillRect(0, Math.round(k * H / 16), W, 1);
   }
   // header strip in the screen's colour, like the panel headers
   const bar = Math.max(18, Math.min(H * 0.16, 44));
-  g.fillStyle = '#2a2a2a'; g.fillRect(0, 0, W, bar);
-  g.fillStyle = col; g.fillRect(0, 0, 6, H);
-  g.fillStyle = picked ? '#e0b84a' : 'rgba(255,255,255,0.18)';
-  const b = picked ? 6 : 2; g.fillRect(0, 0, W, b); g.fillRect(0, H - b, W, b); g.fillRect(W - b, 0, b, H); if (picked) g.fillRect(0, 0, b, H);
+  context.fillStyle = '#2a2a2a'; context.fillRect(0, 0, W, bar);
+  context.fillStyle = col; context.fillRect(0, 0, 6, H);
+  context.fillStyle = picked ? '#e0b84a' : 'rgba(255,255,255,0.18)';
+  const b = picked ? 6 : 2; context.fillRect(0, 0, W, b); context.fillRect(0, H - b, W, b); context.fillRect(W - b, 0, b, H); if (picked) context.fillRect(0, 0, b, H);
   const font = (w, px) => `${w} ${px}px "Segoe UI", Tahoma, sans-serif`;
-  const fit = (t, size, weight, maxW) => { let px = size; do { g.font = font(weight, px); px -= 1; } while (g.measureText(t).width > maxW && px > 8); };
-  g.textBaseline = 'middle';
-  fit(x.label.toUpperCase(), bar * 0.48, 600, W * 0.7); g.fillStyle = '#d2d2d2'; g.textAlign = 'left';
-  g.fillText(x.label.toUpperCase(), 18, bar / 2 + 1);
+  const fit = (t, size, weight, maxW) => { let px = size; do { context.font = font(weight, px); px -= 1; } while (context.measureText(t).width > maxW && px > 8); };
+  context.textBaseline = 'middle';
+  fit(x.label.toUpperCase(), bar * 0.48, 600, W * 0.7); context.fillStyle = '#d2d2d2'; context.textAlign = 'left';
+  context.fillText(x.label.toUpperCase(), 18, bar / 2 + 1);
   const tag = x.shape === 'curved' ? 'CURVED' : 'FLAT';
-  g.font = font(700, bar * 0.36); g.fillStyle = col; g.textAlign = 'right'; g.fillText(tag, W - 14, bar / 2 + 1);
+  context.font = font(700, bar * 0.36); context.fillStyle = col; context.textAlign = 'right'; context.fillText(tag, W - 14, bar / 2 + 1);
   // the top edge, so it is clear which way up the picture goes
-  g.fillStyle = col; g.beginPath(); g.moveTo(W / 2 - 14, bar + 4); g.lineTo(W / 2 + 14, bar + 4); g.lineTo(W / 2, bar + 16); g.closePath(); g.fill();
+  context.fillStyle = col; context.beginPath(); context.moveTo(W / 2 - 14, bar + 4); context.lineTo(W / 2 + 14, bar + 4); context.lineTo(W / 2, bar + 16); context.closePath(); context.fill();
   const mid = bar + (H - bar) / 2;
-  fit(x.label, Math.min(96, (H - bar) * 0.3), 600, W * 0.8); g.fillStyle = '#e8e8e8'; g.textAlign = 'center'; g.fillText(x.label, W / 2, mid - (info ? (H - bar) * 0.08 : 0));
-  if (info) { fit(info, Math.min(30, (H - bar) * 0.12), 400, W * 0.8); g.fillStyle = '#8a8a8a'; g.fillText(info, W / 2, mid + (H - bar) * 0.16); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  fit(x.label, Math.min(96, (H - bar) * 0.3), 600, W * 0.8); context.fillStyle = '#e8e8e8'; context.textAlign = 'center'; context.fillText(x.label, W / 2, mid - (info ? (H - bar) * 0.08 : 0));
+  if (info) { fit(info, Math.min(30, (H - bar) * 0.12), 400, W * 0.8); context.fillStyle = '#8a8a8a'; context.fillText(info, W / 2, mid + (H - bar) * 0.16); }
+  const t = new THREE.CanvasTexture(canvas); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
 }
 
@@ -87,7 +87,7 @@ export function mountRoomEditor(el, api) {
   const tc = new TransformControls(cam, renderer.domElement);
   tc.setTranslationSnap(0.05); tc.setRotationSnap(5 * D2R); tc.setSize(0.8);
   scene.add(tc.getHelper ? tc.getHelper() : tc);
-  tc.addEventListener('dragging-changed', (e) => { orbit.enabled = !e.value; if (!e.value) api.commit && api.commit(); });
+  tc.addEventListener('dragging-changed', (event) => { orbit.enabled = !event.value; if (!event.value) api.commit && api.commit(); });
 
   // the viewer: a head and a line to show where it stands
   const eyeG = new THREE.Group();
@@ -145,7 +145,7 @@ export function mountRoomEditor(el, api) {
   function attach() {
     const o = selectedId === '@eye' ? { g: eyeG } : groups.get(selectedId);
     if (!o || tool === 'content') { tc.detach(); return; }
-    const x = state.surfs.find((q) => q.n === selectedId);
+    const x = state.surfs.find((screen) => screen.n === selectedId);
     const m = selectedId === '@eye' ? 'translate' : mode;
     tc.setMode(m);
     tc.setSpace(m === 'rotate' ? 'local' : 'world');
@@ -166,39 +166,39 @@ export function mountRoomEditor(el, api) {
   // pick a screen (or the viewer) by clicking it
   const ray = new THREE.Raycaster();
   // working on the picture: a press on a screen goes to the canvas at that point, empty space still orbits
-  const surfHit = (e) => {
-    const r = renderer.domElement.getBoundingClientRect();
-    ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1), cam);
+  const surfHit = (event) => {
+    const bounds = renderer.domElement.getBoundingClientRect();
+    ray.setFromCamera(new THREE.Vector2((event.clientX - bounds.left) / bounds.width * 2 - 1, -(event.clientY - bounds.top) / bounds.height * 2 + 1), cam);
     const h = ray.intersectObjects([...groups.values()].map((o) => o.mesh), false)[0];
     if (!h || !h.uv1) return null;
     // the screen's own (s, t) -> the canvas point, from its place on the canvas
-    const n = h.object.userData.n, c = state.geo && state.geo[n] && state.geo[n].canvas;
-    return c ? [c[0] + h.uv1.x * c[2], c[1] + (1 - h.uv1.y) * c[3]] : null;
+    const screenName = h.object.userData.n, geometry = state.geo && state.geo[screenName] && state.geo[screenName].canvas;
+    return geometry ? [geometry[0] + h.uv1.x * geometry[2], geometry[1] + (1 - h.uv1.y) * geometry[3]] : null;
   };
   let cdrag = null;
-  const cev = (e, cuv) => ({ cuv, clientX: e.clientX, clientY: e.clientY, button: e.button, pointerId: e.pointerId, preventDefault() {} });
-  renderer.domElement.addEventListener('pointerdown', (e) => {
-    if (tool !== 'content' || e.button !== 0) return;
-    const cuv = surfHit(e); if (!cuv) return;
+  const cev = (event, cuv) => ({ cuv, clientX: event.clientX, clientY: event.clientY, button: event.button, pointerId: event.pointerId, preventDefault() {} });
+  renderer.domElement.addEventListener('pointerdown', (event) => {
+    if (tool !== 'content' || event.button !== 0) return;
+    const cuv = surfHit(event); if (!cuv) return;
     orbit.enabled = false; cdrag = cuv;
-    try { renderer.domElement.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
-    api.contentDown && api.contentDown(cev(e, cuv));
+    try { renderer.domElement.setPointerCapture(event.pointerId); } catch (err) { /* ignore */ }
+    api.contentDown && api.contentDown(cev(event, cuv));
   }, true);
-  renderer.domElement.addEventListener('pointermove', (e) => {
-    if (!cdrag) { if (tool === 'content') renderer.domElement.style.cursor = surfHit(e) ? 'move' : 'grab'; return; }
-    const cuv = surfHit(e) || cdrag; cdrag = cuv;
-    api.contentMove && api.contentMove(cev(e, cuv));
+  renderer.domElement.addEventListener('pointermove', (event) => {
+    if (!cdrag) { if (tool === 'content') renderer.domElement.style.cursor = surfHit(event) ? 'move' : 'grab'; return; }
+    const cuv = surfHit(event) || cdrag; cdrag = cuv;
+    api.contentMove && api.contentMove(cev(event, cuv));
   });
   addEventListener('pointerup', (e) => { if (!cdrag) return; const cuv = cdrag; cdrag = null; orbit.enabled = true; api.contentUp && api.contentUp(cev(e, cuv)); });
   let down = null;
-  renderer.domElement.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; });
-  renderer.domElement.addEventListener('pointerup', (e) => {
+  renderer.domElement.addEventListener('pointerdown', (event) => { down = [event.clientX, event.clientY]; });
+  renderer.domElement.addEventListener('pointerup', (event) => {
     if (tool === 'content') { down = null; return; }
-    if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4 || tc.dragging) { down = null; return; }
+    if (!down || Math.hypot(event.clientX - down[0], event.clientY - down[1]) > 4 || tc.dragging) { down = null; return; }
     down = null;
     if (tc.axis) return;    // a click on the gizmo itself
-    const r = renderer.domElement.getBoundingClientRect();
-    ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1), cam);
+    const bounds = renderer.domElement.getBoundingClientRect();
+    ray.setFromCamera(new THREE.Vector2((event.clientX - bounds.left) / bounds.width * 2 - 1, -(event.clientY - bounds.top) / bounds.height * 2 + 1), cam);
     const hits = ray.intersectObjects([head, ...[...groups.values()].flatMap((o) => [o.mesh, o.back])], false);
     api.select(hits.length ? hits[0].object.userData.n : null);
   });
@@ -233,8 +233,8 @@ export function mountRoomEditor(el, api) {
     if (!alive) return;
     // hidden (another tab, or Setup on Basic): wait without drawing, and carry on when it comes back
     if (!el.isConnected || !el.clientWidth) { requestAnimationFrame(loop); return; }
-    const w = el.clientWidth, h = el.clientHeight;
-    if (w !== w0 || h !== h0) { need = true; w0 = w; h0 = h; renderer.setSize(w, h, false); renderer.domElement.style.width = w + 'px'; renderer.domElement.style.height = h + 'px'; cam.aspect = w / Math.max(1, h); cam.updateProjectionMatrix(); }
+    const width = el.clientWidth, height = el.clientHeight;
+    if (width !== w0 || height !== h0) { need = true; w0 = width; h0 = height; renderer.setSize(width, height, false); renderer.domElement.style.width = width + 'px'; renderer.domElement.style.height = height + 'px'; cam.aspect = width / Math.max(1, height); cam.updateProjectionMatrix(); }
     // draw only when something changed: the camera moving, an edit, or (at most 15 times a second) the live canvas
     if (orbit.update()) need = true;
     eyeG.visible = cam.position.distanceTo(eyeG.position) > 0.6;   // not in the way when looking from the viewer
@@ -244,7 +244,7 @@ export function mountRoomEditor(el, api) {
       if (contentCopy.width !== contentVideo.width || contentCopy.height !== contentVideo.height) {
         contentCopy.width = contentVideo.width; contentCopy.height = contentVideo.height; contentTex.dispose();
       }
-      try { contentCopy.getContext('2d').drawImage(contentVideo, 0, 0); contentTex.needsUpdate = true; } catch (e) { /* the preview is reloading */ }
+      try { contentCopy.getContext('2d').drawImage(contentVideo, 0, 0); contentTex.needsUpdate = true; } catch (error) { /* the preview is reloading */ }
     }
     if (need || tc.dragging) { need = false; renderer.render(scene, cam); }
     requestAnimationFrame(loop);

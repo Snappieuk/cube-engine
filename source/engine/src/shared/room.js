@@ -28,7 +28,7 @@ export function rigMaster(settings) {
 }
 export function screenLabel(settings, n) {
   const r = settings.rig || DEFAULTS.rig;
-  if (r.kind === 'custom') { const x = r.surfs.find((q) => q.n === n); return x ? x.label : n; }
+  if (r.kind === 'custom') { const x = r.surfs.find((screen) => screen.n === n); return x ? x.label : n; }
   if (r.kind === 'curved' && /^w\d$/.test(n)) {
     const i = +n.slice(1) - 1, k = r.walls || 2;
     if (k === 1) return 'Wall';
@@ -65,10 +65,10 @@ export function rigOf(settings) {
     // screens in a row are usually the same height (a 27" 16:9 and a 49" 32:9 are both about 34 cm tall), whatever their
     // resolution. So each is one unit tall and as wide as its shape, times its size setting.
     // The whole row is then scaled to 8 units across, like the half-cube's wall.
-    const px = names.map((n) => {
-      const p = surfacePx(settings, n), k = +(r.scale && r.scale[n]) || 1;
-      const rot = ((settings.rot && settings.rot[n]) || 0) % 180 === 90;
-      const aspect = rot ? p[1] / p[0] : p[0] / p[1];
+    const px = names.map((screenName) => {
+      const pixels = surfacePx(settings, screenName), k = +(r.scale && r.scale[screenName]) || 1;
+      const rot = ((settings.rot && settings.rot[screenName]) || 0) % 180 === 90;
+      const aspect = rot ? pixels[1] / pixels[0] : pixels[0] / pixels[1];
       return [aspect * k, k];
     });
     const K = 8 / px.reduce((a, p) => a + p[0], 0);
@@ -82,41 +82,41 @@ export function rigOf(settings) {
     // screens to the right hinge on the right edge and turn in towards the viewer, the same to the left
     let ex = mw / 2, ez = 0;
     for (let i = m + 1; i < names.length; i++) {
-      const ang = a * (i - m), [w, h] = size[i];
-      const U = [Math.cos(ang) * w, 0, Math.sin(ang) * w];
-      geo[names[i]] = { O: [ex, yOf(h), ez], U, V: [0, h, 0] };
+      const ang = a * (i - m), [width, height] = size[i];
+      const U = [Math.cos(ang) * width, 0, Math.sin(ang) * width];
+      geo[names[i]] = { O: [ex, yOf(height), ez], U, V: [0, height, 0] };
       ex += U[0]; ez += U[2];
     }
     ex = -mw / 2; ez = 0;
     for (let i = m - 1; i >= 0; i--) {
-      const ang = a * (m - i), [w, h] = size[i];
-      const dx = Math.cos(ang) * w, dz = Math.sin(ang) * w;
-      geo[names[i]] = { O: [ex - dx, yOf(h), ez + dz], U: [dx, 0, -dz], V: [0, h, 0] };
+      const ang = a * (m - i), [width, height] = size[i];
+      const dx = Math.cos(ang) * width, dz = Math.sin(ang) * width;
+      geo[names[i]] = { O: [ex - dx, yOf(height), ez + dz], U: [dx, 0, -dz], V: [0, height, 0] };
       ex -= dx; ez += dz;
     }
     // the canvas: the screens unfolded side by side, keeping their heights
     const W = 8;
-    const topY = Math.max(...names.map((n) => geo[n].O[1] + geo[n].V[1]));
-    const botY = Math.min(...names.map((n) => geo[n].O[1]));
+    const topY = Math.max(...names.map((screenName) => geo[screenName].O[1] + geo[screenName].V[1]));
+    const botY = Math.min(...names.map((screenName) => geo[screenName].O[1]));
     const T = topY - botY;
     let u = 0;
-    names.forEach((n, i) => {
-      const g = geo[n], [w, h] = size[i];
-      g.canvas = [u / W, (topY - (g.O[1] + h)) / T, w / W, h / T];
-      u += w;
+    names.forEach((screenName, i) => {
+      const geometry = geo[screenName], [width, height] = size[i];
+      geometry.canvas = [u / W, (topY - (geometry.O[1] + height)) / T, width / W, height / T];
+      u += width;
     });
-    const fz = Math.max(0, ...names.map((n) => Math.max(geo[n].O[2], geo[n].O[2] + geo[n].U[2])));
+    const fz = Math.max(0, ...names.map((screenName) => Math.max(geo[screenName].O[2], geo[screenName].O[2] + geo[screenName].U[2])));
     out = { kind: 'row', names, master: names[m], geo, W, T, eye: [0, eyeY, fz + 2.7 * r.dist], top: topY };
   }
-  for (const n of out.names) if (!out.geo[n].shape) out.geo[n].shape = 'plane';
+  for (const screenName of out.names) if (!out.geo[screenName].shape) out.geo[screenName].shape = 'plane';
   _rigCache.key = key; _rigCache.rig = out;
   return out;
 }
 // the pixel shape of a screen's area (its part of a display, turned if the screen is rotated)
-function areaPx(settings, n) {
-  const p = surfacePx(settings, n), s = (settings.sub && settings.sub[n]) || [0, 0, 1, 1];
-  const w = p[0] * s[2], h = p[1] * s[3];
-  return ((settings.rot && settings.rot[n]) || 0) % 180 === 90 ? [h, w] : [w, h];
+function areaPx(settings, screenName) {
+  const pixels = surfacePx(settings, screenName), s = (settings.sub && settings.sub[screenName]) || [0, 0, 1, 1];
+  const width = pixels[0] * s[2], height = pixels[1] * s[3];
+  return ((settings.rot && settings.rot[screenName]) || 0) % 180 === 90 ? [height, width] : [width, height];
 }
 // A room whose wall is split into parts and may be curved into an arc, with a floor and ceiling.
 // The wall parts are the same height, each as wide as its shape. The wall is unrolled 8 units long.
@@ -124,7 +124,7 @@ function areaPx(settings, n) {
 // fall behind the curved wall are blacked out.
 function curvedRig(settings, r) {
   const names = rigNames(settings), walls = names.filter((n) => /^w\d$/.test(n));
-  const wpx = walls.map((n) => { const p = areaPx(settings, n), k = +(r.scale && r.scale[n]) || 1; return [p[0] / p[1] * k, k]; });
+  const wpx = walls.map((screenName) => { const p = areaPx(settings, screenName), k = +(r.scale && r.scale[screenName]) || 1; return [p[0] / p[1] * k, k]; });
   const Lw = 8, K = Lw / wpx.reduce((a, p) => a + p[0], 0);
   const H = Math.max(...wpx.map((p) => p[1])) * K;
   const A = Math.max(0, r.arc) * Math.PI / 180;
@@ -132,28 +132,28 @@ function curvedRig(settings, r) {
   let x = 0, minX = Infinity, maxX = -Infinity;
   const curved = A > 0.02;
   const R = curved ? Lw / A : 0;
-  walls.forEach((n, i) => {
-    const w = wpx[i][0] * K, h = wpx[i][1] * K;
+  walls.forEach((screenName, i) => {
+    const width = wpx[i][0] * K, height = wpx[i][1] * K;
     if (curved) {
-      const a0 = (x / Lw - 0.5) * A, a1 = ((x + w) / Lw - 0.5) * A;
-      geo[n] = { shape: 'cyl', cyl: { cx: 0, cz: R, R, a0, a1, y0: (H - h) / 2, h } };
+      const a0 = (x / Lw - 0.5) * A, a1 = ((x + width) / Lw - 0.5) * A;
+      geo[screenName] = { shape: 'cyl', cyl: { cx: 0, cz: R, R, a0, a1, y0: (H - height) / 2, h: height } };
       for (const a of [a0, a1, (a0 + a1) / 2]) { minX = Math.min(minX, R * Math.sin(a)); maxX = Math.max(maxX, R * Math.sin(a)); }
     } else {
-      geo[n] = { shape: 'plane', O: [-Lw / 2 + x, (H - h) / 2, 0], U: [w, 0, 0], V: [0, h, 0] };
-      minX = Math.min(minX, -Lw / 2 + x); maxX = Math.max(maxX, -Lw / 2 + x + w);
+      geo[screenName] = { shape: 'plane', O: [-Lw / 2 + x, (H - height) / 2, 0], U: [width, 0, 0], V: [0, height, 0] };
+      minX = Math.min(minX, -Lw / 2 + x); maxX = Math.max(maxX, -Lw / 2 + x + width);
     }
-    geo[n].len = w; geo[n].hgt = h;
-    x += w;
+    geo[screenName].len = width; geo[screenName].hgt = height;
+    x += width;
   });
   if (curved && A >= Math.PI) { minX = -R; maxX = R; }
   const Wf = maxX - minX;
   // the floor and ceiling cover the space in front of the wall: as wide as the wall spreads, as deep as their shape
   const cut = curved ? { cx: 0, cz: R, R } : null;
-  const flat = (n, y, down) => {
-    const p = areaPx(settings, n), k = +(r.scale && r.scale[n]) || 1;
+  const flat = (screenName, y, down) => {
+    const p = areaPx(settings, screenName), k = +(r.scale && r.scale[screenName]) || 1;
     const D = Wf * p[1] / p[0] * k;
     const z0 = curved ? Math.min(0, R - R * Math.cos(Math.min(A, Math.PI) / 2)) : 0;
-    geo[n] = down
+    geo[screenName] = down
       ? { shape: 'plane', O: [minX, y, z0 + D], U: [Wf, 0, 0], V: [0, 0, -D], cut, len: Wf, hgt: D }
       : { shape: 'plane', O: [minX, y, z0], U: [Wf, 0, 0], V: [0, 0, D], cut, len: Wf, hgt: D };
   };
@@ -164,7 +164,7 @@ function curvedRig(settings, r) {
   const W = Math.max(Lw, Wf), T = Dc + H + Df;
   if (Dc) geo.ceiling.canvas = [(W - Wf) / 2 / W, 0, Wf / W, Dc / T];
   let u = (W - Lw) / 2;
-  walls.forEach((n) => { const g = geo[n]; g.canvas = [u / W, (Dc + (H - g.hgt) / 2) / T, g.len / W, g.hgt / T]; u += g.len; });
+  walls.forEach((screenName) => { const geometry = geo[screenName]; geometry.canvas = [u / W, (Dc + (H - geometry.hgt) / 2) / T, geometry.len / W, geometry.hgt / T]; u += geometry.len; });
   if (Df) geo.floor.canvas = [(W - Wf) / 2 / W, (Dc + H) / T, Wf / W, Df / T];
   const eyeZ = curved ? Math.min(R, 2.7 * (r.dist || 1)) : 2.7 * (r.dist || 1);
   return { kind: 'curved', names, master: rigMaster(settings), geo, W, T, eye: [0, Math.min(1.6, H * 0.6), eyeZ], top: H, walls, wallH: H };
@@ -249,27 +249,27 @@ export function groupSubs(settings) {
   return out;
 }
 // a preset screen's geometry -> a custom screen
-function geoToSurf(n, label, g) {
-  if (g.shape === 'cyl') {
-    const c = g.cyl, A = c.a1 - c.a0, am = (c.a0 + c.a1) / 2;
-    return { n, label, shape: 'curved', x: c.cx + c.R * Math.sin(am), y: c.y0 + c.h / 2, z: c.cz - c.R * Math.cos(am), yaw: -am / D2R, pitch: 0, roll: 0, w: c.R * A, h: c.h, bend: A / D2R, trim: '' };
+function geoToSurf(n, label, geometry) {
+  if (geometry.shape === 'cyl') {
+    const cylinder = geometry.cyl, A = cylinder.a1 - cylinder.a0, am = (cylinder.a0 + cylinder.a1) / 2;
+    return { n, label, shape: 'curved', x: cylinder.cx + cylinder.R * Math.sin(am), y: cylinder.y0 + cylinder.h / 2, z: cylinder.cz - cylinder.R * Math.cos(am), yaw: -am / D2R, pitch: 0, roll: 0, w: cylinder.R * A, h: cylinder.h, bend: A / D2R, trim: '' };
   }
   const L = (a) => Math.hypot(a[0], a[1], a[2]);
-  const w = L(g.U), h = L(g.V), u = g.U.map((c) => c / w), v = g.V.map((c) => c / h);
+  const width = L(geometry.U), height = L(geometry.V), u = geometry.U.map((c) => c / width), v = geometry.V.map((c) => c / height);
   const nrm = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
   // Euler YXZ from the matrix whose columns are u, v, nrm
   const m23 = nrm[1], pitch = Math.asin(Math.max(-1, Math.min(1, -m23)));
   let yaw, roll;
   if (Math.abs(m23) < 0.99999) { yaw = Math.atan2(nrm[0], nrm[2]); roll = Math.atan2(u[1], v[1]); } else { yaw = Math.atan2(-u[2], u[0]); roll = 0; }
-  const C = [0, 1, 2].map((k) => g.O[k] + g.U[k] / 2 + g.V[k] / 2);
+  const C = [0, 1, 2].map((k) => geometry.O[k] + geometry.U[k] / 2 + geometry.V[k] / 2);
   const r3 = (a) => Math.round(a * 1000) / 1000;
-  return { n, label, shape: 'flat', x: r3(C[0]), y: r3(C[1]), z: r3(C[2]), yaw: r3(yaw / D2R), pitch: r3(pitch / D2R), roll: r3(roll / D2R), w: r3(w), h: r3(h), bend: 90, trim: '' };
+  return { n, label, shape: 'flat', x: r3(C[0]), y: r3(C[1]), z: r3(C[2]), yaw: r3(yaw / D2R), pitch: r3(pitch / D2R), roll: r3(roll / D2R), w: r3(width), h: r3(height), bend: 90, trim: '' };
 }
 // any rig -> the list of custom screens that draws the same thing
 export function rigToScreens(settings) {
   const rg = rigOf(settings);
   if (rg.kind === 'custom') return settings.rig.surfs.map((x) => ({ ...x }));
-  const out = rg.names.map((n) => geoToSurf(n, screenLabel(settings, n), rg.geo[n]));
+  const out = rg.names.map((screenName) => geoToSurf(screenName, screenLabel(settings, screenName), rg.geo[screenName]));
   // floors and ceilings cut by a curved wall are trimmed to it
   const cw = out.find((x) => x.shape === 'curved');
   if (cw) for (const x of out) if (rg.geo[x.n].cut) x.trim = cw.n;
@@ -285,8 +285,8 @@ function customRig(settings, r) {
   const surfs = r.surfs, geo = {};
   for (const x of surfs) geo[x.n] = screenGeometry(x);
   for (const x of surfs) {
-    const t = x.trim && surfs.find((q) => q.n === x.trim && q.shape === 'curved');
-    if (t && t !== x) { const c = geo[t.n].cyl; geo[x.n].cut = { cx: c.cx, cz: c.cz, R: c.R }; }
+    const t = x.trim && surfs.find((screen) => screen.n === x.trim && screen.shape === 'curved');
+    if (t && t !== x) { const cylinder = geo[t.n].cyl; geo[x.n].cut = { cx: cylinder.cx, cz: cylinder.cz, R: cylinder.R }; }
   }
   const side = surfs.filter((x) => screenBand(x) === 'side'), top = surfs.filter((x) => screenBand(x) === 'top'), bot = surfs.filter((x) => screenBand(x) === 'bottom');
   // the viewer: in front of the upright screens, at their middle height

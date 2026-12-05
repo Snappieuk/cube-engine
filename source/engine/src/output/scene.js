@@ -259,9 +259,9 @@ export function setSkyUniforms(U, p) {
     U.uProj.value = 2; U.uZoom.value = 1; U.uStereo.value = 0; U.uSrcRot.value = 0;
   }
 }
-export const blendOf = (d) => (d.type === 'visual' && d.visual && d.visual.blend) || 'normal';
-export const roomText = (d) => d.type === 'text' && d.place === 'room';
-export const seeThrough = (d) => !!(roomText(d) || (d.key && d.key.on) || (d.opacity ?? 1) < 0.999 || blendOf(d) !== 'normal');
+export const blendOf = (layer) => (layer.type === 'visual' && layer.visual && layer.visual.blend) || 'normal';
+export const roomText = (layer) => layer.type === 'text' && layer.place === 'room';
+export const seeThrough = (event) => !!(roomText(event) || (event.key && event.key.on) || (event.opacity ?? 1) < 0.999 || blendOf(event) !== 'normal');
 // Add and Screen: black disappears and the bright parts light up what is underneath
 export function setBlend(mat, mode) {
   if (mode === 'add') { mat.blending = THREE.AdditiveBlending; }
@@ -273,11 +273,11 @@ export function setBlend(mat, mode) {
 export const groundShadow = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.35 }));
 groundShadow.receiveShadow = true;
 const stageTex = (() => {
-  const c = document.createElement('canvas'); c.width = c.height = 256;
-  const x = c.getContext('2d'); const g = x.createRadialGradient(128, 128, 0, 128, 128, 128);
+  const canvas = document.createElement('canvas'); canvas.width = canvas.height = 256;
+  const x = canvas.getContext('2d'); const g = x.createRadialGradient(128, 128, 0, 128, 128, 128);
   g.addColorStop(0, 'rgba(255,255,255,0.22)'); g.addColorStop(0.6, 'rgba(255,255,255,0.07)'); g.addColorStop(1, 'rgba(255,255,255,0)');
   x.fillStyle = g; x.fillRect(0, 0, 256, 256);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  const t = new THREE.CanvasTexture(canvas); t.colorSpace = THREE.SRGBColorSpace; return t;
 })();
 export const stage = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: stageTex, transparent: true, depthWrite: false }));
 stage.position.y = 0.002;

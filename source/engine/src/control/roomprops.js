@@ -26,21 +26,21 @@ export function renderModel() {
       roomSync(); room.ed.select(room.sel); room.ed.setSnap(room.snap); room.ed.setMode(room.mode);
       setTimeout(() => room.ed.frame(), 30);
       if (room.el.isConnected) renderRoomProps();
-    }).catch((e) => { room.el.textContent = 'The 3D view could not start: ' + e.message; });
+    }).catch((error) => { room.el.textContent = 'The 3D view could not start: ' + error.message; });
   } else if (room.ed) setTimeout(roomSync, 0);
-  const segBtns = (opts, cur, pick) => h('div', { class: 'seg' }, opts.map(([m, t]) => h('button', { class: cur() === m ? 'on' : '', onclick: (e) => { pick(m); e.target.parentNode.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === e.target)); } }, t)));
+  const segBtns = (opts, cur, pick) => h('div', { class: 'seg' }, opts.map(([m, t]) => h('button', { class: cur() === m ? 'on' : '', onclick: (event) => { pick(m); event.target.parentNode.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === event.target)); } }, t)));
   const tools = h('div', { class: 'roomtools' },
     segBtns([['translate', 'Move'], ['rotate', 'Turn']], () => room.mode, (m) => { room.mode = m; room.ed && room.ed.setMode(m); }),
-    h('button', { class: 'toggle' + (room.content ? ' on' : ''), title: 'Show the live canvas on the screens', onclick: (e) => { room.content = !room.content; e.target.classList.toggle('on', room.content); room.ed && room.ed.setContent(room.content ? liveCanvas() : null); } }, 'Content'),
-    h('button', { class: 'toggle' + (room.snap ? ' on' : ''), title: 'Snap moves to 5 cm and turns to 5°', onclick: (e) => { room.snap = !room.snap; e.target.classList.toggle('on', room.snap); room.ed && room.ed.setSnap(room.snap); } }, 'Snap'),
+    h('button', { class: 'toggle' + (room.content ? ' on' : ''), title: 'Show the live canvas on the screens', onclick: (event) => { room.content = !room.content; event.target.classList.toggle('on', room.content); room.ed && room.ed.setContent(room.content ? liveCanvas() : null); } }, 'Content'),
+    h('button', { class: 'toggle' + (room.snap ? ' on' : ''), title: 'Snap moves to 5 cm and turns to 5°', onclick: (event) => { room.snap = !room.snap; event.target.classList.toggle('on', room.snap); room.ed && room.ed.setSnap(room.snap); } }, 'Snap'),
     h('span', { class: 'sp' }),
     h('div', { class: 'seg views' }, [['fit', 'Fit'], ['front', 'Front'], ['top', 'Top'], ['side', 'Side'], ['viewer', 'Viewer']].map(([k, t]) => h('button', { onclick: () => room.ed && (k === 'fit' ? room.ed.frame() : room.ed.view(k)) }, t))));
   const keys = h('div', { class: 'roomkeys' }, 'Click a screen to pick it. Drag empty space to look around.');
   const side = h('div', { class: 'roomside' }, h('div', { id: 'roomprops' }));
   const grip = h('div', { class: 'roomgrip', title: 'Drag to resize the model' });
-  grip.addEventListener('pointerdown', (e) => {
-    grip.setPointerCapture(e.pointerId);
-    const y0 = e.clientY, h0 = room.el.getBoundingClientRect().height;
+  grip.addEventListener('pointerdown', (event) => {
+    grip.setPointerCapture(event.pointerId);
+    const y0 = event.clientY, h0 = room.el.getBoundingClientRect().height;
     grip.onpointermove = (ev) => { room.h = clamp(Math.round(h0 + ev.clientY - y0), 220, 2000); applyRoomH(); };
     grip.onpointerup = () => { grip.onpointermove = null; try { localStorage.setItem('e3.roomH', String(room.h)); } catch (err) { /* ignore */ } };
   });
@@ -70,17 +70,17 @@ function turnSel(d) {
   const x = roomScreens().find((q) => q.n === room.sel); if (!x) return;
   editScreen(x.n, { yaw: ((((x.yaw + d) + 180) % 360) + 360) % 360 - 180 }, 'panel');
 }
-function turnPic(n, d) { settings.rot[n] = (((settings.rot[n] || 0) + d) % 360 + 360) % 360; pushSettings(); renderRoomProps(); }
-addEventListener('keydown', (e) => {
+function turnPic(screenName, d) { settings.rot[screenName] = (((settings.rot[screenName] || 0) + d) % 360 + 360) % 360; pushSettings(); renderRoomProps(); }
+addEventListener('keydown', (event) => {
   // Q / E turn the picked screen by 15° (90° with Shift) while the pointer is over a 3D view
-  if (e.ctrlKey || e.metaKey || e.altKey || !room.sel || room.sel === '@eye') return;
-  const t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
+  if (event.ctrlKey || event.metaKey || event.altKey || !room.sel || room.sel === '@eye') return;
+  const t = event.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
   if (!document.querySelector('.roomview:hover')) return;
-  const k = e.key.toLowerCase();
-  if (k === 'q' || k === 'e') { e.preventDefault(); turnSel((k === 'q' ? -1 : 1) * (e.shiftKey ? 90 : 15)); }
+  const k = event.key.toLowerCase();
+  if (k === 'q' || k === 'e') { event.preventDefault(); turnSel((k === 'q' ? -1 : 1) * (event.shiftKey ? 90 : 15)); }
 });
 function applyRoomH() {
-  if (!room.h) { try { room.h = +localStorage.getItem('e3.roomH') || 460; } catch (e) { room.h = 460; } }
+  if (!room.h) { try { room.h = +localStorage.getItem('e3.roomH') || 460; } catch (error) { room.h = 460; } }
   if (room.el) room.el.style.height = room.h + 'px';
   const side = document.querySelector('.roomside'); if (side) side.style.maxHeight = (room.h + 50) + 'px';
 }
@@ -112,13 +112,13 @@ export function renderRoomProps() {
         h('p', { class: 'hint' }, 'Where the audience stands. 360° and 3D look right from here.')));
     return;
   }
-  const i = surfs.findIndex((q) => q.n === room.sel), x = surfs[i];
+  const i = surfs.findIndex((screen) => screen.n === room.sel), x = surfs[i];
   if (!x) { box.append(h('p', { class: 'hint pad' }, 'Pick a screen in the model or the list.')); return; }
   const set = (patch) => editScreen(x.n, patch, 'slider');
   const setP = (patch) => editScreen(x.n, patch, 'panel');
   const name = h('input', { type: 'text', value: x.label, maxlength: 32 });
   name.addEventListener('change', () => { if (name.value.trim()) { name.blur(); set({ label: name.value.trim() }); renderSetup(); } });
-  const curvedOnes = surfs.filter((q) => q.shape === 'curved' && q.n !== x.n);
+  const curvedOnes = surfs.filter((screen) => screen.shape === 'curved' && screen.n !== x.n);
   const area = areaAspect(x.n);
   box.append(h('div', { class: 'ophead', style: `--c:${ROOM_COL[i % ROOM_COL.length]}` }, h('span', { class: 'tag' }, x.shape === 'curved' ? 'CURVED' : 'FLAT'), h('span', { class: 'ptitle' }, x.label)));
   box.append(h('div', { class: 'roomrows' }, ...[
@@ -146,8 +146,8 @@ export function renderRoomProps() {
       x.shape === 'flat' ? slider('Tilt', -90, 90, 1, x.pitch, (v) => set({ pitch: v }), '°') : null,
       x.shape === 'flat' ? slider('Roll', -180, 180, 1, x.roll, (v) => set({ roll: v }), '°') : null,
       x.shape === 'flat' && curvedOnes.length ? h('div', { class: 'row' }, h('label', {}, 'Cut to'),
-        h('select', { title: 'Cuts off the parts outside a curved screen, like floor corners behind a curved wall', onchange: (e) => setP({ trim: e.target.value }) }, h('option', { value: '' }, 'Nothing'),
-          curvedOnes.map((q) => h('option', { value: q.n, selected: x.trim === q.n }, `Inside ${q.label}`)))) : null] : []),
+        h('select', { title: 'Cuts off the parts outside a curved screen, like floor corners behind a curved wall', onchange: (event) => setP({ trim: event.target.value }) }, h('option', { value: '' }, 'Nothing'),
+          curvedOnes.map((curvedOne) => h('option', { value: curvedOne.n, selected: x.trim === curvedOne.n }, `Inside ${curvedOne.label}`)))) : null] : []),
     h('div', { class: 'acts' },
       h('button', { disabled: x.n === master, title: 'The main screen leads: flat content and slides go here first', onclick: () => { ensureCustom(); settings.rig = { ...settings.rig, master: x.n }; roomPush(true); renderSetup(); } }, x.n === master ? 'Main' : 'Make main'),
       h('button', { onclick: () => duplicateScreen(x.n) }, 'Duplicate'),
@@ -155,9 +155,9 @@ export function renderRoomProps() {
   ].filter(Boolean)));
 }
 // width / height of the picture this screen shows (its part of its display, turned if the screen is rotated)
-function areaAspect(n) {
-  if (!settings.screens[n]) return 0;
-  const p = surfacePx(settings, n), s = (settings.sub && settings.sub[n]) || [0, 0, 1, 1];
-  const w = p[0] * s[2], hh = p[1] * s[3];
-  return ((settings.rot && settings.rot[n]) || 0) % 180 === 90 ? hh / w : w / hh;
+function areaAspect(screenName) {
+  if (!settings.screens[screenName]) return 0;
+  const pixels = surfacePx(settings, screenName), s = (settings.sub && settings.sub[screenName]) || [0, 0, 1, 1];
+  const w = pixels[0] * s[2], hh = pixels[1] * s[3];
+  return ((settings.rot && settings.rot[screenName]) || 0) % 180 === 90 ? hh / w : w / hh;
 }

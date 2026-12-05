@@ -11,18 +11,18 @@ export function sendSync(dt) {
   if (!SPLIT || !LEAD || (syncAcc += dt) < 0.05) return;
   syncAcc = 0;
   const spins = {}, vids = {};
-  for (const [id, r] of layerParts) {
-    if (r.kind === 'model') spins[id] = [r.spin.yaw, r.spin.pitch, r.spin.zoom, r.spin.auto];
-    if (r.video) vids[id] = [r.video.currentTime, r.video.paused];
+  for (const [id, parts] of layerParts) {
+    if (parts.kind === 'model') spins[id] = [parts.spin.yaw, parts.spin.pitch, parts.spin.zoom, parts.spin.auto];
+    if (parts.video) vids[id] = [parts.video.currentTime, parts.video.paused];
   }
   channel.postMessage({ t: 'gsync', at: Date.now(), nav: [nav.pos.toArray(), nav.yaw, nav.owner], spins, vids });
 }
 export function takeSync(m) {
   if (!SPLIT || LEAD) return;
   nav.pos.fromArray(m.nav[0]); nav.yaw = m.nav[1]; nav.owner = m.nav[2]; nav.v = { fwd: 0, strafe: 0, turn: 0, rise: 0 };
-  for (const [id, a] of Object.entries(m.spins || {})) { const r = layerParts.get(id); if (r && r.spin) { [r.spin.yaw, r.spin.pitch, r.spin.zoom, r.spin.auto] = a; } }
+  for (const [id, a] of Object.entries(m.spins || {})) { const parts = layerParts.get(id); if (parts && parts.spin) { [parts.spin.yaw, parts.spin.pitch, parts.spin.zoom, parts.spin.auto] = a; } }
   for (const [id, [t, paused]] of Object.entries(m.vids || {})) {
-    const r = layerParts.get(id), v = r && r.video; if (!v || v.readyState < 2) continue;
+    const parts = layerParts.get(id), v = parts && parts.video; if (!v || v.readyState < 2) continue;
     if (paused !== v.paused) { if (paused) v.pause(); else v.play().catch(() => {}); }
     const dur = isFinite(v.duration) ? v.duration : 0;
     let diff = t + (paused ? 0 : (Date.now() - m.at) / 1000) - v.currentTime;

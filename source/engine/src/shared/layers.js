@@ -3,7 +3,7 @@ import { presets } from './displays.js';
 
 export function contentUrl(rel) { return '/content/' + rel.split('/').map(encodeURIComponent).join('/'); }
 
-export function screenKey(s) { return `${s.left},${s.top},${s.width}x${s.height}`; }
+export function screenKey(display) { return `${display.left},${display.top},${display.width}x${display.height}`; }
 export const MODEL_DEFAULTS = {
   mode: 'showcase', size: 2.4, height: 1.3, distance: 3.2, autoRotate: true,
   scale: 1, speed: 1.6, light: 'studio', ground: true, exposure: 1,
@@ -57,23 +57,23 @@ export function panoCoverage(aspect) {
 
 // how a 360 picture is packed. 'auto' guesses from the shape: YouTube streams 360 video as a cubemap in a 16:9 frame,
 // a square 360 frame is usually 3D with the two eyes stacked top and bottom.
-export function resolveProj(d, aspect, seen) {
+export function resolveProj(layer, aspect, seen) {
   // seen: what the engine worked out from the picture itself ({ proj, stereo, rot }), or an older plain projection name
   const S = typeof seen === 'string' ? { proj: seen } : (seen || {});
-  let proj = d.proj && d.proj !== 'auto' ? d.proj : 'equirect';
-  let stereo = d.stereo && d.stereo !== 'auto' ? d.stereo : 'mono';
-  if (!d.proj || d.proj === 'auto') {
-    if (d.type === 'youtube' && aspect > 1.65 && aspect < 1.85) proj = S.proj || 'eac';
-    else if (d.type === 'youtube' && S.proj) proj = S.proj;
+  let proj = layer.proj && layer.proj !== 'auto' ? layer.proj : 'equirect';
+  let stereo = layer.stereo && layer.stereo !== 'auto' ? layer.stereo : 'mono';
+  if (!layer.proj || layer.proj === 'auto') {
+    if (layer.type === 'youtube' && aspect > 1.65 && aspect < 1.85) proj = S.proj || 'eac';
+    else if (layer.type === 'youtube' && S.proj) proj = S.proj;
   }
-  if (!d.stereo || d.stereo === 'auto') {
+  if (!layer.stereo || layer.stereo === 'auto') {
     if (S.stereo) stereo = S.stereo;
-    else if (proj === 'equirect' && aspect > 0.9 && aspect < 1.1 && (d.type === 'youtube' || d.folder360)) stereo = 'tb';
+    else if (proj === 'equirect' && aspect > 0.9 && aspect < 1.1 && (layer.type === 'youtube' || layer.folder360)) stereo = 'tb';
   }
   const eyeAspect = stereo === 'tb' ? aspect * 2 : stereo === 'sbs' ? aspect / 2 : aspect;
   // turn: quarter turns the picture is rotated by. YouTube's 3D cubemaps have each eye turned a quarter turn
   // anticlockwise, so they read as narrower than tall.
-  let rot = d.rot !== undefined && d.rot !== 'auto' ? (+d.rot || 0) : (S.rot !== undefined ? S.rot : (proj === 'eac' && eyeAspect < 1 ? 1 : 0));
+  let rot = layer.rot !== undefined && layer.rot !== 'auto' ? (+layer.rot || 0) : (S.rot !== undefined ? S.rot : (proj === 'eac' && eyeAspect < 1 ? 1 : 0));
   rot = ((rot % 4) + 4) % 4;
   return { proj, stereo, eyeAspect, rot };
 }
@@ -84,4 +84,4 @@ export function youtubeId(url) {
 }
 
 // cues as steps: a layer shows in the steps listed in its 'steps', or in every step when it has none
-export function inStep(l, step) { return !Array.isArray(l.steps) || !l.steps.length || l.steps.includes(step); }
+export function inStep(layer, step) { return !Array.isArray(layer.steps) || !layer.steps.length || layer.steps.includes(step); }

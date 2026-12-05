@@ -13,28 +13,28 @@ import { cmd, renderProps, seg, slider } from './props.js';
 export let cues = [];   // the old saved-canvas cues, kept only so old files still open
 let stepTimer = null, stepEnds = 0;
 export const stepsOn = () => !!settings.showCues;
-export const stepCount = () => Math.max(settings.cueSteps || 1, ...layers.flatMap((l) => l.steps || []));
+export const stepCount = () => Math.max(settings.cueSteps || 1, ...layers.flatMap((layer) => layer.steps || []));
 export const curStep = () => clamp(settings.cueStep || 1, 1, stepCount());
-export function shown() { if (!stepsOn()) return layers; const n = curStep(); return layers.filter((l) => inStep(l, n)); }
+export function shown() { if (!stepsOn()) return layers; const n = curStep(); return layers.filter((layer) => inStep(layer, n)); }
 // a layer made while on a step belongs to that step
-export function stepNew(l) { if (stepsOn() && stepCount() > 1) l.steps = [curStep()]; return l; }
+export function stepNew(layer) { if (stepsOn() && stepCount() > 1) layer.steps = [curStep()]; return layer; }
 const nextStep = () => { const n = curStep(), N = stepCount(); return n < N ? n + 1 : settings.cueLoop ? 1 : n; };
 // back: decks that come into view start on their last slide, so stepping backwards runs the show in reverse
 export function goStep(n, back) {
   n = clamp(n, 1, stepCount());
-  const before = new Set(shown().map((l) => l.id));
+  const before = new Set(shown().map((layer) => layer.id));
   settings.cueStep = n; saveConfig();
   let ls = shown();
-  if (back) ls = ls.map((l) => (!before.has(l.id) && l.media === 'slides' && l.files ? { ...l, slide: l.files.length - 1 } : l));
+  if (back) ls = ls.map((layer) => (!before.has(layer.id) && layer.media === 'slides' && layer.files ? { ...layer, slide: layer.files.length - 1 } : layer));
   channel.postMessage({ t: 'cue', layers: ls, trans: settings.cueTrans, dur: settings.cueDur });
-  if (!ls.some((l) => l.id === selectedId)) setSelectedId(ls.length ? ls[ls.length - 1].id : null);
+  if (!ls.some((layer) => layer.id === selectedId)) setSelectedId(ls.length ? ls[ls.length - 1].id : null);
   clearTimeout(stepTimer); stepEnds = 0;
   if (settings.cueAuto > 0) { stepEnds = Date.now() + settings.cueAuto * 1000; stepTimer = setTimeout(() => { if (nextStep() !== curStep()) goStep(nextStep()); }, settings.cueAuto * 1000); }
   renderLayers(); renderProps(); renderCues();
 }
 // the clicker's next and back: the slides of the deck on screen first, then the steps
 export function stepShow(dir) {
-  const sl = [...shown()].reverse().find((l) => l.media === 'slides' && l.visible !== false);
+  const sl = [...shown()].reverse().find((layer) => layer.media === 'slides' && layer.visible !== false);
   const st = sl && layerStatus(sl.id);
   if (sl && st && st.slides) {
     const at = st.slide || 0;
@@ -52,7 +52,7 @@ export function renderCues() {
     ...Array.from({ length: N }, (_, k) => h('button', { class: 'step' + (k + 1 === n ? ' on' : ''), title: 'Go to step ' + (k + 1), onclick: () => goStep(k + 1) }, String(k + 1))),
     h('button', { class: 'step add', title: 'Add a step at the end', onclick: () => { settings.cueSteps = N + 1; saveConfig(); goStep(N + 1); } }, '+'),
     N > 1 ? h('button', { class: 'step add', title: 'Remove the last step. Layers only in it move to the step before.', onclick: () => {
-      for (const l of layers) if (l.steps) { l.steps = l.steps.filter((k) => k !== N); if (!l.steps.length) l.steps = [N - 1]; }
+      for (const layer of layers) if (layer.steps) { layer.steps = layer.steps.filter((k) => k !== N); if (!layer.steps.length) layer.steps = [N - 1]; }
       settings.cueSteps = N - 1; if (settings.cueStep > N - 1) settings.cueStep = N - 1; pushLayers(); goStep(curStep());
     } }, '−') : null));
   box.append(seg('Change', [['fade', 'Fade'], ['cut', 'Cut']], settings.cueTrans, (v) => { settings.cueTrans = v; saveConfig(); renderCues(); }));
@@ -67,16 +67,16 @@ export function renderCueLoop() { $('cueloop').classList.toggle('on', !!settings
 $('cueloop').addEventListener('click', () => { settings.cueLoop = !settings.cueLoop; saveConfig(); renderCueLoop(); });
 $('cuenext').addEventListener('click', () => stepShow(1));
 // which steps the selected layer shows in
-export function stepsRow(l) {
-  const N = stepCount(), all = !Array.isArray(l.steps) || !l.steps.length;
+export function stepsRow(layer) {
+  const N = stepCount(), all = !Array.isArray(layer.steps) || !layer.steps.length;
   const toggle = (k) => {
-    let st = all ? [] : l.steps.slice();
+    let st = all ? [] : layer.steps.slice();
     st = st.includes(k) ? st.filter((x) => x !== k) : [...st, k].sort((a, b) => a - b);
-    updateLayer(l.id, { steps: st.length ? st : undefined }, true); pushLayers();
+    updateLayer(layer.id, { steps: st.length ? st : undefined }, true); pushLayers();
   };
   return h('div', {}, h('div', { class: 'row' }, h('label', {}, 'Shows in'),
-    h('div', { class: 'steps small' }, h('button', { class: 'step wide' + (all ? ' on' : ''), onclick: () => { updateLayer(l.id, { steps: undefined }, true); pushLayers(); } }, 'Every step'),
-      ...Array.from({ length: N }, (_, k) => h('button', { class: 'step' + (!all && l.steps.includes(k + 1) ? ' on' : ''), onclick: () => toggle(k + 1) }, String(k + 1))))));
+    h('div', { class: 'steps small' }, h('button', { class: 'step wide' + (all ? ' on' : ''), onclick: () => { updateLayer(layer.id, { steps: undefined }, true); pushLayers(); } }, 'Every step'),
+      ...Array.from({ length: N }, (_, k) => h('button', { class: 'step' + (!all && layer.steps.includes(k + 1) ? ' on' : ''), onclick: () => toggle(k + 1) }, String(k + 1))))));
 }
 
 // other parts change these through here

@@ -9,15 +9,15 @@ import { activeVolume } from './frames.js';
 // What is on the canvas, in a few words, for the performance log: "video 3840×2160, 2 × visual 2048×1024".
 function showingSummary() {
   const counts = new Map();
-  for (const d of layerList) {
-    const r = layerParts.get(d.id);
-    if (!r || !r.loaded || d.visible === false) continue;
-    let what = d.type;
-    if (r.video) what = `${r.kind === 'pano' ? '360 video' : 'video'} ${r.video.videoWidth}×${r.video.videoHeight}`;
-    else if (r.vis) what = `visual ${visualSize(d).map(Math.round).join('×')}`;
-    else if (r.web) what = r.web.stream ? 'web page as a stream' : 'web page as raw frames';
-    else if (r.kind === 'model') what = '3D model';
-    else if (r.kind === 'pano') what = '360 picture';
+  for (const layer of layerList) {
+    const parts = layerParts.get(layer.id);
+    if (!parts || !parts.loaded || layer.visible === false) continue;
+    let what = layer.type;
+    if (parts.video) what = `${parts.kind === 'pano' ? '360 video' : 'video'} ${parts.video.videoWidth}×${parts.video.videoHeight}`;
+    else if (parts.vis) what = `visual ${visualSize(layer).map(Math.round).join('×')}`;
+    else if (parts.web) what = parts.web.stream ? 'web page as a stream' : 'web page as raw frames';
+    else if (parts.kind === 'model') what = '3D model';
+    else if (parts.kind === 'pano') what = '360 picture';
     counts.set(what, (counts.get(what) || 0) + 1);
   }
   return [...counts].map(([what, n]) => (n > 1 ? `${n} × ${what}` : what)).join(', ') || 'nothing';
@@ -25,8 +25,8 @@ function showingSummary() {
 // Video frames the player had to skip since the last sample, across every playing video.
 function videoDropsSinceLast() {
   let frames = 0, drops = 0;
-  for (const r of layerParts.values()) {
-    const q = r.video && r.video.getVideoPlaybackQuality ? r.video.getVideoPlaybackQuality() : null;
+  for (const parts of layerParts.values()) {
+    const q = parts.video && parts.video.getVideoPlaybackQuality ? parts.video.getVideoPlaybackQuality() : null;
     if (q) { frames += q.totalVideoFrames; drops += q.droppedVideoFrames; }
   }
   const since = { frames: Math.max(0, frames - videoFramesSeen), drops: Math.max(0, drops - videoDropsSeen) };
@@ -44,7 +44,7 @@ export function takePerfSample() {
 // picture, so the small copy does not have it and the control panel captures the window to show it.
 export function pageOnTop() {
   if (activeVolume() && !testOn) return true;
-  return layerList.some((d) => { const r = layerParts.get(d.id); return !!(r && r.direct && r.loaded && d.visible !== false); });
+  return layerList.some((layer) => { const parts = layerParts.get(layer.id); return !!(parts && parts.direct && parts.loaded && layer.visible !== false); });
 }
 export function sendCanvasCopy() {
   const copy = canvasCopier && canvasCopier.collect();

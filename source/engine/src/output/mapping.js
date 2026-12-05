@@ -11,7 +11,7 @@ import { drawOverlay } from './overlay.js';
 // Outline: click to add points round the part of the screen that is really there, drag to move, right-click to remove.
 // Points are kept per screen in its display area, 0..1 with y down. The control panel saves them.
 export const mapping = { on: false, tool: 'pins', drag: null, focus: null, wizard: false };
-function mapOf(n) { settings.map = settings.map || {}; return settings.map[n] || (settings.map[n] = {}); }
+function mapOf(screenName) { settings.map = settings.map || {}; return settings.map[screenName] || (settings.map[screenName] = {}); }
 export function drawMapping() {
   if (mapping.wizard) {
     // the guided wizard: the display being mapped shows its border (one border for a display shared by several
@@ -78,21 +78,21 @@ function mapHit(x, y) {
   }
   return null;
 }
-function mapSave(n) { setSettingsVersion(settingsVersion + 1); channel.postMessage({ t: 'mapEdit', name: n, map: JSON.parse(JSON.stringify(settings.map[n] || {})) }); }
+function mapSave(screenName) { setSettingsVersion(settingsVersion + 1); channel.postMessage({ t: 'mapEdit', name: screenName, map: JSON.parse(JSON.stringify(settings.map[screenName] || {})) }); }
 if (MASTER) {
   const cap = { capture: true };
-  addEventListener('pointerdown', (e) => {
+  addEventListener('pointerdown', (event) => {
     if (!mapping.on) return;
-    e.stopImmediatePropagation(); e.preventDefault();
+    event.stopImmediatePropagation(); event.preventDefault();
     if (mapping.wizard) return;
-    const h = mapHit(e.clientX, e.clientY); if (!h) return;
+    const h = mapHit(event.clientX, event.clientY); if (!h) return;
     const m = mapOf(h.v.name);
     if (mapping.tool === 'pins') {
       if (h.i < 0) return;
       mapping.drag = { n: h.v.name, i: h.i };
     } else {
       m.mask = m.mask || [];
-      if (e.button === 2) { if (h.i >= 0) { m.mask.splice(h.i, 1); if (!m.mask.length) delete m.mask; mapSave(h.v.name); } }
+      if (event.button === 2) { if (h.i >= 0) { m.mask.splice(h.i, 1); if (!m.mask.length) delete m.mask; mapSave(h.v.name); } }
       else if (h.i >= 0) mapping.drag = { n: h.v.name, i: h.i, mask: true };
       else {
         // add the point where it fits best: between the two neighbours it is closest to
@@ -112,12 +112,12 @@ if (MASTER) {
     }
     drawOverlay(); setDirty(true);
   }, cap);
-  addEventListener('pointermove', (e) => {
+  addEventListener('pointermove', (event) => {
     if (!mapping.on) return;
-    e.stopImmediatePropagation();
+    event.stopImmediatePropagation();
     const g = mapping.drag; if (!g) return;
     const v = visible.find((x) => x.name === g.n); if (!v) return;
-    const R = v.rect, p = [clamp((e.clientX - R.x) / R.w, -0.25, 1.25), clamp((e.clientY - R.y) / R.h, -0.25, 1.25)];
+    const R = v.rect, p = [clamp((event.clientX - R.x) / R.w, -0.25, 1.25), clamp((event.clientY - R.y) / R.h, -0.25, 1.25)];
     const m = mapOf(g.n);
     if (g.mask) m.mask[g.i] = [clamp(p[0], 0, 1), clamp(p[1], 0, 1)]; else moveMapHandle(m, g.i, p);
     setSettingsVersion(settingsVersion + 1);

@@ -59,7 +59,7 @@ export function freeFlatPicturesExcept(namesInUse) {
   }
 }
 // a curved screen (part of a cylinder), as against a flat one
-export function curvedSurface(n) { return rigOf(settings).geo[n].shape === 'cyl'; }
+export function curvedSurface(screenName) { return rigOf(settings).geo[screenName].shape === 'cyl'; }
 // new video frames, as each playing video gets them
 export let videoFresh = false, lastVideoDraw = 0, lastPvDraw = 0, dirtyLater = false;
 export function hookVideo(v) {

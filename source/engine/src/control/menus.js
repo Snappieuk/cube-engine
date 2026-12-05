@@ -14,12 +14,12 @@ export function openMenu(x, y, head, items) {
     h('div', { class: 'ctxhead ' + (head.fc || '') }, head.tag ? h('span', { class: 'tag' }, head.tag) : null, h('span', { class: 'ctxname' }, head.name)),
     ...items.map((it) => it ? h('button', { class: 'ctxitem' + (it[3] ? ' danger' : ''), onclick: () => { const keep = it[1](); if (keep !== true) closeCtx(); } }, h('span', {}, it[0]), it[2] ? h('kbd', {}, it[2]) : null) : h('div', { class: 'ctxsep' })));
   document.body.append(menuElement);
-  const r = menuElement.getBoundingClientRect();
-  menuElement.style.left = Math.max(4, Math.min(x, innerWidth - r.width - 4)) + 'px';
-  menuElement.style.top = Math.max(4, Math.min(y, innerHeight - r.height - 4)) + 'px';
+  const bounds = menuElement.getBoundingClientRect();
+  menuElement.style.left = Math.max(4, Math.min(x, innerWidth - bounds.width - 4)) + 'px';
+  menuElement.style.top = Math.max(4, Math.min(y, innerHeight - bounds.height - 4)) + 'px';
 }
-export function openCtx(x, y, l) {
-  if (selectedId !== l.id) { setSelectedId(l.id); renderLayers(); renderProps(); }
-  const [ft, fc] = famOf(kindOf(l), l.media, l.type === 'web' && l.as === 'pano' ? 'web360' : l.type);
-  openMenu(x, y, { tag: ft, fc, name: l.name }, layerMenuItems(l).map((it) => it && [it[1], () => layerAction(l.id, it[0]), it[2], it[0] === 'delete']));
+export function openCtx(x, y, layer) {
+  if (selectedId !== layer.id) { setSelectedId(layer.id); renderLayers(); renderProps(); }
+  const [ft, fc] = famOf(kindOf(layer), layer.media, layer.type === 'web' && layer.as === 'pano' ? 'web360' : layer.type);
+  openMenu(x, y, { tag: ft, fc, name: layer.name }, layerMenuItems(layer).map((it) => it && [it[1], () => layerAction(layer.id, it[0]), it[2], it[0] === 'delete']));
 }

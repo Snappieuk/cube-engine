@@ -28,32 +28,32 @@ export function computeLayout() {
   const Wc = Math.max(16, Math.round(innerWidth * dpr * scale)), Hc = Math.max(16, Math.round(innerHeight * dpr * scale));
   if (ROLE === 'main') {
     regions = tiledLayout(Wc, Hc, settings).regions;
-    visible = rigNames(settings).map((n) => { const r = regions[n]; return { name: n, rect: { x: r.x / Wc * innerWidth, y: r.y / Hc * innerHeight, w: r.w / Wc * innerWidth, h: r.h / Hc * innerHeight } }; });
+    visible = rigNames(settings).map((screenName) => { const box = regions[screenName]; return { name: screenName, rect: { x: box.x / Wc * innerWidth, y: box.y / Hc * innerHeight, w: box.w / Wc * innerWidth, h: box.h / Hc * innerHeight } }; });
   } else if (ROLE === 'span') {
     // one window across the displays: each surface is drawn where its display sits inside the window. The app works
     // that out (as fractions of the window, in real pixels) and tells this page; a surface with no display draws nothing.
     layoutAt = [window.screenX, window.screenY];
     regions = {}; visible = [];
     if (placement) {
-      for (const n of rigNames(settings)) {
-        const f = placement[n]; if (!f) continue;
-        const sub = (settings.sub && settings.sub[n]) || [0, 0, 1, 1];
+      for (const screenName of rigNames(settings)) {
+        const f = placement[screenName]; if (!f) continue;
+        const sub = (settings.sub && settings.sub[screenName]) || [0, 0, 1, 1];
         const css = { x: (f[0] + sub[0] * f[2]) * innerWidth, y: (f[1] + sub[1] * f[3]) * innerHeight, w: sub[2] * f[2] * innerWidth, h: sub[3] * f[3] * innerHeight };
-        visible.push({ name: n, rect: css });
+        visible.push({ name: screenName, rect: css });
         // each edge is rounded to a whole pixel, and the size is the gap between edges. Rounding the size itself can
         // leave a one-pixel black line between two screens that share a display.
         const px = (v) => Math.round(v * dpr * scale), left = px(css.x), top = px(css.y);
-        regions[n] = { x: left, y: top, w: px(css.x + css.w) - left, h: px(css.y + css.h) - top };
+        regions[screenName] = { x: left, y: top, w: px(css.x + css.w) - left, h: px(css.y + css.h) - top };
       }
     } else {   // a normal window while the displays aren't all assigned: the surfaces side by side
       regions = tiledLayout(Wc, Hc, settings).regions;
-      visible = rigNames(settings).map((n) => { const r = regions[n]; return { name: n, rect: { x: r.x / Wc * innerWidth, y: r.y / Hc * innerHeight, w: r.w / Wc * innerWidth, h: r.h / Hc * innerHeight } }; });
+      visible = rigNames(settings).map((screenName) => { const box = regions[screenName]; return { name: screenName, rect: { x: box.x / Wc * innerWidth, y: box.y / Hc * innerHeight, w: box.w / Wc * innerWidth, h: box.h / Hc * innerHeight } }; });
     }
   } else {
     regions = {};
     // the canvas, unfolded, fills the preview
     const rg = rigOf(settings);
-    for (const n of rg.names) { const c = rg.geo[n].canvas, left = Math.round(c[0] * Wc), top = Math.round(c[1] * Hc); regions[n] = { x: left, y: top, w: Math.round((c[0] + c[2]) * Wc) - left, h: Math.round((c[1] + c[3]) * Hc) - top }; }
+    for (const screenName of rg.names) { const geometry = rg.geo[screenName].canvas, left = Math.round(geometry[0] * Wc), top = Math.round(geometry[1] * Hc); regions[screenName] = { x: left, y: top, w: Math.round((geometry[0] + geometry[2]) * Wc) - left, h: Math.round((geometry[1] + geometry[3]) * Hc) - top }; }
     visible = [];
   }
   const size = renderer.getSize(new THREE.Vector2());
@@ -71,7 +71,7 @@ export function computeLayout() {
 export function ptrRegions() {
   if (!PREVIEW) return visible;
   const rg = rigOf(settings);
-  return rg.names.map((n) => { const c = rg.geo[n].canvas; return { name: n, rect: { x: c[0] * innerWidth, y: c[1] * innerHeight, w: c[2] * innerWidth, h: c[3] * innerHeight } }; });
+  return rg.names.map((screenName) => { const geometry = rg.geo[screenName].canvas; return { name: screenName, rect: { x: geometry[0] * innerWidth, y: geometry[1] * innerHeight, w: geometry[2] * innerWidth, h: geometry[3] * innerHeight } }; });
 }
 export function wallRect() { const v = visible.find((x) => x.name === rigMaster(settings)); return v ? v.rect : { x: 0, y: 0, w: innerWidth, h: innerHeight }; }
 

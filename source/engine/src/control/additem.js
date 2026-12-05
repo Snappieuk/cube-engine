@@ -9,11 +9,11 @@ import { importStatus } from './importing.js';
 // a saved visual in the library is a node network in a file: read it, then add the layer
 const needsGraph = (it) => it.kind === 'visual' && it.src && !it.graph;
 async function withGraph(it) {
-  try { const j = await (await fetch(contentUrl(it.src), { cache: 'no-store' })).json(); return { ...it, graph: j.graph || j }; } catch (e) { importStatus(`${it.name}: this saved visual could not be read.`, true); return null; }
+  try { const j = await (await fetch(contentUrl(it.src), { cache: 'no-store' })).json(); return { ...it, graph: j.graph || j }; } catch (error) { importStatus(`${it.name}: this saved visual could not be read.`, true); return null; }
 }
 export function showItem(it) {
   if (needsGraph(it)) { withGraph(it).then((x) => x && showItem(x)); return; }
-  const l = layerFromItem(it, settings);
+  const layer = layerFromItem(it, settings);
   if (stepsOn() && stepCount() > 1) {   // replace only what is on this step
     const n = curStep(), N = stepCount();
     setLayers(layers.flatMap((x) => {
@@ -21,9 +21,9 @@ export function showItem(it) {
       const st = (Array.isArray(x.steps) && x.steps.length ? x.steps : Array.from({ length: N }, (_, k) => k + 1)).filter((k) => k !== n);
       return st.length ? [{ ...x, steps: st }] : [];
     }));
-    l.steps = [n]; layers.push(l);
-  } else setLayers([l]);
-  setSelectedId(l.id);
+    layer.steps = [n]; layers.push(layer);
+  } else setLayers([layer]);
+  setSelectedId(layer.id);
   pushLayers();
   hintIfClosed();
 }
@@ -37,13 +37,13 @@ export function addItem(it) {
       .then((ok) => { if (ok) addItem({ ...it, sure: true }); });
     return null;
   }
-  const l = stepNew(layerFromItem(it, settings));
-  if (l.type === 'volume') setLayers(layers.filter((x) => x.type !== 'volume'));
+  const layer = stepNew(layerFromItem(it, settings));
+  if (layer.type === 'volume') setLayers(layers.filter((x) => x.type !== 'volume'));
   // things that fill the room go underneath, everything else on top
-  if (l.type === 'pano' || l.type === 'youtube' || l.type === 'colour' || l.as === 'pano') layers.unshift(l); else layers.push(l);
-  setSelectedId(l.id);
+  if (layer.type === 'pano' || layer.type === 'youtube' || layer.type === 'colour' || layer.as === 'pano') layers.unshift(layer); else layers.push(layer);
+  setSelectedId(layer.id);
   pushLayers();
   hintIfClosed();
-  return l;
+  return layer;
 }
 function hintIfClosed() { if (!outputOpen()) $('outnote').textContent = 'The canvas window is closed. Press Open canvas to show it on the screens.'; }

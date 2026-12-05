@@ -8,20 +8,20 @@ import { ask } from './dialog.js';
 export async function listCameras() {
   try {
     let devs = await navigator.mediaDevices.enumerateDevices();
-    if (!devs.some((d) => d.kind === 'videoinput' && d.label)) {   // labels only appear after permission
-      try { const st = await navigator.mediaDevices.getUserMedia({ video: true }); st.getTracks().forEach((t) => t.stop()); devs = await navigator.mediaDevices.enumerateDevices(); } catch (e) { /* no permission */ }
+    if (!devs.some((layer) => layer.kind === 'videoinput' && layer.label)) {   // labels only appear after permission
+      try { const st = await navigator.mediaDevices.getUserMedia({ video: true }); st.getTracks().forEach((t) => t.stop()); devs = await navigator.mediaDevices.enumerateDevices(); } catch (error) { /* no permission */ }
     }
-    return devs.filter((d) => d.kind === 'videoinput');
-  } catch (e) { return []; }
+    return devs.filter((layer) => layer.kind === 'videoinput');
+  } catch (error) { return []; }
 }
 function pickDialog(title, items) {   // items: [{label, sub, thumb, value}]
   return new Promise((resolve) => {
     const close = (v) => { back.remove(); resolve(v); };
     const grid = h('div', { class: 'pickgrid' }, items.map((it) => h('button', { class: 'pick', onclick: () => close(it.value) },
       it.thumb ? h('img', { src: it.thumb, alt: '' }) : h('div', { class: 'noimg' }, it.icon || ''), h('span', {}, it.label), it.sub ? h('small', {}, it.sub) : null)));
-    const back = h('div', { class: 'dlgback', onclick: (e) => { if (e.target === back) close(null); } },
+    const back = h('div', { class: 'dlgback', onclick: (event) => { if (event.target === back) close(null); } },
       h('div', { class: 'dlg wide' }, h('p', {}, title), items.length ? grid : h('p', { class: 'hint' }, 'Nothing found.'), h('div', { class: 'dlgbtns' }, h('button', { onclick: () => close(null) }, 'Cancel'))));
-    back.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(null); });
+    back.addEventListener('keydown', (event) => { if (event.key === 'Escape') close(null); });
     document.body.append(back); back.querySelector('button').focus();
   });
 }

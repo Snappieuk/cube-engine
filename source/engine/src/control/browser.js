@@ -39,8 +39,8 @@ async function pumpThumbs() {
   }
 }
 async function makeThumb({ it, img, src, key }) {
-  const c = document.createElement('canvas'); c.width = 480; c.height = 270;
-  const g = c.getContext('2d');
+  const canvas = document.createElement('canvas'); canvas.width = 480; canvas.height = 270;
+  const context = canvas.getContext('2d');
   const url = contentUrl(src);
   try {
     let drawn = null;
@@ -55,16 +55,16 @@ async function makeThumb({ it, img, src, key }) {
       drawn = [bmp, bmp.width, bmp.height];
     }
     const [el, w, hh] = drawn;
-    const sc = Math.max(c.width / w, c.height / hh);           // cover the card
-    g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
-    g.drawImage(el, (c.width - w * sc) / 2, (c.height - hh * sc) / 2, w * sc, hh * sc);
+    const sc = Math.max(canvas.width / w, canvas.height / hh);           // cover the card
+    context.fillStyle = '#000'; context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(el, (canvas.width - w * sc) / 2, (canvas.height - hh * sc) / 2, w * sc, hh * sc);
     if (el.close) el.close();
-    const blob = await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.82));
+    const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.82));
     const local = URL.createObjectURL(blob);
     thumbMem.set(key, local);
     if (img.isConnected) img.src = local;
     fetch(`/api/thumb?id=${encodeURIComponent(it.id)}`, { method: 'POST', body: blob }).catch(() => {});
-  } catch (e) { /* leave the placeholder */ }
+  } catch (error) { /* leave the placeholder */ }
 }
 function cbItems() {
   const q = cbQuery.trim().toLowerCase();
@@ -101,7 +101,7 @@ export function renderBrowser() {
     const card = h('div', { class: 'card' + (browserSelection === it.id ? ' on' : ''), title: it.id,
       onclick: () => { browserSelection = it.id; grid.querySelectorAll('.card.on').forEach((x) => x.classList.remove('on')); card.classList.add('on'); renderCbInfo(); },
       ondblclick: () => showItem(it),
-      oncontextmenu: (e) => { e.preventDefault(); browserSelection = it.id; renderBrowser(); renderCbInfo(); openItemMenu(e.clientX, e.clientY, it); } },
+      oncontextmenu: (event) => { event.preventDefault(); browserSelection = it.id; renderBrowser(); renderCbInfo(); openItemMenu(event.clientX, event.clientY, it); } },
     h('div', { class: 'thumb ' + bc }, ph, img, h('span', { class: 'bd' }, bt)),
     h('div', { class: 'cn' }, it.name),
     h('div', { class: 'cm' }, [typeName(it), it.kind === 'slides' && it.files ? it.files.length + ' slides' : '', fmtSize(it.size), fmtDate(it.mtime)].filter(Boolean).join(', ')));
@@ -115,7 +115,7 @@ async function renderBin(grid) {
   $('cbinfo').innerHTML = '';
   $('cbinfo').append(h('div', { class: 'empty' }, 'Deleted content stays here for 30 days. Put it back to return it to its folder in the library.'));
   let items = [];
-  try { items = (await (await fetch('/api/bin', { cache: 'no-store' })).json()).items || []; } catch (e) { /* none */ }
+  try { items = (await (await fetch('/api/bin', { cache: 'no-store' })).json()).items || []; } catch (error) { /* none */ }
   if (browserFolder !== '@bin') return;
   grid.innerHTML = '';
   if (!items.length) { grid.append(h('div', { class: 'cbempty' }, 'Nothing has been deleted.')); return; }
@@ -130,7 +130,7 @@ async function renderBin(grid) {
       h('div', { class: 'cn' }, it.name),
       h('div', { class: 'sd' }, `From ${it.from.includes('/') ? it.from.split('/')[0] : 'the library'}, deleted ${days ? days + (days === 1 ? ' day' : ' days') + ' ago' : 'today at ' + when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`),
       h('div', { class: 'sa' }, h('button', { class: 'primary', onclick: async () => {
-        try { await binRestore(it.id); await loadLibrary(); importStatus(`"${it.name}" is back in the library.`); renderBrowser(); } catch (e) { importStatus(e.message, true); }
+        try { await binRestore(it.id); await loadLibrary(); importStatus(`"${it.name}" is back in the library.`); renderBrowser(); } catch (error) { importStatus(error.message, true); }
       } }, 'Put back'))));
   }
 }
@@ -141,7 +141,7 @@ async function renderSamples(grid) {
   $('cbinfo').append(h('div', { class: 'empty' }, 'Ready-made content to try on the screens. Adding one downloads it into your library, where it stays and works without the internet.'));
   if (!sampleCache) {
     grid.append(h('div', { class: 'cbempty' }, 'Loading the sample list…'));
-    try { const r = await fetch('/api/samples'); sampleCache = await r.json(); } catch (e) { sampleCache = { ok: false, error: String(e) }; }
+    try { const response = await fetch('/api/samples'); sampleCache = await response.json(); } catch (error) { sampleCache = { ok: false, error: String(error) }; }
     if (browserFolder !== '@samples') return;
     grid.innerHTML = '';
   }
@@ -151,27 +151,27 @@ async function renderSamples(grid) {
     return;
   }
   const q = cbQuery.trim().toLowerCase();
-  for (const g of sampleCache.groups) {
-    const items = sampleCache.items.filter((it) => it.group === g.id && (!q || (it.name + ' ' + it.desc).toLowerCase().includes(q)));
+  for (const group of sampleCache.groups) {
+    const items = sampleCache.items.filter((it) => it.group === group.id && (!q || (it.name + ' ' + it.desc).toLowerCase().includes(q)));
     if (!items.length) continue;
-    grid.append(h('div', { class: 'cbgroup' }, h('b', {}, g.title), g.desc ? h('span', {}, g.desc) : null));
+    grid.append(h('div', { class: 'cbgroup' }, h('b', {}, group.title), group.desc ? h('span', {}, group.desc) : null));
     for (const it of items) {
       const [bt, bc] = BADGE[it.kind] || BADGE.auto;
       const img = h('img', { alt: '', draggable: 'false' });
       img.addEventListener('load', () => img.classList.add('ok'));
       if (it.thumbUrl) img.src = it.thumbUrl;
       const btn = h('button', { class: it.have ? '' : 'primary' }, it.have ? 'Show on canvas' : 'Add to library');
-      btn.addEventListener('click', async (e) => {
-        e.stopPropagation();
+      btn.addEventListener('click', async (event) => {
+        event.stopPropagation();
         if (it.have) { const x = library.find((y) => y.id === it.folder + '/' + it.save); if (x) showItem(x); return; }
         btn.disabled = true; btn.textContent = 'Downloading…';
         const poll = setInterval(async () => {
           try { const pr = await (await fetch('/api/samples/progress?id=' + encodeURIComponent(it.id), { cache: 'no-store' })).json(); if (pr.got) btn.textContent = pr.total ? `Downloading ${Math.floor(pr.got / pr.total * 100)}%` : `Downloading ${fmtSize(pr.got)}`; } catch (missed) { /* next time */ }
         }, 400);
         try {
-          const r = await fetch('/api/samples/add', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: it.id }) });
+          const response = await fetch('/api/samples/add', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: it.id }) });
           clearInterval(poll);
-          const j = await r.json(); if (!j.ok) throw new Error(j.error || 'The download failed.');
+          const j = await response.json(); if (!j.ok) throw new Error(j.error || 'The download failed.');
           it.have = true; await loadLibrary();
           importStatus(`${it.name} is in the library now.`);
           btn.disabled = false; btn.className = ''; btn.textContent = 'Show on canvas';
@@ -188,15 +188,15 @@ async function renderSamples(grid) {
 // keep layers on the canvas pointing at an item after it is renamed or moved
 export function relinkLayers(oldId, newId) {
   let changed = false;
-  for (const l of layers) {
-    if (l.src === oldId) { l.src = newId; changed = true; }
-    if (l.files && l.files.some((f) => f === oldId || f.startsWith(oldId + '/'))) { l.files = l.files.map((f) => (f === oldId ? newId : f.startsWith(oldId + '/') ? newId + f.slice(oldId.length) : f)); changed = true; }
+  for (const layer of layers) {
+    if (layer.src === oldId) { layer.src = newId; changed = true; }
+    if (layer.files && layer.files.some((f) => f === oldId || f.startsWith(oldId + '/'))) { layer.files = layer.files.map((f) => (f === oldId ? newId : f.startsWith(oldId + '/') ? newId + f.slice(oldId.length) : f)); changed = true; }
   }
   if (changed) pushLayers();
 }
 export async function contentAction(kind, body) {
-  const r = await fetch('/api/content/' + kind, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const j = await r.json();
+  const response = await fetch('/api/content/' + kind, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await response.json();
   if (!j.ok) throw new Error(j.error || 'That did not work.');
   return j;
 }
@@ -229,9 +229,9 @@ function renderCbInfo() {
       h('button', { onclick: () => window.engineShell.showItem(it.id) }, 'Show in folder'),
       h('button', { onclick: () => deleteItem(it) }, 'Delete'))));
 }
-$('cbsearch').addEventListener('input', (e) => { cbQuery = e.target.value; renderBrowser(); });
+$('cbsearch').addEventListener('input', (event) => { cbQuery = event.target.value; renderBrowser(); });
 $('cbsort').addEventListener('change', renderBrowser);
-$('cbadd').addEventListener('click', (e) => { e.stopPropagation(); $('addmenu').hidden = !$('addmenu').hidden; });
+$('cbadd').addEventListener('click', (event) => { event.stopPropagation(); $('addmenu').hidden = !$('addmenu').hidden; });
 $('cbopen').addEventListener('click', () => window.engineShell.openContentFolder());
 
 // other parts change these through here

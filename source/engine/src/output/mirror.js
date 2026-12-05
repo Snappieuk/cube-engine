@@ -31,7 +31,7 @@ const mirrorQuad = new FullScreenQuad(mirrorMat);
 // window while a web page or game is on top of it. The preview shows that picture in place of drawing the content.
 const mirrorVideos = new Map();   // group -> this page's own video element playing a capture
 function mirrorEl(g) {
-  let picture = null; try { picture = window.parent.__canvasPicture && window.parent.__canvasPicture(g); } catch (e) { return null; }
+  let picture = null; try { picture = window.parent.__canvasPicture && window.parent.__canvasPicture(g); } catch (error) { return null; }
   if (!picture) return null;
   if (picture.tagName === 'CANVAS') return picture;
   let el = mirrorVideos.get(g);
@@ -46,11 +46,11 @@ export function mirrorVideo() {
   return any;
 }
 // where each corner of the upright surface ended up inside its region on the canvas, after the screen's turn and flip
-function mirrorCorners(n) {
+function mirrorCorners(screenName) {
   const R = [[0, 0], [1, 0], [1, 1], [0, 1]];
   let order = [0, 1, 2, 3];
-  if (settings.flip && settings.flip[n]) order = [order[1], order[0], order[3], order[2]];
-  const k = ((Math.round(((settings.rot && settings.rot[n]) || 0) / 90) % 4) + 4) % 4;
+  if (settings.flip && settings.flip[screenName]) order = [order[1], order[0], order[3], order[2]];
+  const k = ((Math.round(((settings.rot && settings.rot[screenName]) || 0) / 90) % 4) + 4) % 4;
   order = [0, 1, 2, 3].map((i) => order[(i + k) % 4]);
   const QUERY = [];
   order.forEach((s, i) => { QUERY[s] = R[i]; });
@@ -78,19 +78,19 @@ export function drawMirror(n) {
 // The one exception is the visual open in the node editor: its boxes' pictures are drawn from it, so the preview keeps
 // running it (without showing it) while the canvas is open.
 export let nodeFocus = null;
-const previewWants = (d) => !canvasOpen() || (d.type === 'visual' && d.id === nodeFocus);
-export async function previewPlays(r) {
+const previewWants = (layer) => !canvasOpen() || (layer.type === 'visual' && layer.id === nodeFocus);
+export async function previewPlays(parts) {
   while (performance.now() - previewBorn < 1500 && !canvasOpen()) await new Promise((res) => setTimeout(res, 100));
-  const d = layerList.find((x) => x.id === r.id);
-  r.previewPlays = d ? previewWants(d) : !canvasOpen();
-  return r.previewPlays;
+  const layer = layerList.find((x) => x.id === parts.id);
+  parts.previewPlays = layer ? previewWants(layer) : !canvasOpen();
+  return parts.previewPlays;
 }
 // when the canvas opens or closes, or another visual is opened in the node editor, the preview drops or loads its copies
 export function recheckPreview() {
-  for (const d of layerList) {
-    const r = layerParts.get(d.id);
-    if (!r || r.previewPlays === undefined || r.dead) continue;
-    if (r.previewPlays !== previewWants(d)) { disposeLayerParts(r); layerParts.delete(d.id); createLayerParts(d); }
+  for (const layer of layerList) {
+    const parts = layerParts.get(layer.id);
+    if (!parts || parts.previewPlays === undefined || parts.dead) continue;
+    if (parts.previewPlays !== previewWants(layer)) { disposeLayerParts(parts); layerParts.delete(layer.id); createLayerParts(layer); }
   }
 }
 if (PREVIEW) setInterval(recheckPreview, 1000);

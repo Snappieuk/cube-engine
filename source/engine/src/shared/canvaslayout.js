@@ -5,8 +5,8 @@ import { surfacePos } from './roompoints.js';
 
 // device-pixel size of each surface's display
 export function surfacePx(settings, name) {
-  const s = settings.screens[name];
-  if (s) return [Math.round(s.width * (s.dpr || 1)), Math.round(s.height * (s.dpr || 1))];
+  const display = settings.screens[name];
+  if (display) return [Math.round(display.width * (display.dpr || 1)), Math.round(display.height * (display.dpr || 1))];
   return (DEFAULT_PX[name] || [1920, 1080]).slice();
 }
 
@@ -15,12 +15,12 @@ export function surfacePx(settings, name) {
 export function stackLayout(settings) {
   const regions = {};
   let y = 0, Wc = 0;
-  for (const n of rigNames(settings)) {
-    let [w, h] = surfacePx(settings, n);
+  for (const screenName of rigNames(settings)) {
+    let [width, height] = surfacePx(settings, screenName);
     const k = PERF[settings.perf].canvas;
-    w = Math.round(w * k); h = Math.round(h * k);
-    regions[n] = { x: 0, y, w, h };
-    y += h; Wc = Math.max(Wc, w);
+    width = Math.round(width * k); height = Math.round(height * k);
+    regions[screenName] = { x: 0, y, w: width, h: height };
+    y += height; Wc = Math.max(Wc, width);
   }
   return { Wc, Hc: y, regions };
 }
@@ -36,17 +36,17 @@ export function tiledFractions(settings) {
 export function tiledLayout(Wc, Hc, settings) {
   const regions = {};
   const F = tiledFractions(settings);
-  for (const n of Object.keys(F)) {
-    const f = F[n];
-    regions[n] = { x: Math.round(f[0] * Wc), y: Math.round(f[1] * Hc), w: Math.round(f[2] * Wc), h: Math.round(f[3] * Hc) };
+  for (const screenName of Object.keys(F)) {
+    const f = F[screenName];
+    regions[screenName] = { x: Math.round(f[0] * Wc), y: Math.round(f[1] * Hc), w: Math.round(f[2] * Wc), h: Math.round(f[3] * Hc) };
   }
   return { Wc, Hc, regions };
 }
 
 // physical corners of each surface as they appear in its own image: pa lower-left, pb lower-right, pc upper-left, pd upper-right
 export function cornersFor(name, settings) {
-  const g = rigOf(settings).geo[name] || rigOf(settings).geo[rigMaster(settings)];
-  const pa = surfacePos(g, 0, 0), pb = surfacePos(g, 1, 0), pc = surfacePos(g, 0, 1);
+  const geometry = rigOf(settings).geo[name] || rigOf(settings).geo[rigMaster(settings)];
+  const pa = surfacePos(geometry, 0, 0), pb = surfacePos(geometry, 1, 0), pc = surfacePos(geometry, 0, 1);
   const pd = [pb[0] + pc[0] - pa[0], pb[1] + pc[1] - pa[1], pb[2] + pc[2] - pa[2]];
   let c = [pa, pb, pd, pc];
   if (settings.flip && settings.flip[name]) c = [c[1], c[0], c[3], c[2]];
@@ -77,7 +77,7 @@ function buildRoom(settings) {
 // the back wall's place in a layout, joining its parts when it is split across outputs
 export function withBackWall(settings, regions) {
   if (regions.wall) return regions;
-  const rs = backWallNames(settings).map((n) => regions[n]).filter(Boolean);
+  const rs = backWallNames(settings).map((screenName) => regions[screenName]).filter(Boolean);
   if (!rs.length) return regions;
   const x0 = Math.min(...rs.map((q) => q.x)), y0 = Math.min(...rs.map((q) => q.y)), x1 = Math.max(...rs.map((q) => q.x + q.w)), y1 = Math.max(...rs.map((q) => q.y + q.h));
   return { ...regions, wall: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } };

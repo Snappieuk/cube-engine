@@ -33,12 +33,12 @@ export function slider(label, min, max, step, value, oninput, suffix = '', digit
     if (emit) oninput(v);
   };
   set(v, false);
-  field.addEventListener('pointerdown', (e) => {
-    if (e.target.tagName === 'INPUT') return;
-    field.setPointerCapture(e.pointerId);
-    const r = field.getBoundingClientRect();
-    const upd = (ev) => set(min + clamp((ev.clientX - r.left) / r.width, 0, 1) * (max - min), true);
-    upd(e);
+  field.addEventListener('pointerdown', (event) => {
+    if (event.target.tagName === 'INPUT') return;
+    field.setPointerCapture(event.pointerId);
+    const bounds = field.getBoundingClientRect();
+    const upd = (ev) => set(min + clamp((ev.clientX - bounds.left) / bounds.width, 0, 1) * (max - min), true);
+    upd(event);
     field.onpointermove = upd;
     field.onpointerup = () => { field.onpointermove = null; };
   });
@@ -46,19 +46,19 @@ export function slider(label, min, max, step, value, oninput, suffix = '', digit
     const inp = h('input', { type: 'text', class: 'fedit', value: v.toFixed(digits) });
     field.append(inp); inp.focus(); inp.select();
     const done = (ok) => { if (!inp.isConnected) return; const val = inp.value; inp.remove(); if (ok && isFinite(parseFloat(val))) set(parseFloat(val), true); };
-    inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') done(true); if (e.key === 'Escape') done(false); });
+    inp.addEventListener('keydown', (event) => { event.stopPropagation(); if (event.key === 'Enter') done(true); if (event.key === 'Escape') done(false); });
     inp.addEventListener('blur', () => done(true));
   });
-  field.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); set(v - step, true); }
-    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); set(v + step, true); }
+  field.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') { event.preventDefault(); event.stopPropagation(); set(v - step, true); }
+    if (event.key === 'ArrowRight' || event.key === 'ArrowUp') { event.preventDefault(); event.stopPropagation(); set(v + step, true); }
   });
   return h('div', { class: 'row' }, h('label', {}, label), field);
 }
 // a display as Windows numbers it (Settings > Display), with its model name when there is one
-export function displayName(d, i) {
-  if (d.num) return `Display ${d.num}` + (d.label && !/^Display \d+$/.test(d.label) ? ` · ${d.label}` : '');
-  return d.label || `Display ${(i ?? 0) + 1}`;
+export function displayName(layer, i) {
+  if (layer.num) return `Display ${layer.num}` + (layer.label && !/^Display \d+$/.test(layer.label) ? ` · ${layer.label}` : '');
+  return layer.label || `Display ${(i ?? 0) + 1}`;
 }
 export function check(label, value, onchange) {   // an On / Off pair, the same as every other switch in Parameters
   const row = seg(label, [['on', 'On'], ['off', 'Off']], value ? 'on' : 'off', (v) => {
@@ -87,118 +87,118 @@ export function renderProps(force) {
   propsPending = false;
   const box = $('props');
   box.innerHTML = '';
-  const l = selectedLayer();
-  $('tab-nodes').hidden = !(l && l.type === 'visual');
-  if (!l) { box.append(h('p', { class: 'hint' }, 'Select a layer to change it.')); return; }
-  const st = layerStatus(l.id);
-  const kind = kindOf(l);
-  const [ft, fc] = famOf(kind, l.media, l.type === 'text' ? 'text' : undefined);
-  box.append(h('div', { class: 'ophead ' + fc }, h('span', { class: 'tag' }, ft), h('span', { class: 'ptitle' }, l.name),
-    h('button', { class: 'qhelp', title: 'Help for this kind of layer', onclick: () => openHelp(helpIdOf(l, kind)) }, '?')));
-  if (st.error && !(l.type === 'visual' && l.visual && l.visual.style === 'custom' && !l.visual.graph)) box.append(h('p', { class: 'hint err' }, String(st.error).split('\nDetails:\n')[0]));
-  if (nodesOpen() && nodeEdFor !== l.id) { if (hasGraph(l)) openNodes(); else showTab('canvas'); }
-  if (nodesOpen() && nodeSel && l.type === 'visual' && l.visual && l.visual.graph) {
-    const n = l.visual.graph.nodes.find((x) => x.id === nodeSel);
-    if (n) { box.innerHTML = ''; renderNodeProps(box, l, n); showNodeErrors(); return; }
+  const layer = selectedLayer();
+  $('tab-nodes').hidden = !(layer && layer.type === 'visual');
+  if (!layer) { box.append(h('p', { class: 'hint' }, 'Select a layer to change it.')); return; }
+  const st = layerStatus(layer.id);
+  const kind = kindOf(layer);
+  const [ft, fc] = famOf(kind, layer.media, layer.type === 'text' ? 'text' : undefined);
+  box.append(h('div', { class: 'ophead ' + fc }, h('span', { class: 'tag' }, ft), h('span', { class: 'ptitle' }, layer.name),
+    h('button', { class: 'qhelp', title: 'Help for this kind of layer', onclick: () => openHelp(helpIdOf(layer, kind)) }, '?')));
+  if (st.error && !(layer.type === 'visual' && layer.visual && layer.visual.style === 'custom' && !layer.visual.graph)) box.append(h('p', { class: 'hint err' }, String(st.error).split('\nDetails:\n')[0]));
+  if (nodesOpen() && nodeEdFor !== layer.id) { if (hasGraph(layer)) openNodes(); else showTab('canvas'); }
+  if (nodesOpen() && nodeSel && layer.type === 'visual' && layer.visual && layer.visual.graph) {
+    const n = layer.visual.graph.nodes.find((x) => x.id === nodeSel);
+    if (n) { box.innerHTML = ''; renderNodeProps(box, layer, n); showNodeErrors(); return; }
   }
-  if (stepsOn()) box.append(stepsRow(l));
-  if ((kind === 'pano' && l.type !== 'text') || kind === 'model') box.append(more('capture', captureRow(l)));
-  if (l.type === 'web') renderPageProps(box, l, st);
+  if (stepsOn()) box.append(stepsRow(layer));
+  if ((kind === 'pano' && layer.type !== 'text') || kind === 'model') box.append(more('capture', captureRow(layer)));
+  if (layer.type === 'web') renderPageProps(box, layer, st);
 
-  if (l.type === 'auto' || ((l.type === 'pano' || l.type === 'flat') && l.media !== 'slides')) {
-    box.append(seg('Show as', [['pano', '360°'], ['flat', 'Flat']], kind, (v) => updateLayer(l.id, { type: v, rect: l.rect || presets(settings).main.rect.slice() }, true)));
+  if (layer.type === 'auto' || ((layer.type === 'pano' || layer.type === 'flat') && layer.media !== 'slides')) {
+    box.append(seg('Show as', [['pano', '360°'], ['flat', 'Flat']], kind, (v) => updateLayer(layer.id, { type: v, rect: layer.rect || presets(settings).main.rect.slice() }, true)));
   }
-  if (l.type === 'youtube') {
-    const fmtv = l.as === 'flat' ? 'flat' : l.proj === 'auto' && l.stereo === 'auto' ? 'auto'
-      : l.proj === 'eac' ? (l.stereo === 'sbs' || l.stereo === 'tb' ? 'eac3d' : 'eac') : l.stereo === 'tb' ? '3d' : 'equi';
+  if (layer.type === 'youtube') {
+    const fmtv = layer.as === 'flat' ? 'flat' : layer.proj === 'auto' && layer.stereo === 'auto' ? 'auto'
+      : layer.proj === 'eac' ? (layer.stereo === 'sbs' || layer.stereo === 'tb' ? 'eac3d' : 'eac') : layer.stereo === 'tb' ? '3d' : 'equi';
     const F = { auto: { as: 'pano', proj: 'auto', stereo: 'auto' }, equi: { as: 'pano', proj: 'equirect', stereo: 'mono' },
       eac: { as: 'pano', proj: 'eac', stereo: 'mono' }, '3d': { as: 'pano', proj: 'equirect', stereo: 'tb' },
       eac3d: { as: 'pano', proj: 'eac', stereo: 'sbs' }, flat: { as: 'flat' } };
     box.append(h('div', { class: 'row' }, h('label', {}, 'Format'),
       h('div', { class: 'chips' }, [['auto', 'Auto'], ['equi', '360 (2:1)'], ['eac', '360 (16:9)'], ['3d', '3D 360'], ['eac3d', '3D 360 (16:9)'], ['flat', 'Non-360']]
-        .map(([k, t]) => h('button', { class: k === fmtv ? 'on' : '', onclick: () => updateLayer(l.id, F[k], true) }, t)))));
+        .map(([k, t]) => h('button', { class: k === fmtv ? 'on' : '', onclick: () => updateLayer(layer.id, F[k], true) }, t)))));
     box.append(h('div', { class: 'row' }, h('label', {}, 'Resolution'),
       h('div', { class: 'chips' }, [['', 'Auto'], ['hd720', '720p'], ['hd1080', '1080p'], ['hd1440', '1440p'], ['hd2160', '4K'], ['highres', '8K']]
-        .map(([k, t]) => h('button', { class: k === (l.ytQuality || '') ? 'on' : '', onclick: () => updateLayer(l.id, { ytQuality: k || undefined }, true) }, t)))),
+        .map(([k, t]) => h('button', { class: k === (layer.ytQuality || '') ? 'on' : '', onclick: () => updateLayer(layer.id, { ytQuality: k || undefined }, true) }, t)))),
       h('p', { class: 'hint' }, 'The most this video may use. Auto follows YouTube quality in Settings. Lower it if this video stutters, or if it is shown small.'));
-    if (l.as !== 'flat') box.append(seg('Rotate picture', [['auto', 'Auto'], ['0', '0°'], ['1', '90°'], ['2', '180°'], ['3', '270°']], l.rot === undefined ? 'auto' : String(l.rot),
-      (v) => updateLayer(l.id, { rot: v === 'auto' ? undefined : +v }, true)),
+    if (layer.as !== 'flat') box.append(seg('Rotate picture', [['auto', 'Auto'], ['0', '0°'], ['1', '90°'], ['2', '180°'], ['3', '270°']], layer.rot === undefined ? 'auto' : String(layer.rot),
+      (v) => updateLayer(layer.id, { rot: v === 'auto' ? undefined : +v }, true)),
     h('p', { class: 'hint' }, 'If the picture is on its side or upside down, turn it here. Auto turns YouTube\'s 3D cubemaps the right way.'));
     if (st.loaded) {
-      const pr = resolveProj(l, st.aspect || 2, st.proj);
+      const pr = resolveProj(layer, st.aspect || 2, st.proj);
       const what = st.ad ? 'Advert playing on the wall. The video starts after it.'
-        : l.as === 'flat' ? 'Showing as a flat video.'
+        : layer.as === 'flat' ? 'Showing as a flat video.'
         : `Showing as ${pr.proj === 'eac' ? 'YouTube cubemap' : 'equirectangular'}${pr.stereo === 'tb' ? ', 3D top and bottom, left eye' : pr.stereo === 'sbs' ? ', 3D side by side, left eye' : ''}${pr.rot ? `, turned ${pr.rot * 90}°` : ''}.`;
       box.append(h('p', { class: 'hint' }, (st.vsize ? `Stream ${st.vsize[0]}×${st.vsize[1]}. ` : '') + what));
     }
     box.append(h('p', { class: 'hint' }, 'If the picture looks folded or doubled, pick the format by hand. Most YouTube 360 videos are "360 (16:9)" while they stream. Adverts play on the wall before the video, just like on YouTube.'));
   }
   // a video file with more pixels than the canvas can show takes more work to play than it needs to
-  if (l.media === 'video' && l.type !== 'youtube' && st.vsize && status && status.render && st.vsize[0] * st.vsize[1] > OVERSIZED_VIDEO * status.render[0] * status.render[1]) {
+  if (layer.media === 'video' && layer.type !== 'youtube' && st.vsize && status && status.render && st.vsize[0] * st.vsize[1] > OVERSIZED_VIDEO * status.render[0] * status.render[1]) {
     box.append(h('p', { class: 'hint warn' }, `This video is ${st.vsize[0]}×${st.vsize[1]}, which is more than the screens can show (${status.render[0]}×${status.render[1]}). It takes more work to play than it needs to. A smaller copy of the file would play more smoothly.`));
   }
   // media transport
-  if (l.media === 'video') {
+  if (layer.media === 'video') {
     const tr = h('div', { class: 'transport' },
-      h('button', { class: 'big', onclick: () => cmd(l.id, 'toggle') }, st.playing ? '❚❚ Pause' : '▶ Play'),
-      h('button', { onclick: () => cmd(l.id, 'restart') }, '⟲ Restart'));
+      h('button', { class: 'big', onclick: () => cmd(layer.id, 'toggle') }, st.playing ? '❚❚ Pause' : '▶ Play'),
+      h('button', { onclick: () => cmd(layer.id, 'restart') }, '⟲ Restart'));
     const seek = h('input', { type: 'range', min: 0, max: Math.max(1, st.duration || 1), step: 0.1, value: st.time || 0, id: 'seek' });
     seek.addEventListener('pointerdown', () => { seek.dataset.drag = '1'; });
-    seek.addEventListener('change', () => { cmd(l.id, 'seek', { time: +seek.value }); delete seek.dataset.drag; });
+    seek.addEventListener('change', () => { cmd(layer.id, 'seek', { time: +seek.value }); delete seek.dataset.drag; });
     box.append(tr, h('div', { class: 'row' }, h('span', { class: 'val', id: 'tcur' }, fmt(st.time)), seek, h('span', { class: 'val' }, fmt(st.duration))),
-      check('Loop', l.loop !== false, (v) => updateLayer(l.id, { loop: v })),
-      check('Mute', !!st.muted, (v) => { l.muted = v; cmd(l.id, 'mute', { on: v }); pushLayers(false); }),
+      check('Loop', layer.loop !== false, (v) => updateLayer(layer.id, { loop: v })),
+      check('Mute', !!st.muted, (v) => { layer.muted = v; cmd(layer.id, 'mute', { on: v }); pushLayers(false); }),
       slider('Volume', 0, 100, 1, Math.round(settings.volume * 100), (v) => { settings.volume = v / 100; channel.postMessage({ t: 'volume', v: settings.volume }); saveConfig(); }, '%'));
   }
-  if (l.media === 'slides') {
+  if (layer.media === 'slides') {
     box.append(h('div', { class: 'transport' },
-      h('button', { onclick: () => cmd(l.id, 'slide', { delta: -1 }) }, '◀ Previous'),
+      h('button', { onclick: () => cmd(layer.id, 'slide', { delta: -1 }) }, '◀ Previous'),
       h('span', { class: 'muted' }, st.slides ? `Slide ${st.slide + 1} of ${st.slides}` : ''),
-      h('button', { onclick: () => cmd(l.id, 'slide', { delta: 1 }) }, 'Next ▶')));
+      h('button', { onclick: () => cmd(layer.id, 'slide', { delta: 1 }) }, 'Next ▶')));
   }
-  if (OWN_PARAMETERS[l.type]) OWN_PARAMETERS[l.type](box, l);
+  if (OWN_PARAMETERS[layer.type]) OWN_PARAMETERS[layer.type](box, layer);
   // where a flat layer sits, the same rows for every kind of layer
   if (kind === 'flat' || kind === 'web') {
     const P = presets(settings);
     box.append(head('Place'), h('div', { class: 'row' }, h('label', {}, 'Place on'),
-      h('div', { class: 'chips' }, presetKeys(settings).map((k) => h('button', { onclick: () => updateLayer(l.id, { rect: P[k].rect.slice() }, true) }, P[k].label)))));
-    if (kind === 'flat' && !['text', 'colour', 'visual'].includes(l.type)) {
-      box.append(seg('Size', [['fit', 'Fit'], ['fill', 'Fill'], ['stretch', 'Stretch']], l.fit || 'fit', (v) => updateLayer(l.id, { fit: v }, true)),
-        check('Glow', !!l.glow, (v) => updateLayer(l.id, { glow: v })));
+      h('div', { class: 'chips' }, presetKeys(settings).map((k) => h('button', { onclick: () => updateLayer(layer.id, { rect: P[k].rect.slice() }, true) }, P[k].label)))));
+    if (kind === 'flat' && !['text', 'colour', 'visual'].includes(layer.type)) {
+      box.append(seg('Size', [['fit', 'Fit'], ['fill', 'Fill'], ['stretch', 'Stretch']], layer.fit || 'fit', (v) => updateLayer(layer.id, { fit: v }, true)),
+        check('Glow', !!layer.glow, (v) => updateLayer(layer.id, { glow: v })));
     }
-    if (!st.direct) box.append(slider('Opacity', 0, 100, 1, Math.round((l.opacity ?? 1) * 100), (v) => updateLayer(l.id, { opacity: v / 100 }), '%'));
+    if (!st.direct) box.append(slider('Opacity', 0, 100, 1, Math.round((layer.opacity ?? 1) * 100), (v) => updateLayer(layer.id, { opacity: v / 100 }), '%'));
     if (kind === 'web' && st.direct) {
-      box.append(h('div', { class: 'transport' }, h('button', { onclick: () => cmd(l.id, 'reload') }, '⟳ Reload page')));
+      box.append(h('div', { class: 'transport' }, h('button', { onclick: () => cmd(layer.id, 'reload') }, '⟳ Reload page')));
     } else if (kind === 'web') {
-      const urlIn = h('input', { type: 'text', value: l.url || '', class: 'urlin' });
-      urlIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') cmd(l.id, 'nav', { action: 'load', url: urlIn.value }); });
+      const urlIn = h('input', { type: 'text', value: layer.url || '', class: 'urlin' });
+      urlIn.addEventListener('keydown', (event) => { if (event.key === 'Enter') cmd(layer.id, 'nav', { action: 'load', url: urlIn.value }); });
       box.append(h('div', { class: 'row' }, h('label', {}, 'Address'), urlIn),
         h('div', { class: 'transport' },
-          h('button', { onclick: () => cmd(l.id, 'nav', { action: 'back' }) }, '◀ Back'),
-          h('button', { onclick: () => cmd(l.id, 'nav', { action: 'forward' }) }, 'Forward ▶'),
-          h('button', { onclick: () => cmd(l.id, 'reload') }, '⟳ Reload')),
-        slider('Zoom', 25, 400, 5, l.zoom || 100, (v) => updateLayer(l.id, { zoom: v }), '%'),
+          h('button', { onclick: () => cmd(layer.id, 'nav', { action: 'back' }) }, '◀ Back'),
+          h('button', { onclick: () => cmd(layer.id, 'nav', { action: 'forward' }) }, 'Forward ▶'),
+          h('button', { onclick: () => cmd(layer.id, 'reload') }, '⟳ Reload')),
+        slider('Zoom', 25, 400, 5, layer.zoom || 100, (v) => updateLayer(layer.id, { zoom: v }), '%'),
         h('p', { class: 'hint' }, 'Raise the zoom to make the page\'s text bigger.'));
     } else box.append(h('p', { class: 'hint' }, 'Drag the box in the preview to move it, or drag a corner to resize. It can fold across the corners onto the floor or ceiling.'));
   }
-  if (kind === 'pano' && l.as !== 'game' && l.type !== 'text') {
-    const prj = resolveProj(l, st.aspect || 2);
-    const auto = prj.proj === 'eac' || l.type === 'youtube' ? [360, 180] : panoCoverage(prj.eyeAspect);
-    const hf = l.hfov || auto[0], vf = l.vfov || auto[1];
-    box.append(head('Aim'), slider('Aim left/right', -180, 180, 1, l.yaw || 0, (v) => updateLayer(l.id, { yaw: v }), '°'),
-      slider('Aim up/down', -45, 45, 1, l.pitch || 0, (v) => updateLayer(l.id, { pitch: v }), '°'),
+  if (kind === 'pano' && layer.as !== 'game' && layer.type !== 'text') {
+    const prj = resolveProj(layer, st.aspect || 2);
+    const auto = prj.proj === 'eac' || layer.type === 'youtube' ? [360, 180] : panoCoverage(prj.eyeAspect);
+    const hf = layer.hfov || auto[0], vf = layer.vfov || auto[1];
+    box.append(head('Aim'), slider('Aim left/right', -180, 180, 1, layer.yaw || 0, (v) => updateLayer(layer.id, { yaw: v }), '°'),
+      slider('Aim up/down', -45, 45, 1, layer.pitch || 0, (v) => updateLayer(layer.id, { pitch: v }), '°'),
       h('div', { class: 'row' }, h('label', {}, 'Field of view'),
-        h('div', { class: 'seg' }, h('button', { class: l.fov ? '' : 'on', onclick: () => updateLayer(l.id, { fov: undefined }, true) }, 'Auto'))),
-      slider('', 30, 400, 5, l.fov || 100, (v) => updateLayer(l.id, { fov: v }), '%'),
+        h('div', { class: 'seg' }, h('button', { class: layer.fov ? '' : 'on', onclick: () => updateLayer(layer.id, { fov: undefined }, true) }, 'Auto'))),
+      slider('', 30, 400, 5, layer.fov || 100, (v) => updateLayer(layer.id, { fov: v }), '%'),
       h('p', { class: 'hint' }, 'Auto suits the screens you have. Higher values fit more of the picture on at once.'));
-    if (l.type !== 'web' && l.type !== 'visual') box.append(
+    if (layer.type !== 'web' && layer.type !== 'visual') box.append(
       h('p', { class: 'hint' }, 'Drag in the preview to turn the 360° picture. Put a 3D model above it to use it as the model\'s surroundings.'),
-      more('cover', slider('Covers across', 30, 360, 1, hf, (v) => updateLayer(l.id, { hfov: v }), '°'),
-        slider('Covers up/down', 10, 180, 1, vf, (v) => updateLayer(l.id, { vfov: v }), '°'),
-        h('div', { class: 'transport' }, h('button', { onclick: () => updateLayer(l.id, { hfov: null, vfov: null }, true) }, 'Detect from picture shape')),
+      more('cover', slider('Covers across', 30, 360, 1, hf, (v) => updateLayer(layer.id, { hfov: v }), '°'),
+        slider('Covers up/down', 10, 180, 1, vf, (v) => updateLayer(layer.id, { vfov: v }), '°'),
+        h('div', { class: 'transport' }, h('button', { onclick: () => updateLayer(layer.id, { hfov: null, vfov: null }, true) }, 'Detect from picture shape')),
         h('p', { class: 'hint' }, 'How much of the view the picture covers. A full 360° picture is 360° × 180°. A phone panorama usually covers about 360° × 60°. Any part it doesn\'t cover is shown as black.')));
   }
-  if (kind === 'model') renderModelProps(box, l, st);
-  if (['flat', 'pano', 'web'].includes(kind) && l.type !== 'colour' && !st.direct) renderAdjust(box, l, kind);   // a page shown direct is drawn by the browser, so colour changes don't reach it
+  if (kind === 'model') renderModelProps(box, layer, st);
+  if (['flat', 'pano', 'web'].includes(kind) && layer.type !== 'colour' && !st.direct) renderAdjust(box, layer, kind);   // a page shown direct is drawn by the browser, so colour changes don't reach it
   if (kind === 'volume') box.append(h('p', { class: 'hint' }, 'While a volume page is visible it fills the back wall, ceiling and floor. Click on the displays to play it.'));
 }

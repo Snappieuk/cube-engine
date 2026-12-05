@@ -70,23 +70,23 @@ export function resampleBows(edge) {
   return BOW_POSITIONS.map((t) => [edgeOffset(edge, t, 0), edgeOffset(edge, t, 1)]);
 }
 // The points you can drag when mapping a screen: its four corners, then five along each edge.
-export function mapHandles(m) {
-  const pins = (m && m.pins) || DEFAULT_PINS, bows = (m && m.bows) || null, out = [...pins];
+export function mapHandles(mapping) {
+  const pins = (mapping && mapping.pins) || DEFAULT_PINS, bows = (mapping && mapping.bows) || null, out = [...pins];
   for (const edge of EDGE_AT) for (let point = 0; point < BOW_POINTS; point++) out.push(patchPoint(pins, bows, ...edge(bowAt(point))));
   return out;
 }
 // Moves one of those points to p. A corner moves its pin. A point on an edge changes how far the edge bows there.
-export function moveMapHandle(m, index, p) {
-  if (!m.pins) m.pins = DEFAULT_PINS.map((x) => x.slice());
-  if (index < 4) { m.pins[index] = p; return; }
+export function moveMapHandle(mapping, index, p) {
+  if (!mapping.pins) mapping.pins = DEFAULT_PINS.map((x) => x.slice());
+  if (index < 4) { mapping.pins[index] = p; return; }
   const edge = Math.floor((index - 4) / BOW_POINTS), point = (index - 4) % BOW_POINTS;
-  const straight = patchPoint(m.pins, null, ...EDGE_AT[edge](bowAt(point)));
-  if (!m.bows) m.bows = noBows();
-  m.bows[edge][point] = [p[0] - straight[0], p[1] - straight[1]];
+  const straight = patchPoint(mapping.pins, null, ...EDGE_AT[edge](bowAt(point)));
+  if (!mapping.bows) mapping.bows = noBows();
+  mapping.bows[edge][point] = [p[0] - straight[0], p[1] - straight[1]];
 }
 // The outline of the patch as a list of points, following any bowed edges.
-export function patchOutline(m, stepsPerEdge = 48) {
-  const pins = (m && m.pins) || DEFAULT_PINS, bows = (m && m.bows) || null, out = [];
+export function patchOutline(mapping, stepsPerEdge = 48) {
+  const pins = (mapping && mapping.pins) || DEFAULT_PINS, bows = (mapping && mapping.bows) || null, out = [];
   const round = [(t) => [t, 0], (t) => [1, t], (t) => [1 - t, 1], (t) => [0, 1 - t]];   // once round the patch
   for (const edge of round) for (let i = 0; i < stepsPerEdge; i++) out.push(patchPoint(pins, bows, ...edge(i / stepsPerEdge)));
   return out;
@@ -95,16 +95,16 @@ export function patchOutline(m, stepsPerEdge = 48) {
 export const bowsAreFlat = (bows) => !bows || bows.every((edge) => edge.every((b) => Math.abs(b[0]) < 1e-4 && Math.abs(b[1]) < 1e-4));
 
 // the corner pins of a screen in its display area (x right, y DOWN as saved), as lower-left, lower-right, upper-right, upper-left with y up
-export function pinsOf(settings, n) {
-  const m = settings.map && settings.map[n];
-  if (!m || !(m.pins || !bowsAreFlat(m.bows))) return null;
-  return (m.pins || DEFAULT_PINS).map((p) => [p[0], 1 - p[1]]);
+export function pinsOf(settings, screenName) {
+  const mapping = settings.map && settings.map[screenName];
+  if (!mapping || !(mapping.pins || !bowsAreFlat(mapping.bows))) return null;
+  return (mapping.pins || DEFAULT_PINS).map((p) => [p[0], 1 - p[1]]);
 }
 // how far each edge of a screen's mapping bows, with y up like pinsOf, or null when every edge is straight
-export function bowsOf(settings, n) {
-  const m = settings.map && settings.map[n];
-  if (!m || bowsAreFlat(m.bows)) return null;
-  return m.bows.map((edge) => edge.map((b) => [b[0], -b[1]]));
+export function bowsOf(settings, screenName) {
+  const mapping = settings.map && settings.map[screenName];
+  if (!mapping || bowsAreFlat(mapping.bows)) return null;
+  return mapping.bows.map((edge) => edge.map((b) => [b[0], -b[1]]));
 }
 // a point in a screen's display area (x right, y up, 0..1) -> the screen's own (s, t), following its pins and turn
 export function screenCoordsAt(settings, n, x, y, noMap) {

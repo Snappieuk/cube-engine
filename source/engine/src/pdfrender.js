@@ -15,15 +15,15 @@ export async function renderPdf(data, width, onPage) {
     let scale = Math.min(width / v0.width, 16000 / v0.height);
     scale = Math.min(scale, Math.sqrt(1.2e8 / (v0.width * v0.height)));
     const vp = page.getViewport({ scale });
-    const c = document.createElement('canvas');
-    c.width = Math.round(vp.width); c.height = Math.round(vp.height);
-    const g = c.getContext('2d');
-    g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
-    await page.render({ canvasContext: g, viewport: vp, background: 'rgba(0,0,0,0)' }).promise;
-    const blob = await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.92));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(vp.width); canvas.height = Math.round(vp.height);
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#000'; context.fillRect(0, 0, canvas.width, canvas.height);
+    await page.render({ canvasContext: context, viewport: vp, background: 'rgba(0,0,0,0)' }).promise;
+    const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.92));
     await onPage(blob, i - 1, doc.numPages);
     page.cleanup();
-    c.width = c.height = 0;
+    canvas.width = canvas.height = 0;
   }
   await doc.destroy();
   return { aspect, pages: doc.numPages };

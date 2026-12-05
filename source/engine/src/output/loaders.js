@@ -32,12 +32,12 @@ export async function loadModel(rel) {
     const loader = new OBJLoader();
     const mtlRel = rel.replace(/\.obj$/i, '.mtl');
     try {
-      const r = await fetch(contentUrl(mtlRel), { method: 'HEAD' });
-      if (r.ok) {
+      const response = await fetch(contentUrl(mtlRel), { method: 'HEAD' });
+      if (response.ok) {
         const ml = new MTLLoader(); ml.setResourcePath(contentUrl(rel.replace(/[^/]*$/, '')));
         const mats = await ml.loadAsync(contentUrl(mtlRel)); mats.preload(); loader.setMaterials(mats);
       }
-    } catch (e) { /* no materials */ }
+    } catch (error) { /* no materials */ }
     obj = await loader.loadAsync(url);
   } else if (ext === '.fbx') {
     obj = await new FBXLoader().loadAsync(url); animations = obj.animations || [];

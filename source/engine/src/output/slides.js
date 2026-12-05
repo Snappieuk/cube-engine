@@ -7,20 +7,20 @@ import { setDirty } from './layerbasics.js';
 import { toast } from './layerruntime.js';
 import { postStatus } from './commands.js';
 
-export async function preloadSlide(r, i) {
-  if (!r.slides || i < 0 || i >= r.slides.files.length || r.slides.texs[i]) return;
-  r.slides.texs[i] = 'loading';
-  try { r.slides.texs[i] = await loadImage(r.slides.files[i]); } catch (e) { r.slides.texs[i] = null; }
+export async function preloadSlide(parts, i) {
+  if (!parts.slides || i < 0 || i >= parts.slides.files.length || parts.slides.texs[i]) return;
+  parts.slides.texs[i] = 'loading';
+  try { parts.slides.texs[i] = await loadImage(parts.slides.files[i]); } catch (error) { parts.slides.texs[i] = null; }
 }
-export async function gotoSlide(r, i) {
-  if (!r.slides) return;
-  const s = r.slides;
+export async function gotoSlide(parts, i) {
+  if (!parts.slides) return;
+  const s = parts.slides;
   i = clamp(i, 0, s.files.length - 1);
   if (i === s.index) return;
-  if (!(s.texs[i] instanceof THREE.Texture)) { try { s.texs[i] = await loadImage(s.files[i]); } catch (e) { toast('Could not load that slide'); return; } }
+  if (!(s.texs[i] instanceof THREE.Texture)) { try { s.texs[i] = await loadImage(s.files[i]); } catch (error) { toast('Could not load that slide'); return; } }
   s.index = i;
-  r.aspect = s.texs[i].image.width / s.texs[i].image.height;
-  preloadSlide(r, i + 1); preloadSlide(r, i - 1);
+  parts.aspect = s.texs[i].image.width / s.texs[i].image.height;
+  preloadSlide(parts, i + 1); preloadSlide(parts, i - 1);
   setDirty(true);
   if (MASTER) postStatus();
 }

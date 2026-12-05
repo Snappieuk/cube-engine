@@ -11,4 +11,4 @@ try {
     if (value !== null && localStorage.getItem(to) === null) localStorage.setItem(to, value);
     localStorage.removeItem(from);
   }
-} catch (e) { /* storage is off */ }
+} catch (error) { /* storage is off */ }

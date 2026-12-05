@@ -14,13 +14,13 @@ export function saveConfig() {
       settings.canvas = { layers, cues };
       await fetch('/api/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(settings) });
       $('saved').textContent = 'Saved';
-    } catch (e) { $('saved').textContent = 'Could not save (is the engine server running?)'; }
+    } catch (error) { $('saved').textContent = 'Could not save (is the engine server running?)'; }
   }, 500);
 }
 export async function saveNow() {
   clearTimeout(saveTimer);
   settings.canvas = { layers, cues };
-  try { await fetch('/api/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(settings) }); $('saved').textContent = 'Saved'; } catch (e) { /* ignore */ }
+  try { await fetch('/api/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(settings) }); $('saved').textContent = 'Saved'; } catch (error) { /* ignore */ }
 }
 // the desktop app re-creates its canvas window when the layout, displays or performance change
 let reopenT = null;

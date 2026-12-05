@@ -10,7 +10,7 @@ import { curStep, shown, stepsOn } from './cues.js';
 import { importStatus } from './importing.js';
 
 function moveLayer(id, dir) {
-  const i = layers.findIndex((l) => l.id === id);
+  const i = layers.findIndex((layer) => layer.id === id);
   const j = i + dir;
   if (i < 0 || j < 0 || j >= layers.length) return;
   [layers[i], layers[j]] = [layers[j], layers[i]];
@@ -18,60 +18,60 @@ function moveLayer(id, dir) {
 }
 // one action on a layer, from the right-click menu here or on the canvas window
 // back to how the layer was when it was added: same content, default place, look and settings. Ctrl+Z undoes it.
-export function resetLayer(l) {
-  const it = library.find((x) => x.id === l.src) || {
-    kind: l.type === 'auto' ? 'auto' : l.type, name: l.name, src: l.src, media: l.media, url: l.url, yt: l.yt,
-    value: l.text ? l.text.value : l.value, source: l.source, device: l.device, deviceLabel: l.deviceLabel, files: l.files,
+export function resetLayer(layer) {
+  const it = library.find((x) => x.id === layer.src) || {
+    kind: layer.type === 'auto' ? 'auto' : layer.type, name: layer.name, src: layer.src, media: layer.media, url: layer.url, yt: layer.yt,
+    value: layer.text ? layer.text.value : layer.value, source: layer.source, device: layer.device, deviceLabel: layer.deviceLabel, files: layer.files,
   };
-  const fresh = layerFromItem({ ...it, graph: l.type === 'visual' && l.visual ? l.visual.graph : undefined }, settings);
-  if (l.type === 'text' && l.text) fresh.text = { ...fresh.text, value: l.text.value };
-  const i = layers.indexOf(l);
-  layers[i] = { ...fresh, id: l.id, name: l.name, step: l.step, visible: l.visible };
+  const fresh = layerFromItem({ ...it, graph: layer.type === 'visual' && layer.visual ? layer.visual.graph : undefined }, settings);
+  if (layer.type === 'text' && layer.text) fresh.text = { ...fresh.text, value: layer.text.value };
+  const i = layers.indexOf(layer);
+  layers[i] = { ...fresh, id: layer.id, name: layer.name, step: layer.step, visible: layer.visible };
   pushLayers(); renderLayers(); renderProps();
-  importStatus(`Reset "${l.name}". Ctrl+Z puts it back.`);
+  importStatus(`Reset "${layer.name}". Ctrl+Z puts it back.`);
 }
 export function layerAction(id, a) {
-  const l = layers.find((x) => x.id === id); if (!l) return;
+  const layer = layers.find((x) => x.id === id); if (!layer) return;
   if (a === 'delete') { removeLayer(id); return; }
-  if (a === 'hide') { updateLayer(id, { visible: l.visible === false }, true); renderLayers(); return; }
-  if (a === 'front' || a === 'back') { setLayers(layers.filter((x) => x !== l)); if (a === 'front') layers.push(l); else layers.unshift(l); }
-  if (a === 'dup') { const c = JSON.parse(JSON.stringify(l)); c.id = newId(); c.name = l.name + ' copy'; layers.splice(layers.indexOf(l) + 1, 0, c); setSelectedId(c.id); }
+  if (a === 'hide') { updateLayer(id, { visible: layer.visible === false }, true); renderLayers(); return; }
+  if (a === 'front' || a === 'back') { setLayers(layers.filter((x) => x !== layer)); if (a === 'front') layers.push(layer); else layers.unshift(layer); }
+  if (a === 'dup') { const c = JSON.parse(JSON.stringify(layer)); c.id = newId(); c.name = layer.name + ' copy'; layers.splice(layers.indexOf(layer) + 1, 0, c); setSelectedId(c.id); }
   if (a === 'reload') { cmd(id, 'reload'); return; }
-  if (a === 'reset') { resetLayer(l); return; }
+  if (a === 'reset') { resetLayer(layer); return; }
   if (a === 'select') { if (selectedId !== id) { setSelectedId(id); renderLayers(); renderProps(); } return; }
   pushLayers(); renderLayers(); renderProps();
 }
-export function layerMenuItems(l) {
-  const items = [['front', 'Bring to front'], ['back', 'Send to back'], ['hide', l.visible === false ? 'Show' : 'Hide'], ['dup', 'Duplicate']];
-  if (l.type === 'web') items.push(['reload', 'Reload page']);
+export function layerMenuItems(layer) {
+  const items = [['front', 'Bring to front'], ['back', 'Send to back'], ['hide', layer.visible === false ? 'Show' : 'Hide'], ['dup', 'Duplicate']];
+  if (layer.type === 'web') items.push(['reload', 'Reload page']);
   items.push(['reset', 'Reset this layer']);
   items.push(null, ['delete', 'Delete', 'Del']);
   return items;
 }
 // the item under a point on the flat preview: a box on top, else the 360 picture or 3D model behind
 export function layerAtUV(u, v) {
-  const boxy = (l) => l && (kindOf(l) === 'flat' || kindOf(l) === 'web') && l.rect;
-  const hit = [...shown()].reverse().find((l) => l.visible !== false && boxy(l) && u >= l.rect[0] && u <= l.rect[0] + l.rect[2] && v >= l.rect[1] && v <= l.rect[1] + l.rect[3]);
-  return hit || [...shown()].reverse().find((l) => l.visible !== false && (kindOf(l) === 'model' || kindOf(l) === 'pano')) || null;
+  const boxy = (layer) => layer && (kindOf(layer) === 'flat' || kindOf(layer) === 'web') && layer.rect;
+  const hit = [...shown()].reverse().find((layer) => layer.visible !== false && boxy(layer) && u >= layer.rect[0] && u <= layer.rect[0] + layer.rect[2] && v >= layer.rect[1] && v <= layer.rect[1] + layer.rect[3]);
+  return hit || [...shown()].reverse().find((layer) => layer.visible !== false && (kindOf(layer) === 'model' || kindOf(layer) === 'pano')) || null;
 }
-export function removeLayer(id) { setLayers(layers.filter((l) => l.id !== id)); if (selectedId === id) setSelectedId(layers.length ? layers[layers.length - 1].id : null); pushLayers(); }
+export function removeLayer(id) { setLayers(layers.filter((layer) => layer.id !== id)); if (selectedId === id) setSelectedId(layers.length ? layers[layers.length - 1].id : null); pushLayers(); }
 export function renderLayers() {
   const box = $('layers');
   box.innerHTML = '';
   if (!layers.length) { box.append(h('div', { class: 'empty' }, 'The canvas is empty. Press a name in the library to show it, or "+ Add" to stack layers.')); return; }
-  [...layers].reverse().forEach((l) => {
-    const st = layerStatus(l.id);
+  [...layers].reverse().forEach((layer) => {
+    const st = layerStatus(layer.id);
     const state = st.error ? h('span', { class: 'lerr', title: String(st.error).split('\nDetails:\n')[0] }, 'error') : st.loaded === false ? h('span', { class: 'lload' }, 'loading') : null;
-    const [ft, fc] = famOf(kindOf(l), l.media, l.type === 'web' && l.as === 'pano' ? 'web360' : l.type);
-    const outOfStep = stepsOn() && !inStep(l, curStep());
-    box.append(h('div', { class: 'layer ' + fc + (l.id === selectedId ? ' on' : '') + (l.visible === false || outOfStep ? ' off' : ''), title: outOfStep ? 'Not in this step' : '', onclick: (e) => { if (e.target.closest('button,input')) return; setSelectedId(l.id); renderLayers(); renderProps(); },
-      oncontextmenu: (e) => { e.preventDefault(); openCtx(e.clientX, e.clientY, l); }, tabindex: 0 },
-      h('input', { type: 'checkbox', class: 'vis', checked: l.visible !== false, title: 'Show or hide', onchange: (e) => updateLayer(l.id, { visible: e.target.checked }, true) }),
-      h('span', { class: 'lname' }, l.name), state,
-      stepsOn() && Array.isArray(l.steps) && l.steps.length ? h('span', { class: 'lsteps', title: 'Shows in steps ' + l.steps.join(', ') }, l.steps.join(',')) : null,
+    const [ft, fc] = famOf(kindOf(layer), layer.media, layer.type === 'web' && layer.as === 'pano' ? 'web360' : layer.type);
+    const outOfStep = stepsOn() && !inStep(layer, curStep());
+    box.append(h('div', { class: 'layer ' + fc + (layer.id === selectedId ? ' on' : '') + (layer.visible === false || outOfStep ? ' off' : ''), title: outOfStep ? 'Not in this step' : '', onclick: (event) => { if (event.target.closest('button,input')) return; setSelectedId(layer.id); renderLayers(); renderProps(); },
+      oncontextmenu: (event) => { event.preventDefault(); openCtx(event.clientX, event.clientY, layer); }, tabindex: 0 },
+      h('input', { type: 'checkbox', class: 'vis', checked: layer.visible !== false, title: 'Show or hide', onchange: (event) => updateLayer(layer.id, { visible: event.target.checked }, true) }),
+      h('span', { class: 'lname' }, layer.name), state,
+      stepsOn() && Array.isArray(layer.steps) && layer.steps.length ? h('span', { class: 'lsteps', title: 'Shows in steps ' + layer.steps.join(', ') }, layer.steps.join(',')) : null,
       h('span', { class: 'tag' }, ft),
-      h('button', { class: 'icon', title: 'Bring forward', onclick: () => moveLayer(l.id, 1) }, '▲'),
-      h('button', { class: 'icon', title: 'Send back', onclick: () => moveLayer(l.id, -1) }, '▼'),
-      h('button', { class: 'icon', title: 'Remove', onclick: () => removeLayer(l.id) }, '✕')));
+      h('button', { class: 'icon', title: 'Bring forward', onclick: () => moveLayer(layer.id, 1) }, '▲'),
+      h('button', { class: 'icon', title: 'Send back', onclick: () => moveLayer(layer.id, -1) }, '▼'),
+      h('button', { class: 'icon', title: 'Remove', onclick: () => removeLayer(layer.id) }, '✕')));
   });
 }

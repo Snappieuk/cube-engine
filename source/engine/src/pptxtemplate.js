@@ -12,11 +12,11 @@ let FS = 1;
 const fs = (n) => Math.max(5, Math.round(n * FS * 10) / 10);
 // PowerPoint slides can be 1 to 56 inches each way
 function slideSize(aspect, want) {
-  let w = want, h = w / aspect;
-  if (h > 56) { h = 56; w = h * aspect; }
-  if (h < 1) { h = 1; w = Math.min(56, h * aspect); }
-  if (w > 56) { w = 56; h = Math.max(1, w / aspect); }
-  return [+w.toFixed(4), +h.toFixed(4)];
+  let width = want, height = width / aspect;
+  if (height > 56) { height = 56; width = height * aspect; }
+  if (height < 1) { height = 1; width = Math.min(56, height * aspect); }
+  if (width > 56) { width = 56; height = Math.max(1, width / aspect); }
+  return [+width.toFixed(4), +height.toFixed(4)];
 }
 
 export async function makeTemplate(room, row) {

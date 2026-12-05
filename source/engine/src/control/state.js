@@ -18,17 +18,17 @@ export let filter = '';
 export let sessionName = '';
 export const GROUPS = [['3d', '3D models'], ['360', '360° videos and images'], ['youtube', 'YouTube'], ['flat', 'Flat videos and images'], ['slides', 'Slides'],
   ['web', 'Web pages'], ['volume', 'Volume pages'], ['visuals', 'Visuals'], ['', 'Other']];
-export const selectedLayer = () => layers.find((l) => l.id === selectedId) || null;
+export const selectedLayer = () => layers.find((layer) => layer.id === selectedId) || null;
 export let previewStatus = {};   // what the preview has loaded, used while the canvas window is closed
 export const layerStatus = (id) => (outputOpen() && status && status.layers && status.layers[id]) || previewStatus[id] || {};
 export const outputOpen = () => status && lastSeen > 0 && Date.now() - lastSeen < 8000;   // a busy canvas may report late
-export const kindOf = (l) => (l.type === 'auto' ? layerStatus(l.id).kind || 'auto'
-  : l.type === 'youtube' ? (l.as === 'flat' ? 'flat' : 'pano')
-  : l.type === 'camera' || l.type === 'screen' ? (l.as === 'pano' ? 'pano' : 'flat')
-  : l.type === 'text' ? (l.place === 'room' ? 'pano' : 'flat')
-  : l.type === 'colour' ? 'flat'
-  : l.type === 'visual' ? ((l.visual || {}).fill === 'box' ? 'flat' : 'pano')
-  : l.type === 'web' && l.as === 'pano' && (layerStatus(l.id).loaded ? layerStatus(l.id).kind === 'pano' : l.view === '360') ? 'pano' : l.type);
+export const kindOf = (layer) => (layer.type === 'auto' ? layerStatus(layer.id).kind || 'auto'
+  : layer.type === 'youtube' ? (layer.as === 'flat' ? 'flat' : 'pano')
+  : layer.type === 'camera' || layer.type === 'screen' ? (layer.as === 'pano' ? 'pano' : 'flat')
+  : layer.type === 'text' ? (layer.place === 'room' ? 'pano' : 'flat')
+  : layer.type === 'colour' ? 'flat'
+  : layer.type === 'visual' ? ((layer.visual || {}).fill === 'box' ? 'flat' : 'pano')
+  : layer.type === 'web' && layer.as === 'pano' && (layerStatus(layer.id).loaded ? layerStatus(layer.id).kind === 'pano' : layer.view === '360') ? 'pano' : layer.type);
 
 // other parts change these through here
 export function setSettings(value) { settings = value; return value; }

@@ -13,8 +13,8 @@ const LARGE_CANVAS_PIXELS = 10e6;      // a canvas window with more pixels than 
 const LARGE_CANVAS_CAPTURE_FPS = 8;    // and then this often
 export const live = { on: false, caps: new Map(), copies: new Map(), raf: 0 };   // caps: group -> { src, stream, video, bounds }, copies: group -> canvas
 const copyChannel = new BroadcastChannel('engine3-canvas-copy');
-copyChannel.onmessage = (e) => {
-  const m = e.data;
+copyChannel.onmessage = (event) => {
+  const m = event.data;
   let copy = live.copies.get(m.group);
   if (!copy) { copy = document.createElement('canvas'); live.copies.set(m.group, copy); }
   if (copy.width !== m.width || copy.height !== m.height) { copy.width = m.width; copy.height = m.height; }
@@ -35,7 +35,7 @@ function dropCap(g) {
   c.video.srcObject = null; live.caps.delete(g);
 }
 async function liveConnect() {
-  let st = null; try { st = await window.engineShell.canvasState(); } catch (e) { /* not ready */ }
+  let st = null; try { st = await window.engineShell.canvasState(); } catch (error) { /* not ready */ }
   if (!st || !st.open) {
     for (const g of [...live.caps.keys()]) dropCap(g);
     liveNote(['The canvas window is closed.', h('br'), h('button', { onclick: () => $('openout').click() }, 'Open canvas')]);
@@ -46,7 +46,7 @@ async function liveConnect() {
     liveNote(null);
     return;
   }
-  let list = []; try { list = await window.engineShell.canvasSources(); } catch (e) { /* not ready */ }
+  let list = []; try { list = await window.engineShell.canvasSources(); } catch (error) { /* not ready */ }
   if (!list || !list.length) { liveNote(['The canvas window could not be shown here.']); return; }
   for (const g of [...live.caps.keys()]) if (!list.some((x) => x.group === g)) dropCap(g);
   let failed = false;
@@ -62,7 +62,7 @@ async function liveConnect() {
       c.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: x.id, maxWidth: 2560, maxHeight: 1440, maxFrameRate: frameRate } } });
       c.video.srcObject = c.stream; c.video.play().catch(() => {});
       live.caps.set(x.group, c);
-    } catch (e) { failed = true; }
+    } catch (error) { failed = true; }
   }
   liveNote(failed && !live.caps.size ? ['The canvas window could not be shown here.'] : null);
 }
@@ -87,8 +87,8 @@ function liveDraw() {
     const v = canvasPicture(g);
     if (!v) continue;
     const s = (v.videoWidth || v.width) / L.win[0];   // the picture is smaller or larger than the window itself
-    for (const [n, P] of Object.entries(L.map)) {
-      const r = geo[n] && geo[n].canvas; if (!r) continue;
+    for (const [screenName, P] of Object.entries(L.map)) {
+      const r = geo[screenName] && geo[screenName].canvas; if (!r) continue;
       const D0 = [r[0] * CW, r[1] * CH], D1 = [(r[0] + r[2]) * CW, r[1] * CH], D2 = [r[0] * CW, (r[1] + r[3]) * CH];
       const S0 = [P[0][0] * s, P[0][1] * s], S1 = [P[1][0] * s, P[1][1] * s], S2 = [P[2][0] * s, P[2][1] * s];
       // the affine map that takes the surface's corners in the capture onto its place in the room
@@ -107,10 +107,10 @@ function liveDraw() {
   }
   // the surfaces' outlines and names, faintly, so the room's shape reads even where a surface is dark
   x.strokeStyle = 'rgba(255,255,255,.16)'; x.lineWidth = dpr; x.fillStyle = 'rgba(255,255,255,.45)'; x.font = `600 ${10 * dpr}px system-ui`;
-  for (const n of rigNames(settings)) {
-    const r = geo[n] && geo[n].canvas; if (!r) continue;
+  for (const screenName of rigNames(settings)) {
+    const r = geo[screenName] && geo[screenName].canvas; if (!r) continue;
     x.strokeRect(r[0] * CW + 0.5, r[1] * CH + 0.5, r[2] * CW - 1, r[3] * CH - 1);
-    x.fillText(screenLabel(settings, n).toUpperCase(), r[0] * CW + 6 * dpr, r[1] * CH + 14 * dpr);
+    x.fillText(screenLabel(settings, screenName).toUpperCase(), r[0] * CW + 6 * dpr, r[1] * CH + 14 * dpr);
   }
   live.raf = requestAnimationFrame(liveDraw);
 }
@@ -123,24 +123,24 @@ export function liveView(on) {
 // checks every two seconds whether a capture is needed, and starts or stops it
 setInterval(liveConnect, 2000);
 // a point on the Live view is a point in the unfolded room (canvas units), which the canvas windows place themselves
-function liveSend(type, e, extra = {}) {
-  const r = $('livecv').getBoundingClientRect(); if (!r.width) return;
-  const cu = (e.clientX - r.left) / r.width, cv = (e.clientY - r.top) / r.height;
-  const k = canvasDims(settings).W / r.width;   // canvas units per pixel here, for mouse movement
-  channel.postMessage({ t: 'vpointer', to: 'canvas', type, cu, cv, button: e.button || 0, buttons: e.buttons || 0, mx: (e.movementX || 0) * k, my: (e.movementY || 0) * k, ...extra });
+function liveSend(type, event, extra = {}) {
+  const bounds = $('livecv').getBoundingClientRect(); if (!bounds.width) return;
+  const cu = (event.clientX - bounds.left) / bounds.width, cv = (event.clientY - bounds.top) / bounds.height;
+  const k = canvasDims(settings).W / bounds.width;   // canvas units per pixel here, for mouse movement
+  channel.postMessage({ t: 'vpointer', to: 'canvas', type, cu, cv, button: event.button || 0, buttons: event.buttons || 0, mx: (event.movementX || 0) * k, my: (event.movementY || 0) * k, ...extra });
 }
 {
   const el = $('pvlive'), cv = $('livecv');
-  cv.addEventListener('pointerdown', (e) => { e.preventDefault(); el.focus(); cv.setPointerCapture(e.pointerId); liveSend('down', e); });
-  cv.addEventListener('pointermove', (e) => liveSend('move', e));
-  cv.addEventListener('pointerup', (e) => liveSend('up', e, { buttons: 0 }));
-  cv.addEventListener('wheel', (e) => { e.preventDefault(); liveSend('wheel', e, { deltaY: e.deltaY }); }, { passive: false });
-  cv.addEventListener('contextmenu', (e) => e.preventDefault());
-  const key = (e, type) => {
-    if (e.ctrlKey && ['s', 'z', 'y'].includes(e.key.toLowerCase())) return;   // the control panel's own shortcuts still work
-    e.preventDefault(); e.stopPropagation();
-    channel.postMessage({ t: 'rkey', to: 'canvas', type, key: e.key, code: e.code });
+  cv.addEventListener('pointerdown', (event) => { event.preventDefault(); el.focus(); cv.setPointerCapture(event.pointerId); liveSend('down', event); });
+  cv.addEventListener('pointermove', (event) => liveSend('move', event));
+  cv.addEventListener('pointerup', (event) => liveSend('up', event, { buttons: 0 }));
+  cv.addEventListener('wheel', (event) => { event.preventDefault(); liveSend('wheel', event, { deltaY: event.deltaY }); }, { passive: false });
+  cv.addEventListener('contextmenu', (event) => event.preventDefault());
+  const key = (event, type) => {
+    if (event.ctrlKey && ['s', 'z', 'y'].includes(event.key.toLowerCase())) return;   // the control panel's own shortcuts still work
+    event.preventDefault(); event.stopPropagation();
+    channel.postMessage({ t: 'rkey', to: 'canvas', type, key: event.key, code: event.code });
   };
-  el.addEventListener('keydown', (e) => key(e, 'down'));
-  el.addEventListener('keyup', (e) => key(e, 'up'));
+  el.addEventListener('keydown', (event) => key(event, 'down'));
+  el.addEventListener('keyup', (event) => key(event, 'up'));
 }

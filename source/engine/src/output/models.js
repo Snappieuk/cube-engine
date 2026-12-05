@@ -7,46 +7,46 @@ import { roomGroup, setSkyTurn, world } from './scene.js';
 import { layerList, nav, layerParts, setDirty } from './layerbasics.js';
 import { commands } from './commands.js';
 
-export function modelOpts(d) { return { ...MODEL_DEFAULTS, ...(d.model || {}) }; }
-export function resetWalk(d, r) {
-  const m = modelOpts(d);
+export function modelOpts(layer) { return { ...MODEL_DEFAULTS, ...(layer.model || {}) }; }
+export function resetWalk(layer, parts) {
+  const m = modelOpts(layer);
   const s = m.scale;
-  const c = r.center0.clone().multiplyScalar(s), min = r.box.min.clone().multiplyScalar(s), max = r.box.max.clone().multiplyScalar(s);
+  const c = parts.center0.clone().multiplyScalar(s), min = parts.box.min.clone().multiplyScalar(s), max = parts.box.max.clone().multiplyScalar(s);
   const eyeModel = new THREE.Vector3(c.x, min.y + EYE.y, max.z + 2.0);
   nav.pos.set(eyeModel.x - EYE.x, min.y, eyeModel.z - EYE.z);
   nav.yaw = 0;
-  nav.owner = d.id;
+  nav.owner = layer.id;
   setDirty(true);
 }
-export function applyModel(d, r) {
-  const m = modelOpts(d);
-  if (!r.pivot) return;
-  if (m.mode === 'walk') {
-    if (r.pivot.parent !== world) world.add(r.pivot);
-    r.pivot.position.set(0, 0, 0); r.pivot.rotation.set(0, 0, 0);
-    r.inner.position.set(0, 0, 0); r.inner.rotation.set(0, 0, 0);
-    r.inner.scale.setScalar(m.scale);
+export function applyModel(layer, parts) {
+  const message = modelOpts(layer);
+  if (!parts.pivot) return;
+  if (message.mode === 'walk') {
+    if (parts.pivot.parent !== world) world.add(parts.pivot);
+    parts.pivot.position.set(0, 0, 0); parts.pivot.rotation.set(0, 0, 0);
+    parts.inner.position.set(0, 0, 0); parts.inner.rotation.set(0, 0, 0);
+    parts.inner.scale.setScalar(message.scale);
   } else {
-    if (r.pivot.parent !== roomGroup) roomGroup.add(r.pivot);
-    const maxDim = Math.max(r.size0.x, r.size0.y, r.size0.z) || 1;
-    const k = m.size / maxDim;
-    r.inner.scale.setScalar(k);
-    r.inner.position.copy(r.center0).multiplyScalar(-k);
-    const dist = clamp(m.distance + r.spin.zoom, 0.6, 60);
-    r.pivot.position.set(EYE.x, m.height, EYE.z - dist);
-    r.pivot.rotation.set(r.spin.pitch, r.spin.yaw + r.spin.auto, 0, 'YXZ');
+    if (parts.pivot.parent !== roomGroup) roomGroup.add(parts.pivot);
+    const maxDim = Math.max(parts.size0.x, parts.size0.y, parts.size0.z) || 1;
+    const k = message.size / maxDim;
+    parts.inner.scale.setScalar(k);
+    parts.inner.position.copy(parts.center0).multiplyScalar(-k);
+    const dist = clamp(message.distance + parts.spin.zoom, 0.6, 60);
+    parts.pivot.position.set(EYE.x, message.height, EYE.z - dist);
+    parts.pivot.rotation.set(parts.spin.pitch, parts.spin.yaw + parts.spin.auto, 0, 'YXZ');
   }
-  r.pivot.visible = d.visible !== false;
+  parts.pivot.visible = layer.visible !== false;
 }
 // master only: move things on (auto-rotate, animations, walking)
 export function stepMaster(dt) {
   let moving = false;
-  for (const d of layerList) {
-    const r = layerParts.get(d.id);
-    if (!r || r.kind !== 'model' || !r.loaded || d.visible === false) continue;
-    const m = modelOpts(d);
-    if (m.mode !== 'walk' && m.autoRotate) { r.spin.auto += dt * 0.35; moving = true; }
-    if (r.mixer) { r.mixer.update(dt); moving = true; }
+  for (const layer of layerList) {
+    const parts = layerParts.get(layer.id);
+    if (!parts || parts.kind !== 'model' || !parts.loaded || layer.visible === false) continue;
+    const message = modelOpts(layer);
+    if (message.mode !== 'walk' && message.autoRotate) { parts.spin.auto += dt * 0.35; moving = true; }
+    if (parts.mixer) { parts.mixer.update(dt); moving = true; }
   }
   if (performance.now() - nav.vt > 450) nav.v = { fwd: 0, strafe: 0, turn: 0, rise: 0 };
   const owner = walkOwner();
@@ -65,13 +65,13 @@ export function stepMaster(dt) {
     const gp = readGamepad();
     const t = topModel();
     if (t && (gp.spinX || gp.spinY || gp.fwd)) {
-      const r = layerParts.get(t.id);
-      if (r) { r.spin.yaw -= gp.spinX * dt * 1.5; r.spin.pitch = clamp(r.spin.pitch + gp.spinY * dt, -1.3, 1.3); r.spin.zoom -= gp.fwd * dt * 2; moving = true; }
+      const parts = layerParts.get(t.id);
+      if (parts) { parts.spin.yaw -= gp.spinX * dt * 1.5; parts.spin.pitch = clamp(parts.spin.pitch + gp.spinY * dt, -1.3, 1.3); parts.spin.zoom -= gp.fwd * dt * 2; moving = true; }
     }
   }
   return moving;
 }
-function walkOwner() { return layerList.find((d) => d.id === nav.owner && d.type === 'model' && d.visible !== false && modelOpts(d).mode === 'walk') || null; }
+function walkOwner() { return layerList.find((layer) => layer.id === nav.owner && layer.type === 'model' && layer.visible !== false && modelOpts(layer).mode === 'walk') || null; }
 export function applyNav() {
   if (!walkOwner()) { world.matrix.identity(); setSkyTurn(0); }
   else { world.matrix.copy(new THREE.Matrix4().makeRotationY(nav.yaw).setPosition(nav.pos)).invert(); setSkyTurn(-nav.yaw); }

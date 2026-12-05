@@ -28,7 +28,7 @@ export function createCanvasCopier(gl) {
   let packBuffer = null, waiting = null, lastAt = 0;
 
   function freeStages() {
-    for (const s of stages) { gl.deleteFramebuffer(s.frame); gl.deleteRenderbuffer(s.store); }
+    for (const stage of stages) { gl.deleteFramebuffer(stage.frame); gl.deleteRenderbuffer(stage.store); }
     stages = [];
   }
   function stagesOf(width, height) {

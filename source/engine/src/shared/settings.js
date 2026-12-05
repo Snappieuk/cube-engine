@@ -101,7 +101,7 @@ export function mergeConfig(c) {
   if (c.rig && RIGS[c.rig.kind]) {
     const r = c.rig;
     const surfs = [];
-    if (Array.isArray(r.surfs)) for (const x of r.surfs.slice(0, 16)) { const o = cleanSurf(x); if (o && !surfs.some((q) => q.n === o.n)) surfs.push(o); }
+    if (Array.isArray(r.surfs)) for (const x of r.surfs.slice(0, 16)) { const o = cleanSurf(x); if (o && !surfs.some((screen) => screen.n === o.n)) surfs.push(o); }
     out.rig = {
       surfs, master: SURF_NAME.test(r.master) ? r.master : '',
       basic: ['halfcube', 'onewall', 'row', 'curved'].includes(r.basic) ? r.basic : '',   // the Basic layout this came from ('' = changed in Advanced)
@@ -122,16 +122,16 @@ export function mergeConfig(c) {
   for (const [k, v] of Object.entries(c.sub || {})) if (/^[a-z][a-z0-9]{0,15}$/.test(k) && Array.isArray(v) && v.length === 4 && v.every((x) => isFinite(+x))) out.sub[k] = v.map(Number);
   for (const [k, v] of Object.entries(c.map || {})) {
     if (!/^[a-z][a-z0-9]{0,15}$/.test(k) || !v) continue;
-    const m = {};
-    if (Array.isArray(v.pins) && v.pins.length === 4 && v.pins.every(pt)) m.pins = v.pins.map(pt);
+    const mapping = {};
+    if (Array.isArray(v.pins) && v.pins.length === 4 && v.pins.every(pt)) mapping.pins = v.pins.map(pt);
     if (Array.isArray(v.bows) && v.bows.length === 4) {
       // 1.7.0 saved one bow per edge and 1.7.2 saved three: both are redrawn as the same curve with today's points
       const edge = (e) => (pt(e) ? resampleBows([0.75, 1, 0.75].map((scale) => [e[0] * scale, e[1] * scale]))
         : Array.isArray(e) && e.length >= 1 && e.length <= 9 && e.every(pt) ? resampleBows(e.map(pt)) : null);
-      if (v.bows.every(edge)) m.bows = v.bows.map(edge);
+      if (v.bows.every(edge)) mapping.bows = v.bows.map(edge);
     }
-    if (Array.isArray(v.mask) && v.mask.length >= 1 && v.mask.every(pt)) m.mask = v.mask.map(pt).slice(0, 64);   // used once it has 3 points
-    if (m.pins || m.bows || m.mask) out.map[k] = m;
+    if (Array.isArray(v.mask) && v.mask.length >= 1 && v.mask.every(pt)) mapping.mask = v.mask.map(pt).slice(0, 64);   // used once it has 3 points
+    if (mapping.pins || mapping.bows || mapping.mask) out.map[k] = mapping;
   }
   const NAME = /^[a-z][a-z0-9]{0,15}$/;
   for (const [k, v] of Object.entries(c.rot || {})) if (NAME.test(k) && [0, 90, 180, 270].includes(+v)) out.rot[k] = +v;
