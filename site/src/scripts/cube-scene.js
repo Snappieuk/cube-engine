@@ -286,6 +286,37 @@ function shotAt(part, progress, cubeCentre) {
   };
 }
 
+/**
+ * Long jumps, such as Home, a link back to the top or dragging the scrollbar, would race the camera past every
+ * surface. Instead the scene fades to dark, the camera is put down a short way before where it is going, and the
+ * scene fades back in while the camera glides the last bit.
+ */
+function jumpCuts(veil) {
+  const JUMP = 1.5,
+    LANDING = 0.4,
+    OUT = 0.22,
+    IN = 0.45;
+  let cut = null;
+  return function (position, target, step, end) {
+    if (Math.abs(target - position) > JUMP && (!cut || cut.phase === 'in')) cut = { phase: 'out', time: 0, from: cut ? cut.shade : 0 };
+    if (!cut) return { position, glide: true };
+    cut.time += step;
+    if (cut.phase === 'out') {
+      cut.shade = cut.from + (1 - cut.from) * clamp(cut.time / OUT, 0, 1);
+      if (cut.shade >= 1) {
+        position = clamp(target - Math.sign(target - position) * LANDING, 0, end);
+        Object.assign(cut, { phase: 'in', time: 0 });
+      }
+    } else {
+      cut.shade = 1 - clamp(cut.time / IN, 0, 1);
+    }
+    veil.style.opacity = cut.shade.toFixed(3);
+    const glide = cut.phase === 'in';
+    if (cut.shade <= 0 && glide) cut = null;
+    return { position, glide };
+  };
+}
+
 export function setUpCubeScene() {
   const canvas = document.querySelector('[data-scene-art]');
   const track = document.querySelector('[data-scene-track]');
@@ -299,6 +330,10 @@ export function setUpCubeScene() {
   let plan = buildTimeline(faces, view);
   const whileResting = restingEffects();
   const showChapter = chapterReadout();
+  const veil = document.createElement('div');
+  veil.className = 'scene-veil';
+  document.body.append(veil);
+  const cutJumps = jumpCuts(veil);
   let position = 0;
   let lastTime = 0;
   let seconds = 0;
@@ -309,7 +344,9 @@ export function setUpCubeScene() {
     seconds += step;
     // the camera follows the scrollbar with easing, so every move glides to a stop
     const target = clamp(scrollY / innerHeight, 0, plan.length);
-    position = step ? position + (target - position) * (1 - Math.exp(-step * 7)) : target;
+    const jump = cutJumps(position, target, step, plan.length);
+    position = jump.position;
+    if (jump.glide) position = step ? position + (target - position) * (1 - Math.exp(-step * 7)) : target;
     if (Math.abs(target - position) < 0.0005) position = target;
     const { part, progress } = partAt(plan.timeline, position);
     const shot = shotAt(part, progress, CENTRE);

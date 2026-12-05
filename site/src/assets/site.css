@@ -1624,3 +1624,13 @@ td.mono {
   color: var(--text);
   letter-spacing: 0.12em;
 }
+
+/* covers the scene for a moment during a long jump, so the camera never races past every surface */
+.scene-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 4000;
+  background: var(--gap);
+  opacity: 0;
+  pointer-events: none;
+}
