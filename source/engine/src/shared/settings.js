@@ -5,7 +5,7 @@ export const SURFS = ['ceiling', 'wall', 'floor'];
 
 export const LAYOUTS = {
   span: { label: 'One window across the displays' },
-  tiled: { label: 'One output, tiled (the H9 crops it)' },
+  tiled: { label: 'One output, tiled (a video processor crops it)' },
 };
 // fractions of one 16:9 output for the tiled layout
 export const TILED = { ceiling: [0, 0, 0.5, 0.5], floor: [0.5, 0, 0.5, 0.5], wall: [0, 0.5, 1, 0.5] };
@@ -15,7 +15,7 @@ export const DEFAULT_PX = { ceiling: [2560, 1440], wall: [3840, 1080], floor: [2
 // A rig is the set of screens the engine draws on. The shape of each screen comes from its resolution,
 // so nothing needs measuring. The canvas is all the screens unfolded flat into one picture.
 const RIGS = {
-  halfcube: { label: 'Half-cube room: ceiling, wall and floor' },
+  halfcube: { label: 'Room: ceiling, wall and floor' },
   row: { label: 'Screens side by side: monitors or a video wall' },
   curved: { label: 'Room with a curved or split wall: walls, floor and ceiling' },
   custom: { label: 'Custom: screens placed in 3D' },

@@ -118,7 +118,7 @@ export async function importFiles(list) {
         added.push((await upload(folder, name, f)).path);
       } else if (ext === '.url') {
         added.push((await upload(/youtu\.?be/i.test(await f.text()) ? 'youtube' : 'web', name, f)).path);
-      } else if (!isModelPart(f)) problems.push(`${name}: this kind of file can't go on the cube.`);
+      } else if (!isModelPart(f)) problems.push(`${name}: this kind of file can't be shown.`);
     } catch (e) { problems.push(`${name}: ${e.message || e}`); }
   }
   await loadLibrary();
@@ -144,8 +144,8 @@ $('addweb').addEventListener('click', async () => {
   let name = url; try { const u = new URL(url); name = u.hostname.replace(/^www\./, '') + (u.pathname.length > 1 ? u.pathname.replace(/\/$/, '') : ''); } catch (e) { /* keep url */ }
   // the Igloo games (their launcher or GitHub Pages site) draw a 360 picture: add them as a 360 page
   const igloo = /igloo/i.test(url);
-  addItem({ id: url, name: igloo ? 'Igloo games' : name, kind: igloo ? 'web360' : 'web', media: 'page', url });
-  saveLink(url, igloo ? 'Igloo games' : name);
+  addItem({ id: url, name: igloo ? '360 games' : name, kind: igloo ? 'web360' : 'web', media: 'page', url });
+  saveLink(url, igloo ? '360 games' : name);
 });
 $('addtext').addEventListener('click', () => { $('addmenu').hidden = true; addItem({ kind: 'text', name: 'Text', value: 'Title' }); });
 $('addvisual').addEventListener('click', () => { $('addmenu').hidden = true; addItem({ kind: 'visual', name: 'Visual' }); });

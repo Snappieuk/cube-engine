@@ -102,7 +102,7 @@ export function renderProps(force) {
     if (n) { box.innerHTML = ''; renderNodeProps(box, l, n); showNodeErrors(); return; }
   }
   if (stepsOn()) box.append(stepsRow(l));
-  if ((kind === 'pano' && l.type !== 'text') || kind === 'model') box.append(captureRow(l));
+  if ((kind === 'pano' && l.type !== 'text') || kind === 'model') box.append(more('capture', captureRow(l)));
   if (l.type === 'web') renderPageProps(box, l, st);
 
   if (l.type === 'auto' || ((l.type === 'pano' || l.type === 'flat') && l.media !== 'slides')) {
@@ -200,5 +200,5 @@ export function renderProps(force) {
   }
   if (kind === 'model') renderModelProps(box, l, st);
   if (['flat', 'pano', 'web'].includes(kind) && l.type !== 'colour' && !st.direct) renderAdjust(box, l, kind);   // a page shown direct is drawn by the browser, so colour changes don't reach it
-  if (kind === 'cube') box.append(h('p', { class: 'hint' }, 'While a cube build is visible it fills the back wall, ceiling and floor. Click on the cube displays to play it.'));
+  if (kind === 'cube') box.append(h('p', { class: 'hint' }, 'While a room build is visible it fills the back wall, ceiling and floor. Click on the displays to play it.'));
 }

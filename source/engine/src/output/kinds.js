@@ -62,7 +62,7 @@ async function makeWebPage(d, r) {
 }
 
 function makeCubeBuild(d, r) {
-  if (!buildsFit(cfg)) throw new Error('Cube builds were made for the older one-wall layout and do not run on this setup yet.');
+  if (!buildsFit(cfg)) throw new Error('Room builds were made for the older one-wall layout and do not run on this setup yet.');
   r.iframe = makeFrame(cubeSrc(d), 'cube');   // a cube build is one hidden frame covering every surface
   r.loaded = true; placeFrames();
 }

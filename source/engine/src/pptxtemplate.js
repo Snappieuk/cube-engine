@@ -30,39 +30,39 @@ export async function makeTemplate(room, row) {
   const p = new PptxGenJS();
   p.defineLayout({ name: 'CUBE', width: SW, height: SH });
   p.layout = 'CUBE';
-  p.title = 'Cube slides template';
+  p.title = 'Room slides template';
   p.author = 'Engine³';
   const bg = { color: C.bg };
   const label = (text, x, y, w, opts = {}) => ({ text, options: { x, y, w, h: 0.3, fontFace: FONT_B, fontSize: fs(10), color: C.dim, charSpacing: 3, ...opts } });
 
   // the wall's text always sits in the middle strip of the slide
-  p.defineSlideMaster({ title: 'Cube - Title', background: bg, objects: [
+  p.defineSlideMaster({ title: 'Room - Title', background: bg, objects: [
     { placeholder: { options: { name: 'title', type: 'title', x: m, y: yW + hW * 0.3, w: SW - 2 * m, h: hW * 0.34, fontFace: FONT_B, fontSize: fs(38), color: C.text, align: 'left', valign: 'middle' }, text: 'Title' } },
     { placeholder: { options: { name: 'body', type: 'body', x: m, y: yW + hW * 0.66, w: SW - 2 * m, h: hW * 0.2, fontFace: FONT, fontSize: fs(16), color: C.dim, align: 'left', valign: 'top' }, text: 'Subtitle' } },
   ] });
-  p.defineSlideMaster({ title: 'Cube - Wall content', background: bg, objects: [
+  p.defineSlideMaster({ title: 'Room - Wall content', background: bg, objects: [
     { placeholder: { options: { name: 'title', type: 'title', x: m + 0.2, y: yW + hW * 0.14, w: SW - 2 * m - 0.2, h: hW * 0.2, fontFace: FONT_B, fontSize: fs(26), color: C.text, align: 'left', valign: 'middle' }, text: 'Heading' } },
     { placeholder: { options: { name: 'body', type: 'body', x: m + 0.2, y: yW + hW * 0.38, w: SW - 2 * m - 0.2, h: hW * 0.5, fontFace: FONT, fontSize: fs(17), color: C.body, align: 'left', valign: 'top' }, text: 'Points' } },
   ] });
-  p.defineSlideMaster({ title: 'Cube - Wall and floor', background: bg, objects: [
+  p.defineSlideMaster({ title: 'Room - Wall and floor', background: bg, objects: [
     { placeholder: { options: { name: 'title', type: 'title', x: m, y: yW + hW * 0.28, w: SW - 2 * m, h: hW * 0.3, fontFace: FONT_B, fontSize: fs(30), color: C.text, align: 'left', valign: 'middle' }, text: 'Heading' } },
     { placeholder: { options: { name: 'pic', type: 'pic', x: m, y: yF + m, w: SW - 2 * m, h: hF - 2 * m }, text: 'Floor picture or diagram' } },
   ] });
-  p.defineSlideMaster({ title: 'Cube - Ceiling and wall', background: bg, objects: [
+  p.defineSlideMaster({ title: 'Room - Ceiling and wall', background: bg, objects: [
     { placeholder: { options: { name: 'pic', type: 'pic', x: m, y: m, w: SW - 2 * m, h: hC - 2 * m }, text: 'Ceiling picture or diagram' } },
     { placeholder: { options: { name: 'title', type: 'title', x: m, y: yW + hW * 0.28, w: SW - 2 * m, h: hW * 0.3, fontFace: FONT_B, fontSize: fs(30), color: C.text, align: 'left', valign: 'middle' }, text: 'Heading' } },
   ] });
-  p.defineSlideMaster({ title: 'Cube - All three surfaces', background: bg, objects: [
+  p.defineSlideMaster({ title: 'Room - All three surfaces', background: bg, objects: [
     { placeholder: { options: { name: 'ceiling', type: 'pic', x: m, y: m, w: SW - 2 * m, h: hC - 2 * m }, text: 'Ceiling' } },
     { placeholder: { options: { name: 'title', type: 'title', x: m, y: yW + hW * 0.28, w: SW - 2 * m, h: hW * 0.3, fontFace: FONT_B, fontSize: fs(30), color: C.text, align: 'left', valign: 'middle' }, text: 'Heading' } },
     { placeholder: { options: { name: 'floor', type: 'pic', x: m, y: yF + m, w: SW - 2 * m, h: hF - 2 * m }, text: 'Floor' } },
   ] });
-  p.defineSlideMaster({ title: 'Cube - Whole room picture', background: bg, objects: [
-    { placeholder: { options: { name: 'pic', type: 'pic', x: 0, y: 0, w: SW, h: SH }, text: 'Picture across the whole cube' } },
+  p.defineSlideMaster({ title: 'Room - Whole room picture', background: bg, objects: [
+    { placeholder: { options: { name: 'pic', type: 'pic', x: 0, y: 0, w: SW, h: SH }, text: 'Picture across the whole room' } },
   ] });
-  p.defineSlideMaster({ title: 'Cube - Blank', background: bg, objects: [] });
+  p.defineSlideMaster({ title: 'Room - Blank', background: bg, objects: [] });
 
-  const notes = 'The slide is the whole cube unfolded. Top part = ceiling (its bottom edge meets the wall). Middle strip = wall. Bottom part = floor (its top edge meets the wall). Keep text on the wall at a readable size. Use the ceiling and floor for pictures, tone and simple diagrams. Keep important things a little away from the corners.';
+  const notes = 'The slide is the whole room unfolded. Top part = ceiling (its bottom edge meets the wall). Middle strip = wall. Bottom part = floor (its top edge meets the wall). Keep text on the wall at a readable size. Use the ceiling and floor for pictures, tone and simple diagrams. Keep important things a little away from the corners.';
   // fine grid like the engine's preview, faint enough to give the ceiling and floor some depth without distracting
   const grid = (s, y, h, step = 0.5) => {
     for (let x = step; x < SW; x += step) s.addShape(p.ShapeType.line, { x, y, w: 0, h, line: { color: C.grid, width: 0.75 } });
@@ -92,7 +92,7 @@ export async function makeTemplate(room, row) {
   const edge = (s, y) => s.addShape(p.ShapeType.line, { x: 0, y, w: SW, h: 0, line: { color: C.line, width: 1 } });
 
   // 1. guide (hidden, so it never shows on the cube)
-  let s = p.addSlide({ masterName: 'Cube - Blank' });
+  let s = p.addSlide({ masterName: 'Room - Blank' });
   s.hidden = true;
   [[0, hC, 'CEILING', 'Above the audience. Its bottom edge touches the wall.'], [yW, hW, 'WALL', 'The main screen. Text goes here.'], [yF, hF, 'FLOOR', 'Under the audience. Its top edge touches the wall.']]
     .forEach(([y, h, name, sub]) => {
@@ -104,7 +104,7 @@ export async function makeTemplate(room, row) {
   s.addNotes(notes);
 
   // 2. title
-  s = p.addSlide({ masterName: 'Cube - Title' });
+  s = p.addSlide({ masterName: 'Room - Title' });
   grid(s, 0, hC); grid(s, yF, hF);
   rings(s, SW / 2, hC * 0.5, [hC * 0.42, hC * 0.3, hC * 0.18, 0.12], 1);
   rings(s, SW / 2, yF + hF * 0.5, [hF * 0.36, hF * 0.22], 9);
@@ -116,7 +116,7 @@ export async function makeTemplate(room, row) {
   s.addNotes(notes);
 
   // 3. section divider
-  s = p.addSlide({ masterName: 'Cube - Blank' });
+  s = p.addSlide({ masterName: 'Room - Blank' });
   grid(s, 0, hC); grid(s, yF, hF);
   edge(s, yW); edge(s, yF);
   depth(s, 0, yW);
@@ -129,7 +129,7 @@ export async function makeTemplate(room, row) {
   s.addNotes(notes);
 
   // 4. wall content
-  s = p.addSlide({ masterName: 'Cube - Wall content' });
+  s = p.addSlide({ masterName: 'Room - Wall content' });
   depth(s, 0, yW);
   s.addShape(p.ShapeType.rect, { x: m, y: yW + hW * 0.16, w: 0.05, h: hW * 0.68, fill: { color: C.accent }, line: { type: 'none' } });
   s.addText('Heading for this slide', { placeholder: 'title' });
@@ -141,7 +141,7 @@ export async function makeTemplate(room, row) {
   s.addNotes(notes);
 
   // 5. wall + floor
-  s = p.addSlide({ masterName: 'Cube - Wall and floor' });
+  s = p.addSlide({ masterName: 'Room - Wall and floor' });
   depth(s, 0, yW);
   edge(s, yF);
   s.addText(...Object.values(label('LOOK DOWN', m, yW + hW * 0.16, 4, { color: C.accent })));
@@ -150,7 +150,7 @@ export async function makeTemplate(room, row) {
   s.addNotes(notes + ' Floor content reads the right way up for someone facing the wall and looking down.');
 
   // 6. ceiling + wall
-  s = p.addSlide({ masterName: 'Cube - Ceiling and wall' });
+  s = p.addSlide({ masterName: 'Room - Ceiling and wall' });
   edge(s, yW);
   tiles(s, 0, hC, ['Idea', 'Build', 'Share']);
   s.addText(...Object.values(label('LOOK UP', m, yW + hW * 0.16, 4, { color: C.accent })));
@@ -158,7 +158,7 @@ export async function makeTemplate(room, row) {
   s.addNotes(notes + ' Ceiling content reads the right way up for someone facing the wall and looking up.');
 
   // 7. all three surfaces: a timeline from overhead, through the wall, to the floor
-  s = p.addSlide({ masterName: 'Cube - All three surfaces' });
+  s = p.addSlide({ masterName: 'Room - All three surfaces' });
   edge(s, yW); edge(s, yF);
   s.addText(...Object.values(label('BEFORE', m, m, 4)));
   tiles(s, 0, hC, ['Where we started', 'What we learned'], 1, 'Look up for the background.');
@@ -169,7 +169,7 @@ export async function makeTemplate(room, row) {
   s.addNotes(notes + ' This layout uses every surface: background overhead, the main point on the wall, next steps underfoot.');
 
   // 8. whole room
-  s = p.addSlide({ masterName: 'Cube - Whole room picture' });
+  s = p.addSlide({ masterName: 'Room - Whole room picture' });
   s.addShape(p.ShapeType.rect, { x: 0, y: 0, w: SW, h: yW + hW / 2, fill: { color: '151A20' }, line: { type: 'none' } });
   s.addShape(p.ShapeType.rect, { x: 0, y: yW + hW / 2, w: SW, h: SH - yW - hW / 2, fill: { color: '15130F' }, line: { type: 'none' } });
   grid(s, 0, hC, 0.5); grid(s, yF, hF, 0.5);

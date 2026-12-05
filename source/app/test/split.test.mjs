@@ -26,7 +26,8 @@ test('both windows send a copy of their picture for the preview and Live view', 
 });
 
 test('a model loads with the canvas split', async () => {
-  await app.control.evaluate(() => { const ctl = window.__ctl; ctl.addItem(ctl.library.find((item) => item.name === 'Toy car')); });
+  // sure: the made-up displays draw slowly, and a slow canvas asks before it adds a model
+  await app.control.evaluate(() => { const ctl = window.__ctl; ctl.addItem({ ...ctl.library.find((item) => item.name === 'Toy car'), sure: true }); });
   await waitFor('the model to load', async () => {
     const status = await app.status();
     const list = status ? Object.values(status.layers) : [];

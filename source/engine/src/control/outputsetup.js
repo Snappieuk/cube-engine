@@ -80,7 +80,7 @@ function drawDisplayMap(cv, ctx) {
 }
 export function cropTable() {
   const res = status && status.outRes ? status.outRes : [3840, 3960];
-  return h('div', {}, h('p', { class: 'hint' }, `Crop values for the H9 (input source cropping), from a ${res[0]}×${res[1]} output:`),
+  return h('div', {}, h('p', { class: 'hint' }, `Crop values for the video processor (input source cropping), from a ${res[0]}×${res[1]} output:`),
     h('table', { class: 'crop' }, h('tr', {}, ['Surface', 'X', 'Y', 'Width', 'Height'].map((t) => h('th', {}, t))),
       rigNames(cfg).map((s) => { const [x, y, w, hh] = tiledFractions(cfg)[s]; return h('tr', {}, h('td', {}, surfLabel(cfg, s)), h('td', {}, Math.round(x * res[0])), h('td', {}, Math.round(y * res[1])), h('td', {}, Math.round(w * res[0])), h('td', {}, Math.round(hh * res[1]))); })));
 }

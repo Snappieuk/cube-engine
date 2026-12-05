@@ -5,7 +5,7 @@ const app = await startApp({ content: { models: ['Toy car.glb'], 360: ['Panorama
 try {
   await app.control.evaluate(() => {
     const ctl = window.__ctl, find = (name) => ctl.library.find((item) => item.name.startsWith(name));
-    ctl.showItem(find('Panorama')); ctl.addItem(find('Toy car'));
+    ctl.showItem(find('Panorama')); ctl.addItem({ ...find('Toy car'), sure: true });
   });
   await new Promise((done) => setTimeout(done, 1500));
   await app.control.evaluate(() => { const ctl = window.__ctl, car = ctl.layers.find((layer) => layer.type === 'model'); ctl.updateLayer(car.id, { model: { ...(car.model || {}), size: 2.6, distance: 1.6, ground: false } }, true); });

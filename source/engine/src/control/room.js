@@ -15,8 +15,8 @@ import { DEF_PINS } from './mappingwizard.js';
 
 // Every screen is a surface in 3D: flat or curved, placed, turned and sized freely. Templates only give a starting point.
 export const TEMPLATES = [
-  ['halfcube', 'Half-cube', 'halfcube'],
-  ['onewall', 'Half-cube, one wall', 'onewall'],
+  ['halfcube', 'Room, three walls', 'halfcube'],
+  ['onewall', 'Room, one wall', 'onewall'],
   ['row3', 'Three monitors', { kind: 'row', count: 3, angle: 20 }],
   ['row1', 'One screen', { kind: 'row', count: 1 }],
   ['curved', 'Curved wall', { kind: 'curved', walls: 2, arc: 120, floor: true, ceiling: true }],

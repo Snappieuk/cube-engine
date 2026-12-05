@@ -3,7 +3,7 @@
 
 export const GETTING_STARTED = [
   ['Connect the displays', 'Plug in every screen, projector or HDMI input of the room. Windows should list them all under Display settings.'],
-  ['Tell Engine³ the room', 'In Settings, pick the kind of room (the cube, curved wall, a row of screens) and which display is which surface. Assign automatically gets most setups right.'],
+  ['Tell Engine³ the room', 'In Settings, pick the kind of room (a room with three walls, a curved wall, a row of screens) and which display is which surface. Assign automatically gets most setups right.'],
   ['Open the canvas', 'Press Open canvas at the top. The canvas fills the room\'s displays, and Esc on the canvas hides it again.'],
   ['Check the room', 'Use Check the room below. It shows a labelled test pattern on every surface and asks whether each one looks right.'],
   ['Add content', 'Double-click anything in the library, or use + Add for files, YouTube, web pages, text, colours and visuals. Sample content has ready-made things to try.'],
@@ -31,8 +31,8 @@ export const LAYER_HELP = [
   ['web', 'Web pages', 'Any website, shown live and usable with the mouse and keyboard.', [
     'Zoom makes the page\'s text bigger.',
     'Pages made to fill the room (360 pages) wrap round the screens.']],
-  ['cube', 'Cube builds', 'Pages made for the cube that draw every surface from where you stand.', [
-    'Only one cube build shows at a time.']],
+  ['cube', 'Room builds', 'Pages that draw every surface from where you stand.', [
+    'Only one room build shows at a time.']],
   ['model', '3D models', 'glTF, OBJ, FBX and other models, to turn and look at or walk round.', [
     'Drag to turn it, scroll to zoom. Walk mode uses W, A, S and D.',
     'A 360 picture below it becomes its surroundings.']],

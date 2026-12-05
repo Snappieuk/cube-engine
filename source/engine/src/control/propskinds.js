@@ -101,9 +101,9 @@ export function renderVisualProps(box, l) {
 // whether clicking this layer on the canvas locks the mouse, and whether the dot shows while it does
 export function captureRow(l) {
   const on = l.type === 'visual' ? l.capture === true : l.capture !== false;
-  return h('div', {}, seg('Capture mouse', [['on', 'On'], ['off', 'Off']], on ? 'on' : 'off', (v) => updateLayer(l.id, { capture: v === 'on' }, true)),
+  return h('div', {}, seg('Capture on this layer', [['on', 'On'], ['off', 'Off']], on ? 'on' : 'off', (v) => updateLayer(l.id, { capture: v === 'on' }, true)),
     on ? seg('Show dot', [['on', 'On'], ['off', 'Off']], l.dot === false ? 'off' : 'on', (v) => updateLayer(l.id, { dot: v === 'on' ? undefined : false }, true)) : null,
-    h('p', { class: 'hint' }, on ? 'Clicking this layer locks the mouse so moving it turns the view. Esc unlocks it.' : 'Clicking this layer doesn\'t lock the mouse. Drag to turn the view instead.'));
+    h('p', { class: 'hint' }, on ? 'With Capture chosen in the toolbar, clicking this layer locks the mouse so moving it turns the view. Esc unlocks it.' : 'Clicking this layer never locks the mouse, whatever the toolbar says. Drag to turn the view instead.'));
 }
 export function renderLiveProps(box, l) {
   box.append(head(l.type === 'camera' ? 'Camera' : 'Screen capture'));
@@ -185,7 +185,7 @@ export function renderModelProps(box, l, st) {
         UNITS.map(([v, t]) => h('option', { value: v, selected: Math.abs(m.scale - v) < 1e-9 }, t)))),
       slider('Walk speed', 0.3, 8, 0.1, m.speed, (v) => setM({ speed: v }), ' m/s', 1),
       h('div', { class: 'transport' }, h('button', { onclick: () => chan.postMessage({ t: 'walkStart', id: l.id }) }, 'Back to the start')),
-      h('p', { class: 'hint' }, 'Click the preview, then use W A S D to move, Q and E or the arrow keys to turn, R and C to go up and down. Dragging in the preview also turns. An Xbox controller plugged into the cube PC works too.'));
+      h('p', { class: 'hint' }, 'Click the preview, then use W A S D to move, Q and E or the arrow keys to turn, R and C to go up and down. Dragging in the preview also turns. An Xbox controller plugged into the PC that runs the canvas works too.'));
   }
   box.append(seg('Lighting', [['studio', 'Studio'], ['outdoor', 'Outdoor'], ['pano', 'From 360°']], m.light, (v) => setM({ light: v }, true)),
     slider('Brightness', 0.3, 2.5, 0.05, m.exposure, (v) => setM({ exposure: v }), '', 2),

@@ -7,8 +7,8 @@ One canvas across every screen, with 360° video, YouTube 360, slides, web pages
 
 **[Download the latest version for Windows](https://github.com/Snappieuk/cube-engine/releases/latest)**
 
-On that page, under Assets, download `CubeEngine-<version>-Windows.zip`. Unzip it somewhere your account
-can write to (Documents is fine) and run `Cube Engine.exe`. The green **Code > Download ZIP** button on this
+On that page, under Assets, download `Engine3-<version>-Windows.zip`. Unzip it somewhere your account
+can write to (Documents is fine) and run `Engine3.exe`. The green **Code > Download ZIP** button on this
 page is the source code and update files, not the app.
 
 ## Updates

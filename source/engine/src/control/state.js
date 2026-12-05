@@ -17,7 +17,7 @@ export let sel = null;              // selected layer id
 export let filter = '';
 export let sessionName = '';
 export const GROUPS = [['3d', '3D models'], ['360', '360° videos and images'], ['youtube', 'YouTube'], ['flat', 'Flat videos and images'], ['slides', 'Slides'],
-  ['web', 'Web pages'], ['cube', 'Cube builds'], ['visuals', 'Visuals'], ['', 'Other']];
+  ['web', 'Web pages'], ['cube', 'Room builds'], ['visuals', 'Visuals'], ['', 'Other']];
 export const selLayer = () => layers.find((l) => l.id === sel) || null;
 export let pstatus = {};   // what the preview has loaded, used while the canvas window is closed
 export const lstat = (id) => (outputOpen() && status && status.layers && status.layers[id]) || pstatus[id] || {};

@@ -29,7 +29,6 @@ export function sizePreview() {
 }
 export function drawPreview() {
   sizePreview();
-  $('canvashint').textContent = rigOf(cfg).kind === 'row' ? 'Side by side' : 'Unfolded';
   const Wp = pv.width, Hp = pv.height, dpr = devicePixelRatio;
   pctx.setTransform(1, 0, 0, 1, 0, 0);
   pctx.clearRect(0, 0, Wp, Hp);

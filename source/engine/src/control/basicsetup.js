@@ -10,7 +10,7 @@ import { renderSetup } from './setuptab.js';
 import { fixGroups, room } from './room.js';
 import { renderModel } from './roomprops.js';
 
-const BASIC = [['halfcube', 'Half-cube: the wall wraps round three sides'], ['onewall', 'Half-cube: one back wall'], ['row', 'Screens side by side'], ['curved', 'Curved or split wall, with floor and ceiling']];
+const BASIC = [['halfcube', 'Room: the wall wraps round three sides'], ['onewall', 'Room: one back wall'], ['row', 'Screens side by side'], ['curved', 'Curved or split wall, with floor and ceiling']];
 function basicOf() { return cfg.rig.basic || (cfg.rig.kind === 'row' || cfg.rig.kind === 'curved' ? cfg.rig.kind : cfg.rig.kind === 'custom' ? '' : 'halfcube'); }
 // the pixel size of the half-cube's wall display(s) and ceiling, from whatever is assigned
 function wallPxOf(N) {

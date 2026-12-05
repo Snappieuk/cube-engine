@@ -10,11 +10,11 @@ import { ask } from './dialog.js';
 import { impStatus } from './importing.js';
 
 export let cbFolder = 'all', cbSel = null, cbQuery = '';
-export const MOVE_TO = [['360', '360°'], ['flat', 'Flat'], ['slides', 'Slides'], ['3d', '3D models'], ['web', 'Web pages'], ['cube', 'Cube builds'], ['visuals', 'Visuals']];
+export const MOVE_TO = [['360', '360°'], ['flat', 'Flat'], ['slides', 'Slides'], ['3d', '3D models'], ['web', 'Web pages'], ['cube', 'Room builds'], ['visuals', 'Visuals']];
 const fmtSize = (b) => (!b ? '' : b < 1024 * 1024 ? Math.max(1, Math.round(b / 1024)) + ' KB' : b < 1024 ** 3 ? (b / 1024 / 1024).toFixed(b < 10 * 1024 * 1024 ? 1 : 0) + ' MB' : (b / 1024 ** 3).toFixed(1) + ' GB');
 const fmtDate = (t) => (t ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 function typeName(it) {
-  return { model: '3D model', pano: '360°', web360: '360 web page', youtube: 'YouTube', flat: 'Flat', slides: 'Slides', web: 'Web page', cube: 'Cube build', visual: 'Visual' }[it.kind]
+  return { model: '3D model', pano: '360°', web360: '360 web page', youtube: 'YouTube', flat: 'Flat', slides: 'Slides', web: 'Web page', cube: 'Room build', visual: 'Visual' }[it.kind]
     || (it.media === 'video' ? 'Video' : 'Picture');
 }
 // thumbnails: made once in this window, then kept by the server

@@ -29,7 +29,7 @@ function renderUpdateBtn() {
 // example decks that come with the engine: added to the library once (deleting one does not bring it back)
 let seeding = false;
 export async function seedExamples() {
-  const name = 'Cube template example - wrap-around';
+  const name = 'Slides example - wrap-around';
   try {
     if (localStorage.getItem('cubeSeedWrap') || seeding) return;
     const had = library.find((it) => it.name === name);

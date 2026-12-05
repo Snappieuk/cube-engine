@@ -23,7 +23,7 @@ export function renderSetup() {
   box.append(renderRigSetup());
   const sec = h('section', {}, h('h3', {}, 'Output'), h('div', { class: 'row' }, h('label', {}, 'Layout'), layoutSel));
   if (cfg.layout === 'span') {
-    sec.append(h('p', { class: 'hint' }, 'One borderless canvas window covers all the displays, like Igloo Core Engine. Tell the engine which display is which.'));
+    sec.append(h('p', { class: 'hint' }, 'One borderless canvas window covers all the displays. Tell the engine which display is which.'));
     // two surfaces on one display only works on purpose (split into areas): say so plainly
     const byKey = {};
     for (const [n, sc] of Object.entries(cfg.screens || {})) if (sc && sc.key && rigNames(cfg).includes(n)) (byKey[sc.key] = byKey[sc.key] || []).push(n);

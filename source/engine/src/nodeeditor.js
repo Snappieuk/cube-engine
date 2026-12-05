@@ -26,9 +26,8 @@ export function createNodeEditor(host, api) {
   const title = h('span', { class: 'ne-title' });
   const bar = h('div', { class: 'ne-bar' }, title, h('span', { class: 'sp' }),
     api.toLibrary ? h('button', { onclick: () => api.toLibrary({ cubeEngine: 'node network', version: 1, name: api.name() || 'Visual', graph: G() }, viewCv), title: 'Keep this network in the library, in Visuals, so it can be added again like any other content' }, 'Save to library') : null,
-    h('button', { onclick: () => exportFile(), title: 'Save this network as a file, to keep or use in another visual' }, 'Save to file'),
-    h('button', { onclick: () => picker.click(), title: 'Open a network saved with Save to file' }, 'Open file'),
-    h('button', { onclick: (e) => { const r = e.target.getBoundingClientRect(); openExamples(r.left, r.bottom + 4); } }, 'Examples'),
+    h('button', { onclick: (e) => { const r = e.target.getBoundingClientRect(); openFileMenu(r.left, r.bottom + 4); }, title: 'Save this network as a file, or open one' }, 'File'),
+    h('button', { onclick: (e) => { const r = e.target.getBoundingClientRect(); openExamples(r.left, r.bottom + 4); }, title: 'The visuals from Sample content, to add here and pull apart' }, 'Samples'),
     h('button', { onclick: (e) => { const r = e.target.getBoundingClientRect(); const a = area.getBoundingClientRect(); openAdd(r.left, r.bottom + 4, null, toWorld(a.left + a.width / 2, a.top + a.height / 2)); } }, '+ Add a box'),
     h('button', { onclick: () => fit(), title: 'Show every operator' }, 'Fit'));
   const tip = h('div', { class: 'ne-tip' }, 'Right-click or Tab adds a box. Drag across empty space to select several. Hold Space or the middle button and drag to move around. Scroll to zoom.');
@@ -44,7 +43,7 @@ export function createNodeEditor(host, api) {
       h('li', {}, 'Whatever is connected to Out is what shows on the canvas.'),
       h('li', {}, 'To make something move, connect a green box such as Wave to another box and pick the setting it should change.'),
       h('li', {}, 'Right-click or press Tab on empty space to add a box. Click a box to change its settings on the right.')),
-    h('p', {}, 'Examples adds finished networks you can pull apart.'));
+    h('p', {}, 'Samples adds finished networks you can pull apart.'));
   try { help.hidden = localStorage.getItem('cubeNodesHelp') === '1'; } catch (e) { /* show it */ }
   bar.insertBefore(h('button', { onclick: () => { help.hidden = !help.hidden; try { localStorage.setItem('cubeNodesHelp', help.hidden ? '1' : ''); } catch (e) { /* fine */ } }, title: 'Show or hide how the node editor works' }, 'Help'), bar.children[2]);
   area.append(marquee, tip);
@@ -200,11 +199,18 @@ export function createNodeEditor(host, api) {
     placeMenu(x, y);
     search.focus();
   }
+  function openFileMenu(x, y) {
+    closeMenu();
+    E.menu = h('div', { class: 'ctx' },
+      h('button', { class: 'ctxitem', onclick: () => { closeMenu(); exportFile(); } }, 'Save to file'),
+      h('button', { class: 'ctxitem', onclick: () => { closeMenu(); picker.click(); } }, 'Open file'));
+    placeMenu(x, y);
+  }
   function openExamples(x, y) {
     closeMenu();
-    E.menu = h('div', { class: 'ctx ne-ex' }, h('div', { class: 'ctxhead' }, h('span', { class: 'ctxname' }, 'Add an example')),
+    E.menu = h('div', { class: 'ctx ne-ex' }, h('div', { class: 'ctxhead' }, h('span', { class: 'ctxname' }, 'Add a sample')),
       ...EXAMPLES.map(([label, desc, make]) => h('button', { class: 'ctxitem tall', onclick: () => { closeMenu(); addExample(make()); } }, h('span', {}, h('b', {}, label), h('small', {}, desc)))),
-      h('div', { class: 'ne-mcat' }, 'The example is connected to Out. Your other boxes stay where they are.'));
+      h('div', { class: 'ne-mcat' }, 'The sample is connected to Out. Your other boxes stay where they are.'));
     placeMenu(x, y);
   }
   function addExample(ex) {
@@ -310,7 +316,7 @@ export function createNodeEditor(host, api) {
     let data; try { data = JSON.parse(await f.text()); } catch (e) { data = null; }
     const g = data && (data.graph || data);
     if (!g || !Array.isArray(g.nodes) || !Array.isArray(g.links) || !g.nodes.some((n) => OPS[n.type])) { if (api.ask) api.ask('That file is not a saved node network.'); return; }
-    if (api.ask && !(await api.ask('Replace this network with the one in the file? Save to file first if you want to keep this one.', 'Replace'))) return;
+    if (api.ask && !(await api.ask('Replace this network with the one in the file? Use File, Save to file first if you want to keep this one.', 'Replace'))) return;
     const cur = G();
     cur.nodes = g.nodes.filter((n) => OPS[n.type]); cur.links = g.links; cur.next = g.next || cur.nodes.length + 1;
     if (!cur.nodes.some((n) => n.type === 'out')) cur.nodes.push({ id: 'out', type: 'out', x: 600, y: 80, params: {} });

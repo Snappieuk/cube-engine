@@ -1,12 +1,12 @@
-CUBE ENGINE (DESKTOP APP)
-Plays content on the half-cube LED room, a bit like Igloo Core Engine.
-The ceiling, wall and floor are one canvas, shown in one borderless window across the three cube displays.
+ENGINE³ (DESKTOP APP)
+Plays content across any set of screens: LED rooms, curved walls, video walls and monitors.
+All the screens are one canvas, shown in one borderless window across the displays.
 
 START
-1. Unzip this folder somewhere you can write to, such as the Desktop or C:\CubeEngine.
-2. Double-click "Cube Engine.exe". Windows may warn that the app is unrecognised.
+1. Unzip this folder somewhere you can write to, such as the Desktop or C:\Engine3.
+2. Double-click "Engine3.exe". Windows may warn that the app is unrecognised.
    Choose "More info" then "Run anyway" (the app is not code-signed).
-3. Press "Open canvas". The engine finds the cube displays and covers them with one window.
+3. Press "Open canvas". The engine finds the displays and covers them with one window.
    The first time, check the Setup tab to make sure the ceiling, wall and floor are the right displays.
 4. Pick something from the library.
 To close the canvas, press "Close canvas". Closing the control window quits the app.
@@ -14,12 +14,12 @@ To close the canvas, press "Close canvas". Closing the control window quits the 
 DISPLAY SETUP
 Setup > Display setup has two tabs.
 Basic picks a layout and a few settings:
-- Half-cube, wall wraps round: an open-fronted box. The wall wraps round the left, back and right as one strip,
+- Room, the wall wraps round three sides: an open-fronted box. The wall wraps round the left, back and right as one strip,
   and the ceiling and floor have their own outputs. The shape comes from the resolutions.
   Wall outputs sets how many displays the strip uses (1 to 4). It is split evenly across them,
   so one display can cover part of a side and part of the back. Each wall output is one display
   everywhere: one row in Displays, one in Screen orientation and one step in Mapping.
-- Half-cube, one back wall: the wall output is just the back wall.
+- Room, one back wall: the wall output is just the back wall.
 - Screens side by side: 1 to 6 monitors in a row, turned in if you like.
 - Curved or split wall: wall parts, how far it curves, floor and ceiling.
 Advanced is a 3D model of the screens that you can reshape freely:
@@ -32,7 +32,7 @@ Advanced is a 3D model of the screens that you can reshape freely:
 Changing anything in Advanced makes the layout custom. Picking a Basic layout replaces it.
 Next to each display, choose which part of it a screen uses, for one output split between screens.
 Then assign the displays (or press "Assign automatically").
-Cube builds such as Starfall Lake were made for the older one-wall layout and do not run on the new setups yet.
+Room builds such as Starfall Lake were made for the older one-wall layout and do not run on the new setups yet.
 
 3D VIEW
 The Canvas tab's Flat / 3D switch shows the canvas on the screens in 3D.
@@ -43,7 +43,7 @@ The Canvas tab's Flat / 3D switch shows the canvas on the screens in 3D.
 Drag empty space to look round the model. Scroll to zoom.
 
 UPDATES
-Cube Engine updates itself from github.com/Snappieuk/cube-engine.
+Engine³ updates itself from github.com/Snappieuk/cube-engine.
 - It checks soon after starting and then every hour. Setup > Updates > "Check by itself" turns that off.
 - Setup > Updates > "Check for updates" checks straight away.
 - Updates download in the background. Nothing changes until you press the orange button in the top bar,
@@ -60,12 +60,12 @@ Ctrl+Z undoes and Ctrl+Y (or Ctrl+Shift+Z) redoes changes to the canvas and the 
 It works in the control panel and on the canvas window.
 
 WINDOWS DISPLAY SETTINGS
-Set Scale to 100% on the three cube displays. A window spanning displays with different scaling can look wrong.
+Set Scale to 100% on every display the canvas uses. A window spanning displays with different scaling can look wrong.
 The arrangement of the displays does not matter. The engine reads where each one is.
 
 WHERE THINGS ARE KEPT
-A "data" folder is created next to Cube Engine.exe the first time it runs:
-  data\content    your 3D models, 360 videos, pictures, slides, web pages and cube builds
+A "data" folder is created next to Engine3.exe the first time it runs:
+  data\content    your 3D models, 360 videos, pictures, slides, web pages and room builds
   data\sessions   saved canvases
   data\config.json settings
 If the app cannot write next to itself, it uses Documents\Cube Engine instead.
@@ -92,12 +92,12 @@ brightness, contrast, saturation and hue. Flat layers can also be cropped, and h
 one colour see-through, for a green or blue screen. "Reset adjustments" puts it all back.
 
 CUES (A RUNNING ORDER)
-The Cues panel works like an Igloo playlist. Set up the canvas, then press "+ Cue" to remember it.
+The Cues panel is a list of moments in the show. Set up the canvas, then press "+ Cue" to remember it.
 Build a cue for each part of the session. "Update" replaces the selected cue with the canvas as it is now.
 GO shows the selected cue. Double-click a cue to show it. Each cue fades through black or cuts.
 A presentation clicker, Page Down and Page Up step through slides first, then move to the next or previous cue.
 "Next after" runs the next cue on its own after that many seconds. With "Loop to the start" on the last cue,
-the cube runs as a looping display. Cues are saved with the canvas and in sessions.
+the room runs as a looping display. Cues are saved with the canvas and in sessions.
 
 CONTENT BROWSER
 The Content tab shows everything in the content folder as pictures, sorted into folders down the side.
@@ -117,18 +117,18 @@ Press "+ Add" at the top of the library, or drag files from File Explorer onto t
 If one file is added, it also goes straight onto the canvas.
 
 POWERPOINT TEMPLATE FOR THE WHOLE CUBE
-"+ Add" > "Download cube PowerPoint template" makes a PowerPoint file shaped like the whole cube, unfolded.
+"+ Add" > "Download room PowerPoint template" makes a PowerPoint file shaped like the whole room, unfolded.
 The top part of each slide is the ceiling, the middle strip is the wall and the bottom part is the floor.
 The template is made to match the room size in Setup. Enter the real measurements first.
 It has layouts for a title, a section divider, points on the wall, ceiling and wall, wall and floor,
 all three surfaces together, and a full-room picture. Every layout puts something on the ceiling as well.
 Content on the ceiling and floor reads the right way up for someone facing the wall.
-The first slide is a hidden guide that shows where each surface is. Hidden slides are never shown on the cube.
-Add the finished file with "+ Add" > "PowerPoint or PDF". The engine sees the shape and spreads it over the whole cube.
+The first slide is a hidden guide that shows where each surface is. Hidden slides are never shown on the screens.
+Add the finished file with "+ Add" > "PowerPoint or PDF". The engine sees the shape and spreads it over the whole room.
 Ordinary 16:9 presentations go on the wall (or the main screen of a row).
 The template works for any display setup: its slide shape, layouts and text sizes follow the screens.
 Slides are rendered at the full width of the setup, so a slide across every screen stays sharp.
-"Cube template example" in the Slides section of the library shows the template on the cube.
+"Slides example" in the Slides section of the library shows the template on the screens.
 
 USING THE MOUSE ON THE CANVAS
 The switch in the top bar sets what the mouse does on the canvas. M on the canvas flips it too.
@@ -139,7 +139,7 @@ The Capture / Drag switch in the top bar (or Ctrl+L on the canvas) sets how you 
 On Capture, 360 content (360 video and images, 360 pages and games, 3D models) works like a first-person game:
 click into the canvas and the mouse is captured. On Drag, the mouse stays free and you drag to look. Moving it turns the view, a click goes to the content at the
 crosshair in the middle of the main screen, and Esc lets go. Right-drag also turns the view.
-The turning happens in Cube Engine, so games carry on exactly as they were made. Keys go to the game or page in front.
+The turning happens in Engine³, so games carry on exactly as they were made. Keys go to the game or page in front.
 I on the canvas shows or hides stats: frame rate, and for each video its size, how much is buffered and dropped frames.
 Page Down, Page Up and the arrow keys (or a presentation clicker) step through slides and cues.
 Escape hides the canvas and brings the control panel back. Open canvas or Ctrl+Alt+C shows it again,
@@ -152,7 +152,7 @@ into a thin strip, for a bigger preview. Both are remembered.
 WEB PAGES
 Press "+ Web page" and type an address, or put .html files or .url shortcuts in data\content\web.
 The app draws the page onto the canvas, so it can go on any surface, even across the corners.
-Click and type on it on the cube itself. Back, Forward, Reload and the address are in Parameters.
+Click and type on it on the screens themselves. Back, Forward, Reload and the address are in Parameters.
 The page is drawn at the full resolution of the screens it covers, even across every screen.
 Zoom in Parameters makes the text and pictures on the page bigger.
 
@@ -167,7 +167,7 @@ Anything in data\content\360 is drawn with true perspective from the sweet spot 
 Panoramas that do not cover the whole view are detected from their shape. Adjust "Covers across" and "Covers up/down" if needed.
 
 360 WEB PAGES AND IGLOO GAMES
-Pages that draw their own 360 picture, like the Igloo games, play on the cube in true perspective.
+Pages that draw their own 360 picture, like the Igloo games, play on the screens in true perspective.
 Put the game's .html file (or a .url shortcut to it) in data\content\360, or drag it onto the control window.
 The engine runs it in Igloo mode (it adds ?mode=igloo to the address) hidden behind the canvas, and wraps its
 picture round every screen like a 360 video.
@@ -185,11 +185,11 @@ Desktop app only.
 
 YOUTUBE 360
 Press "+ YouTube" and paste the link of a YouTube video.
-The engine plays it through YouTube's normal embedded player, hidden behind the canvas, and draws it across the cube with true perspective.
+The engine plays it through YouTube's normal embedded player, hidden behind the canvas, and draws it across the screens with true perspective.
 Adverts play the same as on YouTube. They show flat on the wall, and the 360 video takes over the room when they finish.
 The video's title replaces the layer name once it starts.
-The preview in the control panel shows the video live, in step with the cube, while the canvas is open.
-Format in Parameters works like Igloo's YouTube player:
+The preview in the control panel shows the video live, in step with the screens, while the canvas is open.
+Format in Parameters:
 - Auto looks at the picture a few seconds into the video and works out whether it is a cubemap or equirectangular. Use it first.
 - 360 (16:9) is YouTube's cubemap. Most 360 videos stream in this format.
 - 360 (2:1) is the classic equirectangular format.
@@ -204,18 +204,18 @@ The PC needs to be online. YouTube only works in the desktop app, not in the bro
 
 PERMANENT CUBE PC
 Setup > Desktop app:
-- "Start Cube Engine when Windows starts"
-- In Output, "Open the canvas window when Cube Engine starts"
-Together the cube comes up on its own after a restart, with no clicks.
+- "Start Engine³ when Windows starts"
+- In Output, "Open the canvas window when Engine³ starts"
+Together the room comes up on its own after a restart, with no clicks.
 
 CONTROL FROM A TABLET OR LAPTOP
 Setup > Desktop app > tick "Allow a tablet or laptop on the network to use this control panel", then restart the app.
-The Setup tab shows the address to open on the other device. Windows Firewall may ask to allow Cube Engine the first time.
+The Setup tab shows the address to open on the other device. Windows Firewall may ask to allow Engine³ the first time.
 
 MAPPING
 Use mapping when the picture does not sit exactly on a screen, or a curve or frame hides part of it.
 Setup > Mapping > "Start mapping" goes through the displays one at a time, with the canvas open.
-The half-cube's wrapped wall is mapped as one display: its four corners and outline cover all three sides.
+A wall that wraps round three sides is mapped as one display: its four corners and outline cover all three sides.
 1. Edges: the screen shows a yellow border where its picture ends. Drag the corners in the panel
    until that border sits on the real edges.
 2. Hidden parts: if part of the screen is missing, click round the part that is really there.
@@ -233,7 +233,7 @@ FIELD OF VIEW (360 LAYERS)
 100% is true perspective: things are the size they would really look from the sweet spot.
 Higher fits more of the 360 picture onto the screens. On a row of monitors the Igloo games look far too close
 at 100%, because the screens cover much less of your view than the Igloo does. Auto handles this:
-360 pages on anything but the half-cube fit about as much as the Igloo shows.
+360 pages on anything but a room with three walls fit about as much as the Igloo shows.
 Drag on a 360 page on the canvas to turn it. A click still goes to the game.
 
 PREVIEW

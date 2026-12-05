@@ -51,7 +51,7 @@ export async function createPanoPage(d, r) {
     let doc = null;
     try { doc = f.contentDocument; } catch (e) { doc = null; }
     if (doc && doc.readyState !== 'loading') { const k = pageCanvas(doc); if (k && k.width > 64) c = k; }
-    if (!c && performance.now() - t0 > 25000) throw new Error(doc ? 'The page did not draw a 360 picture. It needs a full-window canvas, like the Igloo games have.' : 'The page could not be opened.');
+    if (!c && performance.now() - t0 > 25000) throw new Error(doc ? 'The page did not draw a 360 picture. It needs a canvas that fills its window.' : 'The page could not be opened.');
     if (!c) await new Promise((res) => setTimeout(res, 250));
   }
   if (r.dead) return;

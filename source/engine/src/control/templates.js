@@ -18,12 +18,12 @@ async function saveTemplate(which) {
     let blob, name;
     if (which === 'one') {
       blob = await makeTemplate({ W: 8, H: +(8 * H9_WALL[1] / H9_WALL[0]).toFixed(4), D: +(8 * H9_CEIL[1] / H9_CEIL[0]).toFixed(4) }, null);
-      name = 'Cube slides template - one back wall.pptx';
+      name = 'Room slides template - one back wall.pptx';
     } else if (which === 'wrap') {
       const t = halfCubeTemplate(H9_WALL, H9_CEIL, false, 1);
       const c = mergeConfig({ ...cfg, rig: { ...cfg.rig, kind: 'custom', surfs: t.surfs, master: t.master, basic: 'halfcube', wallOuts: 1 }, eye: t.eye, screens: {}, sub: {}, map: {} });
       blob = await makeTemplate(null, screensFor(c));
-      name = 'Cube slides template - wrap-around.pptx';
+      name = 'Room slides template - wrap-around.pptx';
     } else {
       const rg = rigOf(cfg);
       blob = await makeTemplate(cfg.room, rg.kind === 'halfcube' ? null : screensFor(cfg));

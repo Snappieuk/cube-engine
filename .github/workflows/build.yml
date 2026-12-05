@@ -29,12 +29,14 @@ jobs:
           if (Test-Path app/engine) { Remove-Item -Recurse -Force app/engine }
           Copy-Item -Recurse ../engine/CubeEngine/engine app/engine
           node pack.mjs
-          $d = "dist/Cube Engine-win32-x64"
+          $d = "dist/Engine3-win32-x64"
           Get-ChildItem "$d/locales" -Filter *.pak | Where-Object { $_.Name -notin 'en-US.pak', 'en-GB.pak' } | Remove-Item
           Copy-Item README.app.txt "$d/README.txt"
-          Rename-Item $d "Cube Engine"
+          Rename-Item $d "Engine3"
           $v = (Get-Content ../engine/VERSION -Raw).Trim()
-          Compress-Archive -Path "dist/Cube Engine" -DestinationPath "CubeEngine-$v-Windows.zip"
+          Compress-Archive -Path "dist/Engine3" -DestinationPath "Engine3-$v-Windows.zip"
+          # the website still links to the old file name, so the same zip goes up under both names for now
+          Copy-Item "Engine3-$v-Windows.zip" "CubeEngine-$v-Windows.zip"
           "VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       # The app updates itself from these two files. latest.json names them and gives their addresses on the release.
       - name: Name the update packages
@@ -47,12 +49,13 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.VERSION }}
-          name: Cube Engine ${{ env.VERSION }}
+          name: Engine³ ${{ env.VERSION }}
           make_latest: true
           files: |
+            source/app/Engine3-${{ env.VERSION }}-Windows.zip
             source/app/CubeEngine-${{ env.VERSION }}-Windows.zip
             engine-*.tar.gz
             app-*.tar.gz
           body: |
-            Download **CubeEngine-${{ env.VERSION }}-Windows.zip** below. Unzip it somewhere your account can write to (Documents is fine) and run **Cube Engine.exe**.
+            Download **Engine3-${{ env.VERSION }}-Windows.zip** below. Unzip it somewhere your account can write to (Documents is fine) and run **Engine3.exe**.
             After that the app updates itself. Settings > Updates > Check for updates.
