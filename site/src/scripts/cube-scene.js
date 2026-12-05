@@ -123,8 +123,14 @@ const canSee = (face, eye) => (face.outside ? !insideCube(eye) : insideCube(eye)
  * Puts a section onto its rectangle. flat lays it onto the whole window instead, for reading: 1 at rest, easing off
  * as the camera leaves.
  */
-function placeSection(face, project, flat, view) {
+function placeSection(face, project, { flat, presence, view }) {
   const element = face.element;
+  // a wall stays empty until the camera heads for it, so the cube reads as clean lines from outside
+  if (presence <= 0.001) {
+    element.classList.remove('shown');
+    return;
+  }
+  element.style.opacity = presence >= 0.999 ? '' : presence.toFixed(3);
   const { eye } = project.camera;
   const rectangle = rectangleOf(face, view).corners;
   const corners = rectangle.map(project);
@@ -154,6 +160,35 @@ function placeSection(face, project, flat, view) {
   const nearest = Math.max(0, Math.min(...corners.map((corner) => corner[2])));
   element.style.zIndex = String(1000 + Math.round(flat * 1000) - Math.round(nearest * 50));
   element.classList.toggle('live', flat >= 0.999);
+}
+
+/** The download section fades in as the camera arrives back at the opening view. Returns how far it has come in. */
+function showEnding(closing, part, progress) {
+  const ending =
+    part.kind === 'rest'
+      ? Number(Boolean(part.stop.closing))
+      : Number(Boolean(part.to.closing)) * ease(clamp((progress - 0.5) / 0.5, 0, 1));
+  if (closing) {
+    closing.style.opacity = ending.toFixed(3);
+    closing.style.visibility = ending === 0 ? 'hidden' : 'visible';
+    closing.style.transform = `translateY(${((1 - ending) * 30).toFixed(1)}px)`;
+  }
+  return ending;
+}
+
+/**
+ * How much each section shows on its wall. Only the section the camera is at, or moving between, is there: the one
+ * being left fades from its wall in the second half of the move, the one being reached fades on in the first half.
+ */
+function presenceOf(part, progress) {
+  const presence = new Map();
+  if (part.kind === 'rest') {
+    if (part.stop.face) presence.set(part.stop.face, 1);
+    return presence;
+  }
+  if (part.from.face) presence.set(part.from.face, 1 - clamp((progress - 0.45) / 0.4, 0, 1));
+  if (part.to.face) presence.set(part.to.face, Math.max(presence.get(part.to.face) || 0, clamp((progress - 0.05) / 0.4, 0, 1)));
+  return presence;
 }
 
 /** Each section's content sits in an inner box that shrinks to fit the window if it has to. */
@@ -281,22 +316,14 @@ export function setUpCubeScene() {
     if (part.kind === 'rest') whileResting(shot.current, progress);
     const project = projector(shot.camera, view);
     drawScene(context, project, view, seconds);
-    for (const face of faces) placeSection(face, project, shot.flat.get(face) || 0, view);
+    const presence = presenceOf(part, progress);
+    for (const face of faces) placeSection(face, project, { flat: shot.flat.get(face) || 0, presence: presence.get(face) || 0, view });
     // the opening heading belongs to the opening view and goes as soon as the camera moves off it
     const opening =
       part.kind === 'rest' ? Number(part.stop === plan.stops[0]) : Number(part.from === plan.stops[0]) * (1 - clamp(progress * 3, 0, 1));
     heroText.style.opacity = opening.toFixed(3);
     heroText.style.visibility = opening === 0 ? 'hidden' : '';
-    // the download section fades in as the camera arrives back at the opening view
-    const ending =
-      part.kind === 'rest'
-        ? Number(Boolean(part.stop.closing))
-        : Number(Boolean(part.to.closing)) * ease(clamp((progress - 0.5) / 0.5, 0, 1));
-    if (closing) {
-      closing.style.opacity = ending.toFixed(3);
-      closing.style.visibility = ending === 0 ? 'hidden' : 'visible';
-      closing.style.transform = `translateY(${((1 - ending) * 30).toFixed(1)}px)`;
-    }
+    const ending = showEnding(closing, part, progress);
     showChapter(ending > 0.5 && closing ? { element: closing } : shot.current);
     requestAnimationFrame(frame);
   }
