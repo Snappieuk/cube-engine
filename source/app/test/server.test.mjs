@@ -15,6 +15,11 @@ before(async () => {
   for (const page of ['control.html', 'output.html', 'remote.html']) fs.writeFileSync(path.join(engine, page), `<title>${page}</title>`);
   fs.mkdirSync(path.join(data, 'content', 'flat'), { recursive: true });
   fs.writeFileSync(path.join(data, 'content', 'flat', 'Card.png'), 'not really a picture');
+  // content saved by a version before 1.6: a volume page in the old cube folder and a node network
+  fs.mkdirSync(path.join(data, 'content', 'cube'), { recursive: true });
+  fs.writeFileSync(path.join(data, 'content', 'cube', 'Lake.html'), '<title>lake</title>');
+  fs.mkdirSync(path.join(data, 'content', 'visuals'), { recursive: true });
+  fs.writeFileSync(path.join(data, 'content', 'visuals', 'Rain.cubenodes'), '{}');
   running = await startServer({ engineDir: engine, dataDir: data, port: 18765 });
   base = `http://127.0.0.1:${running.port}`;
 });
@@ -35,7 +40,15 @@ test('engine files and content files are served, and nothing outside them', asyn
 });
 test('the library lists what is in the content folder', async () => {
   const { items } = await (await get('/api/library')).json();
-  assert.deepEqual(items.map((item) => [item.name, item.kind]), [['Card', 'flat']]);
+  assert.deepEqual(items.map((item) => [item.name, item.kind]).sort(), [['Card', 'flat'], ['Lake', 'volume'], ['Rain', 'visual']]);
+});
+test('content from before 1.6 moves to the new folder, and its old addresses still work', async () => {
+  assert.ok(fs.existsSync(path.join(data, 'content', 'volume', 'Lake.html')));
+  assert.ok(!fs.existsSync(path.join(data, 'content', 'cube')));
+  const { items } = await (await get('/api/library')).json();
+  assert.equal(items.find((item) => item.name === 'Lake').id, 'volume/Lake.html');
+  assert.match(await (await get('/content/cube/Lake.html')).text(), /lake/);
+  assert.match(await (await get('/content/volume/Lake.html')).text(), /lake/);
 });
 test('settings are saved and read back', async () => {
   await get('/api/config', { method: 'POST', body: JSON.stringify({ perf: 'fastest' }) });

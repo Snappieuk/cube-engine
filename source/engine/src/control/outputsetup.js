@@ -13,12 +13,12 @@ import { renderHeader } from './header.js';
 export function renderShellSetup(box) {
   const sec = h('section', {}, h('h3', {}, 'Desktop app'));
   const info = shellInfo || {};
-  sec.append(check('Start with Windows', !!info.autoStart, async (v) => { shellInfo.autoStart = await window.cubeShell.setAutoStart(v); }));
+  sec.append(check('Start with Windows', !!info.autoStart, async (v) => { shellInfo.autoStart = await window.engineShell.setAutoStart(v); }));
   sec.append(check('Network remote', !!cfg.lan, (v) => { cfg.lan = v; pushCfg(); renderSetup(); }),
     h('p', { class: 'hint' }, 'Lets a phone, tablet or laptop on the same network work a simple remote: next and back, cues, showing and hiding layers, and opening sessions. Editing stays on this PC.'));
-  if (!!cfg.lan !== !!info.lan) sec.append(h('div', { class: 'row' }, h('label', {}, ''), h('button', { onclick: async () => { await saveNow(); window.cubeShell.restart(); } }, 'Restart Engine³ to apply')));
+  if (!!cfg.lan !== !!info.lan) sec.append(h('div', { class: 'row' }, h('label', {}, ''), h('button', { onclick: async () => { await saveNow(); window.engineShell.restart(); } }, 'Restart Engine³ to apply')));
   else if (info.lan && info.lanUrls && info.lanUrls.length) sec.append(h('p', { class: 'hint' }, 'On the other device, open ' + info.lanUrls.map((u) => u.replace(/\/control$/, '/remote')).join('  or  ')));
-  sec.append(h('div', { class: 'row' }, h('label', {}, 'Content'), h('button', { onclick: () => window.cubeShell.openContentFolder() }, 'Open the content folder')));
+  sec.append(h('div', { class: 'row' }, h('label', {}, 'Content'), h('button', { onclick: () => window.engineShell.openContentFolder() }, 'Open the content folder')));
   if (info.dataDir) sec.append(h('p', { class: 'hint' }, `Content, sessions and settings are kept in ${info.dataDir}`));
   box.append(sec);
 }

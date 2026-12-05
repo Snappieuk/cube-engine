@@ -1,5 +1,6 @@
 // Engine³ control panel: library, canvas editor with live preview, layers, sessions, node editor and settings.
 // The work is in the control/ folder, one file for each job.
+import './control/oldkeys.js';
 import './control/state.js';
 import './control/saving.js';
 import './control/undo.js';

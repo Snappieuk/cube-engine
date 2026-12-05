@@ -27,7 +27,7 @@ function pickDialog(title, items) {   // items: [{label, sub, thumb, value}]
 }
 export async function pickScreen(existingId) {
   $('addmenu').hidden = true;
-  const list = await window.cubeShell.sources();
+  const list = await window.engineShell.sources();
   const v = await pickDialog('Pick a window or screen to show:', list.map((x) => ({ label: x.name, sub: x.screen ? 'Whole screen' : 'Window', thumb: x.thumb, value: x })));
   if (!v) return;
   if (existingId) updateLayer(existingId, { source: v.id, name: v.name }, true);

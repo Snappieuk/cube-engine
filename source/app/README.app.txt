@@ -32,7 +32,7 @@ Advanced is a 3D model of the screens that you can reshape freely:
 Changing anything in Advanced makes the layout custom. Picking a Basic layout replaces it.
 Next to each display, choose which part of it a screen uses, for one output split between screens.
 Then assign the displays (or press "Assign automatically").
-Room builds such as Starfall Lake were made for the older one-wall layout and do not run on the new setups yet.
+Volume pages such as Starfall Lake were made for the older one-wall layout and do not run on the new setups yet.
 
 3D VIEW
 The Canvas tab's Flat / 3D switch shows the canvas on the screens in 3D.
@@ -65,10 +65,10 @@ The arrangement of the displays does not matter. The engine reads where each one
 
 WHERE THINGS ARE KEPT
 A "data" folder is created next to Engine3.exe the first time it runs:
-  data\content    your 3D models, 360 videos, pictures, slides, web pages and room builds
+  data\content    your 3D models, 360 videos, pictures, slides, web pages and volume pages
   data\sessions   saved canvases
   data\config.json settings
-If the app cannot write next to itself, it uses Documents\Cube Engine instead.
+If the app cannot write next to itself, it uses Documents\Engine3 instead. A Documents\Cube Engine folder from an older version is renamed to Engine3.
 Setup > Desktop app > "Open the content folder" opens it.
 
 THE CANVAS
@@ -116,8 +116,8 @@ Press "+ Add" at the top of the library, or drag files from File Explorer onto t
 - Web page and YouTube video: the link is saved in the library, so it is there next time.
 If one file is added, it also goes straight onto the canvas.
 
-POWERPOINT TEMPLATE FOR THE WHOLE CUBE
-"+ Add" > "Download room PowerPoint template" makes a PowerPoint file shaped like the whole room, unfolded.
+POWERPOINT TEMPLATE FOR THE WHOLE ROOM
+"+ Add" > "PowerPoint template: room, wrap-around" makes a PowerPoint file shaped like the whole room, unfolded.
 The top part of each slide is the ceiling, the middle strip is the wall and the bottom part is the floor.
 The template is made to match the room size in Setup. Enter the real measurements first.
 It has layouts for a title, a section divider, points on the wall, ceiling and wall, wall and floor,
@@ -202,7 +202,7 @@ Play, Pause, Restart, the seek bar, Mute and Volume control the YouTube player.
 Videos whose owner has blocked embedding will not play, and the error from YouTube shows in Parameters.
 The PC needs to be online. YouTube only works in the desktop app, not in the browser version of the engine.
 
-PERMANENT CUBE PC
+A PC THAT ONLY RUNS THE SCREENS
 Setup > Desktop app:
 - "Start Engine³ when Windows starts"
 - In Output, "Open the canvas window when Engine³ starts"

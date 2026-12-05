@@ -200,5 +200,5 @@ export function renderProps(force) {
   }
   if (kind === 'model') renderModelProps(box, l, st);
   if (['flat', 'pano', 'web'].includes(kind) && l.type !== 'colour' && !st.direct) renderAdjust(box, l, kind);   // a page shown direct is drawn by the browser, so colour changes don't reach it
-  if (kind === 'cube') box.append(h('p', { class: 'hint' }, 'While a room build is visible it fills the back wall, ceiling and floor. Click on the displays to play it.'));
+  if (kind === 'volume') box.append(h('p', { class: 'hint' }, 'While a volume page is visible it fills the back wall, ceiling and floor. Click on the displays to play it.'));
 }

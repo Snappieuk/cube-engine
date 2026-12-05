@@ -1,4 +1,4 @@
-// The app starts, opens its canvas across a cube room's outputs, and shows content without errors.
+// The app starts, opens its canvas across a half-cube room's outputs, and shows content without errors.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp, waitFor } from './harness.mjs';
@@ -52,7 +52,7 @@ test('the preview and Live view get a small copy of the canvas', async () => {
 
 test('a hidden web page can be made and recorded as a stream', async () => {
   const result = await app.control.evaluate(async () => {
-    const shell = window.cubeShell;
+    const shell = window.engineShell;
     const made = await shell.webCreate({ id: 'test-page', url: 'data:text/html,<body style="background:rgb(0,200,80)">', width: 800, height: 400, zoom: 1, stream: true });
     const source = await shell.webStream('test-page');
     const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: 'tab', chromeMediaSourceId: source, maxWidth: made.width, maxHeight: made.height } } });
@@ -74,7 +74,7 @@ test('a hidden web page can be made and recorded as a stream', async () => {
 });
 
 test('the app reports the graphics card and displays', async () => {
-  const graphics = await app.control.evaluate(() => window.cubeShell.graphics());
+  const graphics = await app.control.evaluate(() => window.engineShell.graphics());
   assert.equal(graphics.displays.length, 4);
   assert.ok(graphics.features, 'which features run on the card');
 });

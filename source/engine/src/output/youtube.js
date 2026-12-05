@@ -6,7 +6,7 @@ import { defs, muted, rt, setDirty } from './layerbasics.js';
 import { postStatus } from './commands.js';
 
 // Like Igloo's YouTube player: the normal YouTube embed plays in a hidden frame behind the canvas, adverts included,
-// and the engine draws the frames of its video onto the cube with the right 360 projection.
+// and the engine draws the frames of its video onto the screens with the right 360 projection.
 // The desktop app turns off the cross-origin wall for the canvas window so the engine can reach that video.
 export async function createYouTube(d, r) {
   r.ytId = d.yt;
@@ -50,8 +50,8 @@ function ytStyle(f) {
   // YouTube also draws its own 360 view, which nobody sees here. Hiding it saves graphics work.
   try {
     const doc = f.contentDocument;
-    if (doc.getElementById('cube-yt')) return;
-    const st = doc.createElement('style'); st.id = 'cube-yt';
+    if (doc.getElementById('e3-yt')) return;
+    const st = doc.createElement('style'); st.id = 'e3-yt';
     st.textContent = 'canvas{display:none !important}';
     doc.head.append(st);
   } catch (e) { /* ignore */ }

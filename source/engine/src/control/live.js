@@ -3,7 +3,7 @@ import { h } from '../dom.js';
 import { canvasDims, rigOf, rigNames, surfLabel } from '../shared.js';
 import { $, cfg, chan, status } from './state.js';
 
-// For a desk that faces away from the cube: this shows what is really on the screens, and the mouse and keyboard
+// For a desk that faces away from the screens: this shows what is really on the screens, and the mouse and keyboard
 // here are passed to the canvas window, the same as using it in person.
 // The canvas can be one window or several (one per group of touching displays). Each window sends a small copy of its
 // finished picture about twenty times a second (canvascopy.js), and the preview and the Live view both show that.
@@ -12,7 +12,7 @@ import { $, cfg, chan, status } from './state.js';
 const LARGE_CANVAS_PIXELS = 10e6;      // a canvas window with more pixels than this is only captured while the Live view is open
 const LARGE_CANVAS_CAPTURE_FPS = 8;    // and then this often
 export const live = { on: false, caps: new Map(), copies: new Map(), raf: 0 };   // caps: group -> { src, stream, video, bounds }, copies: group -> canvas
-const copyChan = new BroadcastChannel('cube-engine-canvas-copy');
+const copyChan = new BroadcastChannel('engine3-canvas-copy');
 copyChan.onmessage = (e) => {
   const m = e.data;
   let copy = live.copies.get(m.group);
@@ -35,7 +35,7 @@ function dropCap(g) {
   c.video.srcObject = null; live.caps.delete(g);
 }
 async function liveConnect() {
-  let st = null; try { st = await window.cubeShell.canvasState(); } catch (e) { /* not ready */ }
+  let st = null; try { st = await window.engineShell.canvasState(); } catch (e) { /* not ready */ }
   if (!st || !st.open) {
     for (const g of [...live.caps.keys()]) dropCap(g);
     liveNote(['The canvas window is closed.', h('br'), h('button', { onclick: () => $('openout').click() }, 'Open canvas')]);
@@ -46,7 +46,7 @@ async function liveConnect() {
     liveNote(null);
     return;
   }
-  let list = []; try { list = await window.cubeShell.canvasSources(); } catch (e) { /* not ready */ }
+  let list = []; try { list = await window.engineShell.canvasSources(); } catch (e) { /* not ready */ }
   if (!list || !list.length) { liveNote(['The canvas window could not be shown here.']); return; }
   for (const g of [...live.caps.keys()]) if (!list.some((x) => x.group === g)) dropCap(g);
   let failed = false;

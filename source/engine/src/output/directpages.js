@@ -86,7 +86,7 @@ export function hookDirectFrame(f) {
     win.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape' || e.shiftKey || win.document.pointerLockElement) return;
       e.preventDefault(); e.stopImmediatePropagation();
-      if (SHELL) window.cubeShell.hideCanvas();
+      if (SHELL) window.engineShell.hideCanvas();
     }, true);
     if (MASTER && !arranging() && frontDirect() === f) try { win.focus(); } catch (e) { /* ignore */ }
   });

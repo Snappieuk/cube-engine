@@ -6,13 +6,13 @@ import { ptrRegions } from './surfaces.js';
 import { defs, rt, setDirty } from './layerbasics.js';
 import { arranging } from './pointer.js';
 import { showCursor } from './statsview.js';
-import { activeCube } from './frames.js';
+import { activeVolume } from './frames.js';
 
 // ---- a hidden page as a video stream
 // The app can run the page as an ordinary hidden window, which this window records as a video stream. The picture
 // then stays on the graphics card from the page to the canvas. Without a stream, the app sends each changed part of
 // the page as raw pixels (onWebFrame below), which copies every picture through the processor.
-export const WEB_STREAM = WEB && !!window.cubeShell.webStream;
+export const WEB_STREAM = WEB && !!window.engineShell.webStream;
 const WEB_STREAM_WAIT_MS = 4000;   // how long to wait for the page to exist and for its first picture
 const WEB_STREAM_RELOAD_MS = 1200;  // with no picture after this long, the page is loaded again to make it draw
 export function stopWebStream(r) {
@@ -26,7 +26,7 @@ export async function startWebStream(id, r) {
   const giveUpAt = performance.now() + WEB_STREAM_WAIT_MS;
   try {
     let source = null;   // with several canvas windows the lead may not have made the page yet: ask until it has
-    while (!(source = await window.cubeShell.webStream(id))) {
+    while (!(source = await window.engineShell.webStream(id))) {
       if (r.dead || performance.now() > giveUpAt) return false;
       await new Promise((done) => setTimeout(done, 200));
     }
@@ -41,8 +41,8 @@ export async function startWebStream(id, r) {
     const reloadAt = performance.now() + WEB_STREAM_RELOAD_MS;
     let reloaded = false;
     while (!video.videoWidth && !r.dead && performance.now() < giveUpAt) {
-      if (!reloaded && performance.now() > reloadAt && (!SPLIT || LEAD)) { reloaded = true; window.cubeShell.webNav(id, 'reload'); }
-      else window.cubeShell.webInvalidate(id);
+      if (!reloaded && performance.now() > reloadAt && (!SPLIT || LEAD)) { reloaded = true; window.engineShell.webNav(id, 'reload'); }
+      else window.engineShell.webInvalidate(id);
       await new Promise((done) => setTimeout(done, 200));
     }
     if (!video.videoWidth || r.dead || !r.web) { stream.getTracks().forEach((track) => track.stop()); return false; }
@@ -65,15 +65,15 @@ export function makeWebTexture(w, h) {
 }
 if (WEB) {
   // each frame is acknowledged once used, so the app only sends the next one then (nothing queues up)
-  const ack = (id) => { if (window.cubeShell.webAck && (!SPLIT || LEAD)) window.cubeShell.webAck(id); };
-  window.cubeShell.onWebFrame((f) => {
+  const ack = (id) => { if (window.engineShell.webAck && (!SPLIT || LEAD)) window.engineShell.webAck(id); };
+  window.engineShell.onWebFrame((f) => {
     ack(f.id);
     const r = rt.get(f.id);
     if (!r || !r.web || !r.tex || r.web.stream) return;
     const img = r.tex.image;
     if (f.W !== img.width || f.H !== img.height) {     // page size changed: start a fresh texture and ask for a full frame
       r.tex.dispose(); r.tex = makeWebTexture(f.W, f.H); r.web.w = f.W; r.web.h = f.H; r.aspect = f.W / f.H;
-      if (!(f.x === 0 && f.y === 0 && f.w === f.W && f.h === f.H)) { window.cubeShell.webInvalidate(f.id); return; }
+      if (!(f.x === 0 && f.y === 0 && f.w === f.W && f.h === f.H)) { window.engineShell.webInvalidate(f.id); return; }
     }
     const src = f.data instanceof Uint8Array ? f.data : new Uint8Array(f.data);
     const dst = r.tex.image.data, rowBytes = f.w * 4;
@@ -109,26 +109,26 @@ export let webFocus = null, webDown = null;
 if (WEB) {
   const btn = (b) => (b === 2 ? 'right' : b === 1 ? 'middle' : 'left');
   addEventListener('pointerdown', (e) => {
-    if (activeCube() || arranging()) return;
+    if (activeVolume() || arranging()) return;
     const hit = webHit(e.clientX, e.clientY);
     webFocus = hit ? hit.id : null; webDown = hit;
-    if (hit) window.cubeShell.webInput(hit.id, { type: 'mouseDown', x: hit.x, y: hit.y, button: btn(e.button), clickCount: e.detail || 1 });
+    if (hit) window.engineShell.webInput(hit.id, { type: 'mouseDown', x: hit.x, y: hit.y, button: btn(e.button), clickCount: e.detail || 1 });
   });
   addEventListener('pointermove', (e) => {
     showCursor();
-    if (activeCube() || arranging()) return;
+    if (activeVolume() || arranging()) return;
     const hit = webDown ? webHit(e.clientX, e.clientY) || webDown : webHit(e.clientX, e.clientY);
-    if (hit) window.cubeShell.webInput(hit.id, { type: 'mouseMove', x: hit.x, y: hit.y, button: webDown ? 'left' : undefined });
+    if (hit) window.engineShell.webInput(hit.id, { type: 'mouseMove', x: hit.x, y: hit.y, button: webDown ? 'left' : undefined });
   });
   addEventListener('pointerup', (e) => {
-    if (activeCube() || arranging()) return;
+    if (activeVolume() || arranging()) return;
     const hit = webHit(e.clientX, e.clientY) || webDown;
-    if (hit) window.cubeShell.webInput(hit.id, { type: 'mouseUp', x: hit.x, y: hit.y, button: btn(e.button), clickCount: e.detail || 1 });
+    if (hit) window.engineShell.webInput(hit.id, { type: 'mouseUp', x: hit.x, y: hit.y, button: btn(e.button), clickCount: e.detail || 1 });
     webDown = null;
   });
   addEventListener('wheel', (e) => {
-    if (activeCube() || arranging()) return;
+    if (activeVolume() || arranging()) return;
     const hit = webHit(e.clientX, e.clientY);
-    if (hit) window.cubeShell.webInput(hit.id, { type: 'mouseWheel', x: hit.x, y: hit.y, deltaX: -e.deltaX, deltaY: -e.deltaY, canScroll: true });
+    if (hit) window.engineShell.webInput(hit.id, { type: 'mouseWheel', x: hit.x, y: hit.y, deltaX: -e.deltaX, deltaY: -e.deltaY, canScroll: true });
   }, { passive: true });
 }

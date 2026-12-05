@@ -1,5 +1,5 @@
 // Every message the control panel, the canvas windows and the preview send each other.
-// They all travel on one BroadcastChannel called 'cube-engine', each as { t: name, ...what it carries }.
+// They all travel on one BroadcastChannel called 'engine3', each as { t: name, ...what it carries }.
 // A test reads the source and fails if a message is sent that is not listed here, or listed here and never sent.
 // 'canvas' below means the canvas windows and the preview alike: both run the same page.
 

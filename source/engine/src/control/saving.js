@@ -26,5 +26,5 @@ export async function saveNow() {
 let reopenT = null;
 export function reopenCanvasSoon() {
   clearTimeout(reopenT);
-  reopenT = setTimeout(async () => { const st = await window.cubeShell.canvasState(); if (st.open) { await saveNow(); window.cubeShell.refreshCanvas(); } }, 600);
+  reopenT = setTimeout(async () => { const st = await window.engineShell.canvasState(); if (st.open) { await saveNow(); window.engineShell.refreshCanvas(); } }, 600);
 }

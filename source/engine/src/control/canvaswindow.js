@@ -7,7 +7,7 @@ import { live } from './live.js';
 import { perfLog, perfView, renderHeader } from './header.js';
 
 export let detected = null;
-export async function screenDetails() { const list = await window.cubeShell.displays(); detected = list; return { screens: list }; }
+export async function screenDetails() { const list = await window.engineShell.displays(); detected = list; return { screens: list }; }
 export async function openOutput() {
   const sd = await screenDetails();
   let note = '';
@@ -17,10 +17,10 @@ export async function openOutput() {
     else note = `Fewer than ${rigNames(cfg).length} displays were found, so the canvas opened as a normal window. Assign the displays in Settings. `;
   }
   await saveNow();
-  await window.cubeShell.openCanvas();
+  await window.engineShell.openCanvas();
   $('outnote').textContent = note;
   if ($('page-setup').style.display !== 'none') renderSetup();
 }
 // the canvas is gone: say so straight away, so the status and the preview do not wait to notice
 export function canvasGone() { setLastSeen(0); live.copies.clear(); perfLog.closed(); perfView.refresh(); chan.postMessage({ t: 'canvasBye' }); renderHeader(); }
-export function closeOutputs() { window.cubeShell.closeCanvas(); canvasGone(); }
+export function closeOutputs() { window.engineShell.closeCanvas(); canvasGone(); }

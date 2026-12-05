@@ -1,4 +1,4 @@
-// Cube Engine server (Node port of server.py): engine pages, content library with video seeking, config and sessions.
+// Engine³ server (Node port of server.py): engine pages, content library with video seeking, config and sessions.
 'use strict';
 const http = require('http');
 const fs = require('fs');
@@ -7,7 +7,10 @@ const path = require('path');
 const VIDEO = new Set(['.mp4', '.m4v', '.webm', '.mov', '.ogv']);
 const IMAGE = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp', '.avif']);
 const MODEL = new Set(['.glb', '.gltf', '.obj', '.fbx', '.stl', '.ply']);
-const FOLDER_KINDS = { '360': 'pano', flat: 'flat', slides: 'slides', cube: 'cube', web: 'web', '3d': 'model', youtube: 'youtube', visuals: 'visual' };
+// cube is the folder volume pages had before 1.6. It is renamed at start, but a copy left behind still works.
+const FOLDER_KINDS = { '360': 'pano', flat: 'flat', slides: 'slides', volume: 'volume', cube: 'volume', web: 'web', '3d': 'model', youtube: 'youtube', visuals: 'visual' };
+// saved node networks: .e3nodes, or .cubenodes from before 1.6
+const isNodes = (ext) => ext === '.e3nodes' || ext === '.cubenodes';
 const { spawn } = require('child_process');
 const os = require('os');
 function youtubeId(u) {
@@ -37,8 +40,8 @@ function run(cmd, args, opts = {}) {
 const PPT_TO_PDF = `$ErrorActionPreference = 'Stop'
 $app = New-Object -ComObject PowerPoint.Application
 try {
-  $pres = $app.Presentations.Open($env:CUBE_IN, $true, $false, $false)
-  $pres.SaveAs($env:CUBE_OUT, 32)
+  $pres = $app.Presentations.Open($env:E3_IN, $true, $false, $false)
+  $pres.SaveAs($env:E3_OUT, 32)
   $pres.Close()
 } finally { $app.Quit() }`;
 async function presentationToPdf(input) {
@@ -46,7 +49,7 @@ async function presentationToPdf(input) {
   const tried = [];
   if (process.platform === 'win32') {
     const r = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', PPT_TO_PDF],
-      { env: { ...process.env, CUBE_IN: input, CUBE_OUT: out } });
+      { env: { ...process.env, E3_IN: input, E3_OUT: out } });
     if (fs.existsSync(out)) return out;
     tried.push('PowerPoint: ' + r.out.trim().split(/\r?\n/)[0]);
   }
@@ -116,14 +119,14 @@ function scanLibrary(contentDir) {
       if (imgs.length && parts.length === 2) items.push({ id: relDir, name: parts[1], folder: parts[0], kind: 'slides', media: 'image', files: imgs.map((f) => relDir + '/' + f), place, size, mtime: Math.round(mtime) });
     } else {
       // a saved visual (node network) can have a picture of itself beside it, with the same name
-      const nets = new Set(files.filter((f) => path.extname(f).toLowerCase() === '.cubenodes').map((f) => path.basename(f, '.cubenodes')));
+      const nets = new Set(files.filter((f) => isNodes(path.extname(f).toLowerCase())).map((f) => path.basename(f, path.extname(f))));
       for (const fn of files) {
         if (fn.startsWith('.') || ['thumbs.db', 'desktop.ini'].includes(fn.toLowerCase())) continue;
         const ext = path.extname(fn).toLowerCase();
         const rel = parts.length ? relDir + '/' + fn : fn;
         const item = { id: rel, name: path.basename(fn, path.extname(fn)), folder: parts[0] || '' };
         if (IMAGE.has(ext) && nets.has(item.name)) continue;
-        if (ext === '.cubenodes') {
+        if (isNodes(ext)) {
           const pic = files.find((f) => IMAGE.has(path.extname(f).toLowerCase()) && path.basename(f, path.extname(f)) === item.name);
           Object.assign(item, { media: 'visual', kind: 'visual', src: rel, thumb: pic ? (parts.length ? relDir + '/' + pic : pic) : undefined });
         } else if (VIDEO.has(ext)) Object.assign(item, { media: 'video', kind: hint === 'pano' || hint === 'flat' ? hint : 'auto', src: rel });
@@ -131,7 +134,7 @@ function scanLibrary(contentDir) {
           if (hint === 'slides') Object.assign(item, { media: 'image', kind: 'slides', files: [rel] });
           else Object.assign(item, { media: 'image', kind: hint === 'pano' || hint === 'flat' ? hint : 'auto', src: rel });
         } else if (MODEL.has(ext)) Object.assign(item, { media: 'model', kind: 'model', src: rel, fmt: ext.slice(1) });
-        else if (ext === '.html' || ext === '.htm') Object.assign(item, { media: 'page', kind: hint === 'web' ? 'web' : hint === 'pano' ? 'web360' : 'cube', src: rel });
+        else if (ext === '.html' || ext === '.htm') Object.assign(item, { media: 'page', kind: hint === 'web' ? 'web' : hint === 'pano' ? 'web360' : 'volume', src: rel });
         else if (ext === '.url') {
           const url = readUrlFile(path.join(dir, fn));
           if (!url) continue;
@@ -226,7 +229,7 @@ function itemTarget(contentDir, id) {
 // A list of ready-made content kept in the Engine³ repo (samples/index.json). Each item is downloaded into the content
 // folder only when someone adds it, so the app stays small and new samples arrive without an update. An item's file
 // is in the repo (a path) or anywhere on the web (a full address, like the Igloo games on their own site).
-const SAMPLES_BASE = (process.env.CUBE_UPDATE_BASE || 'https://raw.githubusercontent.com/Snappieuk/cube-engine/main/') + 'samples/';
+const SAMPLES_BASE = (process.env.E3_UPDATE_BASE || 'https://raw.githubusercontent.com/Snappieuk/cube-engine/main/') + 'samples/';
 let sampleList = null, sampleAt = 0;
 async function samples() {
   if (sampleList && Date.now() - sampleAt < 10 * 60 * 1000) return sampleList;
@@ -236,6 +239,8 @@ async function samples() {
   sampleList = await r.json(); sampleAt = Date.now();
   return sampleList;
 }
+// the sample list is shared with versions before 1.6, so it still uses their names for volume pages and node networks
+const withNewNames = (it) => ({ ...it, kind: it.kind === 'cube' ? 'volume' : it.kind, folder: it.folder === 'cube' ? 'volume' : it.folder, save: String(it.save || '').replace(/\.cubenodes$/, '.e3nodes') });
 const sampleUrl = (f) => (/^https?:\/\//.test(f) ? f : SAMPLES_BASE + f.split('/').map(encodeURIComponent).join('/'));
 const progress = new Map();   // sample id -> { got, total } while it downloads
 async function download(url, file, id) {
@@ -286,6 +291,8 @@ function startServer({ engineDir: engineDirOpt, dataDir, port = 8765, host = '12
   const sessionsDir = path.join(dataDir, 'sessions');
   const configFile = path.join(dataDir, 'config.json');
   fs.mkdirSync(contentDir, { recursive: true });
+  // volume pages were kept in a folder called cube before 1.6
+  try { if (fs.existsSync(path.join(contentDir, 'cube')) && !fs.existsSync(path.join(contentDir, 'volume'))) fs.renameSync(path.join(contentDir, 'cube'), path.join(contentDir, 'volume')); } catch (e) { /* the old folder still works */ }
   fs.mkdirSync(sessionsDir, { recursive: true });
   const loadConfig = () => { try { return JSON.parse(fs.readFileSync(configFile, 'utf8')); } catch (e) { return {}; } };
 
@@ -343,7 +350,10 @@ function startServer({ engineDir: engineDirOpt, dataDir, port = 8765, host = '12
       return sendFile(req, res, safeJoin(ED(), p.slice(8)), true);
     },
     'GET /content/*': async ({ req, res, url, p, local }) => {
-      return sendFile(req, res, safeJoin(contentDir, p.slice(9)), false);
+      let full = safeJoin(contentDir, p.slice(9));
+      // an address from before 1.6 can still point into the old cube folder
+      if (full && /^cube\//.test(p.slice(9)) && !fs.existsSync(full)) full = safeJoin(contentDir, 'volume/' + p.slice(14));
+      return sendFile(req, res, full, false);
     },
     'GET /api/library': async ({ req, res, url, p, local }) => {
       return sendJson(res, { items: scanLibrary(contentDir) });
@@ -351,7 +361,7 @@ function startServer({ engineDir: engineDirOpt, dataDir, port = 8765, host = '12
     'GET /api/samples': async ({ req, res, url, p, local }) => {
       try {
         const list = await samples();
-        const items = (list.items || []).map((it) => ({ ...it, have: !!safeJoin(contentDir, it.folder + '/' + it.save) && fs.existsSync(safeJoin(contentDir, it.folder + '/' + it.save)), thumbUrl: it.thumb ? sampleUrl(it.thumb) : null }));
+        const items = (list.items || []).map(withNewNames).map((it) => ({ ...it, have: !!safeJoin(contentDir, it.folder + '/' + it.save) && fs.existsSync(safeJoin(contentDir, it.folder + '/' + it.save)), thumbUrl: it.thumb ? sampleUrl(it.thumb) : null }));
         return sendJson(res, { ok: true, groups: list.groups || [], items });
       } catch (e) { return sendJson(res, { ok: false, error: String(e && e.message || e) }, 502); }
     },
@@ -514,20 +524,21 @@ function startServer({ engineDir: engineDirOpt, dataDir, port = 8765, host = '12
     'POST /api/samples/add': async ({ req, res, url, p, local }) => {
       try {
         const { id } = JSON.parse(await readBody(req, 4096) || '{}');
-        const it = ((await samples()).items || []).find((x) => x.id === id);
+        const found = ((await samples()).items || []).find((x) => x.id === id);
+        const it = found && withNewNames(found);
         if (!it) return sendJson(res, { ok: false, error: 'That sample is not in the list.' }, 404);
         const dst = safeJoin(contentDir, it.folder + '/' + it.save);
         if (!dst) return sendJson(res, { ok: false, error: 'bad name' }, 400);
         // a link (like the Igloo games launcher, which must stay on its own site) is saved as a shortcut
         if (it.link) { fs.mkdirSync(path.dirname(dst), { recursive: true }); fs.writeFileSync(dst, '[InternetShortcut]\r\nURL=' + it.link + '\r\n'); }
         else await download(sampleUrl(it.file), dst, it.id);
-        if (it.thumb && it.kind === 'visual') { try { await download(sampleUrl(it.thumb), dst.replace(/\.cubenodes$/, path.extname(it.thumb))); } catch (e) { /* no picture */ } }
+        if (it.thumb && it.kind === 'visual') { try { await download(sampleUrl(it.thumb), dst.replace(/\.(e3|cube)nodes$/, path.extname(it.thumb))); } catch (e) { /* no picture */ } }
         return sendJson(res, { ok: true, path: path.relative(contentDir, dst).split(path.sep).join('/') });
       } catch (e) { return sendJson(res, { ok: false, error: String(e && e.message || e) }, 502); }
     },
     // PowerPoint file in, PDF out
     'POST /api/convert': async ({ req, res, url, p, local }) => {
-      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cube-ppt-'));
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e3-ppt-'));
       const raw = url.searchParams.get('name') || 'slides.pptx';
       const ext = path.extname(raw).toLowerCase().replace(/[^.a-z0-9]/g, '') || '.pptx';
       const input = path.join(tmpDir, 'presentation' + ext);

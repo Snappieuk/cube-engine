@@ -10,13 +10,13 @@ import { impStatus, pdfToSlides } from './importing.js';
 export let upd = null;
 function updAction() {
   if (!upd) return null;
-  if (upd.shellReady) return { label: 'Restart to update', run: () => window.cubeShell.applyShellUpdate() };
-  if (upd.engineReady) return { label: 'Reload to update', run: () => window.cubeShell.applyEngineUpdate() };
+  if (upd.shellReady) return { label: 'Restart to update', run: () => window.engineShell.applyShellUpdate() };
+  if (upd.engineReady) return { label: 'Reload to update', run: () => window.engineShell.applyEngineUpdate() };
   return null;
 }
-if (window.cubeShell.onUpdate) {
-  window.cubeShell.onUpdate((st) => { upd = st; renderUpdateBtn(); const box = $('updbox'); if (box) fillUpdates(box); });
-  window.cubeShell.updateState().then((st) => { upd = st; renderUpdateBtn(); });
+if (window.engineShell.onUpdate) {
+  window.engineShell.onUpdate((st) => { upd = st; renderUpdateBtn(); const box = $('updbox'); if (box) fillUpdates(box); });
+  window.engineShell.updateState().then((st) => { upd = st; renderUpdateBtn(); });
 }
 function renderVersion() { const v = $('verlbl'); if (v && upd) { v.textContent = upd.engine ? 'v' + upd.engine : ''; v.title = `App ${upd.shell}, engine ${upd.engine}. Updates are in Settings.`; } }
 function renderUpdateBtn() {
@@ -31,14 +31,14 @@ let seeding = false;
 export async function seedExamples() {
   const name = 'Slides example - wrap-around';
   try {
-    if (localStorage.getItem('cubeSeedWrap') || seeding) return;
+    if (localStorage.getItem('e3.seedWrap') || seeding) return;
     const had = library.find((it) => it.name === name);
-    if (had && had.place) { localStorage.setItem('cubeSeedWrap', '1'); return; }
+    if (had && had.place) { localStorage.setItem('e3.seedWrap', '1'); return; }
     seeding = true;
     if (had) await contentAction('delete', { id: had.id });   // an earlier try was cut short
     const r = await fetch('/engine/samples/wrap-example.pdf'); if (!r.ok) return;
     await pdfToSlides(await r.arrayBuffer(), name, 'whole');
-    localStorage.setItem('cubeSeedWrap', '1');
+    localStorage.setItem('e3.seedWrap', '1');
     impStatus('');
     await loadLibrary();
   } catch (e) { /* the example is only a nicety */ }
@@ -51,9 +51,9 @@ export function fillUpdates(box) {
   box.append(
     h('div', { class: 'row' }, h('label', {}, 'Version'), h('span', {}, `App ${st.shell || '?'}, engine ${st.engine || '?'}`)),
     h('div', { class: 'row' }, h('label', {}, ''),
-      h('button', { disabled: st.status === 'checking' || st.status === 'downloading', onclick: () => window.cubeShell.checkUpdate() }, 'Check for updates'),
+      h('button', { disabled: st.status === 'checking' || st.status === 'downloading', onclick: () => window.engineShell.checkUpdate() }, 'Check for updates'),
       a ? h('button', { class: 'primary', onclick: a.run }, a.label) : null),
     st.message ? h('p', { class: 'hint' }, st.message + (st.checkedAt ? ` (checked ${new Date(st.checkedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})` : '')) : null,
-    check('Check by itself', cfg.updateAuto !== false, (v) => { cfg.updateAuto = v; window.cubeShell.setUpdateAuto(v); pushCfg(); }),
+    check('Check by itself', cfg.updateAuto !== false, (v) => { cfg.updateAuto = v; window.engineShell.setUpdateAuto(v); pushCfg(); }),
     h('p', { class: 'hint' }, 'Updates download in the background and wait for you to press Reload or Restart, so nothing changes in the middle of a show.'));
 }

@@ -1,4 +1,4 @@
-# Cube Engine
+# Engine³
 
 A content engine for immersive rooms: half-cube LED rooms, curved walls and multi-monitor desks.
 One canvas across every screen, with 360° video, YouTube 360, slides, web pages, 3D models and games.

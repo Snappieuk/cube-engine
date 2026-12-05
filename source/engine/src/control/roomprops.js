@@ -42,7 +42,7 @@ export function renderModel() {
     grip.setPointerCapture(e.pointerId);
     const y0 = e.clientY, h0 = room.el.getBoundingClientRect().height;
     grip.onpointermove = (ev) => { room.h = clamp(Math.round(h0 + ev.clientY - y0), 220, 2000); applyRoomH(); };
-    grip.onpointerup = () => { grip.onpointermove = null; try { localStorage.setItem('cube.roomH', String(room.h)); } catch (err) { /* ignore */ } };
+    grip.onpointerup = () => { grip.onpointermove = null; try { localStorage.setItem('e3.roomH', String(room.h)); } catch (err) { /* ignore */ } };
   });
   applyRoomH();
   sec.append(h('div', { class: 'roomwrap' }, h('div', { class: 'roomleft' }, tools, room.el, keys), side), grip);
@@ -80,7 +80,7 @@ addEventListener('keydown', (e) => {
   if (k === 'q' || k === 'e') { e.preventDefault(); turnSel((k === 'q' ? -1 : 1) * (e.shiftKey ? 90 : 15)); }
 });
 function applyRoomH() {
-  if (!room.h) { try { room.h = +localStorage.getItem('cube.roomH') || 460; } catch (e) { room.h = 460; } }
+  if (!room.h) { try { room.h = +localStorage.getItem('e3.roomH') || 460; } catch (e) { room.h = 460; } }
   if (room.el) room.el.style.height = room.h + 'px';
   const side = document.querySelector('.roomside'); if (side) side.style.maxHeight = (room.h + 50) + 'px';
 }

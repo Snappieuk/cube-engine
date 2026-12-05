@@ -4,7 +4,7 @@
   {
    "id": "igloo",
    "title": "Igloo games",
-   "desc": "Every B&FC Igloo game in one launcher. It fills the whole room and runs on the cube as a 360 page."
+   "desc": "Every B&FC Igloo game in one launcher. It fills the whole room and runs as a 360 page."
   },
   {
    "id": "visuals",
@@ -13,8 +13,8 @@
   },
   {
    "id": "cube",
-   "title": "Cube builds",
-   "desc": "Made for the half-cube: each surface drawn from where you stand."
+   "title": "Volume pages",
+   "desc": "Pages made for the half-cube layout. Each surface is drawn from where you stand."
   },
   {
    "id": "media",

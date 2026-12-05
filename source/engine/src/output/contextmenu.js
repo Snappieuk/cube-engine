@@ -10,7 +10,7 @@ import { arranging, canvasCursor, canvasLocked, canvasPoint, cvDrag, flatUnder, 
   setWheelT, turnTarget, wheelT } from './pointer.js';
 import { isVisBox } from './look.js';
 import { share } from './models.js';
-import { activeCube } from './frames.js';
+import { activeVolume } from './frames.js';
 import { layerCmd } from './commands.js';
 
 // ---- right-click menu on the canvas window: in Arrange for anything, in Interact for anything that is not a page or
@@ -50,7 +50,7 @@ if (MASTER) {
   }, true);
   addEventListener('contextmenu', (e) => {
     const d0 = cmenuDown; cmenuDown = null;
-    if (!d0 || document.pointerLockElement || activeCube() || Math.hypot(e.clientX - d0.x, e.clientY - d0.y) > 5) return;
+    if (!d0 || document.pointerLockElement || activeVolume() || Math.hypot(e.clientX - d0.x, e.clientY - d0.y) > 5) return;
     const d = itemUnder(e.clientX, e.clientY);
     if (d) openCmenu(e.clientX, e.clientY, d);
   });
@@ -59,7 +59,7 @@ if (MASTER) {
 {
   addEventListener('contextmenu', (e) => e.preventDefault());
   addEventListener('pointerdown', (e) => {
-    if (activeCube()) return;
+    if (activeVolume()) return;
     if (e.button === 2) {
       // right-drag: turn the view. The game or page is never told, so it carries on as it was made.
       const t = canvasPoint(e.clientX, e.clientY) && turnTarget();
@@ -78,7 +78,7 @@ if (MASTER) {
   });
   addEventListener('pointermove', (e) => {
     const pg = !cvDrag && !arranging() && frontPage();
-    if (pg && !activeCube() && !(SHELL && webHit(e.clientX, e.clientY))) {
+    if (pg && !activeVolume() && !(SHELL && webHit(e.clientX, e.clientY))) {
       const cp = canvasPoint(e.clientX, e.clientY);
       if (cvDrag || (cp && !flatUnder(cp))) { const q = pagePointAt(e.clientX, e.clientY, pg.d, pg.r); if (q) forwardToFrame(pg.r.page.frame, { type: 'move', ...q, buttons: e.buttons }); if (!cvDrag) { document.body.style.cursor = 'default'; return; } }
     }
@@ -129,7 +129,7 @@ if (MASTER) {
     }
   });
   addEventListener('wheel', (e) => {
-    if (activeCube()) return;
+    if (activeVolume()) return;
     if (!arranging() && SHELL && webHit(e.clientX, e.clientY)) return;
     const cp = canvasPoint(e.clientX, e.clientY); if (!cp) return;
     const f = flatUnder(cp);

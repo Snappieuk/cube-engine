@@ -8,7 +8,7 @@ import { forwardToFrame, frontPage, pagePointAt } from './pagecull.js';
 import { webHit } from './webstream.js';
 import { arranging, canvasPoint, flatUnder, sendEdit, turnTarget } from './pointer.js';
 import { share } from './models.js';
-import { activeCube } from './frames.js';
+import { activeVolume } from './frames.js';
 import { fromAfar } from './commands.js';
 import { mapping } from './mapping.js';
 
@@ -44,7 +44,7 @@ if (MASTER) {
       const a = atCross(); if (a) forwardToFrame(a.pg.r.page.frame, { type: 'down', ...a.q, button: e.button, buttons: 1 });
       return;
     }
-    if (!e.isTrusted || e.button !== 0 || activeCube() || mapping.on) return;   // clicks passed on from the control panel go straight through
+    if (!e.isTrusted || e.button !== 0 || activeVolume() || mapping.on) return;   // clicks passed on from the control panel go straight through
     const cp = canvasPoint(e.clientX, e.clientY);
     if (!cp || flatUnder(cp) || (SHELL && webHit(e.clientX, e.clientY)) || !lookTarget()) return;
     e.stopImmediatePropagation(); e.preventDefault();

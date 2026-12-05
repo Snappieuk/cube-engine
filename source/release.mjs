@@ -42,7 +42,7 @@ function setVersions({ engine, app }) {
   fs.writeFileSync(file, JSON.stringify(pkg, null, 2) + '\n');
 }
 function copyEngineIntoApp() {
-  const built = path.join(ENGINE, 'CubeEngine', 'engine'), target = path.join(APP, 'app', 'engine');
+  const built = path.join(ENGINE, 'dist', 'engine'), target = path.join(APP, 'app', 'engine');
   fs.rmSync(target, { recursive: true, force: true });
   fs.cpSync(built, target, { recursive: true });
 }

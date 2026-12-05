@@ -8,7 +8,7 @@ import { openOutput } from './canvaswindow.js';
 import { showTab } from './header.js';
 import { impStatus } from './importing.js';
 
-export const helpIdOf = (l, kind) => (l.media === 'slides' ? 'slides' : ['web', 'cube', 'visual', 'text', 'colour', 'camera', 'screen'].includes(l.type) ? l.type : kind === 'model' ? 'model' : kind === 'pano' ? 'pano' : 'flat');
+export const helpIdOf = (l, kind) => (l.media === 'slides' ? 'slides' : ['web', 'volume', 'visual', 'text', 'colour', 'camera', 'screen'].includes(l.type) ? l.type : kind === 'model' ? 'model' : kind === 'pano' ? 'pano' : 'flat');
 export function openHelp(id) {
   showTab('help');
   const el = id && document.getElementById('help-' + id);

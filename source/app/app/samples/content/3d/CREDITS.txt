@@ -5,4 +5,4 @@ Toy car.glb
   Initial car model by Guido Odendahl.
 
 Server room.glb
-  Made for the Cube Engine. Free to use.
+  Made for Engine³. Free to use.

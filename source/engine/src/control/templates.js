@@ -39,7 +39,7 @@ async function saveTemplate(which) {
 $('gettpl-wrap').addEventListener('click', () => saveTemplate('wrap'));
 $('gettpl-one').addEventListener('click', () => saveTemplate('one'));
 $('gettpl').addEventListener('click', () => saveTemplate('mine'));
-// the "my screens" template only when the screens are not one of the two cubes
+// the "my screens" template only when the screens are not one of the two half-cube layouts
 function renderTplMenu() { const b = cfg.rig && cfg.rig.basic; $('gettpl').hidden = b === 'halfcube' || b === 'onewall'; }
 $('addbtn').addEventListener('click', renderTplMenu, true);
 $('cbadd').addEventListener('click', renderTplMenu, true);

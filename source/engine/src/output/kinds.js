@@ -18,7 +18,7 @@ import { createYouTube } from './youtube.js';
 import { preloadSlide } from './slides.js';
 import { webPageSize } from './webpages.js';
 import { WEB_STREAM, makeWebTexture, startWebStream } from './webstream.js';
-import { cubeSrc, makeFrame, placeFrames } from './frames.js';
+import { volumeSrc, makeFrame, placeFrames } from './frames.js';
 
 // Each maker fills in r, the layer's working parts, from d, the layer as the control panel describes it.
 // A maker that waits for something checks r.dead afterwards: the layer may have been removed while it waited.
@@ -53,17 +53,17 @@ async function makeWebPage(d, r) {
   r.aspect = pw / ph; r.kind = 'flat'; r.swap = 1;
   // with several canvas windows the lead makes the page, and every window shows its picture
   const page = { id: d.id, url: r.web.url, width: pw, height: ph, zoom: r.web.zoom / 100 };
-  if (!SPLIT || LEAD) await window.cubeShell.webCreate({ ...page, stream: WEB_STREAM });
+  if (!SPLIT || LEAD) await window.engineShell.webCreate({ ...page, stream: WEB_STREAM });
   if (WEB_STREAM && !(await startWebStream(d.id, r)) && !r.dead && (!SPLIT || LEAD)) {
-    await window.cubeShell.webCreate({ ...page, stream: false });   // no stream: have the app send raw frames
+    await window.engineShell.webCreate({ ...page, stream: false });   // no stream: have the app send raw frames
   }
   if (r.dead) return;
   r.loaded = true;
 }
 
-function makeCubeBuild(d, r) {
-  if (!buildsFit(cfg)) throw new Error('Room builds were made for the older one-wall layout and do not run on this setup yet.');
-  r.iframe = makeFrame(cubeSrc(d), 'cube');   // a cube build is one hidden frame covering every surface
+function makeVolumePage(d, r) {
+  if (!buildsFit(cfg)) throw new Error('Volume pages were made for the older one-wall layout and do not run on this setup yet.');
+  r.iframe = makeFrame(volumeSrc(d), 'volume');   // a volume page is one hidden frame covering every surface
   r.loaded = true; placeFrames();
 }
 
@@ -126,7 +126,7 @@ export const KINDS = {
   text: { make: makeGenerated },
   colour: { make: makeGenerated },
   web: { make: makeWebPage },
-  cube: { make: makeCubeBuild },
+  volume: { make: makeVolumePage },
   model: { make: makeModel },
 };
 

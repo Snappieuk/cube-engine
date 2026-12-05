@@ -27,7 +27,7 @@ jobs:
         run: |
           npm ci
           if (Test-Path app/engine) { Remove-Item -Recurse -Force app/engine }
-          Copy-Item -Recurse ../engine/CubeEngine/engine app/engine
+          Copy-Item -Recurse ../engine/dist/engine app/engine
           node pack.mjs
           $d = "dist/Engine3-win32-x64"
           Get-ChildItem "$d/locales" -Filter *.pak | Where-Object { $_.Name -notin 'en-US.pak', 'en-GB.pak' } | Remove-Item

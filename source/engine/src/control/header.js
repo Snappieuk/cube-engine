@@ -25,7 +25,7 @@ import { toggleTest } from './outputsetup.js';
 import { saveLink } from './importing.js';
 
 let shellHidden = false;
-setInterval(async () => { try { const st = await window.cubeShell.canvasState(); if (!st.open && lastSeen) canvasGone(); const hid = !!(st.open && st.visible === false); if (hid !== shellHidden) { shellHidden = hid; renderHeader(); } } catch (e) { /* ignore */ } }, 1000);
+setInterval(async () => { try { const st = await window.engineShell.canvasState(); if (!st.open && lastSeen) canvasGone(); const hid = !!(st.open && st.visible === false); if (hid !== shellHidden) { shellHidden = hid; renderHeader(); } } catch (e) { /* ignore */ } }, 1000);
 // mouse modes only change how clicks are handled: tell the windows straight away, without refreshing the canvas
 function pushModes() { chan.postMessage({ t: 'cfg', cfg: { ...cfg, canvas: { layers } } }); saveConfig(); }
 function setLookMode(m) { cfg.lookMode = m === 'drag' ? 'drag' : 'capture'; pushModes(); renderHeader(); }
@@ -50,12 +50,12 @@ export function renderHeader() {
 export const perfLog = createPerformanceLog();
 export const perfView = createPerformanceView(perfLog, {
   status: () => (outputOpen() ? status : null),
-  shell: window.cubeShell || null,
+  shell: window.engineShell || null,
   versions: () => ({ engine: upd && upd.engine, app: upd && upd.shell }),
   statsShown: () => !!cfg.showStats,
   setStatsShown: (on) => { cfg.showStats = on; pushModes(); },
 });
-if (window.cubeShell && window.cubeShell.onGraphicsRestarted) window.cubeShell.onGraphicsRestarted((r) => { perfLog.note(`The graphics process stopped and was restarted (${r.reason})`, true); perfView.refresh(); });
+if (window.engineShell && window.engineShell.onGraphicsRestarted) window.engineShell.onGraphicsRestarted((r) => { perfLog.note(`The graphics process stopped and was restarted (${r.reason})`, true); perfView.refresh(); });
 export function showTab(name) {
   $('app').dataset.tab = name;
   // the node editor belongs to a visual layer: its tab only shows while a visual layer is selected

@@ -70,7 +70,7 @@ body.shell #top button,body.shell #top select,body.shell #top input{-webkit-app-
 .tag{font-size:var(--text-xs);font-weight:700;letter-spacing:.8px;color:var(--c,var(--grey-53));opacity:.9}
 .item .add{width:22px;height:22px;padding:0;background:none;border:0;border-left:1px solid var(--line);color:var(--dim);font-size:15px}
 .item .add:hover{background:var(--c);color:var(--grey-100)}
-.b-model{--c:var(--sop)} .b-pano{--c:var(--top)} .b-flat{--c:var(--top2)} .b-slides{--c:var(--mat)} .b-web{--c:var(--dat)} .b-cube{--c:var(--chop)}
+.b-model{--c:var(--sop)} .b-pano{--c:var(--top)} .b-flat{--c:var(--top2)} .b-slides{--c:var(--mat)} .b-web{--c:var(--dat)} .b-volume{--c:var(--chop)}
 .empty{color:var(--faint);font-size:var(--text-s)}
 
 /* viewer */

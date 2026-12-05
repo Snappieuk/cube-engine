@@ -10,11 +10,11 @@ import { ask } from './dialog.js';
 import { impStatus } from './importing.js';
 
 export let cbFolder = 'all', cbSel = null, cbQuery = '';
-export const MOVE_TO = [['360', '360°'], ['flat', 'Flat'], ['slides', 'Slides'], ['3d', '3D models'], ['web', 'Web pages'], ['cube', 'Room builds'], ['visuals', 'Visuals']];
+export const MOVE_TO = [['360', '360°'], ['flat', 'Flat'], ['slides', 'Slides'], ['3d', '3D models'], ['web', 'Web pages'], ['volume', 'Volume pages'], ['visuals', 'Visuals']];
 const fmtSize = (b) => (!b ? '' : b < 1024 * 1024 ? Math.max(1, Math.round(b / 1024)) + ' KB' : b < 1024 ** 3 ? (b / 1024 / 1024).toFixed(b < 10 * 1024 * 1024 ? 1 : 0) + ' MB' : (b / 1024 ** 3).toFixed(1) + ' GB');
 const fmtDate = (t) => (t ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 function typeName(it) {
-  return { model: '3D model', pano: '360°', web360: '360 web page', youtube: 'YouTube', flat: 'Flat', slides: 'Slides', web: 'Web page', cube: 'Room build', visual: 'Visual' }[it.kind]
+  return { model: '3D model', pano: '360°', web360: '360 web page', youtube: 'YouTube', flat: 'Flat', slides: 'Slides', web: 'Web page', volume: 'Volume page', visual: 'Visual' }[it.kind]
     || (it.media === 'video' ? 'Video' : 'Picture');
 }
 // thumbnails: made once in this window, then kept by the server
@@ -96,7 +96,7 @@ export function renderBrowser() {
   for (const it of list) {
     const [bt, bc] = BADGE[it.kind] || [it.media === 'video' ? 'VIDEO' : 'IMAGE', 'b-flat'];
     const img = h('img', { alt: '', draggable: 'false' });
-    const ph = h('span', { class: 'ph' }, it.kind === 'model' ? (it.fmt || '3D').toUpperCase() : it.kind === 'web' ? (it.url ? 'LINK' : 'HTML') : it.kind === 'cube' ? 'BUILD' : '');
+    const ph = h('span', { class: 'ph' }, it.kind === 'model' ? (it.fmt || '3D').toUpperCase() : it.kind === 'web' ? (it.url ? 'LINK' : 'HTML') : it.kind === 'volume' ? 'PAGE' : '');
     img.addEventListener('load', () => { img.classList.add('ok'); ph.remove(); });
     const card = h('div', { class: 'card' + (cbSel === it.id ? ' on' : ''), title: it.id,
       onclick: () => { cbSel = it.id; grid.querySelectorAll('.card.on').forEach((x) => x.classList.remove('on')); card.classList.add('on'); renderCbInfo(); },
@@ -226,13 +226,13 @@ function renderCbInfo() {
       h('button', { onclick: () => addItem(it) }, 'Add as layer'),
       h('button', { onclick: () => renameItem(it) }, 'Rename'),
       moveSel,
-      h('button', { onclick: () => window.cubeShell.showItem(it.id) }, 'Show in folder'),
+      h('button', { onclick: () => window.engineShell.showItem(it.id) }, 'Show in folder'),
       h('button', { onclick: () => deleteItem(it) }, 'Delete'))));
 }
 $('cbsearch').addEventListener('input', (e) => { cbQuery = e.target.value; renderBrowser(); });
 $('cbsort').addEventListener('change', renderBrowser);
 $('cbadd').addEventListener('click', (e) => { e.stopPropagation(); $('addmenu').hidden = !$('addmenu').hidden; });
-$('cbopen').addEventListener('click', () => window.cubeShell.openContentFolder());
+$('cbopen').addEventListener('click', () => window.engineShell.openContentFolder());
 
 // other parts change these through here
 export function setCbFolder(value) { cbFolder = value; return value; }

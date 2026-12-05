@@ -31,14 +31,14 @@ export function showItem(it) {
 export function addItem(it) {
   if (needsGraph(it)) { withGraph(it).then((x) => x && addItem(x)); return null; }
   // adding something that keeps redrawing while the canvas is already struggling: ask first
-  const heavy = ['visual', 'cube', 'web', 'model', 'youtube'].includes(it.kind) || it.media === 'video';
+  const heavy = ['visual', 'volume', 'web', 'model', 'youtube'].includes(it.kind) || it.media === 'video';
   if (heavy && !it.sure && outputOpen() && status && status.fps > 0 && status.fps < 25 && layers.length) {
     ask(`The canvas is drawing ${status.fps} frames a second at the moment, so adding "${it.name || 'this'}" may make it jerky. Add it anyway? Hiding or removing another moving layer first helps.`, { ok: 'Add it' })
       .then((ok) => { if (ok) addItem({ ...it, sure: true }); });
     return null;
   }
   const l = stepNew(layerFromItem(it, cfg));
-  if (l.type === 'cube') setLayers(layers.filter((x) => x.type !== 'cube'));
+  if (l.type === 'volume') setLayers(layers.filter((x) => x.type !== 'volume'));
   // things that fill the room go underneath, everything else on top
   if (l.type === 'pano' || l.type === 'youtube' || l.type === 'colour' || l.as === 'pano') layers.unshift(l); else layers.push(l);
   setSel(l.id);

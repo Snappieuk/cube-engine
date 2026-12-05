@@ -31,8 +31,8 @@ export const LAYER_HELP = [
   ['web', 'Web pages', 'Any website, shown live and usable with the mouse and keyboard.', [
     'Zoom makes the page\'s text bigger.',
     'Pages made to fill the room (360 pages) wrap round the screens.']],
-  ['cube', 'Room builds', 'Pages that draw every surface from where you stand.', [
-    'Only one room build shows at a time.']],
+  ['volume', 'Volume pages', 'Web pages that draw every surface of the room from where you stand.', [
+    'Only one volume page shows at a time.']],
   ['model', '3D models', 'glTF, OBJ, FBX and other models, to turn and look at or walk round.', [
     'Drag to turn it, scroll to zoom. Walk mode uses W, A, S and D.',
     'A 360 picture below it becomes its surroundings.']],

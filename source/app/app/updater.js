@@ -1,4 +1,4 @@
-// Cube Engine updates, from the GitHub repo Snappieuk/cube-engine.
+// Engine³ updates, from the GitHub repo Snappieuk/cube-engine.
 // The repo holds latest.json: the newest versions and where to get their packages. A package is the engine (the
 // control panel and canvas pages) or the shell (this desktop app's own files: main.js, the server and so on). Each is
 // downloaded from its GitHub release, or from the copy of the newest package that the repo keeps for older versions
@@ -14,7 +14,7 @@ const zlib = require('zlib');
 const crypto = require('crypto');
 
 const REPO = 'Snappieuk/cube-engine';
-const RAW = process.env.CUBE_UPDATE_BASE || `https://raw.githubusercontent.com/${REPO}/main/`;   // CUBE_UPDATE_BASE: a test server
+const RAW = process.env.E3_UPDATE_BASE || `https://raw.githubusercontent.com/${REPO}/main/`;   // E3_UPDATE_BASE: a test server
 const PAGE = `https://github.com/${REPO}`;
 
 // "1.10.2" > "1.9.0"
@@ -25,7 +25,7 @@ function newer(a, b) {
 }
 function get(url, max = 64 * 1024 * 1024, hops = 0) {
   return new Promise((resolve, reject) => {
-    const req = (url.startsWith('http:') ? http : https).get(url, { headers: { 'User-Agent': 'CubeEngine-updater', 'Cache-Control': 'no-cache' }, timeout: 30000 }, (res) => {
+    const req = (url.startsWith('http:') ? http : https).get(url, { headers: { 'User-Agent': 'Engine3-updater', 'Cache-Control': 'no-cache' }, timeout: 30000 }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && hops < 5) { res.resume(); resolve(get(new URL(res.headers.location, url).toString(), max, hops + 1)); return; }
       if (res.statusCode !== 200) { res.resume(); reject(new Error(`${res.statusCode} from ${url}`)); return; }
       const parts = []; let n = 0;

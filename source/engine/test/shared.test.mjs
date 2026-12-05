@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   mergeConfig, PERF, rigOf, rigNames, stAt, pinsOf, bowsOf,
-  DEFAULT_PINS, BOW_POINTS, patchPoint, patchInverse, mapHandles, moveMapHandle, patchOutline,
+  DEFAULT_PINS, BOW_POINTS, fromOlderNames, patchPoint, patchInverse, mapHandles, moveMapHandle, patchOutline,
 } from '../src/shared.js';
 
 const close = (a, b, tolerance = 1e-6) => Math.abs(a - b) <= tolerance;
@@ -105,4 +105,10 @@ test('saved settings that are missing or wrong fall back to safe values', () => 
   const odd = mergeConfig({ canvasMouse: 'sideways', cueTrans: 'cut', lookMode: 'drag', ytQuality: 'hd1080', updateAuto: false, cueSteps: 500, cueDur: -2, showStats: 1, cueAuto: 'x' });
   assert.deepEqual([odd.canvasMouse, odd.cueTrans, odd.lookMode, odd.ytQuality, odd.updateAuto, odd.cueSteps, odd.cueDur, odd.showStats, odd.cueAuto],
     ['interact', 'cut', 'drag', 'hd1080', false, 99, 0.8, true, 0]);
+});
+
+test('layers and library items saved with the old cube names get the volume names', () => {
+  assert.deepEqual(fromOlderNames({ type: 'cube', src: 'cube/Starfall Lake.html' }), { type: 'volume', src: 'volume/Starfall Lake.html' });
+  assert.deepEqual(fromOlderNames({ id: 'cube/A.html', kind: 'cube', folder: 'cube' }), { id: 'volume/A.html', kind: 'volume', folder: 'volume' });
+  assert.deepEqual(fromOlderNames({ type: 'flat', src: 'flat/cube/x.png' }), { type: 'flat', src: 'flat/cube/x.png' });
 });

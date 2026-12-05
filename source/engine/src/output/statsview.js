@@ -40,7 +40,7 @@ export function setStats(on) {
   };
   show(); statsT = setInterval(show, 500);
 }
-// hide the mouse pointer on the cube when it has not moved for a few seconds
+// hide the mouse pointer on the screens when it has not moved for a few seconds
 export let cursorT = null;
 export function showCursor() {
   if (ROLE !== 'span') return;

@@ -39,7 +39,7 @@ function mediaAspect(file) {
     }
   });
 }
-// which part of the cube a slide deck fits, from its page shape
+// which part of the room a slide deck fits, from its page shape
 function deckPlace(aspect) {
   // a deck made from the template fills the whole setup. Anything else goes on the main screen (the wall, or the
   // middle screen), stretched to fit only if it was made for exactly that screen's shape.
@@ -113,8 +113,8 @@ export async function importFiles(list) {
         }
       } else if (ext === '.html' || ext === '.htm') {
         const text = await f.text();
-        // pages that draw a 360 picture (the Igloo games) go in the 360 folder, cube builds in theirs
-        const folder = /data-cube-output|mode=cube/.test(text) ? 'cube' : /mode=igloo|igloo/i.test(text) ? '360' : 'web';
+        // pages that draw a 360 picture (the Igloo games) go in the 360 folder, volume pages in theirs
+        const folder = /data-(volume|cube)-output|mode=cube/.test(text) ? 'volume' : /mode=igloo|igloo/i.test(text) ? '360' : 'web';
         added.push((await upload(folder, name, f)).path);
       } else if (ext === '.url') {
         added.push((await upload(/youtu\.?be/i.test(await f.text()) ? 'youtube' : 'web', name, f)).path);

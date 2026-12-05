@@ -20,7 +20,7 @@ function winNumber(d) {
   try { const r = screen.dipToScreenRect(null, d.bounds); return winNums.get(`${r.x},${r.y}`) || 0; } catch (e) { return 0; }
 }
 function displays() {
-  if (process.env.CUBE_FAKE_DISPLAYS) return JSON.parse(process.env.CUBE_FAKE_DISPLAYS);
+  if (process.env.E3_FAKE_DISPLAYS) return JSON.parse(process.env.E3_FAKE_DISPLAYS);
   const prim = screen.getPrimaryDisplay().id;
   return screen.getAllDisplays().map((d, i) => ({
     id: d.id, label: d.label || `Display ${i + 1}`, left: d.bounds.x, top: d.bounds.y, width: d.bounds.width, height: d.bounds.height,
@@ -93,7 +93,7 @@ function canvasPlan(cfg) {
 }
 // Where each assigned display sits inside its canvas window, as fractions of the window. Worked out in physical
 // pixels, so it stays right when the displays use different scaling (their DIP coordinates don't line up then).
-const FAKE_DISPLAYS = !!process.env.CUBE_FAKE_DISPLAYS;   // made-up displays, for tests
+const FAKE_DISPLAYS = !!process.env.E3_FAKE_DISPLAYS;   // made-up displays, for tests
 const rectOf = (d) => ({ x: d.left, y: d.top, width: d.width, height: d.height });
 function placementOf(c) {
   if (!c.win || c.win.isDestroyed() || c.g.framed) return null;

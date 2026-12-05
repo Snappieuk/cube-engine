@@ -15,7 +15,7 @@ import { setLayers } from './layerlist.js';
 import { arranging, clientOfCanvas, setVpSurf, surfPoint } from './pointer.js';
 import { cursorT, setStats } from './statsview.js';
 import { modelOpts, resetWalk } from './models.js';
-import { cubeSrc, framePointer, placeFrames } from './frames.js';
+import { volumeSrc, framePointer, placeFrames } from './frames.js';
 import { mapping } from './mapping.js';
 import { setOverlayKey } from './loop.js';
 import { takeSync } from './sync.js';
@@ -64,7 +64,7 @@ export function setConfig(c) {
   setCfg(mergeConfig(c)); setSettingsVersion(settingsVersion + 1);
   computeLayout();
   for (const r of rt.values()) if (r.video && MASTER) r.video.volume = cfg.volume;
-  if (MASTER && before !== geo()) for (const d of defs) { const r = rt.get(d.id); if (d.type === 'cube' && r && r.iframe) r.iframe.src = cubeSrc(d); }
+  if (MASTER && before !== geo()) for (const d of defs) { const r = rt.get(d.id); if (d.type === 'volume' && r && r.iframe) r.iframe.src = volumeSrc(d); }
   for (const d of defs) { const r = rt.get(d.id); if (r && d.type === 'web' && r.key !== srcKey(d)) { disposeRt(r); rt.delete(d.id); createRt(d); } }
   placeFrames();
   setStats(cfg.showStats);
@@ -91,8 +91,8 @@ export function layerCmd(m) {
     case 'seek': if (v && isFinite(m.time)) v.currentTime = Math.max(0, m.time); break;
     case 'restart': if (v) { v.currentTime = 0; v.play().catch(() => {}); } break;
     case 'mute': r.userMuted = !!m.on; if (v) v.muted = !!m.on; break;
-    case 'nav': if (r.web && (!SPLIT || LEAD)) window.cubeShell.webNav(r.id, m.action, m.url); break;
-    case 'reload': if (r.web) { if (!SPLIT || LEAD) window.cubeShell.webNav(r.id, 'reload'); } else if (r.direct && r.iframe) { try { r.iframe.contentWindow.location.reload(); } catch (e) { r.iframe.src = r.iframe.src; } } else if (r.page && r.page.frame) { try { r.page.frame.contentWindow.location.reload(); } catch (e) { r.page.frame.src = r.page.frame.src; } } break;
+    case 'nav': if (r.web && (!SPLIT || LEAD)) window.engineShell.webNav(r.id, m.action, m.url); break;
+    case 'reload': if (r.web) { if (!SPLIT || LEAD) window.engineShell.webNav(r.id, 'reload'); } else if (r.direct && r.iframe) { try { r.iframe.contentWindow.location.reload(); } catch (e) { r.iframe.src = r.iframe.src; } } else if (r.page && r.page.frame) { try { r.page.frame.contentWindow.location.reload(); } catch (e) { r.page.frame.src = r.page.frame.src; } } break;
     case 'slide': if (r.slides) gotoSlide(r, m.index !== undefined ? m.index : r.slides.index + (m.delta || 0)); break;
     default: break;
   }

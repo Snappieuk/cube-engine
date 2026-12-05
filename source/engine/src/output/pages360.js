@@ -40,7 +40,7 @@ export async function createPanoPage(d, r) {
   add('mode', 'igloo'); add('cube', cubeRes);
   const f = document.createElement('iframe');
   f.allow = 'autoplay; fullscreen';
-  f.name = 'cube-page';
+  f.name = 'e3-page';
   Object.assign(f.style, { position: 'fixed', left: '0px', top: '0px', width: W + 'px', height: H + 'px', border: '0', zIndex: '-1', pointerEvents: 'none', background: '#000' });
   f.src = url;
   document.body.append(f);
@@ -62,7 +62,7 @@ export async function createPanoPage(d, r) {
     let doc = null; try { doc = f.contentDocument; } catch (e) { return; }
     const k = doc && pageCanvas(doc);
     if (k && k !== r.page.canvas) usePageCanvas(r, k);
-    try { if (f.contentWindow.__cubeCull !== r.page.cull) { r.page.cull.key = ''; hookGL(f.contentWindow, r.page.cull); } } catch (e) { /* ignore */ }   // reloaded
+    try { if (f.contentWindow.__e3Cull !== r.page.cull) { r.page.cull.key = ''; hookGL(f.contentWindow, r.page.cull); } } catch (e) { /* ignore */ }   // reloaded
   }, 1000);
   r.kind = 'pano'; r.loaded = true;
 }

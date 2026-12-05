@@ -1,5 +1,5 @@
 // Loaded only when someone downloads the PowerPoint template.
-// One tall slide covers the whole cube, unfolded: ceiling at the top, wall in the middle, floor at the bottom.
+// One tall slide covers the whole room, unfolded: ceiling at the top, wall in the middle, floor at the bottom.
 // The slide's proportions come from the room size in Setup, so it lines up with the real surfaces.
 // The look follows the engine: near-black, fine grid lines, small uppercase labels, one blue accent.
 import PptxGenJS from 'pptxgenjs';
@@ -28,8 +28,8 @@ export async function makeTemplate(room, row) {
   const m = 0.35;                                           // keep things away from edges and corners
   FS = Math.min(hW / 2.8125, SW / 10);
   const p = new PptxGenJS();
-  p.defineLayout({ name: 'CUBE', width: SW, height: SH });
-  p.layout = 'CUBE';
+  p.defineLayout({ name: 'ROOM', width: SW, height: SH });
+  p.layout = 'ROOM';
   p.title = 'Room slides template';
   p.author = 'Engine³';
   const bg = { color: C.bg };
@@ -91,7 +91,7 @@ export async function makeTemplate(room, row) {
   };
   const edge = (s, y) => s.addShape(p.ShapeType.line, { x: 0, y, w: SW, h: 0, line: { color: C.line, width: 1 } });
 
-  // 1. guide (hidden, so it never shows on the cube)
+  // 1. guide (hidden, so it never shows on the screens)
   let s = p.addSlide({ masterName: 'Room - Blank' });
   s.hidden = true;
   [[0, hC, 'CEILING', 'Above the audience. Its bottom edge touches the wall.'], [yW, hW, 'WALL', 'The main screen. Text goes here.'], [yF, hF, 'FLOOR', 'Under the audience. Its top edge touches the wall.']]
@@ -100,7 +100,7 @@ export async function makeTemplate(room, row) {
       s.addText(name, { x: m, y: y + h / 2 - 0.4, w: SW - 2 * m, h: 0.45, fontFace: FONT_B, fontSize: fs(22), color: C.text, charSpacing: 6, align: 'center' });
       s.addText(sub, { x: m, y: y + h / 2 + 0.08, w: SW - 2 * m, h: 0.4, fontFace: FONT, fontSize: fs(12), color: C.dim, align: 'center' });
     });
-  s.addText('GUIDE · HIDDEN SLIDE, NOT SHOWN ON THE CUBE', { x: m, y: SH - 0.55, w: SW - 2 * m, h: 0.3, fontFace: FONT_B, fontSize: fs(9), color: C.dim, charSpacing: 3, align: 'center' });
+  s.addText('GUIDE · HIDDEN SLIDE, NOT SHOWN ON THE SCREENS', { x: m, y: SH - 0.55, w: SW - 2 * m, h: 0.3, fontFace: FONT_B, fontSize: fs(9), color: C.dim, charSpacing: 3, align: 'center' });
   s.addNotes(notes);
 
   // 2. title

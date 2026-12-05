@@ -63,8 +63,8 @@ export function curvedSurface(n) { return rigOf(cfg).geo[n].shape === 'cyl'; }
 // new video frames, as each playing video gets them
 export let videoFresh = false, lastVideoDraw = 0, lastPvDraw = 0, dirtyLater = false;
 export function hookVideo(v) {
-  if (v.__cubeHooked || !v.requestVideoFrameCallback) { if (!v.requestVideoFrameCallback) videoFresh = true; return; }
-  v.__cubeHooked = true;
+  if (v.__e3Hooked || !v.requestVideoFrameCallback) { if (!v.requestVideoFrameCallback) videoFresh = true; return; }
+  v.__e3Hooked = true;
   const cb = () => { videoFresh = true; v.requestVideoFrameCallback(cb); };
   v.requestVideoFrameCallback(cb);
 }

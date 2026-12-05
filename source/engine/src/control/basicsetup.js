@@ -40,10 +40,10 @@ export function setBasic(kind, outs) {
   room.sel = null;
   pushCfg(); sizePreview(); drawPreview(); renderSetup();
 }
-let setupAdv = (() => { try { return localStorage.getItem('cube.setupAdv') === '1'; } catch (e) { return false; } })();
+let setupAdv = (() => { try { return localStorage.getItem('e3.setupAdv') === '1'; } catch (e) { return false; } })();
 export function renderRigSetup() {
   const wrap = h('div', {});
-  const tabs = h('div', { class: 'seg setmode' }, [['basic', 'Basic'], ['adv', 'Advanced']].map(([k, t]) => h('button', { class: (k === 'adv') === setupAdv ? 'on' : '', onclick: () => { setupAdv = k === 'adv'; try { localStorage.setItem('cube.setupAdv', setupAdv ? '1' : '0'); } catch (e) { /* ignore */ } renderSetup(); } }, t)));
+  const tabs = h('div', { class: 'seg setmode' }, [['basic', 'Basic'], ['adv', 'Advanced']].map(([k, t]) => h('button', { class: (k === 'adv') === setupAdv ? 'on' : '', onclick: () => { setupAdv = k === 'adv'; try { localStorage.setItem('e3.setupAdv', setupAdv ? '1' : '0'); } catch (e) { /* ignore */ } renderSetup(); } }, t)));
   wrap.append(h('section', { class: 'sethead' }, h('h3', {}, 'Display setup', tabs)));
   wrap.append(setupAdv ? renderModel() : renderBasic());
   return wrap;

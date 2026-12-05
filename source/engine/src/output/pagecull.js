@@ -14,19 +14,19 @@ import { defs, fovK, rt, setDirty } from './layerbasics.js';
 // drawn over the part the screens show, and a hidden game draws nothing at all. The six cube views are always
 // drawn in full, because a game may turn its own camera and the engine cannot tell which of them it needs.
 export function hookGL(win, cull) {
-  win.__cubeCull = cull;
-  if (!win.__cubeRaf) {   // counts the game's own frames, for the performance stats
-    win.__cubeRaf = true;
+  win.__e3Cull = cull;
+  if (!win.__e3Raf) {   // counts the game's own frames, for the performance stats
+    win.__e3Raf = true;
     const raf = win.requestAnimationFrame.bind(win);
     win.requestAnimationFrame = (cb) => raf((t) => {
-      const c = win.__cubeCull; if (c) c.frames = (c.frames || 0) + 1;
+      const c = win.__e3Cull; if (c) c.frames = (c.frames || 0) + 1;
       cb(t);
       if (c && c.onFrame) c.onFrame();   // the frame is complete and still in the canvas: the engine takes it now
     });
   }
   for (const C of [win.WebGL2RenderingContext, win.WebGLRenderingContext]) {
-    if (!C || C.prototype.__cubeHooked) continue;
-    const P = C.prototype; P.__cubeHooked = true;
+    if (!C || C.prototype.__e3Hooked) continue;
+    const P = C.prototype; P.__e3Hooked = true;
     const o = {};
     for (const k of ['bindFramebuffer', 'framebufferTexture2D', 'drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'drawRangeElements', 'clear', 'viewport', 'enable', 'disable', 'scissor']) o[k] = P[k];
     const FB = 0x8D40, SC = 0x0C11, CUBE0 = 0x8515;
@@ -62,7 +62,7 @@ export function hookGL(win, cull) {
     P.scissor = function (x, y, w, h) { const s = st(this); s.sr = [x, y, w, h]; s.key = ''; return o.scissor.call(this, x, y, w, h); };
     // false: skip this draw. Otherwise clip it to the part of the 360 picture on show.
     const prep = (gl) => {
-      const c = win.__cubeCull, s = st(gl);
+      const c = win.__e3Cull, s = st(gl);
       if (!c || !c.on) { if (s.key !== 'off') { s.key = 'off'; s.sc ? o.enable.call(gl, SC) : o.disable.call(gl, SC); o.scissor.apply(gl, s.sr); } return true; }
       if (c.none) return false;
       if (s.face >= 0) {
@@ -85,7 +85,7 @@ export function hookGL(win, cull) {
     for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'drawRangeElements', 'clear']) {
       if (!o[k]) continue;
       const f = o[k];
-      P[k] = function () { if (!prep(this)) return; const c = win.__cubeCull; if (c && c.count) c.count[st(this).face + 1]++; return f.apply(this, arguments); };
+      P[k] = function () { if (!prep(this)) return; const c = win.__e3Cull; if (c && c.count) c.count[st(this).face + 1]++; return f.apply(this, arguments); };
     }
   }
 }
@@ -167,7 +167,7 @@ export function usePageCanvas(r, c) {
   r.pageStream = null;
   // A page on our own address: copy each finished frame straight from its canvas into the engine's texture, on the
   // graphics card, the moment the game has drawn it (before the browser clears it). No video capture is involved.
-  let hooked = false; try { hooked = r.page.frame.contentWindow.__cubeCull === r.page.cull; } catch (e) { hooked = false; }
+  let hooked = false; try { hooked = r.page.frame.contentWindow.__e3Cull === r.page.cull; } catch (e) { hooked = false; }
   if (hooked) {
     if (r.video) { r.video.srcObject = null; r.video = null; }
     if (r.tex) r.tex.dispose();

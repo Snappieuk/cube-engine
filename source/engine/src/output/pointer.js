@@ -6,7 +6,7 @@ import { roomText } from './scene.js';
 import { NOROT, ptrRegions } from './surfaces.js';
 import { defs, rt, setDirty } from './layerbasics.js';
 import { webHit } from './webstream.js';
-import { activeCube } from './frames.js';
+import { activeVolume } from './frames.js';
 
 // Drag a picture, video or text to move it, scroll over it to resize it. Click slides to go on (right-click goes back),
 // click a video to play or pause it. Drag anywhere else to turn the 360 or the 3D model, scroll to zoom the model.
@@ -117,7 +117,7 @@ export function sendEdit(id, patch, done) {
 }
 export function canvasCursor(e) {
   if (ROLE !== 'span' && !MASTER) return 'default';
-  if (activeCube()) return 'default';
+  if (activeVolume()) return 'default';
   const cp = canvasPoint(e.clientX, e.clientY);
   if (!cp) return 'default';
   if (!arranging() && SHELL && webHit(e.clientX, e.clientY)) return 'default';

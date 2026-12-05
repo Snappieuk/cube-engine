@@ -19,7 +19,7 @@ export const GPU_NAME = (() => {
 })();
 // a small copy of the finished picture, sent to the control panel for its preview and Live view (canvascopy.js)
 export const canvasCopier = MASTER ? createCanvasCopier(renderer.getContext()) : null;
-export const copyChan = MASTER ? new BroadcastChannel('cube-engine-canvas-copy') : null;
+export const copyChan = MASTER ? new BroadcastChannel('engine3-canvas-copy') : null;
 // how the canvas is keeping up, measured once a second for the Performance tab (the preview is not measured)
 export const perfSampler = PREVIEW ? null : createPerfSampler(renderer.getContext());
 export let perfSample = null, contextLosses = 0, videoFramesSeen = 0, videoDropsSeen = 0;

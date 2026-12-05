@@ -76,7 +76,7 @@ export function disposeRt(r) {
   if (r.tex) r.tex.dispose();
   if (r.slides) r.slides.texs.forEach((t) => t && t.dispose && t.dispose());
   if (r.iframe) r.iframe.remove();
-  if (r.web) { stopWebStream(r); if (!SPLIT || LEAD) window.cubeShell.webDestroy(r.id); r.web = null; }
+  if (r.web) { stopWebStream(r); if (!SPLIT || LEAD) window.engineShell.webDestroy(r.id); r.web = null; }
   if (r.pivot) { r.pivot.parent && r.pivot.parent.remove(r.pivot); r.pivot.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
   setDirty(true);
 }

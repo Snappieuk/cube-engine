@@ -15,8 +15,8 @@ export let layoutAt = null;   // where the window was when the surfaces were pla
 export let placement = null;
 if (SHELL && ROLE === 'span') {
   // a page shown directly may belong to another window once the screens are known, so the layers are looked at again
-  window.cubeShell.onPlacement((p) => { if (JSON.stringify(p) !== JSON.stringify(placement)) { placement = p; resize(); setLayers(defs); } });
-  window.cubeShell.placement().then((p) => { if (p) { placement = p; resize(); setLayers(defs); } });
+  window.engineShell.onPlacement((p) => { if (JSON.stringify(p) !== JSON.stringify(placement)) { placement = p; resize(); setLayers(defs); } });
+  window.engineShell.placement().then((p) => { if (p) { placement = p; resize(); setLayers(defs); } });
 }
 let scale = 1;
 export const NOROT = () => ({ ...cfg, rot: {}, flip: {} });
@@ -75,7 +75,7 @@ export function ptrRegions() {
 }
 export function wallRect() { const v = visible.find((x) => x.name === rigMaster(cfg)); return v ? v.rect : { x: 0, y: 0, w: innerWidth, h: innerHeight }; }
 
-// Cube builds draw one canvas covering the back wall, floor and ceiling. The canvas window shows it where the
+// Volume pages draw one canvas covering the back wall, floor and ceiling. The canvas window shows it where the
 // screens are. The preview, while it plays everything itself, runs it hidden in a stacked layout and shows each part.
 export let BL = null, view = { sx: 1, sy: 1, tx: 0, ty: 0 };
 function computeBuildLayout() {

@@ -1,9 +1,9 @@
 // What the control panel knows: settings, library, layers, the selected layer.
-import { mergeConfig } from '../shared.js';
+import { fromOlderNames, mergeConfig } from '../shared.js';
 
-export const chan = new BroadcastChannel('cube-engine');
+export const chan = new BroadcastChannel('engine3');
 // Engine³ runs inside its desktop app. Opened anywhere else (a browser on this PC), the panel says so and stops.
-export const SHELL = !!(window.cubeShell && window.cubeShell.isShell);
+export const SHELL = !!(window.engineShell && window.engineShell.isShell);
 export let shellInfo = null;
 export const $ = (id) => document.getElementById(id);
 export const fmt = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
@@ -17,7 +17,7 @@ export let sel = null;              // selected layer id
 export let filter = '';
 export let sessionName = '';
 export const GROUPS = [['3d', '3D models'], ['360', '360° videos and images'], ['youtube', 'YouTube'], ['flat', 'Flat videos and images'], ['slides', 'Slides'],
-  ['web', 'Web pages'], ['cube', 'Room builds'], ['visuals', 'Visuals'], ['', 'Other']];
+  ['web', 'Web pages'], ['volume', 'Volume pages'], ['visuals', 'Visuals'], ['', 'Other']];
 export const selLayer = () => layers.find((l) => l.id === sel) || null;
 export let pstatus = {};   // what the preview has loaded, used while the canvas window is closed
 export const lstat = (id) => (outputOpen() && status && status.layers && status.layers[id]) || pstatus[id] || {};
@@ -34,8 +34,8 @@ export const kindOf = (l) => (l.type === 'auto' ? lstat(l.id).kind || 'auto'
 export function setCfg(value) { cfg = value; return value; }
 export function setFilter(value) { filter = value; return value; }
 export function setLastSeen(value) { lastSeen = value; return value; }
-export function setLayers(value) { layers = value; return value; }
-export function setLibrary(value) { library = value; return value; }
+export function setLayers(value) { value.forEach(fromOlderNames); layers = value; return value; }
+export function setLibrary(value) { value.forEach(fromOlderNames); library = value; return value; }
 export function setPstatus(value) { pstatus = value; return value; }
 export function setSel(value) { sel = value; return value; }
 export function setSessionName(value) { sessionName = value; return value; }

@@ -10,12 +10,12 @@ export async function loadLibrary() {
   renderLibrary();
 }
 export function groupOf(it) { const f = (it.folder || '').toLowerCase(); return GROUPS.some((g) => g[0] === f) ? f : ''; }
-export const BADGE = { model: ['3D', 'b-model'], pano: ['360', 'b-pano'], flat: ['FLAT', 'b-flat'], slides: ['SLIDES', 'b-slides'], web: ['WEB', 'b-web'], web360: ['360 PAGE', 'b-pano'], youtube: ['YOUTUBE', 'b-pano'], cube: ['BUILD', 'b-cube'], visual: ['VISUAL', 'b-visual'], auto: ['MEDIA', 'b-flat'] };
+export const BADGE = { model: ['3D', 'b-model'], pano: ['360', 'b-pano'], flat: ['FLAT', 'b-flat'], slides: ['SLIDES', 'b-slides'], web: ['WEB', 'b-web'], web360: ['360 PAGE', 'b-pano'], youtube: ['YOUTUBE', 'b-pano'], volume: ['VOLUME', 'b-volume'], visual: ['VISUAL', 'b-visual'], auto: ['MEDIA', 'b-flat'] };
 const TYPE_BADGE = { visual: ['VISUAL', 'b-visual'], web360: ['360 PAGE', 'b-pano'], text: ['TEXT', 'b-text'], colour: ['COLOUR', 'b-colour'], camera: ['CAMERA', 'b-live'], screen: ['SCREEN', 'b-live'], youtube: ['YOUTUBE', 'b-pano'] };
 export const famOf = (k, media, type) => (TYPE_BADGE[type] || (k === 'flat' && media === 'slides' ? BADGE.slides : BADGE[k] || BADGE.auto));
 // sections start closed: this remembers the ones opened
 let libOpen = new Set();
-try { libOpen = new Set(JSON.parse(localStorage.getItem('cubeLibOpen') || '[]')); } catch (e) { /* ignore */ }
+try { libOpen = new Set(JSON.parse(localStorage.getItem('e3.libOpen') || '[]')); } catch (e) { /* ignore */ }
 export function renderLibrary() {
   const box = $('library');
   box.innerHTML = '';
@@ -26,7 +26,7 @@ export function renderLibrary() {
     if (!items.length) continue;
     const shut = !q && !libOpen.has(key);     // a search opens every section
     box.append(h('button', { class: 'ghead' + (shut ? ' shut' : ''), title: shut ? 'Show this section' : 'Hide this section',
-      onclick: () => { if (libOpen.has(key)) libOpen.delete(key); else libOpen.add(key); try { localStorage.setItem('cubeLibOpen', JSON.stringify([...libOpen])); } catch (e) { /* ignore */ } renderLibrary(); } },
+      onclick: () => { if (libOpen.has(key)) libOpen.delete(key); else libOpen.add(key); try { localStorage.setItem('e3.libOpen', JSON.stringify([...libOpen])); } catch (e) { /* ignore */ } renderLibrary(); } },
     h('span', { class: 'tw' }, shut ? '▸' : '▾'), title, h('span', { class: 'gn' }, String(items.length))));
     if (shut) { n += items.length; continue; }
     for (const it of items) {

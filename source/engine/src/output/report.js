@@ -4,7 +4,7 @@ import { canvasCopier, contextLosses, copyChan, perfSampler, setPerfSample, setV
   setVideoFramesSeen, videoDropsSeen, videoFramesSeen } from './renderer.js';
 import { defs, rt, testOn } from './layerbasics.js';
 import { visualSize } from './layerruntime.js';
-import { activeCube } from './frames.js';
+import { activeVolume } from './frames.js';
 
 // What is on the canvas, in a few words, for the performance log: "video 3840×2160, 2 × visual 2048×1024".
 function showingSummary() {
@@ -43,7 +43,7 @@ export function takePerfSample() {
 // True while a web page or a game is shown as its own page on top of the canvas. That part is not in the canvas
 // picture, so the small copy does not have it and the control panel captures the window to show it.
 export function pageOnTop() {
-  if (activeCube() && !testOn) return true;
+  if (activeVolume() && !testOn) return true;
   return defs.some((d) => { const r = rt.get(d.id); return !!(r && r.direct && r.loaded && d.visible !== false); });
 }
 export function sendCanvasCopy() {

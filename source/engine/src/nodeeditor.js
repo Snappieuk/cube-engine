@@ -25,18 +25,18 @@ export function createNodeEditor(host, api) {
   area.append(world);
   const title = h('span', { class: 'ne-title' });
   const bar = h('div', { class: 'ne-bar' }, title, h('span', { class: 'sp' }),
-    api.toLibrary ? h('button', { onclick: () => api.toLibrary({ cubeEngine: 'node network', version: 1, name: api.name() || 'Visual', graph: G() }, viewCv), title: 'Keep this network in the library, in Visuals, so it can be added again like any other content' }, 'Save to library') : null,
+    api.toLibrary ? h('button', { onclick: () => api.toLibrary({ engine3: 'node network', version: 1, name: api.name() || 'Visual', graph: G() }, viewCv), title: 'Keep this network in the library, in Visuals, so it can be added again like any other content' }, 'Save to library') : null,
     h('button', { onclick: (e) => { const r = e.target.getBoundingClientRect(); openFileMenu(r.left, r.bottom + 4); }, title: 'Save this network as a file, or open one' }, 'File'),
     h('button', { onclick: (e) => { const r = e.target.getBoundingClientRect(); openExamples(r.left, r.bottom + 4); }, title: 'The visuals from Sample content, to add here and pull apart' }, 'Samples'),
     h('button', { onclick: (e) => { const r = e.target.getBoundingClientRect(); const a = area.getBoundingClientRect(); openAdd(r.left, r.bottom + 4, null, toWorld(a.left + a.width / 2, a.top + a.height / 2)); } }, '+ Add a box'),
     h('button', { onclick: () => fit(), title: 'Show every operator' }, 'Fit'));
   const tip = h('div', { class: 'ne-tip' }, 'Right-click or Tab adds a box. Drag across empty space to select several. Hold Space or the middle button and drag to move around. Scroll to zoom.');
   const marquee = h('div', { class: 'ne-marquee', hidden: true });
-  const picker = h('input', { type: 'file', accept: '.json,.cubenodes', hidden: true });
+  const picker = h('input', { type: 'file', accept: '.json,.e3nodes,.cubenodes', hidden: true });
   picker.addEventListener('change', () => { const f = picker.files[0]; picker.value = ''; if (f) importFile(f); });
   // a panel on the right, beside the network: what the canvas shows, and how the editor works
   const help = h('div', { class: 'ne-help' },
-    h('div', { class: 'ne-shead' }, h('span', {}, 'How it works'), h('button', { class: 'mini', onclick: () => { help.hidden = true; try { localStorage.setItem('cubeNodesHelp', '1'); } catch (e) { /* fine */ } } }, 'Hide')),
+    h('div', { class: 'ne-shead' }, h('span', {}, 'How it works'), h('button', { class: 'mini', onclick: () => { help.hidden = true; try { localStorage.setItem('e3.nodesHelp', '1'); } catch (e) { /* fine */ } } }, 'Hide')),
     h('ol', {},
       h('li', {}, 'Each box makes something or changes it. Purple boxes are pictures, green are numbers, blue are 3D shapes.'),
       h('li', {}, 'Drag from the dot on the right of a box to the dot on the left of another to connect them. Things flow from left to right.'),
@@ -44,8 +44,8 @@ export function createNodeEditor(host, api) {
       h('li', {}, 'To make something move, connect a green box such as Wave to another box and pick the setting it should change.'),
       h('li', {}, 'Right-click or press Tab on empty space to add a box. Click a box to change its settings on the right.')),
     h('p', {}, 'Samples adds finished networks you can pull apart.'));
-  try { help.hidden = localStorage.getItem('cubeNodesHelp') === '1'; } catch (e) { /* show it */ }
-  bar.insertBefore(h('button', { onclick: () => { help.hidden = !help.hidden; try { localStorage.setItem('cubeNodesHelp', help.hidden ? '1' : ''); } catch (e) { /* fine */ } }, title: 'Show or hide how the node editor works' }, 'Help'), bar.children[2]);
+  try { help.hidden = localStorage.getItem('e3.nodesHelp') === '1'; } catch (e) { /* show it */ }
+  bar.insertBefore(h('button', { onclick: () => { help.hidden = !help.hidden; try { localStorage.setItem('e3.nodesHelp', help.hidden ? '1' : ''); } catch (e) { /* fine */ } }, title: 'Show or hide how the node editor works' }, 'Help'), bar.children[2]);
   area.append(marquee, tip);
   const viewCv = h('canvas', { width: 480, height: 240 });
   const viewNote = h('div', { class: 'ne-vnote', hidden: true }, 'Nothing is connected to Out yet');
@@ -53,12 +53,12 @@ export function createNodeEditor(host, api) {
   const side = h('div', { class: 'ne-side' }, view, help);
   const split = h('div', { class: 'ne-split', title: 'Drag to make the picture bigger or smaller' });
   const setSideW = (w) => { const max = host.clientWidth > 500 ? host.clientWidth - 300 : 1200; side.style.width = Math.round(Math.max(200, Math.min(max, w))) + 'px'; };
-  try { setSideW(+localStorage.getItem('cubeNodesSideW') || 360); } catch (e) { setSideW(360); }
+  try { setSideW(+localStorage.getItem('e3.nodesSideW') || 360); } catch (e) { setSideW(360); }
   split.addEventListener('pointerdown', (e) => {
     e.preventDefault(); split.setPointerCapture(e.pointerId);
     const x0 = e.clientX, w0 = side.offsetWidth;
     const mv = (ev) => setSideW(w0 + x0 - ev.clientX);
-    const up = () => { split.removeEventListener('pointermove', mv); split.removeEventListener('pointerup', up); try { localStorage.setItem('cubeNodesSideW', side.offsetWidth); } catch (err) { /* fine */ } };
+    const up = () => { split.removeEventListener('pointermove', mv); split.removeEventListener('pointerup', up); try { localStorage.setItem('e3.nodesSideW', side.offsetWidth); } catch (err) { /* fine */ } };
     split.addEventListener('pointermove', mv); split.addEventListener('pointerup', up);
   });
   host.append(bar, h('div', { class: 'ne-main' }, area, split, side), picker);
@@ -293,11 +293,11 @@ export function createNodeEditor(host, api) {
     const nodes = g.nodes.filter((n) => ids.has(n.id));
     if (!nodes.length) return;
     const clip = JSON.stringify({ nodes, links: g.links.filter((l) => ids.has(l.from) && ids.has(l.to)) });
-    try { localStorage.setItem('cubeNodesClip', clip); } catch (e) { /* too big */ }
+    try { localStorage.setItem('e3.nodesClip', clip); } catch (e) { /* too big */ }
     E.clip = clip;
   }
   function paste(at) {
-    let clip = E.clip; try { clip = localStorage.getItem('cubeNodesClip') || clip; } catch (e) { /* use ours */ }
+    let clip = E.clip; try { clip = localStorage.getItem('e3.nodesClip') || clip; } catch (e) { /* use ours */ }
     if (!clip) return;
     const c = JSON.parse(clip), g = G(), map = new Map();
     const x0 = Math.min(...c.nodes.map((n) => n.x)), y0 = Math.min(...c.nodes.map((n) => n.y));
@@ -308,8 +308,8 @@ export function createNodeEditor(host, api) {
   }
   function exportFile() {
     const g = G();
-    const blob = new Blob([JSON.stringify({ cubeEngine: 'node network', version: 1, graph: g }, null, 1)], { type: 'application/json' });
-    const a = h('a', { href: URL.createObjectURL(blob), download: (api.name() || 'visual').replace(/[^\w\- ]+/g, '') + '.cubenodes' });
+    const blob = new Blob([JSON.stringify({ engine3: 'node network', version: 1, graph: g }, null, 1)], { type: 'application/json' });
+    const a = h('a', { href: URL.createObjectURL(blob), download: (api.name() || 'visual').replace(/[^\w\- ]+/g, '') + '.e3nodes' });
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
   async function importFile(f) {

@@ -64,7 +64,7 @@ export function rigOf(cfg) {
     const names = rigNames(cfg);
     // screens in a row are usually the same height (a 27" 16:9 and a 49" 32:9 are both about 34 cm tall), whatever their
     // resolution. So each is one unit tall and as wide as its shape, times its size setting.
-    // The whole row is then scaled to 8 units across, like the cube's wall.
+    // The whole row is then scaled to 8 units across, like the half-cube's wall.
     const px = names.map((n) => {
       const p = surfacePx(cfg, n), k = +(r.scale && r.scale[n]) || 1;
       const rot = ((cfg.rot && cfg.rot[n]) || 0) % 180 === 90;

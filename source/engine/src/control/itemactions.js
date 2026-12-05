@@ -73,7 +73,7 @@ export function openItemMenu(x, y, it) {
     null,
     ['Rename', () => { renameItem(it); }],
     ['Move to…', moveTo],
-    !it.url ? ['Show in folder', () => window.cubeShell.showItem(it.id)] : null,
+    !it.url ? ['Show in folder', () => window.engineShell.showItem(it.id)] : null,
     null,
     ['Delete', () => { deleteItem(it); }, '', true],
   ].filter((v, k, a) => v !== null || (k > 0 && a[k - 1] !== null)));

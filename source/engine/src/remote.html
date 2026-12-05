@@ -181,7 +181,7 @@ $('addvisual').onclick = () => send({ c: 'addVisual' });
 $('addcolour').onclick = () => send({ c: 'addColour' });
 let LIB = [];
 async function loadLib() { try { LIB = (await (await fetch('/api/library', { cache: 'no-store' })).json()).items || []; } catch (e) { LIB = []; } drawLib(); }
-const KIND = { pano: '360', web360: '360 page', model: '3D', flat: 'picture', auto: 'media', slides: 'slides', web: 'web', youtube: 'YouTube', cube: 'build', text: 'text', visual: 'visual', colour: 'colour', camera: 'camera', screen: 'screen' };
+const KIND = { pano: '360', web360: '360 page', model: '3D', flat: 'picture', auto: 'media', slides: 'slides', web: 'web', youtube: 'YouTube', volume: 'volume page', text: 'text', visual: 'visual', colour: 'colour', camera: 'camera', screen: 'screen' };
 function drawLib() {
   const q = $('libsearch').value.trim().toLowerCase();
   const items = LIB.filter((it) => !q || it.name.toLowerCase().includes(q)).slice(0, 200);

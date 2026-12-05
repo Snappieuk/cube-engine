@@ -54,8 +54,8 @@ export function openNodes() {
       // the picture in the editor's viewer goes beside it, as its thumbnail in the library
       const name = data.name.replace(/[\\/:*?"<>|]+/g, '').trim() || 'Visual';
       try {
-        const j = await upload('visuals', name + '.cubenodes', new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
-        const base = j.path.replace(/^visuals\//, '').replace(/\.cubenodes$/, '');
+        const j = await upload('visuals', name + '.e3nodes', new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
+        const base = j.path.replace(/^visuals\//, '').replace(/\.(e3|cube)nodes$/, '');
         const pic = pictureOf && pictureOf.width > 8 ? await new Promise((res) => pictureOf.toBlob(res, 'image/jpeg', 0.85)) : null;
         if (pic) await upload('visuals', base + '.jpg', pic, '&replace=1');
         await loadLibrary();

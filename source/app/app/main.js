@@ -1,7 +1,8 @@
-// Engine³ (formerly Cube Engine) desktop app (Electron). The data folder keeps its old name so nothing moves.
+// Engine³ desktop app (Electron). Before 1.6 it was called Cube Engine, and its folders are moved to the new names
+// the first time 1.6 starts.
 // - Built-in server for the engine pages, content library, config and sessions (no Python needed).
 // - Control window on the main display.
-// - Canvas window: one borderless window spanning the three cube displays, like Igloo Core Engine's canvas.
+// - Canvas window: one borderless window spanning the room's displays, like Igloo Core Engine's canvas.
 // - Web page layers rendered off-screen and drawn onto the canvas like any other picture.
 'use strict';
 const { app, BrowserWindow, screen, ipcMain, Menu, shell, desktopCapturer, globalShortcut } = require('electron');
@@ -11,6 +12,15 @@ const os = require('os');
 const { startServer } = require('./server');
 const { createUpdater } = require('./updater');
 
+// A folder from before 1.6 is renamed to its new name, unless something is already there. If the rename fails, the
+// old folder is used where it is.
+function movedFrom(oldDir, newDir) {
+  if (fs.existsSync(newDir) || !fs.existsSync(oldDir)) return newDir;
+  try { fs.renameSync(oldDir, newDir); return newDir; } catch (e) { return oldDir; }
+}
+// Electron keeps the control panel's own storage (its remembered choices) in a folder named after the app. It is set
+// before the single-instance lock, which lives in the same folder.
+app.setPath('userData', movedFrom(path.join(app.getPath('appData'), 'Cube Engine'), path.join(app.getPath('appData'), 'Engine3')));
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
@@ -30,7 +40,7 @@ app.commandLine.appendSwitch('disable-features', 'IsolateOrigins,site-per-proces
   const osPart = process.platform === 'win32' ? 'Windows NT 10.0; Win64; x64' : process.platform === 'darwin' ? 'Macintosh; Intel Mac OS X 10_15_7' : 'X11; Linux x86_64';
   app.userAgentFallback = `Mozilla/5.0 (${osPart}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${process.versions.chrome} Safari/537.36`;
 }
-if (process.env.CUBE_DEBUG_PORT) app.commandLine.appendSwitch('remote-debugging-port', process.env.CUBE_DEBUG_PORT);
+if (process.env.E3_DEBUG_PORT) app.commandLine.appendSwitch('remote-debugging-port', process.env.E3_DEBUG_PORT);
 
 const ENGINE = path.join(__dirname, 'engine');
 const SAMPLES = path.join(__dirname, 'samples');
@@ -38,10 +48,10 @@ const PRELOAD = path.join(__dirname, 'preload.js');
 
 // ------------------------------------------------------------ data folder (content, sessions, config)
 function pickDataDir() {
-  if (process.env.CUBE_DATA) return process.env.CUBE_DATA;
+  if (process.env.E3_DATA) return process.env.E3_DATA;
   const beside = app.isPackaged ? path.join(path.dirname(process.execPath), 'data') : path.join(__dirname, '..', 'data');
   try { fs.mkdirSync(beside, { recursive: true }); fs.accessSync(beside, fs.constants.W_OK); return beside; } catch (e) { /* not writable */ }
-  return path.join(app.getPath('documents'), 'Cube Engine');
+  return movedFrom(path.join(app.getPath('documents'), 'Cube Engine'), path.join(app.getPath('documents'), 'Engine3'));
 }
 function seedData(dataDir) {
   for (const sub of ['content', 'sessions']) {
@@ -49,7 +59,8 @@ function seedData(dataDir) {
     if (!fs.existsSync(dst) && fs.existsSync(src)) fs.cpSync(src, dst, { recursive: true });
   }
   // samples added in later versions are copied in once, so a sample someone deleted does not come back
-  const NEW_SAMPLES = ['slides/Cube template example'];
+  const NEW_SAMPLES = ['slides/Slides example'];
+  const RENAMED_SAMPLES = { 'cube/Starfall Lake.html': 'volume/Starfall Lake.html', 'slides/Cube template example': 'slides/Slides example' };
   const mark = path.join(dataDir, 'content', '.samples.json');
   let offered = null;
   try { offered = JSON.parse(fs.readFileSync(mark, 'utf8')); } catch (e) { offered = null; }
@@ -60,6 +71,7 @@ function seedData(dataDir) {
     }
   } catch (e) { /* no samples */ }
   if (!offered) offered = all.filter((x) => !NEW_SAMPLES.includes(x));
+  offered = offered.map((x) => RENAMED_SAMPLES[x] || x);   // a sample offered under its old name is not offered again
   for (const x of all) {
     if (offered.includes(x)) continue;
     const dst = path.join(dataDir, 'content', x);
@@ -92,7 +104,7 @@ function createControl() {
     webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegrationInSubFrames: true, backgroundThrottling: false, webSecurity: false, autoplayPolicy: 'no-user-gesture-required' },
   });
   controlWin.removeMenu();
-  controlWin.loadURL(`http://localhost:${srv.port}/control?shell=1${process.env.CUBE_YT_BASE ? '&ytbase=' + encodeURIComponent(process.env.CUBE_YT_BASE) : ''}`);   // ytbase: testing only
+  controlWin.loadURL(`http://localhost:${srv.port}/control?shell=1${process.env.E3_YT_BASE ? '&ytbase=' + encodeURIComponent(process.env.E3_YT_BASE) : ''}`);   // ytbase: testing only
   controlWin.once('ready-to-show', () => controlWin.show());
   controlWin.on('closed', () => { controlWin = null; app.quit(); });
 }
@@ -113,7 +125,7 @@ function openCanvas(quiet) {
   }
   canvasKey = key;
   const split = plan.groups.length > 1;
-  const ytb = process.env.CUBE_YT_BASE ? '&ytbase=' + encodeURIComponent(process.env.CUBE_YT_BASE) : '';
+  const ytb = process.env.E3_YT_BASE ? '&ytbase=' + encodeURIComponent(process.env.E3_YT_BASE) : '';
   canvasWins = plan.groups.map((g, i) => {
     const w = new BrowserWindow({
       x: g.x, y: g.y, width: g.width, height: g.height,
@@ -210,7 +222,7 @@ ipcMain.handle('shell:canvasSources', () => liveWins().map((c, i) => ({ group: i
 require('./graphics').setup({ controlWindow: () => controlWin });
 ipcMain.handle('shell:setAutoStart', (_e, on) => { app.setLoginItemSettings({ openAtLogin: !!on }); return app.getLoginItemSettings().openAtLogin; });
 ipcMain.handle('shell:openContentFolder', () => shell.openPath(path.join(DATA, 'content')));
-// windows and screens that can be shown on the cube (not the engine's own windows)
+// windows and screens that can be shown on the canvas (not the engine's own windows)
 ipcMain.handle('shell:sources', async () => {
   const list = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 320, height: 180 }, fetchWindowIcons: false });
   return list.filter((x) => !/^(Cube Engine|Engine³)/.test(x.name)).map((x) => ({ id: x.id, name: x.name, screen: x.id.startsWith('screen:'), thumb: x.thumbnail.isEmpty() ? '' : x.thumbnail.toDataURL() }));

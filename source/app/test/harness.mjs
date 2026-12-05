@@ -13,11 +13,11 @@ const APP_FOLDER = path.join(HERE, '..');
 const SAMPLES = path.join(HERE, '..', '..', '..', 'samples', 'media');
 const display = (id, label, left, width, height, isPrimary = false) => ({ id, label, left, top: 0, width, height, availLeft: left, availTop: 0, availWidth: width, availHeight: height, devicePixelRatio: 1, isPrimary });
 
-// A control screen and three outputs side by side, as a cube room's wall, ceiling and floor.
-export const CUBE_ROOM_DISPLAYS = [display(1, 'Main', 0, 1600, 1000, true), display(2, 'H9 output 1', 1600, 640, 360), display(3, 'H9 output 2', 2240, 640, 360), display(4, 'H9 output 3', 2880, 640, 360)];
+// A control screen and three outputs side by side, as a half-cube room's wall, ceiling and floor.
+export const HALF_CUBE_ROOM_DISPLAYS = [display(1, 'Main', 0, 1600, 1000, true), display(2, 'H9 output 1', 1600, 640, 360), display(3, 'H9 output 2', 2240, 640, 360), display(4, 'H9 output 3', 2880, 640, 360)];
 // The same room with a gap after the first output, so the canvas has to be two windows.
 export const SPLIT_ROOM_DISPLAYS = [display(1, 'Main', 0, 1600, 1000, true), display(2, 'H9 output 1', 1600, 640, 360), display(3, 'H9 output 2', 2400, 640, 360), display(4, 'H9 output 3', 3040, 640, 360)];
-export const CUBE_ROOM_CONFIG = JSON.parse(fs.readFileSync(path.join(HERE, 'fixtures', 'cube-room.json'), 'utf8'));
+export const HALF_CUBE_ROOM_CONFIG = JSON.parse(fs.readFileSync(path.join(HERE, 'fixtures', 'half-cube-room.json'), 'utf8'));
 
 function freePort() {
   return new Promise((resolve, reject) => {
@@ -43,7 +43,7 @@ export async function waitFor(what, check, { timeout = 90000, every = 500 } = {}
 }
 
 // content: { folder: [sample file names] }, copied from the repo's samples into the library.
-export async function startApp({ displays = CUBE_ROOM_DISPLAYS, config = CUBE_ROOM_CONFIG, content = {} } = {}) {
+export async function startApp({ displays = HALF_CUBE_ROOM_DISPLAYS, config = HALF_CUBE_ROOM_CONFIG, content = {} } = {}) {
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'engine3-test-'));
   fs.writeFileSync(path.join(data, 'config.json'), JSON.stringify(config));
   for (const [folder, files] of Object.entries(content)) {
@@ -60,7 +60,7 @@ export async function startApp({ displays = CUBE_ROOM_DISPLAYS, config = CUBE_RO
   const child = headless
     ? spawn('xvfb-run', ['-a', '-s', `-screen 0 ${width}x${height}x24`, electron, ...args], { cwd: APP_FOLDER, env: appEnv(), stdio: 'ignore', detached: true })
     : spawn(electron, args, { cwd: APP_FOLDER, env: appEnv(), stdio: 'ignore', detached: process.platform !== 'win32' });
-  function appEnv() { return { ...process.env, CUBE_DATA: data, CUBE_DEBUG_PORT: String(port), CUBE_FAKE_DISPLAYS: JSON.stringify(displays) }; }
+  function appEnv() { return { ...process.env, E3_DATA: data, E3_DEBUG_PORT: String(port), E3_FAKE_DISPLAYS: JSON.stringify(displays) }; }
 
   const browser = await connect(port);
   const pages = () => browser.contexts().flatMap((context) => context.pages());

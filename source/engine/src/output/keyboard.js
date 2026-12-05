@@ -23,8 +23,8 @@ function webKey(e, type) {
   const code = KEYMAP[e.key] || (e.key.length === 1 ? e.key : null);
   if (!code) return true;
   const mods = []; if (e.shiftKey) mods.push('shift'); if (e.ctrlKey) mods.push('control'); if (e.altKey) mods.push('alt');
-  window.cubeShell.webInput(webFocus, { type, keyCode: code, modifiers: mods });
-  if (type === 'keyDown' && e.key.length === 1 && !e.ctrlKey && !e.altKey) window.cubeShell.webInput(webFocus, { type: 'char', keyCode: e.key, modifiers: mods });
+  window.engineShell.webInput(webFocus, { type, keyCode: code, modifiers: mods });
+  if (type === 'keyDown' && e.key.length === 1 && !e.ctrlKey && !e.altKey) window.engineShell.webInput(webFocus, { type: 'char', keyCode: e.key, modifiers: mods });
   e.preventDefault();
   return true;
 }
@@ -36,7 +36,7 @@ addEventListener('keydown', (e) => {
     e.preventDefault(); e.stopImmediatePropagation();
     if (document.pointerLockElement) { document.exitPointerLock(); return; }
     if (mapping.on) { chan.postMessage({ t: 'mapEsc' }); return; }
-    if (SHELL) window.cubeShell.hideCanvas();
+    if (SHELL) window.engineShell.hideCanvas();
     return;
   }
   // Ctrl+L: capture the mouse on 360 content (FPS style), or drag to look. Never sent to games.

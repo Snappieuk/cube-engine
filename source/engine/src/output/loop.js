@@ -18,7 +18,7 @@ import { setLayers, texOf } from './layerlist.js';
 import { clientOfCanvas, layerAreaOn } from './pointer.js';
 import { hintOnce } from './look.js';
 import { applyModel, applyNav, modelOpts, stepMaster } from './models.js';
-import { activeCube, cubeFeedFor, feedVideos, placeFrames } from './frames.js';
+import { activeVolume, volumeFeedFor, feedVideos, placeFrames } from './frames.js';
 import { fpsNow, postStatus, setConfig, setFpsNow, statusAt, ytDuration } from './commands.js';
 import { drawOverlay } from './overlay.js';
 import { mapping } from './mapping.js';
@@ -77,8 +77,8 @@ function frame(now) {
     overs = panos.slice(b + 1); pano = panos[b];
   } else if (panos.length === 1 && seeThrough(panos[0].d)) { overs = panos.slice(); pano = null; }
   if (pano && roomText(pano.d)) { overs.unshift(pano); pano = null; }   // text in the room never acts as the backdrop
-  const cube = activeCube();
-  const cubeShowing = cube && !testOn;
+  const vol = activeVolume();
+  const volumeShowing = vol && !testOn;
   let animating = visNew;
   if (MASTER) {
     if (fade < 0.999) animating = true;   // keep drawing while a cue fades (the fade itself is timed in startCue)
@@ -93,16 +93,16 @@ function frame(now) {
   if (PREVIEW && canvasOpen() && now - lastPvDraw < (mirroring ? 33 : 66)) { animating = false; if (dirty) setDirtyLater(true); setDirty(false); }
   else if (dirtyLater) { setDirty(true); setDirtyLater(false); }
 
-  // ---- a cube build: the canvas window shows the build's frame, the preview (playing it itself) a live feed of it
-  const showFeed = cubeShowing && !mirroring && PREVIEW && cubeFeedFor(rigNames(cfg));
+  // ---- a volume page: the canvas window shows the build's frame, the preview (playing it itself) a live feed of it
+  const showFeed = volumeShowing && !mirroring && PREVIEW && volumeFeedFor(rigNames(cfg));
   if (!showFeed) feedVideos.forEach((v) => { v.style.display = 'none'; });
-  if (MASTER) { $('stage').style.visibility = cubeShowing ? 'hidden' : 'visible'; $('world').style.visibility = cubeShowing ? 'visible' : 'hidden'; }
+  if (MASTER) { $('stage').style.visibility = volumeShowing ? 'hidden' : 'visible'; $('world').style.visibility = volumeShowing ? 'visible' : 'hidden'; }
   else $('stage').style.visibility = showFeed ? 'hidden' : 'visible';
 
   const okey = [testOn, defs.some((d) => d.visible !== false), innerWidth, innerHeight, settingsVersion, mapping.on, mapping.tool, (mapping.focus || []).join('+'), mapping.key, mapping.wizard].join('|');
   if (okey !== overlayKey) { overlayKey = okey; drawOverlay(); }
 
-  if ((cubeShowing && !mirroring) || (!animating && !dirty)) { tick(dt); return; }
+  if ((volumeShowing && !mirroring) || (!animating && !dirty)) { tick(dt); return; }
   setDirty(false); setVideoFresh(false); setLastVideoDraw(now); setLastPvDraw(now);
   if (perfSampler) perfSampler.drawStart();
 

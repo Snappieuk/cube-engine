@@ -55,8 +55,8 @@ export function cornersFor(name, cfg) {
   return { pa: c[0], pb: c[1], pc: c[3], pd: c[2] };
 }
 
-// URL parameters for interactive cube builds. They render at pr=1 into a canvas exactly the size of the layout.
-// Cube builds know one room: a back wall with a ceiling and floor reaching out from it. A half-cube made from the
+// URL parameters for volume pages. They render at pr=1 into a canvas exactly the size of the layout.
+// Volume pages know one room: a back wall with a ceiling and floor reaching out from it. A half-cube made from the
 // template has those too (its side walls are extra), so builds play on its back wall, ceiling and floor.
 function backWallNames(cfg) {
   const r = cfg.rig || {};
@@ -85,7 +85,7 @@ export function withBackWall(cfg, regions) {
 export function buildParams(cfg, layout, pr = 1) {
   const e = eyeOf(cfg);
   const p = new URLSearchParams();
-  p.set('mode', 'cube');
+  p.set('mode', 'cube');   // the pages read this name, so it stays
   p.set('engine', '1');
   p.set('pr', String(+pr.toFixed(3)));
   const room = buildRoom(cfg);

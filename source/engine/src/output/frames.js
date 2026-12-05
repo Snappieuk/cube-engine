@@ -1,4 +1,4 @@
-// Pages in frames: web pages and cube builds.
+// Pages in frames: web pages and volume pages.
 import { buildParams, contentUrl, rigOf } from '../shared.js';
 import { $, MASTER, ROLE, cfg } from './state.js';
 import { BL } from './surfaces.js';
@@ -7,28 +7,28 @@ import { directBox } from './directpages.js';
 import { arranging } from './pointer.js';
 
 let buildStream = null, feedId = 1, lastSource = null;
-export function cubeSrc(d) { const base = d.url || contentUrl(d.src); return base + (base.includes('?') ? '&' : '?') + buildParams(cfg, BL, ROLE === 'span' ? devicePixelRatio : 1); }
+export function volumeSrc(d) { const base = d.url || contentUrl(d.src); return base + (base.includes('?') ? '&' : '?') + buildParams(cfg, BL, ROLE === 'span' ? devicePixelRatio : 1); }
 export function makeFrame(src, kind) {
   const f = document.createElement('iframe');
   f.src = src;
   f.allow = 'autoplay; fullscreen; clipboard-read; clipboard-write; gamepad';
-  f.className = kind === 'cube' ? 'frame cube' : 'frame web';
+  f.className = kind === 'volume' ? 'frame volume' : 'frame web';
   f.style.opacity = '0';
-  (kind === 'cube' ? $('world') : $('frames')).appendChild(f);
-  f.addEventListener('load', () => { f.style.opacity = '1'; if (kind === 'cube') buildStream = null; });
+  (kind === 'volume' ? $('world') : $('frames')).appendChild(f);
+  f.addEventListener('load', () => { f.style.opacity = '1'; if (kind === 'volume') buildStream = null; });
   return f;
 }
-export function activeCube() { for (let i = defs.length - 1; i >= 0; i--) if (defs[i].type === 'cube' && defs[i].visible !== false) return defs[i]; return null; }
+export function activeVolume() { for (let i = defs.length - 1; i >= 0; i--) if (defs[i].type === 'volume' && defs[i].visible !== false) return defs[i]; return null; }
 export function placeFrames() {
-  const cube = activeCube();
+  const vol = activeVolume();
   defs.forEach((d, i) => {
     const r = rt.get(d.id);
     if (!r || !r.iframe) return;
     if (r.direct) { placeDirect(d, r, i); return; }
-    // a cube build: one frame covering every surface, shown in the canvas window (the preview shows a feed of it)
-    if (d.type === 'cube' && MASTER) {
+    // a volume page: one frame covering every surface, shown in the canvas window (the preview shows a feed of it)
+    if (d.type === 'volume' && MASTER) {
       r.iframe.style.zIndex = String(2 + i);
-      Object.assign(r.iframe.style, { left: '0px', top: '0px', width: BL.Wc + 'px', height: BL.Hc + 'px', display: cube && cube.id === d.id && !testOn ? 'block' : 'none' });
+      Object.assign(r.iframe.style, { left: '0px', top: '0px', width: BL.Wc + 'px', height: BL.Hc + 'px', display: vol && vol.id === d.id && !testOn ? 'block' : 'none' });
     }
   });
 }
@@ -40,12 +40,12 @@ function placeDirect(d, r, i) {
   r.iframe.style.display = !b || d.visible === false || testOn ? 'none' : 'block';
 }
 function buildCanvas() {
-  const cube = activeCube();
-  const r = cube && rt.get(cube.id);
+  const vol = activeVolume();
+  const r = vol && rt.get(vol.id);
   if (!r || !r.iframe) return null;
   let doc; try { doc = r.iframe.contentDocument; } catch (e) { return null; }
   if (!doc) return null;
-  const marked = doc.querySelector('canvas[data-cube-output]');
+  const marked = doc.querySelector('canvas[data-volume-output], canvas[data-cube-output]');
   if (marked) return marked;
   let best = null, area = 0;
   for (const c of doc.querySelectorAll('canvas')) {
@@ -54,7 +54,7 @@ function buildCanvas() {
   }
   return best;
 }
-// the preview's view of a cube build it runs itself: a live feed of the build's canvas, cut into its surfaces
+// the preview's view of a volume page it runs itself: a live feed of the build's canvas, cut into its surfaces
 function getFeed() {
   const bc = testOn ? null : buildCanvas();
   if (!bc) return { id: 'none', stream: null };
@@ -78,7 +78,7 @@ export function framePointer(frame, m) {
 }
 
 export const feedVideos = [];
-export function cubeFeedFor(names) {
+export function volumeFeedFor(names) {
   const f = getFeed();
   if (!f.stream) { feedVideos.forEach((v) => { v.style.display = 'none'; }); return false; }
   names.forEach((n, i) => {

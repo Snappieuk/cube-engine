@@ -10,6 +10,17 @@ export const MODEL_DEFAULTS = {
 };
 export const MODEL_EXT = ['.glb', '.gltf', '.obj', '.fbx', '.stl', '.ply'];
 
+// Volume pages were called cube builds before 2.1. Their layers had the type 'cube' and their files sat in a folder
+// called cube. Saved canvases, sessions and older app versions still use the old names, so they are renamed here.
+export function fromOlderNames(x) {
+  if (!x || typeof x !== 'object') return x;
+  if (x.type === 'cube') x.type = 'volume';
+  if (x.kind === 'cube') x.kind = 'volume';
+  if (x.folder === 'cube') x.folder = 'volume';
+  for (const k of ['src', 'id', 'path']) if (typeof x[k] === 'string' && x[k].startsWith('cube/')) x[k] = 'volume/' + x[k].slice(5);
+  return x;
+}
+
 let _idc = 0;
 export function newId() { return 'L' + Date.now().toString(36) + (++_idc).toString(36) + Math.floor(Math.random() * 1e4).toString(36); }
 
@@ -20,7 +31,7 @@ export function layerFromItem(item, cfg) {
   switch (item.kind) {
     case 'pano': return { ...base, type: 'pano', yaw: 0, pitch: 0, loop: true };
     case 'model': return { ...base, type: 'model', model: { ...MODEL_DEFAULTS } };
-    case 'cube': return { ...base, type: 'cube' };
+    case 'volume': return { ...base, type: 'volume' };
     case 'web': return { ...base, type: 'web', rect: P.main.rect.slice() };
     case 'web360': return { ...base, type: 'web', as: 'pano', yaw: 0, pitch: 0, rect: P.main.rect.slice() };
     case 'text': return { ...base, type: 'text', rect: [0.1, P.main.rect[1] + P.main.rect[3] * 0.3, 0.8, P.main.rect[3] * 0.4], fit: 'stretch', text: { value: item.value || 'Title', align: 'center', size: 0, bold: true, color: '#e6e6e6', panel: false } };

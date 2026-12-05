@@ -9,6 +9,7 @@ import { webPageSize } from './webpages.js';
 import { makeWebTexture, startWebStream } from './webstream.js';
 import { placeFrames } from './frames.js';
 import { postStatus } from './commands.js';
+import { fromOlderNames } from '../shared/layers.js';
 
 export function texOf(r) {
   if (!r || !r.loaded) return null;
@@ -16,6 +17,7 @@ export function texOf(r) {
   return r.tex || null;
 }
 export function setLayers(newDefs) {
+  newDefs.forEach(fromOlderNames);
   const ids = new Set(newDefs.map((d) => d.id));
   for (const [id, r] of rt) if (!ids.has(id)) { disposeRt(r); rt.delete(id); }
   setDefs(newDefs);
@@ -31,11 +33,11 @@ export function setLayers(newDefs) {
       if (d.type === 'youtube' && r.loaded) r.kind = (r.yt && r.yt.ad) || d.as === 'flat' ? 'flat' : 'pano';
       if (r.web && r.loaded && (!SPLIT || LEAD)) {
         const [pw, ph] = webPageSize(d);
-        if ((d.zoom || 100) !== r.web.zoom) { r.web.zoom = d.zoom || 100; window.cubeShell.webZoom(d.id, r.web.zoom / 100); }
+        if ((d.zoom || 100) !== r.web.zoom) { r.web.zoom = d.zoom || 100; window.engineShell.webZoom(d.id, r.web.zoom / 100); }
         if (Math.abs(pw / ph - r.web.w / r.web.h) / (r.web.w / r.web.h) > 0.06 || Math.abs(pw - r.web.w) / r.web.w > 0.15) {
           clearTimeout(r.resizeT);
           r.resizeT = setTimeout(async () => {
-            const res = await window.cubeShell.webResize(d.id, pw, ph);
+            const res = await window.engineShell.webResize(d.id, pw, ph);
             if (!res || r.dead) return;
             r.web.w = res.width; r.web.h = res.height; r.aspect = res.width / res.height;
             if (r.web.stream) await startWebStream(d.id, r);   // a stream keeps the size it started at: start it again
