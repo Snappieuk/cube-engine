@@ -6,7 +6,7 @@ export const channel = new BroadcastChannel('engine3');
 export const SHELL = !!(window.engineShell && window.engineShell.isShell);
 export let shellInfo = null;
 export const $ = (id) => document.getElementById(id);
-export const fmt = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+export const fmt = (seconds) => { seconds = Math.max(0, Math.floor(seconds || 0)); return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`; };
 
 export let settings = mergeConfig({});
 export let library = [];

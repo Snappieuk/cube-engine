@@ -7,25 +7,25 @@ import { createGraphRunner } from './graphrunner.js';
 // card's own wording, so the code panel can show the first and keep the second out of the way. Line numbers count from
 // the first line of the code box.
 const SHADER_SAYS = [
-  [/'([^']+)'\s*:\s*undeclared identifier/, (m) => `"${m[1]}" isn't defined. Check the spelling, or define it before this line.`],
-  [/'([^']+)'\s*:\s*no matching overloaded function found/, (m) => `"${m[1]}" can't take these values. Check how many there are and whether they are numbers or vectors.`],
-  [/cannot convert from '(?:const )?(?:highp |mediump |lowp )?([^']+)' to '(?:highp |mediump |lowp )?([^']+)'/, (m) => `This mixes a ${kindOf(m[1])} with a ${kindOf(m[2])}. Wrap one so they match, for example vec3(x) for a colour.`],
+  [/'([^']+)'\s*:\s*undeclared identifier/, (match) => `"${match[1]}" isn't defined. Check the spelling, or define it before this line.`],
+  [/'([^']+)'\s*:\s*no matching overloaded function found/, (match) => `"${match[1]}" can't take these values. Check how many there are and whether they are numbers or vectors.`],
+  [/cannot convert from '(?:const )?(?:highp |mediump |lowp )?([^']+)' to '(?:highp |mediump |lowp )?([^']+)'/, (match) => `This mixes a ${kindOf(match[1])} with a ${kindOf(match[2])}. Wrap one so they match, for example vec3(x) for a colour.`],
   [/'(?:\+|-|\*|\/)' : wrong operand types/, () => 'The two sides of this sum are different kinds of value, such as a vec2 and a vec3.'],
   [/function return is not matching type/, () => 'The function gives back the wrong kind of value. art() must return a vec3 colour.'],
   [/'([^']+)'\s*:\s*function must have a return statement|must return a value/, () => 'The function needs a return line at the end.'],
-  [/'([^']+)'\s*:\s*redefinition/, (m) => `"${m[1]}" is defined twice. Rename one of them.`],
+  [/'([^']+)'\s*:\s*redefinition/, (match) => `"${match[1]}" is defined twice. Rename one of them.`],
   [/syntax error/, () => 'Something is missing or extra here, often a semicolon ; at the end of the line before, or a bracket.'],
-  [/'([^']+)'\s*:\s*illegal character|invalid character/, (m) => `There's a character the graphics card can't read${m[1] ? ` ("${m[1]}")` : ''}. Retype it, as copied text sometimes brings odd quotes or spaces.`],
-  [/'(\w+)'\s*:\s*l-value required/, (m) => `"${m[1]}" can't be changed here. Copy it into a new variable first.`],
+  [/'([^']+)'\s*:\s*illegal character|invalid character/, (match) => `There's a character the graphics card can't read${match[1] ? ` ("${match[1]}")` : ''}. Retype it, as copied text sometimes brings odd quotes or spaces.`],
+  [/'(\w+)'\s*:\s*l-value required/, (match) => `"${match[1]}" can't be changed here. Copy it into a new variable first.`],
 ];
-const kindOf = (t) => t.replace(/(\d)-component vector of float/, 'vec$1').replace(/^float$/, 'number').replace(/^int$/, 'whole number');
+const kindOf = (type) => type.replace(/(\d)-component vector of float/, 'vec$1').replace(/^float$/, 'number').replace(/^int$/, 'whole number');
 export function explainShader(log, start) {
   const raw = log.split('\n').filter((ln) => /ERROR/.test(ln)).slice(0, 4);
   if (!raw.length) return 'The code could not be used.';
   const plain = raw.slice(0, 3).map((ln) => {
-    const n = /ERROR:\s*\d+:(\d+):/.exec(ln), line = n ? Math.max(1, +n[1] - start + 1) : 0;
+    const lineMatch = /ERROR:\s*\d+:(\d+):/.exec(ln), line = lineMatch ? Math.max(1, +lineMatch[1] - start + 1) : 0;
     const text = ln.replace(/^.*?ERROR:\s*\d+:\d+:\s*/, '');
-    const hit = SHADER_SAYS.map(([re, say]) => { const m = re.exec(text); return m ? say(m) : null; }).find(Boolean);
+    const hit = SHADER_SAYS.map(([re, say]) => { const match = re.exec(text); return match ? say(match) : null; }).find(Boolean);
     return (line ? `Line ${line}: ` : '') + (hit || text.replace(/'/g, '"'));
   });
   return [...new Set(plain)].join('\n') + '\nDetails:\n' + raw.map((ln) => ln.replace(/ERROR:\s*\d+:(\d+):/, (x, k) => `Line ${Math.max(1, +k - start + 1)}:`)).join('\n');
@@ -33,21 +33,21 @@ export function explainShader(log, start) {
 export function createVisual() {
   const v = { t: 0, last: 0, error: '', graph: null, tex0: null, simpleKey: '', simple: null };
   // a simple style is a one-box graph, so every visual is drawn the same way
-  const graphOf = (o) => {
-    if (o.graph && o.graph.nodes) return o.graph;
-    const key = JSON.stringify([o.style, o.c1, o.c2, o.c3, o.scale, o.code]);
-    if (key !== v.simpleKey) { v.simpleKey = key; v.simple = graphFromVisual(o); }
+  const graphOf = (visual) => {
+    if (visual.graph && visual.graph.nodes) return visual.graph;
+    const key = JSON.stringify([visual.style, visual.c1, visual.c2, visual.c3, visual.scale, visual.code]);
+    if (key !== v.simpleKey) { v.simpleKey = key; v.simple = graphFromVisual(visual); }
     return v.simple;
   };
   v.tex = () => v.tex0;
   // draws the next picture when it is due; clip [u0, v0, u1, v1] limits it to the part on show. True when it changed.
-  v.update = (renderer, o, width, height, now, fps, clip, level) => {
+  v.update = (renderer, visual, width, height, now, fps, clip, level) => {
     if (now - v.last < 1000 / fps) return false;
     const dt = v.last ? Math.min(0.2, (now - v.last) / 1000) : 0;
     v.last = now;
-    v.t += dt * ((o.speed ?? 50) / 50);
+    v.t += dt * ((visual.speed ?? 50) / 50);
     if (!v.graph) v.graph = createGraphRunner();
-    v.tex0 = v.graph.run(renderer, graphOf(o), o, width, height, v.t, clip, level || 0);
+    v.tex0 = v.graph.run(renderer, graphOf(visual), visual, width, height, v.t, clip, level || 0);
     const errs = Object.values(v.graph.errors);
     v.error = errs.length ? errs[0] : '';
     return true;
@@ -84,7 +84,7 @@ vec4 tex1(vec2 q){ return texture2D(uIn1, uRoom == 1 ? vec2(fract(q.x), clamp(q.
 `;
 export function opFragment(type, code) {
   const op = OPS[type];
-  const decl = (op.params || []).filter((p) => p.type !== 'code').map((p) => `uniform ${p.type === 'col' ? 'vec3' : p.type === 'seg' ? 'int' : 'float'} u_${p.k};`).join('\n');
+  const decl = (op.params || []).filter((param) => param.type !== 'code').map((param) => `uniform ${param.type === 'col' ? 'vec3' : param.type === 'seg' ? 'int' : 'float'} u_${param.k};`).join('\n');
   let user = '', body;
   if (type === 'code') {
     const src = code || '';
@@ -105,9 +105,9 @@ void main(){
 }`;
 }
 export const BLACK = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); BLACK.needsUpdate = true;
-export const hexV = (hx) => { const n = parseInt(String(hx || '#000000').replace('#', ''), 16) || 0; return new THREE.Vector3(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255); };
+export const hexV = (hx) => { const number = parseInt(String(hx || '#000000').replace('#', ''), 16) || 0; return new THREE.Vector3(((number >> 16) & 255) / 255, ((number >> 8) & 255) / 255, (number & 255) / 255); };
 // where the mouse is over the canvas (0..1, y up), for the Mouse In CHOP
 export let MOUSE = [0.5, 0.5];
 export function setVisualMouse(u, v) { MOUSE = [u, v]; }
 export const RAD = Math.PI / 180;
-export const linHex = (c, hx) => c.setHex(parseInt(String(hx || '#000000').replace('#', ''), 16) || 0, THREE.LinearSRGBColorSpace);
+export const linHex = (colour, hx) => colour.setHex(parseInt(String(hx || '#000000').replace('#', ''), 16) || 0, THREE.LinearSRGBColorSpace);

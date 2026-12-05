@@ -19,20 +19,20 @@ const v3 = { live: false };
 export function vpointer(type, event) { channel.postMessage({ t: 'vpointer', to: outputOpen() ? 'canvas' : 'preview', type, cu: event.cuv[0], cv: event.cuv[1], button: event.button || 0 }); }
 // the preview may not be ready when a 3D view opens: keep trying until its picture is there
 setInterval(() => {
-  const c = liveCanvas(); if (!c) return;
-  if (view3d.ed && view3d.on) view3d.ed.setContent(c);
-  if (room.ed && room.content) room.ed.setContent(c);
+  const canvas = liveCanvas(); if (!canvas) return;
+  if (view3d.ed && view3d.on) view3d.ed.setContent(canvas);
+  if (room.ed && room.content) room.ed.setContent(canvas);
 }, 1500);
 export function contentApi() {
   return {
     // Interact (with the canvas open): the press goes to the canvas window, like clicking the real screens.
     // Arrange, or no canvas window: move and resize things, as in the flat preview.
-    contentDown: (e) => { v3.live = settings.canvasMouse !== 'arrange'; if (v3.live) vpointer('down', e); else previewDown(e); },
-    contentMove: (e) => { if (v3.live) vpointer('move', e); else previewMove(e); },
-    contentUp: (e) => { if (v3.live) vpointer('up', e); else previewUp(); v3.live = false; },
-    change: (n, patch) => editScreen(n, patch, 'gizmo'),
+    contentDown: (event) => { v3.live = settings.canvasMouse !== 'arrange'; if (v3.live) vpointer('down', event); else previewDown(event); },
+    contentMove: (event) => { if (v3.live) vpointer('move', event); else previewMove(event); },
+    contentUp: (event) => { if (v3.live) vpointer('up', event); else previewUp(); v3.live = false; },
+    change: (screenName, patch) => editScreen(screenName, patch, 'gizmo'),
     commit: () => { roomPush(true); renderRoomProps(); },
-    select: (n) => { room.sel = n; for (const ed of [room.ed, view3d.ed]) if (ed) ed.select(n); renderRoomProps(); },
+    select: (screenName) => { room.sel = screenName; for (const ed of [room.ed, view3d.ed]) if (ed) ed.select(screenName); renderRoomProps(); },
   };
 }
 async function setView(v) {
@@ -45,11 +45,11 @@ async function setView(v) {
   if (!view3d.el) {
     view3d.el = h('div', { class: 'roomview' });
     const tools = h('div', { class: 'roomtools' },
-      h('div', { class: 'seg' }, [['content', 'Content'], ['screens', 'Screens']].map(([t, label]) => h('button', { class: view3d.tool === t ? 'on' : '', title: t === 'content' ? 'Drag pictures and turn 360s on the screens' : 'Pick and move the screens themselves', onclick: (event) => {
-        view3d.tool = t; view3d.ed && view3d.ed.setTool(t);
+      h('div', { class: 'seg' }, [['content', 'Content'], ['screens', 'Screens']].map(([tab, label]) => h('button', { class: view3d.tool === tab ? 'on' : '', title: tab === 'content' ? 'Drag pictures and turn 360s on the screens' : 'Pick and move the screens themselves', onclick: (event) => {
+        view3d.tool = tab; view3d.ed && view3d.ed.setTool(tab);
         event.target.parentNode.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === event.target)); } }, label))),
       h('span', { class: 'sp' }),
-      h('div', { class: 'seg views' }, [['fit', 'Fit'], ['front', 'Front'], ['top', 'Top'], ['viewer', 'Viewer']].map(([k, t]) => h('button', { onclick: () => view3d.ed && (k === 'fit' ? view3d.ed.frame() : view3d.ed.view(k)) }, t))));
+      h('div', { class: 'seg views' }, [['fit', 'Fit'], ['front', 'Front'], ['top', 'Top'], ['viewer', 'Viewer']].map(([k, label]) => h('button', { onclick: () => view3d.ed && (k === 'fit' ? view3d.ed.frame() : view3d.ed.view(k)) }, label))));
     box.append(tools, view3d.el, h('div', { class: 'roomkeys' }, 'Click and drag on a screen to use what is on it, the same as on the real screens. Drag empty space to look around.'));
     const { mountRoomEditor } = await loadMod('/engine/roomedit.js');
     view3d.ed = mountRoomEditor(view3d.el, contentApi());

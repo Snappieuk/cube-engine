@@ -35,7 +35,7 @@ export function layerAction(id, a) {
   if (a === 'delete') { removeLayer(id); return; }
   if (a === 'hide') { updateLayer(id, { visible: layer.visible === false }, true); renderLayers(); return; }
   if (a === 'front' || a === 'back') { setLayers(layers.filter((x) => x !== layer)); if (a === 'front') layers.push(layer); else layers.unshift(layer); }
-  if (a === 'dup') { const c = JSON.parse(JSON.stringify(layer)); c.id = newId(); c.name = layer.name + ' copy'; layers.splice(layers.indexOf(layer) + 1, 0, c); setSelectedId(c.id); }
+  if (a === 'dup') { const copy = JSON.parse(JSON.stringify(layer)); copy.id = newId(); copy.name = layer.name + ' copy'; layers.splice(layers.indexOf(layer) + 1, 0, copy); setSelectedId(copy.id); }
   if (a === 'reload') { cmd(id, 'reload'); return; }
   if (a === 'reset') { resetLayer(layer); return; }
   if (a === 'select') { if (selectedId !== id) { setSelectedId(id); renderLayers(); renderProps(); } return; }

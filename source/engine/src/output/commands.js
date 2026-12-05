@@ -22,7 +22,7 @@ import { takeSync } from './sync.js';
 import { pageOnTop } from './report.js';
 
 export let fpsNow = 0;
-export function ytDuration(parts) { if (!parts.yt) return 0; try { const p = ytPlayer(parts); const t = p && p.getDuration && p.getDuration(); return isFinite(t) && t > 0 && !parts.yt.ad ? t : 0; } catch (error) { return 0; } }
+export function ytDuration(parts) { if (!parts.yt) return 0; try { const player = ytPlayer(parts); const duration = player && player.getDuration && player.getDuration(); return isFinite(duration) && duration > 0 && !parts.yt.ad ? duration : 0; } catch (error) { return 0; } }
 // Space: pause or play every video that is showing
 export function togglePlay() {
   for (const parts of layerParts.values()) if (parts.video) { if (parts.video.paused) parts.video.play().catch(() => {}); else parts.video.pause(); }
@@ -34,7 +34,7 @@ export function postStatus() {
   statusAt = performance.now();
   // every canvas window says where its screens are, so the preview can mirror each one from its own capture
   const geo = rigOf(settings).geo, map = {};
-  for (const v of visible) { const c = geo[v.name] && geo[v.name].canvas; if (c) map[v.name] = [screenPoint(v, c[0], c[1]), screenPoint(v, c[0] + c[2], c[1]), screenPoint(v, c[0], c[1] + c[3])]; }
+  for (const v of visible) { const canvasArea = geo[v.name] && geo[v.name].canvas; if (canvasArea) map[v.name] = [screenPoint(v, canvasArea[0], canvasArea[1]), screenPoint(v, canvasArea[0] + canvasArea[2], canvasArea[1]), screenPoint(v, canvasArea[0], canvasArea[1] + canvasArea[3])]; }
   channel.postMessage({ t: 'cvlayout', group: GROUP, win: [innerWidth, innerHeight], vis: visible.map((v) => [v.name, v.rect.x, v.rect.y, v.rect.w, v.rect.h]), map });
   if (!LEAD) return;
   const layers = {};
@@ -55,13 +55,13 @@ export function postStatus() {
     outRes: [Math.round(innerWidth * devicePixelRatio), Math.round(innerHeight * devicePixelRatio)],
     hidden: document.visibilityState === 'hidden',
     render: renderer.getSize(new THREE.Vector2()).toArray(), fps: Math.round(fpsNow), perf: settings.perf, gpu: GPU_NAME, stats: perfSample, pageOnTop: pageOnTop(),
-    gamepad: !!([...(navigator.getGamepads ? navigator.getGamepads() : [])].find((p) => p && p.connected)),
+    gamepad: !!([...(navigator.getGamepads ? navigator.getGamepads() : [])].find((pad) => pad && pad.connected)),
   });
 }
-export function setConfig(c) {
+export function setConfig(incoming) {
   const geo = () => JSON.stringify({ r: settings.room, g: settings.rig, u: settings.sub, e: settings.eye, l: settings.layout, ro: settings.rot, f: settings.flip, s: settings.screens, p: settings.perf });
   const before = geo();
-  setSettings(mergeConfig(c)); setSettingsVersion(settingsVersion + 1);
+  setSettings(mergeConfig(incoming)); setSettingsVersion(settingsVersion + 1);
   computeLayout();
   for (const parts of layerParts.values()) if (parts.video && MASTER) parts.video.volume = settings.volume;
   if (MASTER && before !== geo()) for (const layer of layerList) { const parts = layerParts.get(layer.id); if (layer.type === 'volume' && parts && parts.iframe) parts.iframe.src = volumeSrc(layer); }
@@ -102,21 +102,21 @@ export function layerCmd(message) {
 // a press, move, release or scroll at a point in this window, given to whatever is under it.
 // While it runs, fromAfar is set: the mouse can't be locked from another window, so looking around works by dragging.
 export let fromAfar = false;
-function pointAt(m, p) { fromAfar = true; try { pointAt1(m, p); } finally { fromAfar = false; } }
-function pointAt1(event, p) {
+function pointAt(message, spot) { fromAfar = true; try { pointAt1(message, spot); } finally { fromAfar = false; } }
+function pointAt1(event, spot) {
   const btns = event.buttons !== undefined ? event.buttons : event.type === 'up' ? 0 : 1;
   // a page shown directly in a frame takes the point itself
   for (let i = layerList.length - 1; i >= 0; i--) {
     const layer = layerList[i], parts = layerParts.get(layer.id);
     if (!parts || !parts.direct || !parts.iframe || layer.visible === false) continue;
     const b = parts.iframe.getBoundingClientRect();
-    if (p[0] < b.left || p[0] > b.right || p[1] < b.top || p[1] > b.bottom) continue;
-    framePointer(parts.iframe, { type: event.type, x: p[0] - b.left, y: p[1] - b.top, buttons: btns, deltaY: event.deltaY });
+    if (spot[0] < b.left || spot[0] > b.right || spot[1] < b.top || spot[1] > b.bottom) continue;
+    framePointer(parts.iframe, { type: event.type, x: spot[0] - b.left, y: spot[1] - b.top, buttons: btns, deltaY: event.deltaY });
     return;
   }
   // everything else (web pages drawn on the canvas included) hears it as a pointer event on this window
-  const target = document.elementFromPoint(p[0], p[1]) || document.body;
-  const base = { bubbles: true, cancelable: true, clientX: p[0], clientY: p[1], screenX: p[0], screenY: p[1], button: event.button || 0, buttons: btns, movementX: +event.mx || 0, movementY: +event.my || 0 };
+  const target = document.elementFromPoint(spot[0], spot[1]) || document.body;
+  const base = { bubbles: true, cancelable: true, clientX: spot[0], clientY: spot[1], screenX: spot[0], screenY: spot[1], button: event.button || 0, buttons: btns, movementX: +event.mx || 0, movementY: +event.my || 0 };
   const pe = (type) => new PointerEvent(type, { ...base, pointerId: 77, pointerType: 'mouse', isPrimary: true });
   if (event.type === 'down') target.dispatchEvent(pe('pointerdown'));
   else if (event.type === 'move') target.dispatchEvent(pe('pointermove'));
@@ -125,24 +125,24 @@ function pointAt1(event, p) {
 }
 // where the network remote's pointer is, shown as a ring so people can follow it
 let rcurEl = null, rcurT = null;
-function remoteCursor(p) {
+function remoteCursor(spot) {
   if (!rcurEl) { rcurEl = document.createElement('div'); rcurEl.id = 'rcursor'; rcurEl.style.cssText = 'position:fixed;z-index:60;width:22px;height:22px;margin:-11px 0 0 -11px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 2px rgba(0,0,0,.6);pointer-events:none;transition:opacity .3s'; document.body.append(rcurEl); }
-  rcurEl.style.left = p[0] + 'px'; rcurEl.style.top = p[1] + 'px'; rcurEl.style.opacity = '1';
+  rcurEl.style.left = spot[0] + 'px'; rcurEl.style.top = spot[1] + 'px'; rcurEl.style.opacity = '1';
   clearTimeout(rcurT); rcurT = setTimeout(() => { if (rcurEl) rcurEl.style.opacity = '0'; }, 3000);
 }
 export const commands = {
-  cue: (m) => startCue(m),
+  cue: (message) => startCue(message),
   // a press, drag or release from the control panel's 3D view, at a canvas point: played here as if on the screens
-  vpointer: (m) => {
+  vpointer: (message) => {
     // to the canvas window when it is open, else to the preview, which is then playing everything itself
-    if (m.to === 'preview' ? !PREVIEW : !MASTER) return;
-    const p = clientOfCanvas(m.cu, m.cv, m.type === 'down' ? true : m.type === 'move' || m.type === 'up' ? false : undefined);
-    if (m.type === 'up') setVpSurf(null);
-    if (!p) return;
-    if (m.remote) remoteCursor(p);
-    pointAt(m, p);
+    if (message.to === 'preview' ? !PREVIEW : !MASTER) return;
+    const canvas = clientOfCanvas(message.cu, message.cv, message.type === 'down' ? true : message.type === 'move' || message.type === 'up' ? false : undefined);
+    if (message.type === 'up') setVpSurf(null);
+    if (!canvas) return;
+    if (message.remote) remoteCursor(canvas);
+    pointAt(message, canvas);
   },
-  gsync: (m) => takeSync(m),
+  gsync: (message) => takeSync(message),
   nodeFocus: (message) => { if (PREVIEW) { setNodeFocus(message.id || null); recheckPreview(); } },
   // keys from the network remote, played here as if typed on this PC
   rkey: (event) => {
@@ -165,12 +165,12 @@ export const commands = {
   },
   mapMode: (event) => { mapping.on = !!event.on; mapping.tool = event.tool === 'mask' ? 'mask' : 'pins'; mapping.focus = Array.isArray(event.focus) ? event.focus : event.focus ? [event.focus] : null; mapping.key = event.key || (mapping.focus && mapping.focus[0]); mapping.label = event.label || ''; mapping.wizard = !!event.wizard; if (mapping.on) { clearTimeout(cursorT); document.body.style.cursor = mapping.wizard ? 'default' : 'crosshair'; } setTestOn(mapping.on ? true : !!event.test); setOverlayKey(''); setDirty(true); if (MASTER) postStatus(); },
   canvasBye: () => { if (PREVIEW) { setCanvasSeen(0); canvasLayouts.clear(); } },
-  status: (m) => { if (PREVIEW && (m.role === 'span' || m.role === 'main')) setCanvasSeen(performance.now()); },
-  cvlayout: (m) => { if (PREVIEW) canvasLayouts.set(m.group || 0, { win: m.win, vis: new Map(m.vis.map(([n, x, y, width, height]) => [n, [x, y, width, height]])) }); },
+  status: (message) => { if (PREVIEW && (message.role === 'span' || message.role === 'main')) setCanvasSeen(performance.now()); },
+  cvlayout: (message) => { if (PREVIEW) canvasLayouts.set(message.group || 0, { win: message.win, vis: new Map(message.vis.map(([screenName, x, y, width, height]) => [screenName, [x, y, width, height]])) }); },
   cfg: (message) => { const wasLook = settings.lookMode; const was = settings.canvasMouse; setConfig(message.cfg);
     if (MASTER && wasLook && wasLook !== settings.lookMode) { if (settings.lookMode === 'drag' && document.pointerLockElement) document.exitPointerLock(); toast(settings.lookMode === 'drag' ? 'Drag to look around' : 'Click to lock the mouse, Esc to unlock it'); } if (MASTER && was && was !== settings.canvasMouse) toast(settings.canvasMouse === 'arrange' ? 'Arrange: drag to move, scroll to resize' : 'Interact: clicks go to the content'); },
   state: (message) => setLayers(message.layers || []),
-  layerCmd: (m) => { if (hosting()) layerCmd(m); },
+  layerCmd: (message) => { if (hosting()) layerCmd(message); },
   nav: (message) => { if (!hosting()) return; nav.v = { fwd: 0, strafe: 0, turn: 0, rise: 0, ...(message.v || {}) }; nav.vt = performance.now(); if (message.id) nav.owner = message.id; },
   spin: (message) => {
     if (!hosting()) return;
@@ -189,7 +189,7 @@ export const commands = {
     setDirty(true);
   },
   walkStart: (message) => { if (!hosting()) return; const parts = layerParts.get(message.id); const layer = layerList.find((x) => x.id === message.id); if (parts && layer && parts.loaded) resetWalk(layer, parts); },
-  volume: (m) => { settings.volume = m.v; if (hosting()) for (const parts of layerParts.values()) if (parts.video) parts.video.volume = m.v; },
+  volume: (message) => { settings.volume = message.v; if (hosting()) for (const parts of layerParts.values()) if (parts.video) parts.video.volume = message.v; },
   test: (message) => { setTestOn(!!message.on); placeFrames(); if (MASTER) postStatus(); setDirty(true); },
   hello: () => { postStatus(); if (MASTER) setDirty(true); },   // a control panel that has just opened needs a fresh copy of the picture
 };

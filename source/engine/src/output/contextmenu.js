@@ -20,10 +20,10 @@ function closeCmenu() { if (cmenu) { cmenu.remove(); cmenu = null; } }
 function itemUnder(x, y) {
   const cp = canvasPoint(x, y); if (!cp) return null;
   if (!arranging() && SHELL && webHit(x, y)) return null;
-  const f = flatUnder(cp); if (f) return f;
-  const t = turnTarget(x, y); if (!t) return null;
-  const parts = layerParts.get(t.id);
-  return !arranging() && parts && (parts.page || parts.direct) ? null : t;
+  const under = flatUnder(cp); if (under) return under;
+  const target = turnTarget(x, y); if (!target) return null;
+  const parts = layerParts.get(target.id);
+  return !arranging() && parts && (parts.page || parts.direct) ? null : target;
 }
 function openCmenu(x, y, layer) {
   closeCmenu();
@@ -51,8 +51,8 @@ if (MASTER) {
   addEventListener('contextmenu', (event) => {
     const d0 = cmenuDown; cmenuDown = null;
     if (!d0 || document.pointerLockElement || activeVolume() || Math.hypot(event.clientX - d0.x, event.clientY - d0.y) > 5) return;
-    const d = itemUnder(event.clientX, event.clientY);
-    if (d) openCmenu(event.clientX, event.clientY, d);
+    const under = itemUnder(event.clientX, event.clientY);
+    if (under) openCmenu(event.clientX, event.clientY, under);
   });
   addEventListener('keydown', (event) => { if (cmenu && event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); closeCmenu(); } }, true);
 }
@@ -62,25 +62,25 @@ if (MASTER) {
     if (activeVolume()) return;
     if (event.button === 2) {
       // right-drag: turn the view. The game or page is never told, so it carries on as it was made.
-      const t = canvasPoint(event.clientX, event.clientY) && turnTarget();
-      if (t) { setCanvasDrag({ mode: 'turn', id: t.id, x: event.clientX, y: event.clientY, moved: true, look: true }); try { document.body.setPointerCapture(event.pointerId); } catch (err) { /* ignore */ } return; }
+      const target = canvasPoint(event.clientX, event.clientY) && turnTarget();
+      if (target) { setCanvasDrag({ mode: 'turn', id: target.id, x: event.clientX, y: event.clientY, moved: true, look: true }); try { document.body.setPointerCapture(event.pointerId); } catch (err) { /* ignore */ } return; }
     }
     if (!arranging() && SHELL && webHit(event.clientX, event.clientY)) return;
     const cp = canvasPoint(event.clientX, event.clientY);
     if (!cp) return;
-    const f = flatUnder(cp);
-    const pg = !f && !arranging() && frontPage();
+    const under = flatUnder(cp);
+    const pg = !under && !arranging() && frontPage();
     // a 360 page: a click goes to the page, a drag turns the view. The press is held back until it is clear which.
-    if (pg) { const q = pagePointAt(event.clientX, event.clientY, pg.d, pg.r); if (q) setCanvasDrag({ mode: 'page', id: pg.d.id, q, x: event.clientX, y: event.clientY, button: event.button, moved: false }); return; }
-    if (f) setCanvasDrag({ mode: 'move', id: f.id, cp, rect: f.rect.slice(), x: event.clientX, y: event.clientY, moved: false, button: event.button });
-    else { const t = turnTarget(event.clientX, event.clientY); if (t) setCanvasDrag({ mode: 'turn', id: t.id, x: event.clientX, y: event.clientY, moved: false, text: roomText(t) }); }
+    if (pg) { const point = pagePointAt(event.clientX, event.clientY, pg.d, pg.r); if (point) setCanvasDrag({ mode: 'page', id: pg.d.id, q: point, x: event.clientX, y: event.clientY, button: event.button, moved: false }); return; }
+    if (under) setCanvasDrag({ mode: 'move', id: under.id, cp, rect: under.rect.slice(), x: event.clientX, y: event.clientY, moved: false, button: event.button });
+    else { const target = turnTarget(event.clientX, event.clientY); if (target) setCanvasDrag({ mode: 'turn', id: target.id, x: event.clientX, y: event.clientY, moved: false, text: roomText(target) }); }
     if (canvasDrag) { try { document.body.setPointerCapture(event.pointerId); } catch (err) { /* ignore */ } }
   });
   addEventListener('pointermove', (event) => {
     const pg = !canvasDrag && !arranging() && frontPage();
     if (pg && !activeVolume() && !(SHELL && webHit(event.clientX, event.clientY))) {
       const cp = canvasPoint(event.clientX, event.clientY);
-      if (canvasDrag || (cp && !flatUnder(cp))) { const q = pagePointAt(event.clientX, event.clientY, pg.d, pg.r); if (q) forwardToFrame(pg.r.page.frame, { type: 'move', ...q, buttons: event.buttons }); if (!canvasDrag) { document.body.style.cursor = 'default'; return; } }
+      if (canvasDrag || (cp && !flatUnder(cp))) { const point = pagePointAt(event.clientX, event.clientY, pg.d, pg.r); if (point) forwardToFrame(pg.r.page.frame, { type: 'move', ...point, buttons: event.buttons }); if (!canvasDrag) { document.body.style.cursor = 'default'; return; } }
     }
     if (canvasDrag && canvasDrag.mode === 'page') {
       if (Math.hypot(event.clientX - canvasDrag.x, event.clientY - canvasDrag.y) > 6) setCanvasDrag({ mode: 'turn', id: canvasDrag.id, x: event.clientX, y: event.clientY, moved: true });
@@ -110,17 +110,17 @@ if (MASTER) {
     document.body.style.cursor = 'grabbing';
   });
   addEventListener('pointerup', (event) => {
-    const g = canvasDrag; setCanvasDrag(null);
-    if (!g) return;
-    if (g.mode === 'page') {
+    const grab = canvasDrag; setCanvasDrag(null);
+    if (!grab) return;
+    if (grab.mode === 'page') {
       const pg = frontPage();
-      if (pg) { forwardToFrame(pg.r.page.frame, { type: 'down', ...g.q, button: g.button, buttons: 1 }); forwardToFrame(pg.r.page.frame, { type: 'up', ...g.q, button: g.button }); }
+      if (pg) { forwardToFrame(pg.r.page.frame, { type: 'down', ...grab.q, button: grab.button, buttons: 1 }); forwardToFrame(pg.r.page.frame, { type: 'up', ...grab.q, button: grab.button }); }
       return;
     }
-    const layer = layerList.find((z) => z.id === g.id);
-    if (g.moved) { if (layer && !(canvasLocked() && g.mode === 'move')) sendEdit(g.id, g.mode === 'move' ? { rect: layer.rect } : { yaw: layer.yaw, pitch: layer.pitch }, true); return; }
+    const layer = layerList.find((z) => z.id === grab.id);
+    if (grab.moved) { if (layer && !(canvasLocked() && grab.mode === 'move')) sendEdit(grab.id, grab.mode === 'move' ? { rect: layer.rect } : { yaw: layer.yaw, pitch: layer.pitch }, true); return; }
     // a click, not a drag
-    if (g.mode === 'move' && layer) {
+    if (grab.mode === 'move' && layer) {
       const parts = layerParts.get(layer.id);
       if (arranging()) { /* only selects */ }
       else if (parts && parts.slides) layerCmd({ id: layer.id, cmd: 'slide', delta: event.button === 2 ? -1 : 1 });
@@ -132,21 +132,21 @@ if (MASTER) {
     if (activeVolume()) return;
     if (!arranging() && SHELL && webHit(event.clientX, event.clientY)) return;
     const cp = canvasPoint(event.clientX, event.clientY); if (!cp) return;
-    const f = flatUnder(cp);
-    const pg = !f && !arranging() && frontPage();
-    if (pg) { const q = pagePointAt(event.clientX, event.clientY, pg.d, pg.r); if (q) forwardToFrame(pg.r.page.frame, { type: 'wheel', ...q, deltaY: event.deltaY }); return; }
-    if (f && canvasLocked() && f.type !== 'visual') return;   // a visual box has nothing to click, so it moves and resizes in either mode
-    if (f) {
+    const under = flatUnder(cp);
+    const pg = !under && !arranging() && frontPage();
+    if (pg) { const point = pagePointAt(event.clientX, event.clientY, pg.d, pg.r); if (point) forwardToFrame(pg.r.page.frame, { type: 'wheel', ...point, deltaY: event.deltaY }); return; }
+    if (under && canvasLocked() && under.type !== 'visual') return;   // a visual box has nothing to click, so it moves and resizes in either mode
+    if (under) {
       // resize around the pointer
       const k = Math.exp(-event.deltaY * 0.0012);
-      const [x, y, width, height] = f.rect;
+      const [x, y, width, height] = under.rect;
       const nw = clamp(width * k, 0.02, 3), nh = nw * height / width;
       const nx = cp[0] - (cp[0] - x) * nw / width, ny = cp[1] - (cp[1] - y) * nh / height;
-      sendEdit(f.id, { rect: [nx, ny, nw, nh] });
-      clearTimeout(wheelT); setWheelT(setTimeout(() => sendEdit(f.id, { rect: f.rect }, true), 250));
+      sendEdit(under.id, { rect: [nx, ny, nw, nh] });
+      clearTimeout(wheelT); setWheelT(setTimeout(() => sendEdit(under.id, { rect: under.rect }, true), 250));
       return;
     }
-    const t = turnTarget();
-    if (t && layerParts.get(t.id).kind === 'model') share('spin', { id: t.id, dzoom: event.deltaY * 0.002 });
+    const target = turnTarget();
+    if (target && layerParts.get(target.id).kind === 'model') share('spin', { id: target.id, dzoom: event.deltaY * 0.002 });
   }, { passive: true });
 }

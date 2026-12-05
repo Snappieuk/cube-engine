@@ -30,45 +30,45 @@ const mirrorQuad = new FullScreenQuad(mirrorMat);
 // The control panel holds a picture of each canvas window: the small copy the window sends, or a capture of the
 // window while a web page or game is on top of it. The preview shows that picture in place of drawing the content.
 const mirrorVideos = new Map();   // group -> this page's own video element playing a capture
-function mirrorEl(g) {
-  let picture = null; try { picture = window.parent.__canvasPicture && window.parent.__canvasPicture(g); } catch (error) { return null; }
+function mirrorEl(group) {
+  let picture = null; try { picture = window.parent.__canvasPicture && window.parent.__canvasPicture(group); } catch (error) { return null; }
   if (!picture) return null;
   if (picture.tagName === 'CANVAS') return picture;
-  let el = mirrorVideos.get(g);
-  if (!el) { el = Object.assign(document.createElement('video'), { muted: true, autoplay: true, playsInline: true }); mirrorVideos.set(g, el); }
+  let el = mirrorVideos.get(group);
+  if (!el) { el = Object.assign(document.createElement('video'), { muted: true, autoplay: true, playsInline: true }); mirrorVideos.set(group, el); }
   if (el.srcObject !== picture.srcObject) { el.srcObject = picture.srcObject; el.play().catch(() => {}); }
   return el.readyState >= 2 && el.videoWidth ? el : null;
 }
 export function mirrorVideo() {
   if (!PREVIEW || !canvasOpen() || !canvasLayouts.size) return false;
   let any = false;
-  for (const g of canvasLayouts.keys()) if (mirrorEl(g)) any = true;
+  for (const group of canvasLayouts.keys()) if (mirrorEl(group)) any = true;
   return any;
 }
 // where each corner of the upright surface ended up inside its region on the canvas, after the screen's turn and flip
 function mirrorCorners(screenName) {
-  const R = [[0, 0], [1, 0], [1, 1], [0, 1]];
+  const unitCorners = [[0, 0], [1, 0], [1, 1], [0, 1]];
   let order = [0, 1, 2, 3];
   if (settings.flip && settings.flip[screenName]) order = [order[1], order[0], order[3], order[2]];
   const k = ((Math.round(((settings.rot && settings.rot[screenName]) || 0) / 90) % 4) + 4) % 4;
   order = [0, 1, 2, 3].map((i) => order[(i + k) % 4]);
   const QUERY = [];
-  order.forEach((s, i) => { QUERY[s] = R[i]; });
+  order.forEach((cornerIndex, i) => { QUERY[cornerIndex] = unitCorners[i]; });
   return QUERY;
 }
-export function drawMirror(n) {
-  let g = null, L = null;
-  for (const [k, lay] of canvasLayouts) if (lay.vis.has(n)) { g = k; L = lay; break; }
-  const v = g === null ? null : mirrorEl(g); if (!v) return false;
-  let tex = mirrorTex.get(g);
+export function drawMirror(screenName) {
+  let group = null, layout = null;
+  for (const [k, lay] of canvasLayouts) if (lay.vis.has(screenName)) { group = k; layout = lay; break; }
+  const v = group === null ? null : mirrorEl(group); if (!v) return false;
+  let tex = mirrorTex.get(group);
   if (!tex || tex.image !== v) {
     if (tex) tex.dispose();
     tex = v.tagName === 'CANVAS' ? new THREE.CanvasTexture(v) : new THREE.VideoTexture(v);
-    tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.colorSpace = THREE.NoColorSpace; mirrorTex.set(g, tex);
+    tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.colorSpace = THREE.NoColorSpace; mirrorTex.set(group, tex);
   }
   if (v.tagName === 'CANVAS' && tex.userData.copyNo !== v.dataset.copyNo) { tex.userData.copyNo = v.dataset.copyNo; tex.needsUpdate = true; }
-  const R = L.vis.get(n), [W, H] = L.win, u = mirrorMat.uniforms, QUERY = mirrorCorners(n);
-  u.uTex.value = tex; u.uRect.value.set(R[0] / W, R[1] / H, R[2] / W, R[3] / H);
+  const area = layout.vis.get(screenName), [windowWidth, windowHeight] = layout.win, u = mirrorMat.uniforms, QUERY = mirrorCorners(screenName);
+  u.uTex.value = tex; u.uRect.value.set(area[0] / windowWidth, area[1] / windowHeight, area[2] / windowWidth, area[3] / windowHeight);
   u.uQ0.value.fromArray(QUERY[0]); u.uQ1.value.fromArray(QUERY[1]); u.uQ2.value.fromArray(QUERY[2]); u.uQ3.value.fromArray(QUERY[3]);
   mirrorQuad.render(renderer);
   return true;

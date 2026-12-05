@@ -11,17 +11,17 @@ export async function renderPptx(data, width, onPage) {
   let aspect = 16 / 9;
   try {
     const xml = await (await JSZip.loadAsync(bytes)).file('ppt/presentation.xml').async('string');
-    const m = /<p:sldSz[^>]*\bcx="(\d+)"[^>]*\bcy="(\d+)"/.exec(xml);
-    if (m && +m[1] > 0 && +m[2] > 0) aspect = +m[1] / +m[2];
+    const match = /<p:sldSz[^>]*\bcx="(\d+)"[^>]*\bcy="(\d+)"/.exec(xml);
+    if (match && +match[1] > 0 && +match[2] > 0) aspect = +match[1] / +match[2];
   } catch (error) { /* keep 16:9 */ }
-  const W = Math.round(width), H = Math.round(width / aspect);
+  const pixelWidth = Math.round(width), pixelHeight = Math.round(width / aspect);
   const viewer = new PPTXViewer({ slideSizeMode: 'fit', backgroundColor: '#ffffff' });
   await viewer.loadFile(bytes);
   const count = viewer.getSlideCount();
   if (!count) throw new Error('This presentation has no slides.');
   for (let i = 0; i < count; i++) {
     const canvas = document.createElement('canvas');
-    canvas.width = W; canvas.height = H;
+    canvas.width = pixelWidth; canvas.height = pixelHeight;
     await viewer.renderSlide(i, canvas, { quality: 'high' });
     const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.92));
     await onPage(blob, i, count);

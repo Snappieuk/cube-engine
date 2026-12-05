@@ -5,7 +5,7 @@ import { PERF, rigOf, surfacePx, surfacePos, screenCoordAxes } from '../shared.j
 import { EYE, PREVIEW, settings } from './state.js';
 import { MODEL_SAMPLES, renderer } from './renderer.js';
 import { SCENE_TO_SCREEN, SCENE_TO_SCREEN_SETUP, UNFOLD, sceneExposure, screenUniforms } from './shaders.js';
-import { V, scene, surfaceCamera } from './scene.js';
+import { toVector, scene, surfaceCamera } from './scene.js';
 import { NOROT } from './surfaces.js';
 import { fpsFrame, setSurfaceUniforms } from './loop.js';
 
@@ -52,8 +52,8 @@ function drawSceneThrough(key, width, height, pa, pb, pc) {
 }
 // A flat screen is itself the window: one drawing, the size of the screen at the quality setting's detail.
 export function drawSceneFlat(name, region, corners) {
-  const P = PERF[settings.perf] || PERF.balanced, k = PREVIEW ? 1 : P.detail / P.canvas;   // the region is already at the canvas size
-  sceneMat.uniforms.uScene.value = drawSceneThrough(name, Math.ceil(region.w * k), Math.ceil(region.h * k), V(corners.pa), V(corners.pb), V(corners.pc));
+  const quality = PERF[settings.perf] || PERF.balanced, k = PREVIEW ? 1 : quality.detail / quality.canvas;   // the region is already at the canvas size
+  sceneMat.uniforms.uScene.value = drawSceneThrough(name, Math.ceil(region.w * k), Math.ceil(region.h * k), toVector(corners.pa), toVector(corners.pb), toVector(corners.pc));
   sceneQuad.render(renderer);
 }
 
@@ -93,12 +93,12 @@ const sliceQuad = new FullScreenQuad(sliceMat);
 // rectangle, standing on the straight line between the part's two ends, that the viewer sees the whole part through.
 // Null when the viewer stands in the plane of that rectangle and cannot look through it.
 function sliceWindow(geo, from, to) {
-  const start = V(surfacePos(geo, from, 0)), end = V(surfacePos(geo, to, 0));
+  const start = toVector(surfacePos(geo, from, 0)), end = toVector(surfacePos(geo, to, 0));
   const up = new THREE.Vector3(0, 1, 0), along = end.clone().sub(start).setY(0).normalize();
   const facing = new THREE.Vector3().crossVectors(along, up);
   let left = Infinity, right = -Infinity, bottom = Infinity, top = -Infinity;
-  for (let i = 0; i <= SLICE_OUTLINE_STEPS; i++) for (const t of [0, 1]) {
-    const ray = V(surfacePos(geo, from + (to - from) * i / SLICE_OUTLINE_STEPS, t)).sub(EYE);
+  for (let i = 0; i <= SLICE_OUTLINE_STEPS; i++) for (const side of [0, 1]) {
+    const ray = toVector(surfacePos(geo, from + (to - from) * i / SLICE_OUTLINE_STEPS, side)).sub(EYE);
     const reach = start.clone().sub(EYE).dot(facing) / ray.dot(facing);
     if (!(reach > 0) || !Number.isFinite(reach)) return null;
     const seen = EYE.clone().addScaledVector(ray, reach).sub(start);

@@ -27,22 +27,22 @@ export function newId() { return 'L' + Date.now().toString(36) + (++_idc).toStri
 // turn a library item into a new layer definition
 export function layerFromItem(item, settings) {
   const base = { id: newId(), name: item.name, src: item.src || null, url: item.url || null, files: item.files || null, media: item.media, visible: true, opacity: 1 };
-  const P = presets(settings);
+  const presetList = presets(settings);
   switch (item.kind) {
     case 'pano': return { ...base, type: 'pano', yaw: 0, pitch: 0, loop: true };
     case 'model': return { ...base, type: 'model', model: { ...MODEL_DEFAULTS } };
     case 'volume': return { ...base, type: 'volume' };
-    case 'web': return { ...base, type: 'web', rect: P.main.rect.slice() };
-    case 'web360': return { ...base, type: 'web', as: 'pano', yaw: 0, pitch: 0, rect: P.main.rect.slice() };
-    case 'text': return { ...base, type: 'text', rect: [0.1, P.main.rect[1] + P.main.rect[3] * 0.3, 0.8, P.main.rect[3] * 0.4], fit: 'stretch', text: { value: item.value || 'Title', align: 'center', size: 0, bold: true, color: '#e6e6e6', panel: false } };
-    case 'visual': return { ...base, src: null, type: 'visual', rect: P.whole.rect.slice(), fit: 'stretch', yaw: 0, pitch: 0, visual: { style: 'flow', fill: 'room', c1: '#0a1428', c2: '#2a6db0', c3: '#f0a860', speed: 50, scale: 50, intensity: 60, ...(item.graph ? { graph: item.graph } : {}) } };
-    case 'colour': return { ...base, type: 'colour', rect: P.whole.rect.slice(), fit: 'stretch', colour: { mode: 'gradient', c1: '#1a2a44', c2: '#050505', angle: 180 } };
-    case 'camera': return { ...base, type: 'camera', media: 'live', device: item.device || null, deviceLabel: item.deviceLabel || null, as: 'flat', rect: P.main.rect.slice(), fit: 'fit' };
-    case 'screen': return { ...base, type: 'screen', media: 'live', source: item.source, as: 'flat', rect: P.main.rect.slice(), fit: 'fit' };
-    case 'youtube': return { ...base, type: 'youtube', media: 'video', yt: item.yt, as: 'pano', proj: 'auto', stereo: 'auto', yaw: 0, pitch: 0, loop: true, autoName: true, rect: P.main.rect.slice(), fit: 'fit', glow: false };
-    case 'slides': return { ...base, type: 'flat', media: 'slides', rect: (P[item.place] || P.main).rect.slice(), fit: P[item.place] && item.place !== 'wall' && item.place !== 'main' ? 'stretch' : 'fit', glow: false, slide: 0 };
-    case 'flat': return { ...base, type: 'flat', rect: P.main.rect.slice(), fit: 'fit', glow: false, loop: true };
-    default: return { ...base, type: 'auto', rect: P.main.rect.slice(), fit: 'fit', glow: false, loop: true, yaw: 0, pitch: 0 };
+    case 'web': return { ...base, type: 'web', rect: presetList.main.rect.slice() };
+    case 'web360': return { ...base, type: 'web', as: 'pano', yaw: 0, pitch: 0, rect: presetList.main.rect.slice() };
+    case 'text': return { ...base, type: 'text', rect: [0.1, presetList.main.rect[1] + presetList.main.rect[3] * 0.3, 0.8, presetList.main.rect[3] * 0.4], fit: 'stretch', text: { value: item.value || 'Title', align: 'center', size: 0, bold: true, color: '#e6e6e6', panel: false } };
+    case 'visual': return { ...base, src: null, type: 'visual', rect: presetList.whole.rect.slice(), fit: 'stretch', yaw: 0, pitch: 0, visual: { style: 'flow', fill: 'room', c1: '#0a1428', c2: '#2a6db0', c3: '#f0a860', speed: 50, scale: 50, intensity: 60, ...(item.graph ? { graph: item.graph } : {}) } };
+    case 'colour': return { ...base, type: 'colour', rect: presetList.whole.rect.slice(), fit: 'stretch', colour: { mode: 'gradient', c1: '#1a2a44', c2: '#050505', angle: 180 } };
+    case 'camera': return { ...base, type: 'camera', media: 'live', device: item.device || null, deviceLabel: item.deviceLabel || null, as: 'flat', rect: presetList.main.rect.slice(), fit: 'fit' };
+    case 'screen': return { ...base, type: 'screen', media: 'live', source: item.source, as: 'flat', rect: presetList.main.rect.slice(), fit: 'fit' };
+    case 'youtube': return { ...base, type: 'youtube', media: 'video', yt: item.yt, as: 'pano', proj: 'auto', stereo: 'auto', yaw: 0, pitch: 0, loop: true, autoName: true, rect: presetList.main.rect.slice(), fit: 'fit', glow: false };
+    case 'slides': return { ...base, type: 'flat', media: 'slides', rect: (presetList[item.place] || presetList.main).rect.slice(), fit: presetList[item.place] && item.place !== 'wall' && item.place !== 'main' ? 'stretch' : 'fit', glow: false, slide: 0 };
+    case 'flat': return { ...base, type: 'flat', rect: presetList.main.rect.slice(), fit: 'fit', glow: false, loop: true };
+    default: return { ...base, type: 'auto', rect: presetList.main.rect.slice(), fit: 'fit', glow: false, loop: true, yaw: 0, pitch: 0 };
   }
 }
 
@@ -59,27 +59,27 @@ export function panoCoverage(aspect) {
 // a square 360 frame is usually 3D with the two eyes stacked top and bottom.
 export function resolveProj(layer, aspect, seen) {
   // seen: what the engine worked out from the picture itself ({ proj, stereo, rot }), or an older plain projection name
-  const S = typeof seen === 'string' ? { proj: seen } : (seen || {});
+  const seenProj = typeof seen === 'string' ? { proj: seen } : (seen || {});
   let proj = layer.proj && layer.proj !== 'auto' ? layer.proj : 'equirect';
   let stereo = layer.stereo && layer.stereo !== 'auto' ? layer.stereo : 'mono';
   if (!layer.proj || layer.proj === 'auto') {
-    if (layer.type === 'youtube' && aspect > 1.65 && aspect < 1.85) proj = S.proj || 'eac';
-    else if (layer.type === 'youtube' && S.proj) proj = S.proj;
+    if (layer.type === 'youtube' && aspect > 1.65 && aspect < 1.85) proj = seenProj.proj || 'eac';
+    else if (layer.type === 'youtube' && seenProj.proj) proj = seenProj.proj;
   }
   if (!layer.stereo || layer.stereo === 'auto') {
-    if (S.stereo) stereo = S.stereo;
+    if (seenProj.stereo) stereo = seenProj.stereo;
     else if (proj === 'equirect' && aspect > 0.9 && aspect < 1.1 && (layer.type === 'youtube' || layer.folder360)) stereo = 'tb';
   }
   const eyeAspect = stereo === 'tb' ? aspect * 2 : stereo === 'sbs' ? aspect / 2 : aspect;
   // turn: quarter turns the picture is rotated by. YouTube's 3D cubemaps have each eye turned a quarter turn
   // anticlockwise, so they read as narrower than tall.
-  let rot = layer.rot !== undefined && layer.rot !== 'auto' ? (+layer.rot || 0) : (S.rot !== undefined ? S.rot : (proj === 'eac' && eyeAspect < 1 ? 1 : 0));
+  let rot = layer.rot !== undefined && layer.rot !== 'auto' ? (+layer.rot || 0) : (seenProj.rot !== undefined ? seenProj.rot : (proj === 'eac' && eyeAspect < 1 ? 1 : 0));
   rot = ((rot % 4) + 4) % 4;
   return { proj, stereo, eyeAspect, rot };
 }
 export function youtubeId(url) {
-  const m = String(url || '').match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/|v\/))([A-Za-z0-9_-]{11})/);
-  if (m) return m[1];
+  const match = String(url || '').match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/|v\/))([A-Za-z0-9_-]{11})/);
+  if (match) return match[1];
   return /^[A-Za-z0-9_-]{11}$/.test(String(url || '').trim()) ? String(url).trim() : null;
 }
 

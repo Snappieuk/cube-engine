@@ -11,17 +11,17 @@ const PARTS = [['whole', 'Whole display', [0, 0, 1, 1]], ['l2', 'Left half', [0,
   ['l3', 'Left third', [0, 0, 1 / 3, 1]], ['m3', 'Middle third', [1 / 3, 0, 1 / 3, 1]], ['r3', 'Right third', [2 / 3, 0, 1 / 3, 1]]];
 export function partSelect(screenName) {
   const cur = (settings.sub && settings.sub[screenName]) || [0, 0, 1, 1];
-  const match = PARTS.find((p) => p[2].every((x, i) => Math.abs(x - cur[i]) < 1e-3));
+  const match = PARTS.find((part) => part[2].every((x, i) => Math.abs(x - cur[i]) < 1e-3));
   const selectedId = h('select', { title: 'Which part of the display this screen uses, when one output is split between screens' },
-    PARTS.map(([k, t]) => h('option', { value: k, selected: match && match[0] === k }, t)),
+    PARTS.map(([k, label]) => h('option', { value: k, selected: match && match[0] === k }, label)),
     h('option', { value: 'custom', selected: !match }, match ? 'Custom area…' : `Custom (${cur.map((x) => Math.round(x * 100)).join(', ')}%)`));
   selectedId.addEventListener('change', async () => {
     let v;
     if (selectedId.value === 'custom') {
-      const t = ((await ask('The area of the display, in percent: left, top, width, height', { input: cur.map((x) => Math.round(x * 100)).join(', '), ok: 'Use' })) || '').split(/[ ,]+/).map(Number).filter((x) => isFinite(x));
-      if (t.length !== 4) { renderSetup(); return; }
-      v = t.map((x) => clamp(x / 100, 0, 1));
-    } else v = PARTS.find((p) => p[0] === selectedId.value)[2].slice();
+      const typed = ((await ask('The area of the display, in percent: left, top, width, height', { input: cur.map((x) => Math.round(x * 100)).join(', '), ok: 'Use' })) || '').split(/[ ,]+/).map(Number).filter((x) => isFinite(x));
+      if (typed.length !== 4) { renderSetup(); return; }
+      v = typed.map((x) => clamp(x / 100, 0, 1));
+    } else v = PARTS.find((part) => part[0] === selectedId.value)[2].slice();
     settings.sub = settings.sub || {};
     if (v.join() === '0,0,1,1') delete settings.sub[screenName]; else settings.sub[screenName] = v;
     pushSettings(); renderSetup();

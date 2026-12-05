@@ -331,14 +331,14 @@ vec3 art(vec3 P, vec2 uv, float t) {
 
 // a whole graph from an example, the same shape as a visual layer's graph
 export function exampleGraph(ex, defaultsOf, freshName) {
-  const g = { nodes: [], links: [], next: 1 };
+  const graph = { nodes: [], links: [], next: 1 };
   const made = ex.nodes.map((layer) => {
-    const n = { id: 'n' + g.next++, type: layer.type, name: freshName(g, layer.type), x: layer.x, y: layer.y, params: { ...defaultsOf(layer.type), ...layer.params } };
-    g.nodes.push(n); return n;
+    const node = { id: 'n' + graph.next++, type: layer.type, name: freshName(graph, layer.type), x: layer.x, y: layer.y, params: { ...defaultsOf(layer.type), ...layer.params } };
+    graph.nodes.push(node); return node;
   });
-  for (const [a, b, p] of ex.links) g.links.push(typeof p === 'string' ? { from: made[a].id, to: made[b].id, param: p } : { from: made[a].id, to: made[b].id, port: p });
+  for (const [a, b, port] of ex.links) graph.links.push(typeof port === 'string' ? { from: made[a].id, to: made[b].id, param: port } : { from: made[a].id, to: made[b].id, port: port });
   const src = made[ex.out];
-  g.nodes.push({ id: 'out', type: 'out', name: 'out1', x: src.x + 240, y: src.y, params: {} });
-  g.links.push({ from: src.id, to: 'out', port: 0 });
-  return g;
+  graph.nodes.push({ id: 'out', type: 'out', name: 'out1', x: src.x + 240, y: src.y, params: {} });
+  graph.links.push({ from: src.id, to: 'out', port: 0 });
+  return graph;
 }

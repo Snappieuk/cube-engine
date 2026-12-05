@@ -72,17 +72,17 @@ function drawGraph(canvas, samples) {
   const colour = (name, fallback) => css.getPropertyValue(name).trim() || fallback;
   context.scale(dpr, dpr);
   context.clearRect(0, 0, width, height);
-  const shown = samples.slice(-GRAPH_SECONDS), top = Math.max(60, ...shown.map((s) => s.offered)) * 1.1;
+  const shown = samples.slice(-GRAPH_SECONDS), top = Math.max(60, ...shown.map((sample) => sample.offered)) * 1.1;
   const slot = width / GRAPH_SECONDS, y = (frames) => height - (frames / top) * (height - 4);
   context.strokeStyle = colour('--line', '#232323'); context.lineWidth = 1; context.fillStyle = colour('--faint', '#737a84'); context.font = '10px Segoe UI, sans-serif';
   for (const frames of [30, 60]) { context.beginPath(); context.moveTo(0, Math.round(y(frames)) + 0.5); context.lineTo(width, Math.round(y(frames)) + 0.5); context.stroke(); context.fillText(String(frames), 4, y(frames) - 3); }
   const startAt = GRAPH_SECONDS - shown.length;
-  shown.forEach((s, i) => {
-    context.fillStyle = isSlow(s) ? '#d8a73a' : colour('--fill', '#34383e');
-    context.fillRect((startAt + i) * slot, y(s.drawn), Math.max(1, slot - 1), height - y(s.drawn));
+  shown.forEach((sample, i) => {
+    context.fillStyle = isSlow(sample) ? '#d8a73a' : colour('--fill', '#34383e');
+    context.fillRect((startAt + i) * slot, y(sample.drawn), Math.max(1, slot - 1), height - y(sample.drawn));
   });
   context.strokeStyle = colour('--text', '#e4e6ea'); context.beginPath();
-  shown.forEach((s, i) => { const x = (startAt + i + 0.5) * slot; if (i) context.lineTo(x, y(s.offered)); else context.moveTo(x, y(s.offered)); });
+  shown.forEach((sample, i) => { const x = (startAt + i + 0.5) * slot; if (i) context.lineTo(x, y(sample.offered)); else context.moveTo(x, y(sample.offered)); });
   context.stroke();
 }
 
@@ -91,7 +91,7 @@ function cardLines(graphics) {
   if (!graphics) return [];
   const on = (state) => (/^enabled/.test(state || '') ? 'on the graphics card' : 'on the processor');
   const lines = [];
-  if (graphics.cards.length) lines.push(['Cards in this PC', graphics.cards.map((c) => `${CARD_MAKERS[c.vendorId] || 'Unknown maker'}${c.active ? ' (in use)' : ''}`).join(', ')]);
+  if (graphics.cards.length) lines.push(['Cards in this PC', graphics.cards.map((card) => `${CARD_MAKERS[card.vendorId] || 'Unknown maker'}${card.active ? ' (in use)' : ''}`).join(', ')]);
   lines.push(['Canvas drawing', on(graphics.features.webgl2)], ['Window drawing', on(graphics.features.gpu_compositing)], ['Video decoding', on(graphics.features.video_decode)]);
   graphics.displays.forEach((display, i) => lines.push([`Display ${i + 1}`, `${display.width}×${display.height}, ${Math.round(display.scale * 100)}% scaling${display.refresh ? `, ${display.refresh} Hz` : ''}`]));
   lines.push(['Graphics restarts', graphics.restarts.length ? `${graphics.restarts.length}, last at ${clock(graphics.restarts[graphics.restarts.length - 1].at)}` : 'none']);
@@ -99,13 +99,13 @@ function cardLines(graphics) {
 }
 
 const COLUMNS = [
-  ['Time', (s) => clock(s.at)],
-  ['Drawn', (s) => s.drawn],
-  ['Offered', (s) => s.offered],
-  ['Longest wait', (s) => `${s.longestWait} ms`],
-  ['Card', (s) => ms(s.card)],
-  ['Processor', (s) => `${s.processor} ms`],
-  ['Video dropped', (s) => (s.videoFrames ? `${s.videoDrops} of ${s.videoFrames}` : '')],
+  ['Time', (sample) => clock(sample.at)],
+  ['Drawn', (sample) => sample.drawn],
+  ['Offered', (sample) => sample.offered],
+  ['Longest wait', (sample) => `${sample.longestWait} ms`],
+  ['Card', (sample) => ms(sample.card)],
+  ['Processor', (sample) => `${sample.processor} ms`],
+  ['Video dropped', (sample) => (sample.videoFrames ? `${sample.videoDrops} of ${sample.videoFrames}` : '')],
 ];
 
 // The whole log as text, to paste into a message.
@@ -148,7 +148,7 @@ export function createPerformanceView(log, host) {
     };
     const copy = h('button', { onclick: () => copyReport(copy) }, 'Copy report');
     root.replaceChildren(
-      h('section', {}, h('h3', {}, 'Now'), h('div', { class: 'perfnow' }, Object.values(cells).map((c) => c.el)), parts.verdict),
+      h('section', {}, h('h3', {}, 'Now'), h('div', { class: 'perfnow' }, Object.values(cells).map((oneCell) => oneCell.el)), parts.verdict),
       h('section', {}, h('h3', {}, 'Last two minutes'), parts.graph,
         h('p', { class: 'hint' }, 'Bars are the frames drawn each second. The line is the frames the screen offered. A second that was slow is drawn in amber.')),
       h('section', {}, h('h3', {}, 'Log', h('span', { class: 'perftools' }, copy, h('button', { onclick: () => { log.clear(); refresh(); } }, 'Clear'))),

@@ -17,7 +17,7 @@ function colourRow(label, value, onpick) {
   const inp = h('input', { type: 'color', value: value || '#ffffff', class: 'cpick' });
   inp.addEventListener('input', () => onpick(inp.value));
   return h('div', { class: 'row' }, h('label', {}, label),
-    h('div', { class: 'swatches' }, SWATCH.map((c) => h('button', { class: 'sw' + (c === value ? ' on' : ''), style: `background:${c}`, title: c, onclick: () => onpick(c, true) })), inp));
+    h('div', { class: 'swatches' }, SWATCH.map((colour) => h('button', { class: 'sw' + (colour === value ? ' on' : ''), style: `background:${colour}`, title: colour, onclick: () => onpick(colour, true) })), inp));
 }
 export function head(text) { return h('div', { class: 'psub' }, text); }
 const moreOpen = new Set();
@@ -27,19 +27,19 @@ export function more(key, ...kids) {
   return layer;
 }
 export function renderTextProps(box, layer) {
-  const t = layer.text || {};
+  const text = layer.text || {};
   const set = (patch, re) => updateLayer(layer.id, { text: { ...layer.text, ...patch } }, re);
-  const ta = h('textarea', { class: 'txt', rows: 3 }, t.value ?? '');
+  const ta = h('textarea', { class: 'txt', rows: 3 }, text.value ?? '');
   ta.addEventListener('input', () => set({ value: ta.value }));
   ta.addEventListener('keydown', (event) => event.stopPropagation());
   const room = layer.place === 'room';
   box.append(head('Text'), h('div', { class: 'row top' }, h('label', {}, 'Words'), ta),
-    seg('Align', [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']], t.align || 'center', (v) => set({ align: v }, true)),
-    ...(room ? [] : [slider('Size', 0, 100, 1, t.size || 0, (v) => set({ size: v }), '%'),
+    seg('Align', [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']], text.align || 'center', (v) => set({ align: v }, true)),
+    ...(room ? [] : [slider('Size', 0, 100, 1, text.size || 0, (v) => set({ size: v }), '%'),
       h('p', { class: 'hint' }, 'Size 0% makes the words as big as the box allows.')]),
-    check('Bold', t.bold !== false, (v) => set({ bold: v })),
-    colourRow('Colour', t.color || '#e6e6e6', (c, re) => set({ color: c }, re)),
-    check('Panel', !!t.panel, (v) => set({ panel: v })),
+    check('Bold', text.bold !== false, (v) => set({ bold: v })),
+    colourRow('Colour', text.color || '#e6e6e6', (colour, re) => set({ color: colour }, re)),
+    check('Panel', !!text.panel, (v) => set({ panel: v })),
     seg('Show', [['box', 'In a box'], ['room', 'In the room']], room ? 'room' : 'box', (v) => updateLayer(layer.id, { place: v === 'room' ? 'room' : undefined }, true)));
   if (room) {
     box.append(slider('Width', 5, 170, 1, layer.across || 90, (v) => updateLayer(layer.id, { across: v }), '°'),
@@ -49,11 +49,11 @@ export function renderTextProps(box, layer) {
   } else box.append(h('p', { class: 'hint' }, 'In the room draws the words as seen from the viewing position. They can then run round a corner onto the next screen.'));
 }
 export function renderColourProps(box, layer) {
-  const o = layer.colour || {};
+  const colour = layer.colour || {};
   const set = (patch, re) => updateLayer(layer.id, { colour: { ...layer.colour, ...patch } }, re);
-  box.append(head('Colour'), seg('Fill', [['solid', 'Solid'], ['gradient', 'Gradient']], o.mode || 'solid', (v) => set({ mode: v }, true)),
-    colourRow(o.mode === 'gradient' ? 'From' : 'Colour', o.c1 || '#1a2a44', (c, re) => set({ c1: c }, re)));
-  if (o.mode === 'gradient') box.append(colourRow('To', o.c2 || '#000000', (c, re) => set({ c2: c }, re)), slider('Direction', 0, 360, 5, o.angle ?? 180, (v) => set({ angle: v }), '°'));
+  box.append(head('Colour'), seg('Fill', [['solid', 'Solid'], ['gradient', 'Gradient']], colour.mode || 'solid', (v) => set({ mode: v }, true)),
+    colourRow(colour.mode === 'gradient' ? 'From' : 'Colour', colour.c1 || '#1a2a44', (picked, re) => set({ c1: picked }, re)));
+  if (colour.mode === 'gradient') box.append(colourRow('To', colour.c2 || '#000000', (picked, re) => set({ c2: picked }, re)), slider('Direction', 0, 360, 5, colour.angle ?? 180, (v) => set({ angle: v }), '°'));
   box.append(h('p', { class: 'hint' }, 'A colour wash behind or over other layers. Lower the opacity to tint what is underneath.'));
 }
 const VIS_STYLES = [['flow', 'Flow'], ['aurora', 'Aurora'], ['cells', 'Cells'], ['contours', 'Contours'], ['lattice', 'Lattice'], ['stars', 'Stars'], ['custom', 'Your own code']];
@@ -62,22 +62,22 @@ const VIS_PALETTES = [
   ['Forest', '#06120a', '#2f7d4a', '#d9e8a0'], ['Mono', '#050505', '#5a5a5a', '#f2f2f2'], ['Candy', '#1a0820', '#e0508a', '#7fd4ff'],
 ];
 export function renderVisualProps(box, layer) {
-  const o = layer.visual || {};
+  const visual = layer.visual || {};
   const set = (patch, re) => updateLayer(layer.id, { visual: { ...layer.visual, ...patch } }, re);
   box.append(head('Visual'));
-  if (o.graph) {
+  if (visual.graph) {
     box.append(h('div', { class: 'transport' }, h('button', { onclick: () => editInNodes(layer) }, 'Open node editor'),
       h('button', { onclick: async () => { if (await ask('Go back to a simple style? The node graph is removed.', { ok: 'Use a style' })) { const v = { ...layer.visual }; delete v.graph; updateLayer(layer.id, { visual: v }, true); closeNodes(); showTab('canvas'); } } }, 'Use a simple style')),
       h('p', { class: 'hint' }, 'This visual is made from nodes. Its look is set in the node editor.'));
   } else {
-    const styleSel = h('select', { class: 'grow', onchange: (event) => set({ style: event.target.value }, true) }, VIS_STYLES.map(([k, name]) => h('option', { value: k, selected: (o.style || 'flow') === k }, name)));
-    const pick = (label, key, def) => { const inp = h('input', { type: 'color', class: 'cpick', value: o[key] || def, title: label }); inp.addEventListener('input', () => set({ [key]: inp.value })); return inp; };
+    const styleSel = h('select', { class: 'grow', onchange: (event) => set({ style: event.target.value }, true) }, VIS_STYLES.map(([k, name]) => h('option', { value: k, selected: (visual.style || 'flow') === k }, name)));
+    const pick = (label, key, def) => { const inp = h('input', { type: 'color', class: 'cpick', value: visual[key] || def, title: label }); inp.addEventListener('input', () => set({ [key]: inp.value })); return inp; };
     box.append(h('div', { class: 'row' }, h('label', {}, 'Style'), styleSel),
-      h('div', { class: 'row' }, h('label', {}, 'Colours'), h('div', { class: 'palpick grow' }, VIS_PALETTES.map(([name, a, b, c]) => h('button', { title: name, onclick: () => set({ c1: a, c2: b, c3: c }, true) }, h('i', { style: `background:${a}` }), h('i', { style: `background:${b}` }), h('i', { style: `background:${c}` }))))),
+      h('div', { class: 'row' }, h('label', {}, 'Colours'), h('div', { class: 'palpick grow' }, VIS_PALETTES.map(([name, a, b, colourC]) => h('button', { title: name, onclick: () => set({ c1: a, c2: b, c3: colourC }, true) }, h('i', { style: `background:${a}` }), h('i', { style: `background:${b}` }), h('i', { style: `background:${colourC}` }))))),
       h('div', { class: 'row' }, h('label', {}, ''), pick('Background', 'c1', '#0a1428'), pick('Main', 'c2', '#2a6db0'), pick('Highlight', 'c3', '#f0a860')),
-      ...(o.style === 'custom' ? [] : [slider('Scale', 1, 100, 1, o.scale ?? 50, (v) => set({ scale: v }), '%')]));
-    if (o.style === 'custom') {   // the whole look written as a shader
-      const ta = h('textarea', { class: 'code', spellcheck: 'false', rows: 14 }); ta.value = o.code || CODE_START;
+      ...(visual.style === 'custom' ? [] : [slider('Scale', 1, 100, 1, visual.scale ?? 50, (v) => set({ scale: v }), '%')]));
+    if (visual.style === 'custom') {   // the whole look written as a shader
+      const ta = h('textarea', { class: 'code', spellcheck: 'false', rows: 14 }); ta.value = visual.code || CODE_START;
       const apply = () => set({ code: ta.value }, true);
       ta.addEventListener('keydown', (event) => { event.stopPropagation(); if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); apply(); } if (event.key === 'Tab') { event.preventDefault(); ta.setRangeText('  ', ta.selectionStart, ta.selectionEnd, 'end'); } });
       const err = layerStatus(layer.id).error;
@@ -88,15 +88,15 @@ export function renderVisualProps(box, layer) {
     box.append(h('div', { class: 'transport' }, h('button', { onclick: () => editInNodes(layer) }, 'Open node editor')),
       h('p', { class: 'hint' }, 'Builds the look from boxes connected together, starting from this style.'));
   }
-  box.append(seg('Fill', [['room', 'Whole room'], ['box', 'A box']], o.fill === 'box' ? 'box' : 'room', (v) => {
+  box.append(seg('Fill', [['room', 'Whole room'], ['box', 'A box']], visual.fill === 'box' ? 'box' : 'room', (v) => {
     // a new box starts as a frame in the middle of the main screen, so there is something to drag
-    const P = presets(settings), whole = !layer.rect || JSON.stringify(layer.rect) === JSON.stringify(P.whole.rect);
-    const r = P.main.rect, small = [r[0] + r[2] * 0.25, r[1] + r[3] * 0.2, r[2] * 0.5, r[3] * 0.6];
+    const presetList = presets(settings), whole = !layer.rect || JSON.stringify(layer.rect) === JSON.stringify(presetList.whole.rect);
+    const rect = presetList.main.rect, small = [rect[0] + rect[2] * 0.25, rect[1] + rect[3] * 0.2, rect[2] * 0.5, rect[3] * 0.6];
     updateLayer(layer.id, { visual: { ...layer.visual, fill: v }, ...(v === 'box' && whole ? { rect: small } : {}) }, true);
   }),
-    slider('Speed', 0, 200, 1, o.speed ?? 50, (v) => set({ speed: v }), '%'),
-    slider('Brightness', 0, 100, 1, o.intensity ?? 60, (v) => set({ intensity: v }), '%'),
-    seg('Blend', [['normal', 'Normal'], ['add', 'Add'], ['screen', 'Screen']], o.blend || 'normal', (v) => set({ blend: v === 'normal' ? undefined : v }, true)));
+    slider('Speed', 0, 200, 1, visual.speed ?? 50, (v) => set({ speed: v }), '%'),
+    slider('Brightness', 0, 100, 1, visual.intensity ?? 60, (v) => set({ intensity: v }), '%'),
+    seg('Blend', [['normal', 'Normal'], ['add', 'Add'], ['screen', 'Screen']], visual.blend || 'normal', (v) => set({ blend: v === 'normal' ? undefined : v }, true)));
 }
 // whether clicking this layer on the canvas locks the mouse, and whether the dot shows while it does
 export function captureRow(layer) {
@@ -109,7 +109,7 @@ export function renderLiveProps(box, layer) {
   box.append(head(layer.type === 'camera' ? 'Camera' : 'Screen capture'));
   if (layer.type === 'camera') {
     const selEl = h('select', {}, h('option', { value: '' }, 'Default camera'));
-    listCameras().then((cams) => { cams.forEach((c) => selEl.append(h('option', { value: c.deviceId, selected: c.deviceId === layer.device }, c.label || 'Camera'))); });
+    listCameras().then((cams) => { cams.forEach((camera) => selEl.append(h('option', { value: camera.deviceId, selected: camera.deviceId === layer.device }, camera.label || 'Camera'))); });
     selEl.addEventListener('change', () => updateLayer(layer.id, { device: selEl.value || null, deviceLabel: selEl.value ? selEl.selectedOptions[0].textContent : null, name: selEl.selectedOptions[0].textContent }, true));
     box.append(h('div', { class: 'row' }, h('label', {}, 'Device'), selEl));
   } else box.append(h('div', { class: 'transport' }, h('button', { onclick: () => pickScreen(layer.id) }, 'Pick another window or screen')));
@@ -148,13 +148,13 @@ export function renderAdjust(box, event, kind) {
     slider('Hue', -180, 180, 1, a.h || 0, (v) => setA({ h: v }), '°'));
   if (kind === 'pano') box.append(slider('Opacity', 0, 100, 1, Math.round((event.opacity ?? 1) * 100), (v) => updateLayer(event.id, { opacity: v / 100 }), '%'));
   if (kind === 'flat' || kind === 'pano') {
-    const c = event.crop || [0, 0, 0, 0];
-    const setC = (i, v) => { const n = (event.crop || [0, 0, 0, 0]).slice(); n[i] = v; updateLayer(event.id, { crop: n }); };
+    const crop = event.crop || [0, 0, 0, 0];
+    const setC = (i, v) => { const newCrop = (event.crop || [0, 0, 0, 0]).slice(); newCrop[i] = v; updateLayer(event.id, { crop: newCrop }); };
     const k = event.key || {};
     const setK = (patch, re) => updateLayer(event.id, { key: { ...event.key, ...patch } }, re);
     box.append(more('adjust',
-      kind === 'flat' ? [slider('Crop left', 0, 45, 1, c[0], (v) => setC(0, v), '%'), slider('Crop top', 0, 45, 1, c[1], (v) => setC(1, v), '%'),
-        slider('Crop right', 0, 45, 1, c[2], (v) => setC(2, v), '%'), slider('Crop bottom', 0, 45, 1, c[3], (v) => setC(3, v), '%')] : [],
+      kind === 'flat' ? [slider('Crop left', 0, 45, 1, crop[0], (v) => setC(0, v), '%'), slider('Crop top', 0, 45, 1, crop[1], (v) => setC(1, v), '%'),
+        slider('Crop right', 0, 45, 1, crop[2], (v) => setC(2, v), '%'), slider('Crop bottom', 0, 45, 1, crop[3], (v) => setC(3, v), '%')] : [],
       check('Chroma key', !!k.on, (v) => setK({ on: v }, true)),
       k.on ? [colourRow('Key colour', k.color || '#00ff00', (cc, re) => setK({ color: cc }, re)),
         slider('Similarity', 1, 50, 1, k.sim ?? 12, (v) => setK({ sim: v }), '%'), slider('Smoothness', 0, 40, 1, k.smooth ?? 8, (v) => setK({ smooth: v }), '%'),
@@ -182,7 +182,7 @@ export function renderModelProps(box, layer, st) {
   } else {
     box.append(h('div', { class: 'row' }, h('label', {}, 'Model units'),
       h('select', { onchange: (event) => { setM({ scale: +event.target.value }); setTimeout(() => channel.postMessage({ t: 'walkStart', id: layer.id }), 50); } },
-        UNITS.map(([v, t]) => h('option', { value: v, selected: Math.abs(message.scale - v) < 1e-9 }, t)))),
+        UNITS.map(([v, label]) => h('option', { value: v, selected: Math.abs(message.scale - v) < 1e-9 }, label)))),
       slider('Walk speed', 0.3, 8, 0.1, message.speed, (v) => setM({ speed: v }), ' m/s', 1),
       h('div', { class: 'transport' }, h('button', { onclick: () => channel.postMessage({ t: 'walkStart', id: layer.id }) }, 'Back to the start')),
       h('p', { class: 'hint' }, 'Click the preview, then use W A S D to move, Q and E or the arrow keys to turn, R and C to go up and down. Dragging in the preview also turns. An Xbox controller plugged into the PC that runs the canvas works too.'));
@@ -198,5 +198,5 @@ export function updateLive() {
   if (!layer || layer.media !== 'video') return;
   const st = layerStatus(layer.id), seek = $('seek');
   if (seek && !seek.dataset.drag) { seek.max = Math.max(1, st.duration || 1); seek.value = st.time || 0; }
-  const t = $('tcur'); if (t) t.textContent = fmt(st.time);
+  const timeLabel = $('tcur'); if (timeLabel) timeLabel.textContent = fmt(st.time);
 }

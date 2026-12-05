@@ -228,35 +228,35 @@ export const skyOverMat = new THREE.ShaderMaterial({
   depthTest: false, depthWrite: false, transparent: true,
 });
 export const skyOverQuad = new FullScreenQuad(skyOverMat);
-export function setSkyUniforms(U, p) {
-  if (U.uAim) U.uAim.value = roomText(p.d) ? 1 : 0;
-    U.uMode.value = 1; U.uTex.value = textureOf(p.r);
-  U.uAdj.value.fromArray(adjustmentsOf(p.d));
-  U.uZoom.value = fovK(p.d);
-  U.uYaw.value = (p.d.yaw || 0) * Math.PI / 180; U.uPitch.value = (p.d.pitch || 0) * Math.PI / 180;
-  const pr = resolveProj(p.d, p.r.aspect, p.r.yt && p.r.yt.proj);
-  const ptex = textureOf(p.r), pimg = ptex && ptex.image;
+export function setSkyUniforms(uniforms, pano) {
+  if (uniforms.uAim) uniforms.uAim.value = roomText(pano.d) ? 1 : 0;
+    uniforms.uMode.value = 1; uniforms.uTex.value = textureOf(pano.r);
+  uniforms.uAdj.value.fromArray(adjustmentsOf(pano.d));
+  uniforms.uZoom.value = fovK(pano.d);
+  uniforms.uYaw.value = (pano.d.yaw || 0) * Math.PI / 180; uniforms.uPitch.value = (pano.d.pitch || 0) * Math.PI / 180;
+  const pr = resolveProj(pano.d, pano.r.aspect, pano.r.yt && pano.r.yt.proj);
+  const ptex = textureOf(pano.r), pimg = ptex && ptex.image;
   const pw = pimg && (pimg.videoWidth || pimg.width), ph = pimg && (pimg.videoHeight || pimg.height);
   // the 2 pixel margin, measured in the cubemap's own (unturned) frame
   const ew = pw ? (pr.stereo === 'sbs' ? pw / 2 : pw) : 0, eh = ph ? (pr.stereo === 'tb' ? ph / 2 : ph) : 0;
   const odd = pr.rot % 2 === 1;
-  U.uPad.value.set(ew ? 2 / (odd ? eh : ew) : 0, eh ? 2 / (odd ? ew : eh) : 0);
-  U.uSrcRot.value = pr.rot;
-  const cov = pr.proj === 'eac' || p.d.type === 'youtube' ? [360, 180] : panoCoverage(pr.eyeAspect);   // YouTube 360 is always the full sphere
-  U.uHf.value = (p.d.hfov || cov[0]) * Math.PI / 180; U.uVf.value = (p.d.vfov || cov[1]) * Math.PI / 180;
-  U.uProj.value = pr.proj === 'eac' ? 1 : 0; U.uStereo.value = { mono: 0, tb: 1, sbs: 2 }[pr.stereo] || 0;
-  if (roomText(p.d)) {
+  uniforms.uPad.value.set(ew ? 2 / (odd ? eh : ew) : 0, eh ? 2 / (odd ? ew : eh) : 0);
+  uniforms.uSrcRot.value = pr.rot;
+  const cov = pr.proj === 'eac' || pano.d.type === 'youtube' ? [360, 180] : panoCoverage(pr.eyeAspect);   // YouTube 360 is always the full sphere
+  uniforms.uHf.value = (pano.d.hfov || cov[0]) * Math.PI / 180; uniforms.uVf.value = (pano.d.vfov || cov[1]) * Math.PI / 180;
+  uniforms.uProj.value = pr.proj === 'eac' ? 1 : 0; uniforms.uStereo.value = { mono: 0, tb: 1, sbs: 2 }[pr.stereo] || 0;
+  if (roomText(pano.d)) {
     // text in the room: its own picture, spread over the chosen angle across, centred where it is aimed
-    const a = (pw && ph) ? pw / ph : (p.r.aspect || 4), hf = clamp(+p.d.across || 90, 5, 170) * Math.PI / 360;
-    U.uHf.value = 2 * hf; U.uVf.value = 2 * Math.atan(Math.tan(hf) / a);
-    U.uProj.value = 2; U.uZoom.value = 1; U.uStereo.value = 0; U.uSrcRot.value = 0; U.uPad.value.set(0, 0);
-    U.uYaw.value = -(p.d.yaw || 0) * Math.PI / 180; U.uPitch.value = -(p.d.pitch || 0) * Math.PI / 180;
-  } else if (p.d.as === 'game') {
+    const a = (pw && ph) ? pw / ph : (pano.r.aspect || 4), hf = clamp(+pano.d.across || 90, 5, 170) * Math.PI / 360;
+    uniforms.uHf.value = 2 * hf; uniforms.uVf.value = 2 * Math.atan(Math.tan(hf) / a);
+    uniforms.uProj.value = 2; uniforms.uZoom.value = 1; uniforms.uStereo.value = 0; uniforms.uSrcRot.value = 0; uniforms.uPad.value.set(0, 0);
+    uniforms.uYaw.value = -(pano.d.yaw || 0) * Math.PI / 180; uniforms.uPitch.value = -(pano.d.pitch || 0) * Math.PI / 180;
+  } else if (pano.d.as === 'game') {
     // the game's field of view, measured across (most games) or up and down, and the picture's shape give the rest
-    const a = (pw && ph) ? pw / ph : (p.r.aspect || 16 / 9), f = clamp(+p.d.gfov || 100, 20, 175) * Math.PI / 360;
-    const hf = p.d.gfovAxis === 'v' ? Math.atan(Math.tan(f) * a) : f;
-    U.uHf.value = 2 * hf; U.uVf.value = 2 * Math.atan(Math.tan(hf) / a);
-    U.uProj.value = 2; U.uZoom.value = 1; U.uStereo.value = 0; U.uSrcRot.value = 0;
+    const a = (pw && ph) ? pw / ph : (pano.r.aspect || 16 / 9), fieldOfView = clamp(+pano.d.gfov || 100, 20, 175) * Math.PI / 360;
+    const hf = pano.d.gfovAxis === 'v' ? Math.atan(Math.tan(fieldOfView) * a) : fieldOfView;
+    uniforms.uHf.value = 2 * hf; uniforms.uVf.value = 2 * Math.atan(Math.tan(hf) / a);
+    uniforms.uProj.value = 2; uniforms.uZoom.value = 1; uniforms.uStereo.value = 0; uniforms.uSrcRot.value = 0;
   }
 }
 export const blendOf = (layer) => (layer.type === 'visual' && layer.visual && layer.visual.blend) || 'normal';
@@ -274,10 +274,10 @@ export const groundShadow = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rot
 groundShadow.receiveShadow = true;
 const stageTex = (() => {
   const canvas = document.createElement('canvas'); canvas.width = canvas.height = 256;
-  const x = canvas.getContext('2d'); const g = x.createRadialGradient(128, 128, 0, 128, 128, 128);
-  g.addColorStop(0, 'rgba(255,255,255,0.22)'); g.addColorStop(0.6, 'rgba(255,255,255,0.07)'); g.addColorStop(1, 'rgba(255,255,255,0)');
-  x.fillStyle = g; x.fillRect(0, 0, 256, 256);
-  const t = new THREE.CanvasTexture(canvas); t.colorSpace = THREE.SRGBColorSpace; return t;
+  const x = canvas.getContext('2d'); const gradient = x.createRadialGradient(128, 128, 0, 128, 128, 128);
+  gradient.addColorStop(0, 'rgba(255,255,255,0.22)'); gradient.addColorStop(0.6, 'rgba(255,255,255,0.07)'); gradient.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = gradient; x.fillRect(0, 0, 256, 256);
+  const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace; return texture;
 })();
 export const stage = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: stageTex, transparent: true, depthWrite: false }));
 stage.position.y = 0.002;
@@ -287,18 +287,18 @@ roomGroup.add(groundShadow, stage);
 world.add(grid);
 
 // a camera that looks through a flat window from where the viewer stands
-export function surfaceCamera(cam, pa, pb, pc, pe, n = 0.03, f = 3000) {
+export function surfaceCamera(cam, pa, pb, pc, pe, near = 0.03, far = 3000) {
   const vr = pb.clone().sub(pa).normalize(), vu = pc.clone().sub(pa).normalize();
   const vn = new THREE.Vector3().crossVectors(vr, vu).normalize();
   const va = pa.clone().sub(pe), vb = pb.clone().sub(pe), vc = pc.clone().sub(pe);
-  const d = -va.dot(vn);
+  const distance = -va.dot(vn);
   cam.position.copy(pe);
   cam.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(vr, vu, vn));
   cam.updateMatrixWorld(true);
-  cam.projectionMatrix.makePerspective(vr.dot(va) * n / d, vr.dot(vb) * n / d, vu.dot(vc) * n / d, vu.dot(va) * n / d, n, f);
+  cam.projectionMatrix.makePerspective(vr.dot(va) * near / distance, vr.dot(vb) * near / distance, vu.dot(vc) * near / distance, vu.dot(va) * near / distance, near, far);
   cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
 }
-export const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
+export const toVector = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 
 // other parts change these through here
 export function setPanoEnv(value) { panoEnv = value; return value; }

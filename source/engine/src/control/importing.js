@@ -12,8 +12,8 @@ export const loadMod = (u) => import(u);   // pdf and template code loads only w
 const IMG_EXT = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp', '.avif'];
 const VID_EXT = ['.mp4', '.m4v', '.webm', '.mov', '.ogv'];
 const PPT_EXT = ['.pptx', '.ppt', '.pptm', '.ppsx', '.pps', '.potx', '.odp', '.key'];
-const extOf = (n) => { const i = n.lastIndexOf('.'); return i < 0 ? '' : n.slice(i).toLowerCase(); };
-const baseOf = (n) => { const i = n.lastIndexOf('.'); return i < 0 ? n : n.slice(0, i); };
+const extOf = (fileName) => { const i = fileName.lastIndexOf('.'); return i < 0 ? '' : fileName.slice(i).toLowerCase(); };
+const baseOf = (fileName) => { const i = fileName.lastIndexOf('.'); return i < 0 ? fileName : fileName.slice(0, i); };
 export function importStatus(text, err = false) {
   const el = $('impstat');
   el.hidden = !text; el.textContent = text || ''; el.classList.toggle('err', !!err);
@@ -22,9 +22,9 @@ export function importStatus(text, err = false) {
 }
 export async function upload(folder, name, body, extra = '') {
   const response = await fetch(`/api/upload?folder=${encodeURIComponent(folder)}&name=${encodeURIComponent(name)}${extra}`, { method: 'POST', body });
-  const j = await response.json();
-  if (!j.ok) throw new Error(j.error || 'Upload failed');
-  return j;
+  const reply = await response.json();
+  if (!reply.ok) throw new Error(reply.error || 'Upload failed');
+  return reply;
 }
 // the shape of a picture or video, to tell 360 (2:1) from flat
 function mediaAspect(file) {
@@ -43,9 +43,9 @@ function mediaAspect(file) {
 function deckPlace(aspect) {
   // a deck made from the template fills the whole setup. Anything else goes on the main screen (the wall, or the
   // middle screen), stretched to fit only if it was made for exactly that screen's shape.
-  const { W, T } = canvasDims(settings);
-  const P = presets(settings);
-  const fits = (k) => { if (!P[k]) return false; const a = (P[k].rect[2] * W) / (P[k].rect[3] * T); return Math.abs(aspect - a) / a < 0.04; };
+  const { W: canvasWidth, T: canvasHeight } = canvasDims(settings);
+  const presetList = presets(settings);
+  const fits = (k) => { if (!presetList[k]) return false; const a = (presetList[k].rect[2] * canvasWidth) / (presetList[k].rect[3] * canvasHeight); return Math.abs(aspect - a) / a < 0.04; };
   for (const k of ['whole', 'wallfloor', 'main']) if (fits(k)) return k;
   return 'main';
 }
@@ -53,9 +53,9 @@ function deckPlace(aspect) {
 // covers every screen is still sharp on each of them
 function slideRenderWidth() {
   const rg = rigOf(settings);
-  let w = 0;
-  for (const screenName of rg.names) { const px = surfacePx(settings, screenName), geometry = rg.geo[screenName].canvas; w = Math.max(w, px[0] / Math.max(0.01, geometry[2])); }
-  return Math.round(Math.min(12000, Math.max(1920, w)));
+  let width = 0;
+  for (const screenName of rg.names) { const px = surfacePx(settings, screenName), geometry = rg.geo[screenName].canvas; width = Math.max(width, px[0] / Math.max(0.01, geometry[2])); }
+  return Math.round(Math.min(12000, Math.max(1920, width)));
 }
 // a PDF, or a presentation drawn here, becomes a folder of slide pictures
 export async function pdfToSlides(pdfData, name, placeAs) {
@@ -64,8 +64,8 @@ export async function pdfToSlides(pdfData, name, placeAs) {
 }
 async function deckToSlides(render, data, name, placeAs) {
   const { folder } = await upload('slides', name, '', '&dir=1');
-  const res = await render(data, slideRenderWidth(), async (blob, i, n) => {
-    importStatus(`${name}: slide ${i + 1} of ${n}…`);
+  const res = await render(data, slideRenderWidth(), async (blob, i, total) => {
+    importStatus(`${name}: slide ${i + 1} of ${total}…`);
     await upload(folder, String(i + 1).padStart(3, '0') + '.jpg', blob);
   });
   const place = placeAs || deckPlace(res.aspect);
@@ -78,9 +78,9 @@ export async function importFiles(list) {
   $('addmenu').hidden = true;
   const added = [], problems = [], drawnHere = [];
   // a glTF or OBJ arrives with its textures and .bin/.mtl files: keep them together in one folder
-  const modelMain = files.find((f) => ['.gltf', '.obj'].includes(extOf(f.name)));
+  const modelMain = files.find((file) => ['.gltf', '.obj'].includes(extOf(file.name)));
   let modelDir = null;
-  const isModelPart = (f) => modelMain && f !== modelMain && (['.bin', '.mtl'].includes(extOf(f.name)) || IMG_EXT.includes(extOf(f.name)));
+  const isModelPart = (file) => modelMain && file !== modelMain && (['.bin', '.mtl'].includes(extOf(file.name)) || IMG_EXT.includes(extOf(file.name)));
   for (const file of files) {
     const ext = extOf(file.name), name = file.name;
     try {
@@ -103,8 +103,8 @@ export async function importFiles(list) {
         const response = await fetch('/api/convert?name=' + encodeURIComponent(name), { method: 'POST', body: file });
         if (response.ok) added.push((await pdfToSlides(await response.arrayBuffer(), baseOf(name))).id);
         else {
-          let m = 'Could not convert this presentation.'; try { m = (await response.json()).error || m; } catch (error) { /* ignore */ }
-          if (!/PowerPoint or LibreOffice/.test(m)) throw new Error(m);
+          let problem = 'Could not convert this presentation.'; try { problem = (await response.json()).error || problem; } catch (error) { /* ignore */ }
+          if (!/PowerPoint or LibreOffice/.test(problem)) throw new Error(problem);
           if (!['.pptx', '.pptm', '.ppsx', '.potx'].includes(ext)) throw new Error('Older PowerPoint files (.ppt) need PowerPoint on this PC. Save it as .pptx or as a PDF and add that instead.');
           importStatus(`${name}: PowerPoint isn't on this PC, so the slides are being drawn here…`);
           const { renderPptx } = await loadMod('/engine/pptxrender.js');

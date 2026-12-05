@@ -19,14 +19,14 @@ export function renderHelp() {
   const box = $('help');
   box.innerHTML = '';
   box.append(h('h2', {}, 'Getting started'),
-    h('ol', { class: 'steps' }, GETTING_STARTED.map(([t, d]) => h('li', {}, h('b', {}, t + '. '), d))));
+    h('ol', { class: 'steps' }, GETTING_STARTED.map(([title, description]) => h('li', {}, h('b', {}, title + '. '), description))));
   box.append(h('h2', { id: 'help-check' }, 'Check the room'), renderCheck());
   box.append(h('h2', {}, 'Kinds of layer'),
     h('p', {}, 'The ? beside a layer\'s name in its settings opens its part of this list.'),
-    ...LAYER_HELP.map(([id, t, d, tips]) => h('div', { class: 'lh', id: 'help-' + id }, h('h3', {}, t), h('p', {}, d), tips.length ? h('ul', {}, tips.map((x) => h('li', {}, x))) : null)));
+    ...LAYER_HELP.map(([id, title, description, tips]) => h('div', { class: 'lh', id: 'help-' + id }, h('h3', {}, title), h('p', {}, description), tips.length ? h('ul', {}, tips.map((x) => h('li', {}, x))) : null)));
   box.append(h('h2', { id: 'help-keys' }, 'Keyboard shortcuts'),
     h('table', {}, h('tr', {}, h('th', {}, 'Keys'), h('th', {}, 'What it does'), h('th', {}, 'Where')),
-      SHORTCUTS.map(([k, d, w]) => h('tr', {}, h('td', {}, h('kbd', {}, k)), h('td', {}, d), h('td', {}, w)))));
+      SHORTCUTS.map(([k, description, width]) => h('tr', {}, h('td', {}, h('kbd', {}, k)), h('td', {}, description), h('td', {}, width)))));
 }
 // The room check shows the test pattern and goes through the surfaces one at a time, fixing what can be fixed here.
 function renderCheck() {
@@ -35,7 +35,7 @@ function renderCheck() {
   if (!roomCheck) {
     wrap.append(h('p', {}, 'Shows a labelled test pattern on every screen, then asks about each surface in turn. Wrong turns and mirroring are fixed as you answer.'),
       h('div', { class: 'btns' }, h('button', { class: 'primary', onclick: async () => {
-        if (!outputOpen()) { await openOutput(); await new Promise((r) => setTimeout(r, 1500)); }
+        if (!outputOpen()) { await openOutput(); await new Promise((resolve) => setTimeout(resolve, 1500)); }
         roomCheck = { i: 0 }; channel.postMessage({ t: 'test', on: true }); renderHelp();
       } }, outputOpen() ? 'Start the check' : 'Open the canvas and start')));
     return wrap;
@@ -47,7 +47,7 @@ function renderCheck() {
   }
   const label = screenLabel(settings, screenName);
   const fix = (patch, again) => { patch(); pushSettings(); if (!again) roomCheck.i++; renderHelp(); };
-  const turn = (d) => { settings.rot = settings.rot || {}; settings.rot[screenName] = (((settings.rot[screenName] || 0) + d) % 360 + 360) % 360; };
+  const turn = (direction) => { settings.rot = settings.rot || {}; settings.rot[screenName] = (((settings.rot[screenName] || 0) + direction) % 360 + 360) % 360; };
   wrap.append(h('p', {}, `Surface ${roomCheck.i + 1} of ${names.length}`),
     h('p', { class: 'q' }, `Look at the ${label.toLowerCase()}. Does it show "${label.toUpperCase()}", the right way up and reading normally?`),
     h('div', { class: 'btns' },

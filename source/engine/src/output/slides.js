@@ -14,12 +14,12 @@ export async function preloadSlide(parts, i) {
 }
 export async function gotoSlide(parts, i) {
   if (!parts.slides) return;
-  const s = parts.slides;
-  i = clamp(i, 0, s.files.length - 1);
-  if (i === s.index) return;
-  if (!(s.texs[i] instanceof THREE.Texture)) { try { s.texs[i] = await loadImage(s.files[i]); } catch (error) { toast('Could not load that slide'); return; } }
-  s.index = i;
-  parts.aspect = s.texs[i].image.width / s.texs[i].image.height;
+  const slides = parts.slides;
+  i = clamp(i, 0, slides.files.length - 1);
+  if (i === slides.index) return;
+  if (!(slides.texs[i] instanceof THREE.Texture)) { try { slides.texs[i] = await loadImage(slides.files[i]); } catch (error) { toast('Could not load that slide'); return; } }
+  slides.index = i;
+  parts.aspect = slides.texs[i].image.width / slides.texs[i].image.height;
   preloadSlide(parts, i + 1); preloadSlide(parts, i - 1);
   setDirty(true);
   if (MASTER) postStatus();

@@ -38,7 +38,7 @@ function wizPush(screenName, done) {
   // keep the map tidy: no entry for a screen with nothing changed
   const mapping = settings.map[screenName];
   if (mapping && bowsAreFlat(mapping.bows)) delete mapping.bows;
-  if (mapping && !mapping.bows && mapping.pins && mapping.pins.every((p, i) => Math.abs(p[0] - DEF_PINS()[i][0]) < 1e-4 && Math.abs(p[1] - DEF_PINS()[i][1]) < 1e-4)) delete mapping.pins;
+  if (mapping && !mapping.bows && mapping.pins && mapping.pins.every((pin, i) => Math.abs(pin[0] - DEF_PINS()[i][0]) < 1e-4 && Math.abs(pin[1] - DEF_PINS()[i][1]) < 1e-4)) delete mapping.pins;
   if (mapping && !mapping.pins && !mapping.bows && !(mapping.mask && mapping.mask.length)) delete settings.map[screenName];
   const now = performance.now();
   fixGroups();
@@ -69,27 +69,27 @@ function renderWizard() {
     nav.append(h('span', { class: 'sp' }), next('Start ▶'));
   } else if (st.kind === 'done') {
     const list = units.map((u) => { const mapping = (settings.map || {})[u.key] || {}; return `${u.label}: ${[mapping.pins ? 'edges adjusted' : '', mapping.mask && mapping.mask.length >= 3 ? 'hidden parts blacked out' : ''].filter(Boolean).join(', ') || 'no changes'}`; });
-    body.append(h('h2', {}, 'Mapping done'), h('p', {}, 'Saved. The engine uses it from now on.'), h('ul', {}, list.map((t) => h('li', {}, t))),
+    body.append(h('h2', {}, 'Mapping done'), h('p', {}, 'Saved. The engine uses it from now on.'), h('ul', {}, list.map((label) => h('li', {}, label))),
       h('p', { class: 'hint' }, 'Run mapping again from Setup at any time to change it, or reset a screen there.'));
     nav.append(back, h('span', { class: 'sp' }), h('button', { class: 'primary', onclick: endWizard }, 'Finish'));
   } else {
     const screenName = st.n;
     settings.map = settings.map || {};
-    const m = () => settings.map[screenName] || (settings.map[screenName] = {});
+    const screenMap = () => settings.map[screenName] || (settings.map[screenName] = {});
     const label = st.u.label + (st.u.sides ? ` (${st.u.sides})` : '');
     if (st.kind === 'edges') {
       body.append(h('p', { class: 'wizsay' }, `Look at ${label} in the room. The yellow border on it shows where the picture ends.`),
         h('p', { class: 'wizsay' }, 'Drag the yellow corners below until the border on the screen sits exactly on the screen\'s edges. If it already does, press Next.'),
         h('p', { class: 'wizsay' }, 'If an edge of the screen is curved, like a floor or ceiling that meets a curved wall, drag the round handles along that edge until the border follows the curve.'));
     } else {
-      const has = !!(m().mask && m().mask.length) || wizard.maskOn[screenName];
+      const has = !!(screenMap().mask && screenMap().mask.length) || wizard.maskOn[screenName];
       body.append(h('p', { class: 'wizsay' }, `Is any part of ${label} missing or hidden? For example, a corner cut off by a curved wall, or covered by a frame.`),
         h('div', { class: 'seg wizyn' },
           h('button', { class: has ? '' : 'on', onclick: () => { wizard.maskOn[screenName] = false; if (settings.map[screenName]) delete settings.map[screenName].mask; wizPush(screenName, true); renderWizard(); } }, 'No, the whole screen shows'),
           h('button', { class: has ? 'on' : '', onclick: () => { wizard.maskOn[screenName] = true; renderWizard(); } }, 'Yes, part is hidden')));
       if (has) body.append(h('p', { class: 'wizsay' }, 'Click round the part of the screen that is really there, going round the edge. Drag a point to move it. Right-click a point to remove it. Everything outside the shape goes black.'));
     }
-    const showDiagram = st.kind === 'edges' || (m().mask && m().mask.length) || wizard.maskOn[screenName];
+    const showDiagram = st.kind === 'edges' || (screenMap().mask && screenMap().mask.length) || wizard.maskOn[screenName];
     if (showDiagram) {
       const cv = h('canvas', { class: 'wizcv' });
       body.append(cv);
@@ -111,59 +111,59 @@ function wizDiagram(cv, u, kind) {
   const aspect = (px[0] * sub[2]) / (px[1] * sub[3]);
   const pad = 40, dpr = devicePixelRatio;
   const maxW = Math.min(box.width - 4 - pad * 2, 700), maxH = 340;
-  let w = maxW, hh = w / aspect; if (hh > maxH) { hh = maxH; w = hh * aspect; }
-  cv.style.width = (w + pad * 2) + 'px'; cv.style.height = (hh + pad * 2) + 'px';
-  cv.width = Math.round((w + pad * 2) * dpr); cv.height = Math.round((hh + pad * 2) * dpr);
+  let width = maxW, hh = width / aspect; if (hh > maxH) { hh = maxH; width = hh * aspect; }
+  cv.style.width = (width + pad * 2) + 'px'; cv.style.height = (hh + pad * 2) + 'px';
+  cv.width = Math.round((width + pad * 2) * dpr); cv.height = Math.round((hh + pad * 2) * dpr);
   const context = cv.getContext('2d');
-  const X = (p) => [(pad + p[0] * w) * dpr, (pad + p[1] * hh) * dpr];
-  const inv = (event) => { const bounds = cv.getBoundingClientRect(); return [(event.clientX - bounds.left - pad) / w, (event.clientY - bounds.top - pad) / hh]; };
-  const m = () => (settings.map[screenName] = settings.map[screenName] || {});
+  const toPixels = (point) => [(pad + point[0] * width) * dpr, (pad + point[1] * hh) * dpr];
+  const inv = (event) => { const bounds = cv.getBoundingClientRect(); return [(event.clientX - bounds.left - pad) / width, (event.clientY - bounds.top - pad) / hh]; };
+  const screenMap = () => (settings.map[screenName] = settings.map[screenName] || {});
   const draw = () => {
     context.setTransform(1, 0, 0, 1, 0, 0); context.clearRect(0, 0, cv.width, cv.height);
     // the screen itself
-    context.fillStyle = '#0c0c0c'; context.fillRect(...X([0, 0]), w * dpr, hh * dpr);
+    context.fillStyle = '#0c0c0c'; context.fillRect(...toPixels([0, 0]), width * dpr, hh * dpr);
     context.strokeStyle = '#3a3a3a'; context.lineWidth = dpr;
-    for (let i = 1; i < 8; i++) { context.beginPath(); context.moveTo(...X([i / 8, 0])); context.lineTo(...X([i / 8, 1])); context.stroke(); context.beginPath(); context.moveTo(...X([0, i / 8])); context.lineTo(...X([1, i / 8])); context.stroke(); }
-    context.strokeStyle = '#7d7d7d'; context.lineWidth = 2 * dpr; context.strokeRect(...X([0, 0]), w * dpr, hh * dpr);
+    for (let i = 1; i < 8; i++) { context.beginPath(); context.moveTo(...toPixels([i / 8, 0])); context.lineTo(...toPixels([i / 8, 1])); context.stroke(); context.beginPath(); context.moveTo(...toPixels([0, i / 8])); context.lineTo(...toPixels([1, i / 8])); context.stroke(); }
+    context.strokeStyle = '#7d7d7d'; context.lineWidth = 2 * dpr; context.strokeRect(...toPixels([0, 0]), width * dpr, hh * dpr);
     context.fillStyle = '#7d7d7d'; context.font = `600 ${11 * dpr}px Segoe UI, sans-serif`; context.textAlign = 'left'; context.textBaseline = 'bottom';
-    context.fillText(u.label, ...X([0, -0.02]));
-    if (u.group) { context.strokeStyle = '#555'; context.setLineDash([4 * dpr, 4 * dpr]); for (const nm of u.names.slice(1)) { const sb = settings.sub[nm]; if (sb) { context.beginPath(); context.moveTo(...X([sb[0], 0])); context.lineTo(...X([sb[0], 1])); context.stroke(); } } context.setLineDash([]); }
-    const pins = m().pins || DEF_PINS();
+    context.fillText(u.label, ...toPixels([0, -0.02]));
+    if (u.group) { context.strokeStyle = '#555'; context.setLineDash([4 * dpr, 4 * dpr]); for (const nm of u.names.slice(1)) { const sb = settings.sub[nm]; if (sb) { context.beginPath(); context.moveTo(...toPixels([sb[0], 0])); context.lineTo(...toPixels([sb[0], 1])); context.stroke(); } } context.setLineDash([]); }
+    const pins = screenMap().pins || DEF_PINS();
     // visible shape
-    const mask = m().mask || [];
+    const mask = screenMap().mask || [];
     if (mask.length) {
-      if (mask.length >= 3) { context.beginPath(); context.rect(...X([0, 0]), w * dpr, hh * dpr); mask.forEach((p, i) => (i ? context.lineTo : context.moveTo).apply(context, X(p))); context.closePath(); context.fillStyle = 'rgba(0,0,0,0.7)'; context.fill('evenodd'); }
+      if (mask.length >= 3) { context.beginPath(); context.rect(...toPixels([0, 0]), width * dpr, hh * dpr); mask.forEach((point, i) => (i ? context.lineTo : context.moveTo).apply(context, toPixels(point))); context.closePath(); context.fillStyle = 'rgba(0,0,0,0.7)'; context.fill('evenodd'); }
       context.strokeStyle = '#4fd1ff'; context.lineWidth = 2 * dpr; context.setLineDash([6 * dpr, 4 * dpr]);
-      context.beginPath(); mask.forEach((p, i) => (i ? context.lineTo : context.moveTo).apply(context, X(p))); if (mask.length > 2) context.closePath(); context.stroke(); context.setLineDash([]);
-      if (kind === 'hidden') for (const p of mask) { const [x, y] = X(p); context.beginPath(); context.arc(x, y, 6 * dpr, 0, 7); context.fillStyle = '#4fd1ff'; context.fill(); }
+      context.beginPath(); mask.forEach((point, i) => (i ? context.lineTo : context.moveTo).apply(context, toPixels(point))); if (mask.length > 2) context.closePath(); context.stroke(); context.setLineDash([]);
+      if (kind === 'hidden') for (const point of mask) { const [x, y] = toPixels(point); context.beginPath(); context.arc(x, y, 6 * dpr, 0, 7); context.fillStyle = '#4fd1ff'; context.fill(); }
     }
     // the picture's border
     context.strokeStyle = '#e0b84a'; context.lineWidth = (kind === 'edges' ? 3 : 1.5) * dpr;
-    context.beginPath(); patchOutline(m()).forEach((p, i) => (i ? context.lineTo : context.moveTo).apply(context, X(p))); context.closePath(); context.stroke();
+    context.beginPath(); patchOutline(screenMap()).forEach((point, i) => (i ? context.lineTo : context.moveTo).apply(context, toPixels(point))); context.closePath(); context.stroke();
     // round handles along each edge: drag them to curve that edge
-    if (kind === 'edges') for (const p of mapHandles(m()).slice(4)) { const [x, y] = X(p); context.beginPath(); context.arc(x, y, 7 * dpr, 0, Math.PI * 2); context.fillStyle = '#e0b84a'; context.fill(); context.strokeStyle = '#000'; context.lineWidth = dpr; context.stroke(); }
-    if (kind === 'edges') for (const p of pins) { const [x, y] = X(p); context.fillStyle = '#e0b84a'; context.fillRect(x - 8 * dpr, y - 8 * dpr, 16 * dpr, 16 * dpr); context.strokeStyle = '#000'; context.lineWidth = dpr; context.strokeRect(x - 8 * dpr, y - 8 * dpr, 16 * dpr, 16 * dpr); }
+    if (kind === 'edges') for (const point of mapHandles(screenMap()).slice(4)) { const [x, y] = toPixels(point); context.beginPath(); context.arc(x, y, 7 * dpr, 0, Math.PI * 2); context.fillStyle = '#e0b84a'; context.fill(); context.strokeStyle = '#000'; context.lineWidth = dpr; context.stroke(); }
+    if (kind === 'edges') for (const point of pins) { const [x, y] = toPixels(point); context.fillStyle = '#e0b84a'; context.fillRect(x - 8 * dpr, y - 8 * dpr, 16 * dpr, 16 * dpr); context.strokeStyle = '#000'; context.lineWidth = dpr; context.strokeRect(x - 8 * dpr, y - 8 * dpr, 16 * dpr, 16 * dpr); }
   };
-  const near = (q, list) => { let best = -1, bd = 14 / Math.min(w, hh); list.forEach((p, i) => { const d = Math.hypot((p[0] - q[0]) * w, (p[1] - q[1]) * hh) / Math.min(w, hh); if (d < bd) { bd = d; best = i; } }); return best; };
+  const near = (spot, list) => { let best = -1, bd = 14 / Math.min(width, hh); list.forEach((point, i) => { const distance = Math.hypot((point[0] - spot[0]) * width, (point[1] - spot[1]) * hh) / Math.min(width, hh); if (distance < bd) { bd = distance; best = i; } }); return best; };
   cv.oncontextmenu = (event) => event.preventDefault();
   cv.onpointerdown = (event) => {
-    const q = inv(event);
+    const point = inv(event);
     if (kind === 'edges') {
-      const i = near(q, mapHandles(m())); if (i < 0) return;
+      const i = near(point, mapHandles(screenMap())); if (i < 0) return;
       wizard.drag = { i };
     } else {
-      const L = m().mask || (m().mask = []);
-      const i = near(q, L);
-      if (event.button === 2) { if (i >= 0) { L.splice(i, 1); wizPush(screenName, true); draw(); } return; }
+      const maskPoints = screenMap().mask || (screenMap().mask = []);
+      const i = near(point, maskPoints);
+      if (event.button === 2) { if (i >= 0) { maskPoints.splice(i, 1); wizPush(screenName, true); draw(); } return; }
       if (i >= 0) wizard.drag = { i, mask: true };
       else {
-        const pt = [clamp(q[0], 0, 1), clamp(q[1], 0, 1)];
-        let at = L.length;
-        if (L.length >= 3) {
+        const pt = [clamp(point[0], 0, 1), clamp(point[1], 0, 1)];
+        let at = maskPoints.length;
+        if (maskPoints.length >= 3) {
           let bd = Infinity;
-          for (let k = 0; k < L.length; k++) { const a = L[k], b = L[(k + 1) % L.length]; const d = Math.hypot(pt[0] - a[0], pt[1] - a[1]) + Math.hypot(pt[0] - b[0], pt[1] - b[1]) - Math.hypot(a[0] - b[0], a[1] - b[1]); if (d < bd) { bd = d; at = k + 1; } }
+          for (let k = 0; k < maskPoints.length; k++) { const a = maskPoints[k], b = maskPoints[(k + 1) % maskPoints.length]; const distance = Math.hypot(pt[0] - a[0], pt[1] - a[1]) + Math.hypot(pt[0] - b[0], pt[1] - b[1]) - Math.hypot(a[0] - b[0], a[1] - b[1]); if (distance < bd) { bd = distance; at = k + 1; } }
         }
-        L.splice(at, 0, pt);
+        maskPoints.splice(at, 0, pt);
         wizard.drag = { i: at, mask: true };
         wizPush(screenName, false);
       }
@@ -172,9 +172,9 @@ function wizDiagram(cv, u, kind) {
   };
   cv.onpointermove = (event) => {
     if (!wizard || !wizard.drag) return;
-    const q = inv(event);
-    if (wizard.drag.mask) m().mask[wizard.drag.i] = [clamp(q[0], 0, 1), clamp(q[1], 0, 1)];
-    else moveMapHandle(m(), wizard.drag.i, [clamp(q[0], -0.25, 1.25), clamp(q[1], -0.25, 1.25)]);
+    const point = inv(event);
+    if (wizard.drag.mask) screenMap().mask[wizard.drag.i] = [clamp(point[0], 0, 1), clamp(point[1], 0, 1)];
+    else moveMapHandle(screenMap(), wizard.drag.i, [clamp(point[0], -0.25, 1.25), clamp(point[1], -0.25, 1.25)]);
     wizPush(screenName, false); draw();
   };
   cv.onpointerup = () => { if (wizard && wizard.drag) { wizard.drag = null; wizPush(screenName, true); draw(); } };

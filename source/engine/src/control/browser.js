@@ -12,7 +12,7 @@ import { importStatus } from './importing.js';
 export let browserFolder = 'all', browserSelection = null, cbQuery = '';
 export const MOVE_TO = [['360', '360°'], ['flat', 'Flat'], ['slides', 'Slides'], ['3d', '3D models'], ['web', 'Web pages'], ['volume', 'Volume pages'], ['visuals', 'Visuals']];
 const fmtSize = (b) => (!b ? '' : b < 1024 * 1024 ? Math.max(1, Math.round(b / 1024)) + ' KB' : b < 1024 ** 3 ? (b / 1024 / 1024).toFixed(b < 10 * 1024 * 1024 ? 1 : 0) + ' MB' : (b / 1024 ** 3).toFixed(1) + ' GB');
-const fmtDate = (t) => (t ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+const fmtDate = (time) => (time ? new Date(time).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 function typeName(it) {
   return { model: '3D model', pano: '360°', web360: '360 web page', youtube: 'YouTube', flat: 'Flat', slides: 'Slides', web: 'Web page', volume: 'Volume page', visual: 'Visual' }[it.kind]
     || (it.media === 'video' ? 'Video' : 'Picture');
@@ -54,10 +54,10 @@ async function makeThumb({ it, img, src, key }) {
       const bmp = await createImageBitmap(await (await fetch(url)).blob());
       drawn = [bmp, bmp.width, bmp.height];
     }
-    const [el, w, hh] = drawn;
-    const sc = Math.max(canvas.width / w, canvas.height / hh);           // cover the card
+    const [el, width, hh] = drawn;
+    const sc = Math.max(canvas.width / width, canvas.height / hh);           // cover the card
     context.fillStyle = '#000'; context.fillRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(el, (canvas.width - w * sc) / 2, (canvas.height - hh * sc) / 2, w * sc, hh * sc);
+    context.drawImage(el, (canvas.width - width * sc) / 2, (canvas.height - hh * sc) / 2, width * sc, hh * sc);
     if (el.close) el.close();
     const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.82));
     const local = URL.createObjectURL(blob);
@@ -67,8 +67,8 @@ async function makeThumb({ it, img, src, key }) {
   } catch (error) { /* leave the placeholder */ }
 }
 function cbItems() {
-  const q = cbQuery.trim().toLowerCase();
-  let list = library.filter((it) => (browserFolder === 'all' || groupOf(it) === browserFolder) && (!q || it.name.toLowerCase().includes(q) || it.id.toLowerCase().includes(q)));
+  const query = cbQuery.trim().toLowerCase();
+  let list = library.filter((it) => (browserFolder === 'all' || groupOf(it) === browserFolder) && (!query || it.name.toLowerCase().includes(query) || it.id.toLowerCase().includes(query)));
   const sort = $('cbsort').value;
   if (sort === 'new') list = list.sort((a, b) => (b.mtime || 0) - (a.mtime || 0));
   else if (sort === 'size') list = list.sort((a, b) => (b.size || 0) - (a.size || 0));
@@ -150,9 +150,9 @@ async function renderSamples(grid) {
     sampleCache = null;
     return;
   }
-  const q = cbQuery.trim().toLowerCase();
+  const query = cbQuery.trim().toLowerCase();
   for (const group of sampleCache.groups) {
-    const items = sampleCache.items.filter((it) => it.group === group.id && (!q || (it.name + ' ' + it.desc).toLowerCase().includes(q)));
+    const items = sampleCache.items.filter((it) => it.group === group.id && (!query || (it.name + ' ' + it.desc).toLowerCase().includes(query)));
     if (!items.length) continue;
     grid.append(h('div', { class: 'cbgroup' }, h('b', {}, group.title), group.desc ? h('span', {}, group.desc) : null));
     for (const it of items) {
@@ -171,7 +171,7 @@ async function renderSamples(grid) {
         try {
           const response = await fetch('/api/samples/add', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: it.id }) });
           clearInterval(poll);
-          const j = await response.json(); if (!j.ok) throw new Error(j.error || 'The download failed.');
+          const reply = await response.json(); if (!reply.ok) throw new Error(reply.error || 'The download failed.');
           it.have = true; await loadLibrary();
           importStatus(`${it.name} is in the library now.`);
           btn.disabled = false; btn.className = ''; btn.textContent = 'Show on canvas';
@@ -190,15 +190,15 @@ export function relinkLayers(oldId, newId) {
   let changed = false;
   for (const layer of layers) {
     if (layer.src === oldId) { layer.src = newId; changed = true; }
-    if (layer.files && layer.files.some((f) => f === oldId || f.startsWith(oldId + '/'))) { layer.files = layer.files.map((f) => (f === oldId ? newId : f.startsWith(oldId + '/') ? newId + f.slice(oldId.length) : f)); changed = true; }
+    if (layer.files && layer.files.some((file) => file === oldId || file.startsWith(oldId + '/'))) { layer.files = layer.files.map((file) => (file === oldId ? newId : file.startsWith(oldId + '/') ? newId + file.slice(oldId.length) : file)); changed = true; }
   }
   if (changed) pushLayers();
 }
 export async function contentAction(kind, body) {
   const response = await fetch('/api/content/' + kind, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const j = await response.json();
-  if (!j.ok) throw new Error(j.error || 'That did not work.');
-  return j;
+  const reply = await response.json();
+  if (!reply.ok) throw new Error(reply.error || 'That did not work.');
+  return reply;
 }
 function renderCbInfo() {
   const box = $('cbinfo');
@@ -211,7 +211,7 @@ function renderCbInfo() {
   box.append(h('div', { class: 'big thumb ' + bc }, h('span', { class: 'ph' }, it.kind === 'model' ? (it.fmt || '3D').toUpperCase() : ''), img, h('span', { class: 'bd' }, bt)));
   thumbFor(it, img);
   const moveSel = h('select', { title: 'Move to another folder' }, h('option', { value: '' }, 'Move to…'),
-    MOVE_TO.filter(([k]) => k !== (it.folder || '').toLowerCase()).map(([k, t]) => h('option', { value: k }, t)));
+    MOVE_TO.filter(([k]) => k !== (it.folder || '').toLowerCase()).map(([k, label]) => h('option', { value: k }, label)));
   moveSel.addEventListener('change', async () => {
     const folder = moveSel.value; if (!folder) return;
     moveItem(it, folder);

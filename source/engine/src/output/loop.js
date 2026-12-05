@@ -29,8 +29,8 @@ import { sendCanvasCopy, takePerfSample } from './report.js';
 
 let shadowDrawnFor = '';   // what the shadow was last worked out for (see the frame loop)
 export let fpsFrame = 0, fpsAcc = 0, fpsN = 0, last = performance.now(), statusAcc = 0, beat = 0, overlayKey = '';
-export function setSurfaceUniforms(u, screenName, i, c) {
-  if (u.uPa) { u.uPa.value.fromArray(c.pa); u.uPb.value.fromArray(c.pb); u.uPc.value.fromArray(c.pc); }
+export function setSurfaceUniforms(u, screenName, i, corners) {
+  if (u.uPa) { u.uPa.value.fromArray(corners.pa); u.uPb.value.fromArray(corners.pb); u.uPc.value.fromArray(corners.pc); }
   u.uSurf.value = i;
   const rg = rigOf(settings), geometry = rg.geo[screenName];
   u.uShape.value = geometry.shape === 'cyl' ? 1 : 0;
@@ -105,8 +105,8 @@ function gatherShownLayers(now) {
 // Brings a visual's picture up to date. Says whether it drew a new one.
 function updateVisual(layer, parts, now) {
   const [width, height] = visualSize(layer);
-  const o = layer.visual || {}, room = o.fill !== 'box';
-  if (!parts.vis.update(renderer, o, width, height, now, visualFps(), room ? panoBand(layer) : null, (o.graph && o.graph.nodes && o.graph.nodes.some((node) => node.type === 'audioin' || (node.params && node.params.sound > 0))) ? soundLevel() : 0)) return false;
+  const visual = layer.visual || {}, room = visual.fill !== 'box';
+  if (!parts.vis.update(renderer, visual, width, height, now, visualFps(), room ? panoBand(layer) : null, (visual.graph && visual.graph.nodes && visual.graph.nodes.some((node) => node.type === 'audioin' || (node.params && node.params.sound > 0))) ? soundLevel() : 0)) return false;
   parts.tex = parts.vis.tex(); parts.aspect = width / height;
   const err = parts.vis.error ? 'Custom code: ' + parts.vis.error : '';
   if (err !== (parts.visErr || '')) { parts.visErr = err; parts.error = err; if (MASTER) postStatus(); }
@@ -185,8 +185,8 @@ function setReflections(pano, mo) {
   const usePano = mo.light === 'pano' && pano && !pano.r.video;
   if (usePano && panoEnvSrc !== pano.r.tex) {
     if (panoEnv) panoEnv.dispose();
-    const t = pano.r.tex.clone(); t.colorSpace = THREE.SRGBColorSpace; t.mapping = THREE.EquirectangularReflectionMapping; t.needsUpdate = true;
-    setPanoEnv(pmrem.fromEquirectangular(t).texture); setPanoEnvSrc(pano.r.tex);
+    const envTexture = pano.r.tex.clone(); envTexture.colorSpace = THREE.SRGBColorSpace; envTexture.mapping = THREE.EquirectangularReflectionMapping; envTexture.needsUpdate = true;
+    setPanoEnv(pmrem.fromEquirectangular(envTexture).texture); setPanoEnvSrc(pano.r.tex);
   }
   scene.environment = usePano ? panoEnv : studioEnv;
 }
@@ -368,7 +368,7 @@ addEventListener('resize', resize);
 (async () => {
   try { const response = await fetch('/api/config', { cache: 'no-store' }); setConfig(await response.json()); } catch (error) { /* defaults */ }
   if (!MASTER) {   // start from the canvas saved by the control panel, then follow live updates
-    try { const response = await fetch('/api/config', { cache: 'no-store' }); const c = await response.json(); if (c.canvas && Array.isArray(c.canvas.layers)) setLayers(c.canvas.layers); } catch (error) { /* ignore */ }
+    try { const response = await fetch('/api/config', { cache: 'no-store' }); const reply = await response.json(); if (reply.canvas && Array.isArray(reply.canvas.layers)) setLayers(reply.canvas.layers); } catch (error) { /* ignore */ }
   }
   resize();
   setFade(MASTER ? 0 : 1);

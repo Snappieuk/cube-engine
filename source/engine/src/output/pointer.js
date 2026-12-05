@@ -23,8 +23,8 @@ export let vpSurf = null;
 export function clientOfCanvas(cu, cv, keep) {
   const geo = rigOf(settings).geo;
   for (const v of ptrRegions()) {
-    const c = geo[v.name] && geo[v.name].canvas;
-    if (!c || cu < c[0] || cu > c[0] + c[2] || cv < c[1] || cv > c[1] + c[3]) continue;
+    const canvasArea = geo[v.name] && geo[v.name].canvas;
+    if (!canvasArea || cu < canvasArea[0] || cu > canvasArea[0] + canvasArea[2] || cv < canvasArea[1] || cv > canvasArea[1] + canvasArea[3]) continue;
     if (keep !== undefined) vpSurf = keep ? v.name : null;
     return screenPoint(v, cu, cv);
   }
@@ -43,12 +43,12 @@ function flatPointOf(name, cu, cv) {
 }
 // The same point on the display itself, after the screen's mapping.
 function displayPointOf(name, cu, cv) {
-  const q = flatPointOf(name, cu, cv), pins = !PREVIEW && pinsOf(settings, name);
-  return pins ? patchPoint(pins, bowsOf(settings, name), q[0], q[1]) : q;
+  const point = flatPointOf(name, cu, cv), pins = !PREVIEW && pinsOf(settings, name);
+  return pins ? patchPoint(pins, bowsOf(settings, name), point[0], point[1]) : point;
 }
 export function screenPoint(v, cu, cv) {
-  const q = displayPointOf(v.name, cu, cv), R = v.rect;
-  return [R.x + q[0] * R.w, R.y + (1 - q[1]) * R.h];
+  const point = displayPointOf(v.name, cu, cv), rect = v.rect;
+  return [rect.x + point[0] * rect.w, rect.y + (1 - point[1]) * rect.h];
 }
 // The part of a screen's picture (region, in pixels from the top left) that a layer's box covers, as
 // [x, y, width, height]. Null when the box misses the screen. Layers are drawn before mapping, where a box is
@@ -60,7 +60,7 @@ export function layerAreaOn(name, region, box) {
   if (x1 <= x0 || y1 <= y0) return null;
   let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
   for (const [cu, cv] of [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]) {
-    const q = flatPointOf(name, cu, cv), px = region.x + q[0] * region.w, py = region.y + (1 - q[1]) * region.h;
+    const point = flatPointOf(name, cu, cv), px = region.x + point[0] * region.w, py = region.y + (1 - point[1]) * region.h;
     left = Math.min(left, px); right = Math.max(right, px); top = Math.min(top, py); bottom = Math.max(bottom, py);
   }
   left = Math.max(region.x, Math.floor(left) - BOX_MARGIN_PX); top = Math.max(region.y, Math.floor(top) - BOX_MARGIN_PX);
@@ -69,9 +69,9 @@ export function layerAreaOn(name, region, box) {
 }
 export function canvasPoint(x, y) {
   for (const v of ptrRegions()) {
-    const R = v.rect;
-    if (x < R.x || x > R.x + R.w || y < R.y || y > R.y + R.h) continue;
-    const st = screenCoordsAt(PREVIEW ? NOROT() : settings, v.name, (x - R.x) / R.w, 1 - (y - R.y) / R.h, PREVIEW);
+    const rect = v.rect;
+    if (x < rect.x || x > rect.x + rect.w || y < rect.y || y > rect.y + rect.h) continue;
+    const st = screenCoordsAt(PREVIEW ? NOROT() : settings, v.name, (x - rect.x) / rect.w, 1 - (y - rect.y) / rect.h, PREVIEW);
     if (st[0] < 0 || st[0] > 1 || st[1] < 0 || st[1] > 1) return null;
     return surfaceCanvas(rigOf(settings).geo[v.name], st[0], st[1]);
   }
@@ -89,16 +89,16 @@ export function flatUnder(cp) {
 // which way the viewer looks to see a point of the screens, or null off the screens
 export function lookDirAt(x, y) {
   for (const v of ptrRegions()) {
-    const R = v.rect;
-    if (x < R.x || x > R.x + R.w || y < R.y || y > R.y + R.h) continue;
-    const st = screenCoordsAt(PREVIEW ? NOROT() : settings, v.name, (x - R.x) / R.w, 1 - (y - R.y) / R.h, PREVIEW);
+    const rect = v.rect;
+    if (x < rect.x || x > rect.x + rect.w || y < rect.y || y > rect.y + rect.h) continue;
+    const st = screenCoordsAt(PREVIEW ? NOROT() : settings, v.name, (x - rect.x) / rect.w, 1 - (y - rect.y) / rect.h, PREVIEW);
     if (st[0] < 0 || st[0] > 1 || st[1] < 0 || st[1] > 1) return null;
     return new THREE.Vector3(...surfacePos(rigOf(settings).geo[v.name], st[0], st[1])).sub(EYE).normalize();
   }
   return null;
 }
 // is the text placed in the room under this point?
-function roomTextAt(x, y, d, parts) { const v = lookDirAt(x, y); return !!v && roomTextCovers(d, v.toArray(), parts.aspect); }
+function roomTextAt(x, y, layer, parts) { const v = lookDirAt(x, y); return !!v && roomTextCovers(layer, v.toArray(), parts.aspect); }
 // what a drag turns: the top 360 layer or 3D model. Text in the room only moves when the drag starts on it.
 export function turnTarget(x, y) {
   for (let i = layerList.length - 1; i >= 0; i--) {
@@ -121,8 +121,8 @@ export function canvasCursor(event) {
   const cp = canvasPoint(event.clientX, event.clientY);
   if (!cp) return 'default';
   if (!arranging() && SHELL && webHit(event.clientX, event.clientY)) return 'default';
-  const f = flatUnder(cp);
-  if (f) { if (arranging()) return canvasDrag ? 'grabbing' : 'move'; const parts = layerParts.get(f.id); return parts && (parts.slides || (parts.video && !parts.live)) ? 'pointer' : 'default'; }
+  const under = flatUnder(cp);
+  if (under) { if (arranging()) return canvasDrag ? 'grabbing' : 'move'; const parts = layerParts.get(under.id); return parts && (parts.slides || (parts.video && !parts.live)) ? 'pointer' : 'default'; }
   if (canvasDrag && canvasDrag.text) return 'grabbing';
   return turnTarget(event.clientX, event.clientY) ? (canvasDrag ? 'grabbing' : 'grab') : 'default';
 }

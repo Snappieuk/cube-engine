@@ -28,7 +28,7 @@ function webKey(event, type) {
   event.preventDefault();
   return true;
 }
-addEventListener('keyup', (e) => { webKey(e, 'keyUp'); });
+addEventListener('keyup', (event) => { webKey(event, 'keyUp'); });
 addEventListener('keydown', (event) => {
   if (PREVIEW) return;
   // Escape leaves mapping, or else gets out of the canvas back to the control panel. Shift+Esc goes to the page.
@@ -75,9 +75,9 @@ addEventListener('keyup', (event) => {
   keys.delete(event.key.toLowerCase()); keyNav();
 });
 function keyNav() {
-  const t = topModel(); if (!t || modelOpts(t).mode !== 'walk') return;
+  const model = topModel(); if (!model || modelOpts(model).mode !== 'walk') return;
   const has = (...a) => a.some((x) => keys.has(x));
-  nav.owner = t.id; nav.vt = performance.now() + 1e9;
+  nav.owner = model.id; nav.vt = performance.now() + 1e9;
   nav.v = { fwd: (has('w', 'arrowup') ? 1 : 0) - (has('s', 'arrowdown') ? 1 : 0), strafe: (has('d') ? 1 : 0) - (has('a') ? 1 : 0),
     turn: (has('arrowleft', 'q') ? 1 : 0) - (has('arrowright', 'e') ? 1 : 0), rise: (has('r') ? 1 : 0) - (has('c') ? 1 : 0) };
   if (!Object.values(nav.v).some((x) => x)) nav.vt = 0;

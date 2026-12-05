@@ -20,20 +20,20 @@ addEventListener('pointerover', (event) => {
     const [head, body] = el.dataset.tip.includes('|') ? el.dataset.tip.split('|') : ['', el.dataset.tip];
     tipEl.replaceChildren(...(head ? [h('b', {}, head)] : []), h('span', {}, body));
     tipEl.classList.add('on');
-    const bounds = el.getBoundingClientRect(), t = tipEl.getBoundingClientRect();
-    const below = bounds.bottom + 8 + t.height < innerHeight;
-    tipEl.style.left = clamp(bounds.left + bounds.width / 2 - t.width / 2, 6, innerWidth - t.width - 6) + 'px';
-    tipEl.style.top = (below ? bounds.bottom + 8 : bounds.top - t.height - 8) + 'px';
+    const bounds = el.getBoundingClientRect(), tipBounds = tipEl.getBoundingClientRect();
+    const below = bounds.bottom + 8 + tipBounds.height < innerHeight;
+    tipEl.style.left = clamp(bounds.left + bounds.width / 2 - tipBounds.width / 2, 6, innerWidth - tipBounds.width - 6) + 'px';
+    tipEl.style.top = (below ? bounds.bottom + 8 : bounds.top - tipBounds.height - 8) + 'px';
   }, 420);
 });
-addEventListener('pointerout', (e) => { if (tipFor && (!e.relatedTarget || !tipFor.contains(e.relatedTarget))) hideTip(); });
+addEventListener('pointerout', (event) => { if (tipFor && (!event.relatedTarget || !tipFor.contains(event.relatedTarget))) hideTip(); });
 addEventListener('pointerdown', hideTip, true);
 addEventListener('wheel', hideTip, { passive: true, capture: true });
 // Delete removes the selected layer when the layers list or the preview has the focus
 addEventListener('keydown', (event) => {
   if (event.key !== 'Delete' || !selectedId) return;
-  const t = event.target;
-  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+  const target = event.target;
+  if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return;
   const onCanvasTab = $('page-canvas') && $('page-canvas').style.display !== 'none';
-  if ((t && t.closest && t.closest('#layers')) || (t === document.body && onCanvasTab)) { event.preventDefault(); removeLayer(selectedId); }
+  if ((target && target.closest && target.closest('#layers')) || (target === document.body && onCanvasTab)) { event.preventDefault(); removeLayer(selectedId); }
 });

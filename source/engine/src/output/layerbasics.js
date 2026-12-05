@@ -51,7 +51,7 @@ export function surrounds() {
   const rg = rigOf(settings), az = [];
   for (const screenName of rg.names) {
     const geometry = rg.geo[screenName];
-    for (let k = 0; k <= 8; k++) { const p = surfacePos(geometry, k / 8, 0.5); if (Math.abs(p[1] - EYE.y) < 50) az.push(Math.atan2(p[0] - EYE.x, -(p[2] - EYE.z))); }
+    for (let k = 0; k <= 8; k++) { const pos = surfacePos(geometry, k / 8, 0.5); if (Math.abs(pos[1] - EYE.y) < 50) az.push(Math.atan2(pos[0] - EYE.x, -(pos[2] - EYE.z))); }
   }
   surroundVal = az.length > 0 && (Math.max(...az) - Math.min(...az)) * 180 / Math.PI >= 150;
   return surroundVal;
@@ -61,13 +61,13 @@ export function fovK(layer) {
   if (surrounds()) return 1;
   const geometry = rigOf(settings).geo[rigMaster(settings)];
   const top = surfacePos(geometry, 0.5, 1), bot = surfacePos(geometry, 0.5, 0);
-  const ang = (p) => Math.atan2(p[1] - EYE.y, Math.hypot(p[0] - EYE.x, p[2] - EYE.z));
+  const ang = (pair) => Math.atan2(pair[1] - EYE.y, Math.hypot(pair[0] - EYE.x, pair[2] - EYE.z));
   const v = ang(top) - ang(bot);
   return clamp((70 * Math.PI / 180) / Math.max(0.05, v), 1, 4);
 }
 export function adjustmentsOf(layer) { const a = layer.adj || {}; return [(a.b || 0) / 100, 1 + (a.c || 0) / 100, 1 + (a.s || 0) / 100, (a.h || 0) * Math.PI / 180]; }
-export function cropOf(layer) { const c = layer.crop || [0, 0, 0, 0]; return c.map((x) => clamp((x || 0) / 100, 0, 0.45)); }
-export function hexRgb(hx) { const n = parseInt(String(hx || '#00ff00').replace('#', ''), 16) || 0; return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; }
+export function cropOf(layer) { const crop = layer.crop || [0, 0, 0, 0]; return crop.map((x) => clamp((x || 0) / 100, 0, 0.45)); }
+export function hexRgb(hx) { const number = parseInt(String(hx || '#00ff00').replace('#', ''), 16) || 0; return [((number >> 16) & 255) / 255, ((number >> 8) & 255) / 255, (number & 255) / 255]; }
 
 // other parts change these through here
 export function setLayerList(value) { layerList = value; return value; }

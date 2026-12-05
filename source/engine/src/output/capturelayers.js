@@ -18,7 +18,7 @@ export async function createLive(layer, parts) {
     throw new Error(layer.type === 'screen' ? 'That window or screen could not be captured. It may have been closed. Pick it again.'
       : 'The camera could not be opened. It may be unplugged or in use by another program.');
   }
-  if (parts.dead) { stream.getTracks().forEach((t) => t.stop()); return; }
+  if (parts.dead) { stream.getTracks().forEach((track) => track.stop()); return; }
   const v = document.createElement('video');
   v.muted = true; v.playsInline = true; v.srcObject = stream;
   await new Promise((res) => { v.onloadeddata = res; setTimeout(res, 5000); });

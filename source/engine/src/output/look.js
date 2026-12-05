@@ -19,24 +19,24 @@ const look = { el: null, last: 0 };
 // a layer can turn capture off (visuals start with it off): then a click there drags the view instead
 export const isVisBox = (id) => { const layer = layerList.find((x) => x.id === id); return !!(layer && layer.type === 'visual'); };
 const captures = (layer) => (layer.type === 'visual' ? layer.capture === true : layer.capture !== false);
-function lookTarget() { if (arranging() || settings.lookMode === 'drag' || fromAfar) return null; const t = turnTarget(); return t && captures(t) ? t : null; }
-function crosshair() { const R = wallRect(); return [R.x + R.w / 2, R.y + R.h / 2]; }
+function lookTarget() { if (arranging() || settings.lookMode === 'drag' || fromAfar) return null; const target = turnTarget(); return target && captures(target) ? target : null; }
+function crosshair() { const rect = wallRect(); return [rect.x + rect.w / 2, rect.y + rect.h / 2]; }
 // a hint shown on the canvas the first few times something happens, then not again
 export function hintOnce(key, msg) {
   if (!LEAD) return;
-  let n = 0; try { n = +localStorage.getItem('hint.' + key) || 0; localStorage.setItem('hint.' + key, String(n + 1)); } catch (error) { /* no storage */ }
-  if (n < 3) toast(msg, 4000);
+  let count = 0; try { count = +localStorage.getItem('hint.' + key) || 0; localStorage.setItem('hint.' + key, String(count + 1)); } catch (error) { /* no storage */ }
+  if (count < 3) toast(msg, 4000);
 }
 document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement) hintOnce('lock', 'The mouse is locked to the canvas. Esc unlocks it'); });
-function lockLook() { try { const p = document.body.requestPointerLock({ unadjustedMovement: true }); if (p && p.catch) p.catch(() => document.body.requestPointerLock()); } catch (error) { document.body.requestPointerLock(); } }
+function lockLook() { try { const lock = document.body.requestPointerLock({ unadjustedMovement: true }); if (lock && lock.catch) lock.catch(() => document.body.requestPointerLock()); } catch (error) { document.body.requestPointerLock(); } }
 if (MASTER) {
   document.addEventListener('pointerlockchange', () => {
     const on = document.pointerLockElement === document.body;
     if (on && !look.el) { look.el = document.createElement('div'); look.el.id = 'crosshair'; document.body.append(look.el); }
-    if (look.el) { const t = turnTarget(); look.el.style.display = on && !(t && t.dot === false) ? 'block' : 'none'; const [x, y] = crosshair(); Object.assign(look.el.style, { left: x + 'px', top: y + 'px' }); }
-    if (!on) { const t = turnTarget(); if (t) { const layer = layerList.find((z) => z.id === t.id); if (layer && layerParts.get(layer.id) && layerParts.get(layer.id).kind === 'pano') sendEdit(layer.id, { yaw: layer.yaw, pitch: layer.pitch }, true); } }
+    if (look.el) { const target = turnTarget(); look.el.style.display = on && !(target && target.dot === false) ? 'block' : 'none'; const [x, y] = crosshair(); Object.assign(look.el.style, { left: x + 'px', top: y + 'px' }); }
+    if (!on) { const target = turnTarget(); if (target) { const layer = layerList.find((z) => z.id === target.id); if (layer && layerParts.get(layer.id) && layerParts.get(layer.id).kind === 'pano') sendEdit(layer.id, { yaw: layer.yaw, pitch: layer.pitch }, true); } }
   });
-  const atCross = () => { const pg = frontPage(); if (!pg) return null; const [x, y] = crosshair(); const q = pagePointAt(x, y, pg.d, pg.r); return q ? { pg, q } : null; };
+  const atCross = () => { const pg = frontPage(); if (!pg) return null; const [x, y] = crosshair(); const point = pagePointAt(x, y, pg.d, pg.r); return point ? { pg, q: point } : null; };
   addEventListener('pointerdown', (event) => {
     const locked = document.pointerLockElement === document.body;
     if (locked) {
@@ -58,8 +58,8 @@ if (MASTER) {
   addEventListener('pointermove', (event) => {
     if (document.pointerLockElement !== document.body) return;
     event.stopImmediatePropagation();
-    const t = turnTarget(); if (!t) return;
-    const layer = layerList.find((z) => z.id === t.id), parts = layerParts.get(t.id); if (!layer || !parts) return;
+    const target = turnTarget(); if (!target) return;
+    const layer = layerList.find((z) => z.id === target.id), parts = layerParts.get(target.id); if (!layer || !parts) return;
     const dx = event.movementX || 0, dy = event.movementY || 0;
     // like a first-person game: mouse right looks right, mouse up looks up (the opposite of dragging the picture)
     if (parts.kind === 'pano') sendEdit(layer.id, { yaw: (((layer.yaw || 0) + dx * 0.1 + 540) % 360) - 180, pitch: clamp((layer.pitch || 0) - dy * 0.07, -60, 60) });

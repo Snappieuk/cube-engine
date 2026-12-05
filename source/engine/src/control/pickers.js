@@ -9,7 +9,7 @@ export async function listCameras() {
   try {
     let devs = await navigator.mediaDevices.enumerateDevices();
     if (!devs.some((layer) => layer.kind === 'videoinput' && layer.label)) {   // labels only appear after permission
-      try { const st = await navigator.mediaDevices.getUserMedia({ video: true }); st.getTracks().forEach((t) => t.stop()); devs = await navigator.mediaDevices.enumerateDevices(); } catch (error) { /* no permission */ }
+      try { const st = await navigator.mediaDevices.getUserMedia({ video: true }); st.getTracks().forEach((track) => track.stop()); devs = await navigator.mediaDevices.enumerateDevices(); } catch (error) { /* no permission */ }
     }
     return devs.filter((layer) => layer.kind === 'videoinput');
   } catch (error) { return []; }
@@ -37,7 +37,7 @@ export async function pickCamera() {
   $('addmenu').hidden = true;
   const cams = await listCameras();
   if (!cams.length) { await ask('No camera or capture card was found. Plug it in, then try again.', { ok: 'OK', noCancel: true }); return; }
-  const v = cams.length === 1 ? cams[0] : await pickDialog('Pick a camera or capture card:', cams.map((c, i) => ({ label: c.label || 'Camera ' + (i + 1), icon: 'CAM', value: c })));
+  const v = cams.length === 1 ? cams[0] : await pickDialog('Pick a camera or capture card:', cams.map((camera, i) => ({ label: camera.label || 'Camera ' + (i + 1), icon: 'CAM', value: camera })));
   if (!v) return;
   addItem({ kind: 'camera', name: v.label || 'Camera', device: v.deviceId, deviceLabel: v.label || null });
 }

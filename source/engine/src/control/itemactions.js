@@ -11,8 +11,8 @@ import { importStatus } from './importing.js';
 
 // library items: the same actions as the Content tab
 // rename or move an item, keeping layers that use it pointing at it; returns its new id
-async function renameTo(id, name) { const j = await contentAction('rename', { id, name }); relinkLayers(id, j.id); if (browserSelection === id) setBrowserSelection(j.id); return j.id; }
-async function moveTo(id, folder) { const j = await contentAction('move', { id, folder }); relinkLayers(id, j.id); if (browserSelection === id) setBrowserSelection(j.id); return j.id; }
+async function renameTo(id, name) { const action = await contentAction('rename', { id, name }); relinkLayers(id, action.id); if (browserSelection === id) setBrowserSelection(action.id); return action.id; }
+async function moveTo(id, folder) { const action = await contentAction('move', { id, folder }); relinkLayers(id, action.id); if (browserSelection === id) setBrowserSelection(action.id); return action.id; }
 export async function renameItem(it) {
   const name = ((await ask('New name:', { input: it.name, ok: 'Rename' })) || '').trim();
   if (!name || name === it.name) return;
@@ -33,18 +33,18 @@ export async function moveItem(it, folder) {
 // Undo puts both back.
 export async function binRestore(id) {
   const response = await fetch('/api/bin/restore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
-  const j = await response.json(); if (!j.ok) throw new Error(j.error || 'It could not be put back.');
-  return j.id;
+  const reply = await response.json(); if (!reply.ok) throw new Error(reply.error || 'It could not be put back.');
+  return reply.id;
 }
 export async function deleteItem(it) {
   if (!await ask(`Delete "${it.name}"? It goes to Recently deleted in the Content tab, where it can be put back for 30 days.`, { ok: 'Delete' })) return;
   try {
-    const j = await contentAction('delete', { id: it.id });
-    const uses = (layer) => layer.src === it.id || (layer.files && layer.files.some((f) => f === it.id || f.startsWith(it.id + '/')));
-    const gone = layers.map((layer, i) => [i, layer]).filter(([, l]) => uses(l));
+    const action = await contentAction('delete', { id: it.id });
+    const uses = (layer) => layer.src === it.id || (layer.files && layer.files.some((file) => file === it.id || file.startsWith(it.id + '/')));
+    const gone = layers.map((layer, i) => [i, layer]).filter(([, layer]) => uses(layer));
     if (gone.length) { setLayers(layers.filter((layer) => !uses(layer))); if (!layers.find((layer) => layer.id === selectedId)) setSelectedId(layers.length ? layers[layers.length - 1].id : null); pushLayers(); }
     if (browserSelection === it.id) setBrowserSelection(null);
-    const at = { bin: j.bin, id: it.id };
+    const at = { bin: action.bin, id: it.id };
     libDone({
       label: `deleted "${it.name}"`,
       undo: async () => {
@@ -52,7 +52,7 @@ export async function deleteItem(it) {
         for (const [i, layer] of gone) if (!layers.some((x) => x.id === layer.id)) layers.splice(Math.min(i, layers.length), 0, { ...layer, src: layer.src === it.id ? at.id : layer.src });
         if (gone.length) pushLayers();
       },
-      redo: async () => { const k = await contentAction('delete', { id: at.id }); at.bin = k.bin; if (gone.length) { setLayers(layers.filter((layer) => !gone.some(([, g]) => g.id === layer.id))); pushLayers(); } },
+      redo: async () => { const k = await contentAction('delete', { id: at.id }); at.bin = k.bin; if (gone.length) { setLayers(layers.filter((layer) => !gone.some(([, goneLayer]) => goneLayer.id === layer.id))); pushLayers(); } },
     });
     await loadLibrary();
     importStatus(`Deleted "${it.name}". Press Ctrl+Z on this tab, or open Recently deleted, to put it back.`);
@@ -63,7 +63,7 @@ export function openItemMenu(x, y, it) {
   const head = { tag: bt, fc: bc, name: it.name };
   const showFolders = () => {   // the folders replace the menu, with a way back
     openMenu(x, y, { ...head, name: 'Move to' }, [
-      ...MOVE_TO.filter(([k]) => k !== (it.folder || '').toLowerCase()).map(([k, t]) => [t, () => { moveItem(it, k); }]),
+      ...MOVE_TO.filter(([k]) => k !== (it.folder || '').toLowerCase()).map(([k, label]) => [label, () => { moveItem(it, k); }]),
       null, ['Back', () => { openItemMenu(x, y, it); return true; }]]);
     return true;
   };

@@ -16,10 +16,10 @@ const draco = new DRACOLoader().setDecoderPath('/engine/draco/');
 const ktx2 = new KTX2Loader().setTranscoderPath('/engine/basis/').detectSupport(renderer);
 const gltfLoader = new GLTFLoader().setDRACOLoader(draco).setKTX2Loader(ktx2).setMeshoptDecoder(MeshoptDecoder);
 const texLoader = new THREE.TextureLoader();
-export function prepareTexture(t) {
-  t.anisotropy = maxAniso; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
-  t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true;
-  return t;
+export function prepareTexture(texture) {
+  texture.anisotropy = maxAniso; texture.generateMipmaps = true; texture.minFilter = THREE.LinearMipmapLinearFilter; texture.magFilter = THREE.LinearFilter;
+  texture.wrapS = THREE.RepeatWrapping; texture.wrapT = THREE.ClampToEdgeWrapping; texture.needsUpdate = true;
+  return texture;
 }
 export async function loadImage(rel) { return prepareTexture(await texLoader.loadAsync(contentUrl(rel))); }
 export async function loadModel(rel) {
@@ -27,7 +27,7 @@ export async function loadModel(rel) {
   const ext = (rel.match(/\.[^.\/]+$/) || [''])[0].toLowerCase();
   let obj, animations = [];
   if (ext === '.glb' || ext === '.gltf') {
-    const g = await gltfLoader.loadAsync(url); obj = g.scene; animations = g.animations || [];
+    const async = await gltfLoader.loadAsync(url); obj = async.scene; animations = async.animations || [];
   } else if (ext === '.obj') {
     const loader = new OBJLoader();
     const mtlRel = rel.replace(/\.obj$/i, '.mtl');
@@ -52,15 +52,15 @@ export async function loadModel(rel) {
       obj = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: colors ? 0xffffff : 0xb8bcc6, vertexColors: colors, roughness: 0.8 }));
     } else {
       geo.computeBoundingBox();
-      const s = geo.boundingBox.getSize(new THREE.Vector3()).length();
-      obj = new THREE.Points(geo, new THREE.PointsMaterial({ size: s / 600, vertexColors: colors, color: colors ? 0xffffff : 0xcfd6e6 }));
+      const count = geo.boundingBox.getSize(new THREE.Vector3()).length();
+      obj = new THREE.Points(geo, new THREE.PointsMaterial({ size: count / 600, vertexColors: colors, color: colors ? 0xffffff : 0xcfd6e6 }));
     }
   } else throw new Error('This 3D format is not supported. Use GLB, glTF, OBJ, FBX, STL or PLY.');
-  obj.traverse((o) => {
-    if (o.isMesh) {
-      o.castShadow = true; o.receiveShadow = true;
-      const ms = Array.isArray(o.material) ? o.material : [o.material];
-      for (const m of ms) if (m && m.map) m.map.anisotropy = maxAniso;
+  obj.traverse((object) => {
+    if (object.isMesh) {
+      object.castShadow = true; object.receiveShadow = true;
+      const ms = Array.isArray(object.material) ? object.material : [object.material];
+      for (const material of ms) if (material && material.map) material.map.anisotropy = maxAniso;
     }
   });
   return { obj, animations };

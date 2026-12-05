@@ -20,14 +20,14 @@ function showingSummary() {
     else if (parts.kind === 'pano') what = '360 picture';
     counts.set(what, (counts.get(what) || 0) + 1);
   }
-  return [...counts].map(([what, n]) => (n > 1 ? `${n} × ${what}` : what)).join(', ') || 'nothing';
+  return [...counts].map(([what, count]) => (count > 1 ? `${count} × ${what}` : what)).join(', ') || 'nothing';
 }
 // Video frames the player had to skip since the last sample, across every playing video.
 function videoDropsSinceLast() {
   let frames = 0, drops = 0;
   for (const parts of layerParts.values()) {
-    const q = parts.video && parts.video.getVideoPlaybackQuality ? parts.video.getVideoPlaybackQuality() : null;
-    if (q) { frames += q.totalVideoFrames; drops += q.droppedVideoFrames; }
+    const playback = parts.video && parts.video.getVideoPlaybackQuality ? parts.video.getVideoPlaybackQuality() : null;
+    if (playback) { frames += playback.totalVideoFrames; drops += playback.droppedVideoFrames; }
   }
   const since = { frames: Math.max(0, frames - videoFramesSeen), drops: Math.max(0, drops - videoDropsSeen) };
   setVideoFramesSeen(frames); setVideoDropsSeen(drops);

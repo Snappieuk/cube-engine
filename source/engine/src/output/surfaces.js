@@ -15,16 +15,16 @@ export let layoutAt = null;   // where the window was when the surfaces were pla
 export let placement = null;
 if (SHELL && ROLE === 'span') {
   // a page shown directly may belong to another window once the screens are known, so the layers are looked at again
-  window.engineShell.onPlacement((p) => { if (JSON.stringify(p) !== JSON.stringify(placement)) { placement = p; resize(); setLayers(layerList); } });
-  window.engineShell.placement().then((p) => { if (p) { placement = p; resize(); setLayers(layerList); } });
+  window.engineShell.onPlacement((placed) => { if (JSON.stringify(placed) !== JSON.stringify(placement)) { placement = placed; resize(); setLayers(layerList); } });
+  window.engineShell.placement().then((placed) => { if (placed) { placement = placed; resize(); setLayers(layerList); } });
 }
 let scale = 1;
 export const NOROT = () => ({ ...settings, rot: {}, flip: {} });
-export function cornersOf(n) { return cornersFor(n, PREVIEW ? NOROT() : settings); }
+export function cornersOf(screenName) { return cornersFor(screenName, PREVIEW ? NOROT() : settings); }
 export function computeLayout() {
-  const P = PERF[settings.perf] || PERF.balanced;
+  const quality = PERF[settings.perf] || PERF.balanced;
   const dpr = devicePixelRatio;
-  scale = PREVIEW ? 1 : P.canvas;
+  scale = PREVIEW ? 1 : quality.canvas;
   const Wc = Math.max(16, Math.round(innerWidth * dpr * scale)), Hc = Math.max(16, Math.round(innerHeight * dpr * scale));
   if (ROLE === 'main') {
     regions = tiledLayout(Wc, Hc, settings).regions;
@@ -36,9 +36,9 @@ export function computeLayout() {
     regions = {}; visible = [];
     if (placement) {
       for (const screenName of rigNames(settings)) {
-        const f = placement[screenName]; if (!f) continue;
+        const area = placement[screenName]; if (!area) continue;
         const sub = (settings.sub && settings.sub[screenName]) || [0, 0, 1, 1];
-        const css = { x: (f[0] + sub[0] * f[2]) * innerWidth, y: (f[1] + sub[1] * f[3]) * innerHeight, w: sub[2] * f[2] * innerWidth, h: sub[3] * f[3] * innerHeight };
+        const css = { x: (area[0] + sub[0] * area[2]) * innerWidth, y: (area[1] + sub[1] * area[3]) * innerHeight, w: sub[2] * area[2] * innerWidth, h: sub[3] * area[3] * innerHeight };
         visible.push({ name: screenName, rect: css });
         // each edge is rounded to a whole pixel, and the size is the gap between edges. Rounding the size itself can
         // leave a one-pixel black line between two screens that share a display.
@@ -58,10 +58,10 @@ export function computeLayout() {
   }
   const size = renderer.getSize(new THREE.Vector2());
   if (size.x !== Wc || size.y !== Hc) renderer.setSize(Wc, Hc, false);
-  const sm = P.shadow || 0;
+  const sm = quality.shadow || 0;
   sun.castShadow = sm > 0;
   if (sm && sun.shadow.mapSize.x !== sm) { sun.shadow.mapSize.set(sm, sm); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
-  renderer.shadowMap.type = P.soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+  renderer.shadowMap.type = quality.soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
   EYE.fromArray(viewerOf(settings));
   computeBuildLayout();
   setDirty(true);

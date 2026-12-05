@@ -19,7 +19,7 @@ function remoteState() {
     const sl = [...shown()].reverse().find((layer) => layer.media === 'slides' && layer.visible !== false), st = sl && layerStatus(sl.id);
     const state = {
       open: !!outputOpen(), session: sessionName || '',
-      sessions: [...$('sessions').options].map((o) => o.value).filter(Boolean),
+      sessions: [...$('sessions').options].map((option) => option.value).filter(Boolean),
       steps: stepsOn() && stepCount() > 1 ? { n: stepCount(), cur: curStep() } : null,
       deck: sl && st && st.slides ? { name: sl.name, at: st.slide || 0, n: st.slides } : null,
       layers: [...shown()].reverse().map((layer) => {
@@ -65,15 +65,15 @@ function rcSend(type, button = 0, deltaY = 0) { channel.postMessage({ t: 'vpoint
       if (layer) {
         const patch = {};
         if (message.opacity !== undefined) patch.opacity = clamp(+message.opacity, 0, 1);
-        if (message.text && layer.type === 'text') { const t = {}; if (typeof message.text.value === 'string') t.value = message.text.value.slice(0, 2000); if (message.text.size !== undefined) t.size = clamp(+message.text.size, 0, 100); if (/^#[0-9a-f]{6}$/i.test(message.text.color || '')) t.color = message.text.color; patch.text = { ...layer.text, ...t }; }
+        if (message.text && layer.type === 'text') { const textPatch = {}; if (typeof message.text.value === 'string') textPatch.value = message.text.value.slice(0, 2000); if (message.text.size !== undefined) textPatch.size = clamp(+message.text.size, 0, 100); if (/^#[0-9a-f]{6}$/i.test(message.text.color || '')) textPatch.color = message.text.color; patch.text = { ...layer.text, ...textPatch }; }
         updateLayer(layer.id, patch, true);
       }
     }
     else if (message.c === 'nudge') {
       const layer = layers.find((x) => x.id === message.id);
-      if (layer && layer.rect) { let [x, y, w, hh] = layer.rect; const k = message.ds ? (message.ds > 0 ? 1.1 : 1 / 1.1) : 1; const nw = clamp(w * k, 0.02, 3), nh = nw * hh / w; x += (w - nw) / 2 + (+message.dx || 0); y += (hh - nh) / 2 + (+message.dy || 0); updateLayer(layer.id, { rect: [x, y, nw, nh] }, true); }
+      if (layer && layer.rect) { let [x, y, width, hh] = layer.rect; const k = message.ds ? (message.ds > 0 ? 1.1 : 1 / 1.1) : 1; const nw = clamp(width * k, 0.02, 3), nh = nw * hh / width; x += (width - nw) / 2 + (+message.dx || 0); y += (hh - nh) / 2 + (+message.dy || 0); updateLayer(layer.id, { rect: [x, y, nw, nh] }, true); }
     }
-    else if (message.c === 'place') { const layer = layers.find((x) => x.id === message.id), P = presets(settings)[message.place]; if (layer && P) updateLayer(layer.id, { rect: P.rect.slice() }, true); }
+    else if (message.c === 'place') { const layer = layers.find((x) => x.id === message.id), place = presets(settings)[message.place]; if (layer && place) updateLayer(layer.id, { rect: place.rect.slice() }, true); }
     else if (message.c === 'media' && layers.some((layer) => layer.id === message.id)) {
       if (message.cmd === 'slide') cmd(message.id, 'slide', { delta: message.delta > 0 ? 1 : -1 });
       else if (message.cmd === 'mute') { const layer = layers.find((x) => x.id === message.id); layer.muted = !!message.on; cmd(message.id, 'mute', { on: !!message.on }); pushLayers(false); }
@@ -81,7 +81,7 @@ function rcSend(type, button = 0, deltaY = 0) { channel.postMessage({ t: 'vpoint
     }
     else if (message.c === 'mode') setMouseMode(message.arrange ? 'arrange' : 'interact');
     else if (message.c === 'uploaded' && typeof message.path === 'string') loadLibrary().then(() => { const it = library.find((x) => x.id === message.path); if (it) addItem(it); });
-    else if (message.c === 'ptr') { rc.u = clamp(rc.u + (+message.dx || 0) / 1500, 0, 1); const { W, T } = canvasDims(settings); rc.v = clamp(rc.v + (+message.dy || 0) / (1500 * T / W), 0, 1); rcSend('move'); return; }
+    else if (message.c === 'ptr') { rc.u = clamp(rc.u + (+message.dx || 0) / 1500, 0, 1); const { W: canvasWidth, T: canvasHeight } = canvasDims(settings); rc.v = clamp(rc.v + (+message.dy || 0) / (1500 * canvasHeight / canvasWidth), 0, 1); rcSend('move'); return; }
     else if (message.c === 'btn') { const b = message.b | 0; if (message.down) { rc.buttons |= (b === 2 ? 2 : 1); rcSend('down', b); } else { rc.buttons &= ~(b === 2 ? 2 : 1); rcSend('up', b); } return; }
     else if (message.c === 'wheel') { rcSend('wheel', 0, +message.dy || 0); return; }
     else if (message.c === 'key' && typeof message.key === 'string') { channel.postMessage({ t: 'rkey', to: outputOpen() ? 'canvas' : 'preview', type: message.up ? 'up' : 'down', key: message.key.slice(0, 20), code: String(message.code || '').slice(0, 20) }); return; }

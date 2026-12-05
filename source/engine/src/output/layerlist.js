@@ -13,13 +13,13 @@ import { fromOlderNames } from '../shared/layers.js';
 
 export function textureOf(parts) {
   if (!parts || !parts.loaded) return null;
-  if (parts.slides) { const t = parts.slides.texs[parts.slides.index]; return t instanceof THREE.Texture ? t : null; }
+  if (parts.slides) { const texture = parts.slides.texs[parts.slides.index]; return texture instanceof THREE.Texture ? texture : null; }
   return parts.tex || null;
 }
 export function setLayers(newDefs) {
   newDefs.forEach(fromOlderNames);
   const ids = new Set(newDefs.map((newDef) => newDef.id));
-  for (const [id, r] of layerParts) if (!ids.has(id)) { disposeLayerParts(r); layerParts.delete(id); }
+  for (const [id, parts] of layerParts) if (!ids.has(id)) { disposeLayerParts(parts); layerParts.delete(id); }
   setLayerList(newDefs);
   for (const layer of layerList) {
     const parts = layerParts.get(layer.id);

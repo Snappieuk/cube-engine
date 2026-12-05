@@ -8,9 +8,9 @@ import { drawMapping, mapping } from './mapping.js';
 
 export function drawOverlay() {
   const dpr = devicePixelRatio;
-  const W = Math.round(innerWidth * dpr), H = Math.round(innerHeight * dpr);
-  if (overlay.width !== W || overlay.height !== H) { overlay.width = W; overlay.height = H; }
-  overlayContext.setTransform(1, 0, 0, 1, 0, 0); overlayContext.clearRect(0, 0, W, H); overlayContext.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const pixelWidth = Math.round(innerWidth * dpr), pixelHeight = Math.round(innerHeight * dpr);
+  if (overlay.width !== pixelWidth || overlay.height !== pixelHeight) { overlay.width = pixelWidth; overlay.height = pixelHeight; }
+  overlayContext.setTransform(1, 0, 0, 1, 0, 0); overlayContext.clearRect(0, 0, pixelWidth, pixelHeight); overlayContext.setTransform(dpr, 0, 0, dpr, 0, 0);
   const empty = !layerList.some((layer) => layer.visible !== false);
   const wallV = visible.find((v) => v.name === rigMaster(settings));
   if (empty && !testOn && wallV) {
@@ -26,12 +26,12 @@ export function drawOverlay() {
   if (PREVIEW) return;
   // outlines: everything outside a screen's outline is black
   for (const v of visible) {
-    const m = settings.map && settings.map[v.name], R = v.rect;
-    if (!m || !m.mask || m.mask.length < 3 || mapping.on) continue;
+    const screenMap = settings.map && settings.map[v.name], rect = v.rect;
+    if (!screenMap || !screenMap.mask || screenMap.mask.length < 3 || mapping.on) continue;
     // kept inside this screen: a shape drawn across a whole shared display must not spill onto its neighbour
-    overlayContext.save(); overlayContext.beginPath(); overlayContext.rect(R.x, R.y, R.w, R.h); overlayContext.clip();
-    overlayContext.beginPath(); overlayContext.rect(R.x, R.y, R.w, R.h);
-    m.mask.forEach((p, i) => (i ? overlayContext.lineTo : overlayContext.moveTo).call(overlayContext, R.x + p[0] * R.w, R.y + p[1] * R.h));
+    overlayContext.save(); overlayContext.beginPath(); overlayContext.rect(rect.x, rect.y, rect.w, rect.h); overlayContext.clip();
+    overlayContext.beginPath(); overlayContext.rect(rect.x, rect.y, rect.w, rect.h);
+    screenMap.mask.forEach((point, i) => (i ? overlayContext.lineTo : overlayContext.moveTo).call(overlayContext, rect.x + point[0] * rect.w, rect.y + point[1] * rect.h));
     overlayContext.closePath(); overlayContext.fillStyle = '#000'; overlayContext.fill('evenodd'); overlayContext.restore();
   }
   if (mapping.on) drawMapping();

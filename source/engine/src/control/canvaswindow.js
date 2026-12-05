@@ -11,7 +11,7 @@ export async function screenDetails() { const list = await window.engineShell.di
 export async function openOutput() {
   const sd = await screenDetails();
   let note = '';
-  if (settings.layout === 'span' && !rigNames(settings).every((s) => matchScreen(sd.screens, settings.screens[s]))) {
+  if (settings.layout === 'span' && !rigNames(settings).every((screenName) => matchScreen(sd.screens, settings.screens[screenName]))) {
     const a = autoAssign(sd.screens, settings);
     if (a) { settings.screens = a; channel.postMessage({ t: 'cfg', cfg: { ...settings, canvas: { layers } } }); note = 'Displays were assigned automatically. Check them in Settings. '; }
     else note = `Fewer than ${rigNames(settings).length} displays were found, so the canvas opened as a normal window. Assign the displays in Settings. `;

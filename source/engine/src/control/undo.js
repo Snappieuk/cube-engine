@@ -80,8 +80,8 @@ export function undoStep(dir, area) {
 }
 addEventListener('keydown', (event) => {
   if (!(event.ctrlKey || event.metaKey)) return;
-  const t = event.target;
-  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+  const target = event.target;
+  if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
   const k = event.key.toLowerCase();
   if (k === 'z' && !event.shiftKey) { event.preventDefault(); undoStep(-1); }
   else if (k === 'y' || (k === 'z' && event.shiftKey)) { event.preventDefault(); undoStep(1); }

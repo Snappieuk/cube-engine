@@ -28,17 +28,17 @@ export function stackLayout(settings) {
 export function tiledFractions(settings) {
   if (!settings || !settings.rig || settings.rig.kind === 'halfcube') return TILED;
   // a row: side by side, in proportion to each screen's width
-  const names = rigNames(settings), px = names.map((n) => surfacePx(settings, n));
-  const tw = px.reduce((a, p) => a + p[0], 0), mh = Math.max(...px.map((p) => p[1]));
+  const names = rigNames(settings), px = names.map((screenName) => surfacePx(settings, screenName));
+  const tw = px.reduce((a, size) => a + size[0], 0), mh = Math.max(...px.map((size) => size[1]));
   let x = 0;
-  return Object.fromEntries(names.map((n, i) => { const f = [x / tw, 0, px[i][0] / tw, px[i][1] / mh]; x += px[i][0]; return [n, f]; }));
+  return Object.fromEntries(names.map((screenName, i) => { const area = [x / tw, 0, px[i][0] / tw, px[i][1] / mh]; x += px[i][0]; return [screenName, area]; }));
 }
 export function tiledLayout(Wc, Hc, settings) {
   const regions = {};
-  const F = tiledFractions(settings);
-  for (const screenName of Object.keys(F)) {
-    const f = F[screenName];
-    regions[screenName] = { x: Math.round(f[0] * Wc), y: Math.round(f[1] * Hc), w: Math.round(f[2] * Wc), h: Math.round(f[3] * Hc) };
+  const fractions = tiledFractions(settings);
+  for (const screenName of Object.keys(fractions)) {
+    const area = fractions[screenName];
+    regions[screenName] = { x: Math.round(area[0] * Wc), y: Math.round(area[1] * Hc), w: Math.round(area[2] * Wc), h: Math.round(area[3] * Hc) };
   }
   return { Wc, Hc, regions };
 }
@@ -48,29 +48,29 @@ export function cornersFor(name, settings) {
   const geometry = rigOf(settings).geo[name] || rigOf(settings).geo[rigMaster(settings)];
   const pa = surfacePos(geometry, 0, 0), pb = surfacePos(geometry, 1, 0), pc = surfacePos(geometry, 0, 1);
   const pd = [pb[0] + pc[0] - pa[0], pb[1] + pc[1] - pa[1], pb[2] + pc[2] - pa[2]];
-  let c = [pa, pb, pd, pc];
-  if (settings.flip && settings.flip[name]) c = [c[1], c[0], c[3], c[2]];
+  let corners = [pa, pb, pd, pc];
+  if (settings.flip && settings.flip[name]) corners = [corners[1], corners[0], corners[3], corners[2]];
   const k = ((Math.round(((settings.rot && settings.rot[name]) || 0) / 90) % 4) + 4) % 4;
-  c = [0, 1, 2, 3].map((i) => c[(i + k) % 4]);
-  return { pa: c[0], pb: c[1], pc: c[3], pd: c[2] };
+  corners = [0, 1, 2, 3].map((i) => corners[(i + k) % 4]);
+  return { pa: corners[0], pb: corners[1], pc: corners[3], pd: corners[2] };
 }
 
 // URL parameters for volume pages. They render at pr=1 into a canvas exactly the size of the layout.
 // Volume pages know one room: a back wall with a ceiling and floor reaching out from it. A half-cube made from the
 // template has those too (its side walls are extra), so builds play on its back wall, ceiling and floor.
 function backWallNames(settings) {
-  const r = settings.rig || {};
-  if (r.kind === 'halfcube') return ['wall'];
-  if (r.kind !== 'custom' || !Array.isArray(r.surfs)) return [];
-  const has = (n) => r.surfs.some((x) => x.n === n);
+  const rig = settings.rig || {};
+  if (rig.kind === 'halfcube') return ['wall'];
+  if (rig.kind !== 'custom' || !Array.isArray(rig.surfs)) return [];
+  const has = (screenName) => rig.surfs.some((x) => x.n === screenName);
   if (!has('ceiling') || !has('floor')) return [];
-  return r.surfs.filter((x) => x.n === 'wall' || x.side === 'wall' || /^wall\d+$/.test(x.n)).map((x) => x.n);
+  return rig.surfs.filter((x) => x.n === 'wall' || x.side === 'wall' || /^wall\d+$/.test(x.n)).map((x) => x.n);
 }
 export function buildsFit(settings) { return backWallNames(settings).length > 0; }
 function buildRoom(settings) {
-  const r = settings.rig || {};
-  if (r.kind !== 'custom') return settings.room;
-  const ceil = r.surfs.find((x) => x.n === 'ceiling'), back = r.surfs.filter((x) => backWallNames(settings).includes(x.n));
+  const rig = settings.rig || {};
+  if (rig.kind !== 'custom') return settings.room;
+  const ceil = rig.surfs.find((x) => x.n === 'ceiling'), back = rig.surfs.filter((x) => backWallNames(settings).includes(x.n));
   if (!ceil || !back.length) return settings.room;
   return { W: +back.reduce((a, x) => a + x.w, 0).toFixed(4), H: back[0].h, D: ceil.h };
 }
@@ -79,26 +79,26 @@ export function withBackWall(settings, regions) {
   if (regions.wall) return regions;
   const rs = backWallNames(settings).map((screenName) => regions[screenName]).filter(Boolean);
   if (!rs.length) return regions;
-  const x0 = Math.min(...rs.map((q) => q.x)), y0 = Math.min(...rs.map((q) => q.y)), x1 = Math.max(...rs.map((q) => q.x + q.w)), y1 = Math.max(...rs.map((q) => q.y + q.h));
+  const x0 = Math.min(...rs.map((region) => region.x)), y0 = Math.min(...rs.map((region) => region.y)), x1 = Math.max(...rs.map((region) => region.x + region.w)), y1 = Math.max(...rs.map((region) => region.y + region.h));
   return { ...regions, wall: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } };
 }
 export function buildParams(settings, layout, pr = 1) {
-  const e = viewerOf(settings);
-  const p = new URLSearchParams();
-  p.set('mode', 'cube');   // the pages read this name, so it stays
-  p.set('engine', '1');
-  p.set('pr', String(+pr.toFixed(3)));
+  const viewer = viewerOf(settings);
+  const params = new URLSearchParams();
+  params.set('mode', 'cube');   // the pages read this name, so it stays
+  params.set('engine', '1');
+  params.set('pr', String(+pr.toFixed(3)));
   const room = buildRoom(settings);
-  p.set('room', [room.W, room.H, room.D].join(','));
+  params.set('room', [room.W, room.H, room.D].join(','));
   layout = { ...layout, regions: withBackWall(settings, layout.regions) };
-  p.set('eye', e.map((v) => +v.toFixed(3)).join(','));
-  p.set('layout', SURFS.map((s) => {
-    const r = layout.regions[s];
-    return `${s}:${[r.x / layout.Wc, r.y / layout.Hc, r.w / layout.Wc, r.h / layout.Hc].map((v) => +v.toFixed(6)).join(',')}`;
+  params.set('eye', viewer.map((v) => +v.toFixed(3)).join(','));
+  params.set('layout', SURFS.map((screenName) => {
+    const region = layout.regions[screenName];
+    return `${screenName}:${[region.x / layout.Wc, region.y / layout.Hc, region.w / layout.Wc, region.h / layout.Hc].map((v) => +v.toFixed(6)).join(',')}`;
   }).join(';'));
-  const rot = SURFS.filter((s) => settings.rot[s]).map((s) => `${s}:${settings.rot[s]}`).join(',');
-  if (rot) p.set('rot', rot);
-  const flip = SURFS.filter((s) => settings.flip[s]).join(',');
-  if (flip) p.set('flip', flip);
-  return p.toString();
+  const rot = SURFS.filter((screenName) => settings.rot[screenName]).map((screenName) => `${screenName}:${settings.rot[screenName]}`).join(',');
+  if (rot) params.set('rot', rot);
+  const flip = SURFS.filter((screenName) => settings.flip[screenName]).join(',');
+  if (flip) params.set('flip', flip);
+  return params.toString();
 }

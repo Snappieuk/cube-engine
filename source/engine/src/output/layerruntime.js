@@ -18,17 +18,17 @@ import { kindOf } from './kinds.js';
 // show is drawn. A box: the number of screen pixels it covers. The preview draws at half size.
 export function visualSize(layer) {
   // a budget of pixels actually drawn, from the performance setting, so a visual never costs more than the card can take
-  const P = PERF[settings.perf] || PERF.balanced, budget = (P.detail >= 1 ? 3.5e6 : P.detail >= 0.75 ? 2.0e6 : 1.1e6) * (PREVIEW ? 0.25 : 1);
+  const quality = PERF[settings.perf] || PERF.balanced, budget = (quality.detail >= 1 ? 3.5e6 : quality.detail >= 0.75 ? 2.0e6 : 1.1e6) * (PREVIEW ? 0.25 : 1);
   const max = Math.min(8192, renderer.capabilities.maxTextureSize || 8192);
   if ((layer.visual || {}).fill !== 'box') {
     const b = panoBand(layer), frac = Math.max(0.05, (b[2] - b[0]) * (b[3] - b[1]));
     const want = panoPpd(layer) * 360, cap = Math.sqrt(2 * budget / frac);
-    const w = clamp(Math.ceil(Math.min(want, cap) / 64) * 64, 512, max);
-    return [w, w / 2];
+    const width = clamp(Math.ceil(Math.min(want, cap) / 64) * 64, 512, max);
+    return [width, width / 2];
   }
   const [pw, ph] = webPageSize(layer);
-  const f = Math.min(1, Math.sqrt(budget / (pw * ph)));
-  return [Math.max(16, Math.round(pw * f)), Math.max(16, Math.round(ph * f))];
+  const shrink = Math.min(1, Math.sqrt(budget / (pw * ph)));
+  return [Math.max(16, Math.round(pw * shrink)), Math.max(16, Math.round(ph * shrink))];
 }
 // sound for visuals that react to it: the microphone or line-in, measured on the canvas window only
 let sound = null;
@@ -44,8 +44,8 @@ export function soundLevel() {
   }
   if (sound.an) {
     sound.an.getFloatTimeDomainData(sound.buf);
-    let s = 0; for (let i = 0; i < sound.buf.length; i++) s += sound.buf[i] * sound.buf[i];
-    const rms = Math.min(1, Math.sqrt(s / sound.buf.length) * 4);
+    let sum = 0; for (let i = 0; i < sound.buf.length; i++) sum += sound.buf[i] * sound.buf[i];
+    const rms = Math.min(1, Math.sqrt(sum / sound.buf.length) * 4);
     sound.level += (rms - sound.level) * (rms > sound.level ? 0.5 : 0.08);   // quick to rise, slow to fall
   }
   return sound.level;
@@ -64,9 +64,9 @@ export function toast(msg, ms = 2500) {
 export function disposeLayerParts(parts) {
   if (!parts) return;
   parts.dead = true;
-  if (parts.live) { parts.live.getTracks().forEach((t) => t.stop()); parts.live = null; }
+  if (parts.live) { parts.live.getTracks().forEach((track) => track.stop()); parts.live = null; }
   if (parts.vis) { parts.vis.dispose(); parts.vis = null; }
-  if (parts.page) { clearInterval(parts.page.poll); if (parts.page.frame) parts.page.frame.remove(); if (parts.pageStream) parts.pageStream.getTracks().forEach((t) => t.stop()); parts.page = null; }
+  if (parts.page) { clearInterval(parts.page.poll); if (parts.page.frame) parts.page.frame.remove(); if (parts.pageStream) parts.pageStream.getTracks().forEach((track) => track.stop()); parts.page = null; }
   if (parts.yt) {
     clearInterval(parts.yt.poll);
     if (parts.yt.frame) { parts.yt.frame.remove(); parts.video = null; }
@@ -74,10 +74,10 @@ export function disposeLayerParts(parts) {
   }
   if (parts.video) { parts.video.pause(); if (parts.video.srcObject) parts.video.srcObject = null; else { parts.video.removeAttribute('src'); parts.video.load(); } }
   if (parts.tex) parts.tex.dispose();
-  if (parts.slides) parts.slides.texs.forEach((t) => t && t.dispose && t.dispose());
+  if (parts.slides) parts.slides.texs.forEach((texture) => texture && texture.dispose && texture.dispose());
   if (parts.iframe) parts.iframe.remove();
   if (parts.web) { stopWebStream(parts); if (!SPLIT || LEAD) window.engineShell.webDestroy(parts.id); parts.web = null; }
-  if (parts.pivot) { parts.pivot.parent && parts.pivot.parent.remove(parts.pivot); parts.pivot.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
+  if (parts.pivot) { parts.pivot.parent && parts.pivot.parent.remove(parts.pivot); parts.pivot.traverse((object) => { if (object.geometry) object.geometry.dispose(); }); }
   setDirty(true);
 }
 // One rule for every kind of content: the canvas window plays it. The preview plays it only while the canvas window

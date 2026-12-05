@@ -34,8 +34,8 @@ function warpGrid() {
 function shapeWarpGrid(grid, pins, bows) {
   const position = grid.getAttribute('position'), points = WARP_STEPS + 1;
   for (let row = 0; row < points; row++) for (let col = 0; col < points; col++) {
-    const q = patchPoint(pins, bows, col / WARP_STEPS, row / WARP_STEPS);
-    position.setXYZ(row * points + col, q[0] * 2 - 1, q[1] * 2 - 1, 0);
+    const point = patchPoint(pins, bows, col / WARP_STEPS, row / WARP_STEPS);
+    position.setXYZ(row * points + col, point[0] * 2 - 1, point[1] * 2 - 1, 0);
   }
   position.needsUpdate = true;
 }

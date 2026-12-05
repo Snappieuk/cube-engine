@@ -68,7 +68,7 @@ export function check(label, value, onchange) {   // an On / Off pair, the same 
   });
   return row;
 }
-export function cmd(id, c, extra = {}) { channel.postMessage({ t: 'layerCmd', id, cmd: c, ...extra }); }
+export function cmd(id, command, extra = {}) { channel.postMessage({ t: 'layerCmd', id, cmd: command, ...extra }); }
 // Parameters is rebuilt when something changes, but never under the mouse or while typing in it:
 // a drag on a slider, or text being typed, would be cut off. The rebuild waits until the mouse is let go.
 let propsHold = false, propsPending = false;
@@ -98,8 +98,8 @@ export function renderProps(force) {
   if (st.error && !(layer.type === 'visual' && layer.visual && layer.visual.style === 'custom' && !layer.visual.graph)) box.append(h('p', { class: 'hint err' }, String(st.error).split('\nDetails:\n')[0]));
   if (nodesOpen() && nodeEdFor !== layer.id) { if (hasGraph(layer)) openNodes(); else showTab('canvas'); }
   if (nodesOpen() && nodeSel && layer.type === 'visual' && layer.visual && layer.visual.graph) {
-    const n = layer.visual.graph.nodes.find((x) => x.id === nodeSel);
-    if (n) { box.innerHTML = ''; renderNodeProps(box, layer, n); showNodeErrors(); return; }
+    const node = layer.visual.graph.nodes.find((x) => x.id === nodeSel);
+    if (node) { box.innerHTML = ''; renderNodeProps(box, layer, node); showNodeErrors(); return; }
   }
   if (stepsOn()) box.append(stepsRow(layer));
   if ((kind === 'pano' && layer.type !== 'text') || kind === 'model') box.append(more('capture', captureRow(layer)));
@@ -123,15 +123,15 @@ function renderYouTubeProps(box, layer, st) {
   if (layer.type === 'youtube') {
     const fmtv = layer.as === 'flat' ? 'flat' : layer.proj === 'auto' && layer.stereo === 'auto' ? 'auto'
       : layer.proj === 'eac' ? (layer.stereo === 'sbs' || layer.stereo === 'tb' ? 'eac3d' : 'eac') : layer.stereo === 'tb' ? '3d' : 'equi';
-    const F = { auto: { as: 'pano', proj: 'auto', stereo: 'auto' }, equi: { as: 'pano', proj: 'equirect', stereo: 'mono' },
+    const formats = { auto: { as: 'pano', proj: 'auto', stereo: 'auto' }, equi: { as: 'pano', proj: 'equirect', stereo: 'mono' },
       eac: { as: 'pano', proj: 'eac', stereo: 'mono' }, '3d': { as: 'pano', proj: 'equirect', stereo: 'tb' },
       eac3d: { as: 'pano', proj: 'eac', stereo: 'sbs' }, flat: { as: 'flat' } };
     box.append(h('div', { class: 'row' }, h('label', {}, 'Format'),
       h('div', { class: 'chips' }, [['auto', 'Auto'], ['equi', '360 (2:1)'], ['eac', '360 (16:9)'], ['3d', '3D 360'], ['eac3d', '3D 360 (16:9)'], ['flat', 'Non-360']]
-        .map(([k, t]) => h('button', { class: k === fmtv ? 'on' : '', onclick: () => updateLayer(layer.id, F[k], true) }, t)))));
+        .map(([k, label]) => h('button', { class: k === fmtv ? 'on' : '', onclick: () => updateLayer(layer.id, formats[k], true) }, label)))));
     box.append(h('div', { class: 'row' }, h('label', {}, 'Resolution'),
       h('div', { class: 'chips' }, [['', 'Auto'], ['hd720', '720p'], ['hd1080', '1080p'], ['hd1440', '1440p'], ['hd2160', '4K'], ['highres', '8K']]
-        .map(([k, t]) => h('button', { class: k === (layer.ytQuality || '') ? 'on' : '', onclick: () => updateLayer(layer.id, { ytQuality: k || undefined }, true) }, t)))),
+        .map(([k, label]) => h('button', { class: k === (layer.ytQuality || '') ? 'on' : '', onclick: () => updateLayer(layer.id, { ytQuality: k || undefined }, true) }, label)))),
       h('p', { class: 'hint' }, 'The most this video may use. Auto follows YouTube quality in Settings. Lower it if this video stutters, or if it is shown small.'));
     if (layer.as !== 'flat') box.append(seg('Rotate picture', [['auto', 'Auto'], ['0', '0°'], ['1', '90°'], ['2', '180°'], ['3', '270°']], layer.rot === undefined ? 'auto' : String(layer.rot),
       (v) => updateLayer(layer.id, { rot: v === 'auto' ? undefined : +v }, true)),
@@ -178,9 +178,9 @@ function renderPlaybackProps(box, layer, st) {
 // where a flat layer sits, the same rows for every kind of layer
 function renderPlaceProps(box, layer, st, kind) {
   if (kind === 'flat' || kind === 'web') {
-    const P = presets(settings);
+    const presetList = presets(settings);
     box.append(head('Place'), h('div', { class: 'row' }, h('label', {}, 'Place on'),
-      h('div', { class: 'chips' }, presetKeys(settings).map((k) => h('button', { onclick: () => updateLayer(layer.id, { rect: P[k].rect.slice() }, true) }, P[k].label)))));
+      h('div', { class: 'chips' }, presetKeys(settings).map((k) => h('button', { onclick: () => updateLayer(layer.id, { rect: presetList[k].rect.slice() }, true) }, presetList[k].label)))));
     if (kind === 'flat' && !['text', 'colour', 'visual'].includes(layer.type)) {
       box.append(seg('Size', [['fit', 'Fit'], ['fill', 'Fill'], ['stretch', 'Stretch']], layer.fit || 'fit', (v) => updateLayer(layer.id, { fit: v }, true)),
         check('Glow', !!layer.glow, (v) => updateLayer(layer.id, { glow: v })));

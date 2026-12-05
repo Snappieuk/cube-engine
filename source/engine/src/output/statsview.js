@@ -22,18 +22,18 @@ export function setStats(on) {
     const lines = [`${PREVIEW ? 'PREVIEW' : 'CANVAS'}  ${fpsNow.toFixed(0)} fps  ${renderer.getSize(new THREE.Vector2()).toArray().join('x')}`];
     for (const layer of layerList) {
       const parts = layerParts.get(layer.id); if (!parts || !parts.video) continue;
-      const v = parts.video, q = v.getVideoPlaybackQuality ? v.getVideoPlaybackQuality() : null;
+      const v = parts.video, playback = v.getVideoPlaybackQuality ? v.getVideoPlaybackQuality() : null;
       let ahead = 0; try { for (let i = 0; i < v.buffered.length; i++) if (v.buffered.start(i) <= v.currentTime + 0.1) ahead = Math.max(ahead, v.buffered.end(i) - v.currentTime); } catch (error) { /* none */ }
-      let ytq = ''; try { const p = parts.yt && ytPlayer(parts); if (p && p.getPlaybackQuality) ytq = '  youtube ' + p.getPlaybackQuality(); } catch (error) { /* none */ }
+      let ytq = ''; try { const player = parts.yt && ytPlayer(parts); if (player && player.getPlaybackQuality) ytq = '  youtube ' + player.getPlaybackQuality(); } catch (error) { /* none */ }
       lines.push(`${(layer.name || layer.type).slice(0, 28).toUpperCase()}  ${v.videoWidth}x${v.videoHeight}${ytq}`,
-        `   ${v.paused ? 'paused' : 'playing'}  buffered ${ahead.toFixed(1)} s  dropped ${q ? q.droppedVideoFrames : '?'} of ${q ? q.totalVideoFrames : '?'} frames${v.readyState < 3 ? '  WAITING FOR DATA' : ''}`);
+        `   ${v.paused ? 'paused' : 'playing'}  buffered ${ahead.toFixed(1)} s  dropped ${playback ? playback.droppedVideoFrames : '?'} of ${playback ? playback.totalVideoFrames : '?'} frames${v.readyState < 3 ? '  WAITING FOR DATA' : ''}`);
     }
     for (const layer of layerList) {
-      const parts = layerParts.get(layer.id), c = parts && parts.page && parts.page.cull; if (!c) continue;
-      const now = performance.now(), fps = c.lastT ? ((c.frames || 0) - c.lastF) * 1000 / (now - c.lastT) : 0;
-      c.lastT = now; c.lastF = c.frames || 0;
+      const parts = layerParts.get(layer.id), cull = parts && parts.page && parts.page.cull; if (!cull) continue;
+      const now = performance.now(), fps = cull.lastT ? ((cull.frames || 0) - cull.lastF) * 1000 / (now - cull.lastT) : 0;
+      cull.lastT = now; cull.lastF = cull.frames || 0;
       lines.push(`${(layer.name || 'page').slice(0, 28).toUpperCase()}  game ${fps.toFixed(0)} fps  ${parts.page.W}x${parts.page.H}`,
-        `   picture drawn: ${c.on && c.rect ? Math.round((c.rect[2] - c.rect[0]) * (c.rect[3] - c.rect[1]) * 100) + '%' : '100%'}`);
+        `   picture drawn: ${cull.on && cull.rect ? Math.round((cull.rect[2] - cull.rect[0]) * (cull.rect[3] - cull.rect[1]) * 100) + '%' : '100%'}`);
     }
     if (lines.length === 1) lines.push('No video playing');
     el.textContent = lines.join('\n');

@@ -10,57 +10,57 @@ const COLOURS = ['#4a7fc1', '#45a85f', '#b9a53c', '#8a62c4', '#c0618f', '#a07ad6
 
 function faceTexture(x, i, info, picked) {
   const asp = Math.max(0.2, Math.min(6, x.w / x.h));
-  const W = 768, H = Math.round(Math.max(128, Math.min(1536, W / asp)));
-  const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
+  const textureWidth = 768, textureHeight = Math.round(Math.max(128, Math.min(1536, textureWidth / asp)));
+  const canvas = document.createElement('canvas'); canvas.width = textureWidth; canvas.height = textureHeight;
   const context = canvas.getContext('2d'), col = COLOURS[i % COLOURS.length];
-  context.fillStyle = '#262626'; context.fillRect(0, 0, W, H);
+  context.fillStyle = '#262626'; context.fillRect(0, 0, textureWidth, textureHeight);
   // a fine grid like the test pattern, brighter every fourth line
   for (let k = 1; k < 16; k++) {
     context.fillStyle = k % 4 ? 'rgba(255,255,255,0.035)' : 'rgba(255,255,255,0.08)';
-    context.fillRect(Math.round(k * W / 16), 0, 1, H); context.fillRect(0, Math.round(k * H / 16), W, 1);
+    context.fillRect(Math.round(k * textureWidth / 16), 0, 1, textureHeight); context.fillRect(0, Math.round(k * textureHeight / 16), textureWidth, 1);
   }
   // header strip in the screen's colour, like the panel headers
-  const bar = Math.max(18, Math.min(H * 0.16, 44));
-  context.fillStyle = '#2a2a2a'; context.fillRect(0, 0, W, bar);
-  context.fillStyle = col; context.fillRect(0, 0, 6, H);
+  const bar = Math.max(18, Math.min(textureHeight * 0.16, 44));
+  context.fillStyle = '#2a2a2a'; context.fillRect(0, 0, textureWidth, bar);
+  context.fillStyle = col; context.fillRect(0, 0, 6, textureHeight);
   context.fillStyle = picked ? '#e0b84a' : 'rgba(255,255,255,0.18)';
-  const b = picked ? 6 : 2; context.fillRect(0, 0, W, b); context.fillRect(0, H - b, W, b); context.fillRect(W - b, 0, b, H); if (picked) context.fillRect(0, 0, b, H);
-  const font = (w, px) => `${w} ${px}px "Segoe UI", Tahoma, sans-serif`;
-  const fit = (t, size, weight, maxW) => { let px = size; do { context.font = font(weight, px); px -= 1; } while (context.measureText(t).width > maxW && px > 8); };
+  const b = picked ? 6 : 2; context.fillRect(0, 0, textureWidth, b); context.fillRect(0, textureHeight - b, textureWidth, b); context.fillRect(textureWidth - b, 0, b, textureHeight); if (picked) context.fillRect(0, 0, b, textureHeight);
+  const font = (width, px) => `${width} ${px}px "Segoe UI", Tahoma, sans-serif`;
+  const fit = (text, size, weight, maxW) => { let px = size; do { context.font = font(weight, px); px -= 1; } while (context.measureText(text).width > maxW && px > 8); };
   context.textBaseline = 'middle';
-  fit(x.label.toUpperCase(), bar * 0.48, 600, W * 0.7); context.fillStyle = '#d2d2d2'; context.textAlign = 'left';
+  fit(x.label.toUpperCase(), bar * 0.48, 600, textureWidth * 0.7); context.fillStyle = '#d2d2d2'; context.textAlign = 'left';
   context.fillText(x.label.toUpperCase(), 18, bar / 2 + 1);
   const tag = x.shape === 'curved' ? 'CURVED' : 'FLAT';
-  context.font = font(700, bar * 0.36); context.fillStyle = col; context.textAlign = 'right'; context.fillText(tag, W - 14, bar / 2 + 1);
+  context.font = font(700, bar * 0.36); context.fillStyle = col; context.textAlign = 'right'; context.fillText(tag, textureWidth - 14, bar / 2 + 1);
   // the top edge, so it is clear which way up the picture goes
-  context.fillStyle = col; context.beginPath(); context.moveTo(W / 2 - 14, bar + 4); context.lineTo(W / 2 + 14, bar + 4); context.lineTo(W / 2, bar + 16); context.closePath(); context.fill();
-  const mid = bar + (H - bar) / 2;
-  fit(x.label, Math.min(96, (H - bar) * 0.3), 600, W * 0.8); context.fillStyle = '#e8e8e8'; context.textAlign = 'center'; context.fillText(x.label, W / 2, mid - (info ? (H - bar) * 0.08 : 0));
-  if (info) { fit(info, Math.min(30, (H - bar) * 0.12), 400, W * 0.8); context.fillStyle = '#8a8a8a'; context.fillText(info, W / 2, mid + (H - bar) * 0.16); }
-  const t = new THREE.CanvasTexture(canvas); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  return t;
+  context.fillStyle = col; context.beginPath(); context.moveTo(textureWidth / 2 - 14, bar + 4); context.lineTo(textureWidth / 2 + 14, bar + 4); context.lineTo(textureWidth / 2, bar + 16); context.closePath(); context.fill();
+  const mid = bar + (textureHeight - bar) / 2;
+  fit(x.label, Math.min(96, (textureHeight - bar) * 0.3), 600, textureWidth * 0.8); context.fillStyle = '#e8e8e8'; context.textAlign = 'center'; context.fillText(x.label, textureWidth / 2, mid - (info ? (textureHeight - bar) * 0.08 : 0));
+  if (info) { fit(info, Math.min(30, (textureHeight - bar) * 0.12), 400, textureWidth * 0.8); context.fillStyle = '#8a8a8a'; context.fillText(info, textureWidth / 2, mid + (textureHeight - bar) * 0.16); }
+  const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 4;
+  return texture;
 }
 
 // the surface in its own space (centred, unturned), so the group's position and rotation place it
 function localGeometry(x, world, cv) {
   const loc = screenGeometry({ ...x, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 });
-  const N = 24, pos = [], uv = [], uv1 = [], idx = [];
-  for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
-    const s = i / N, t = j / N;
-    pos.push(...surfacePos(loc, s, t));
-    if (cv) uv.push(cv[0] + s * cv[2], 1 - (cv[1] + (1 - t) * cv[3])); else uv.push(s, t);
-    uv1.push(s, t);   // the screen's own coordinates, for clicks
+  const steps = 24, pos = [], uv = [], uv1 = [], idx = [];
+  for (let j = 0; j <= steps; j++) for (let i = 0; i <= steps; i++) {
+    const across = i / steps, up = j / steps;
+    pos.push(...surfacePos(loc, across, up));
+    if (cv) uv.push(cv[0] + across * cv[2], 1 - (cv[1] + (1 - up) * cv[3])); else uv.push(across, up);
+    uv1.push(across, up);   // the screen's own coordinates, for clicks
   }
   // trimmed screens lose the parts outside their curved screen's circle
-  const keep = (s, t) => {
+  const keep = (across, up) => {
     if (!world.cut) return true;
-    const p = surfacePos(world, s, t);
-    return Math.hypot(p[0] - world.cut.cx, p[2] - world.cut.cz) <= world.cut.R + 1e-3;
+    const position = surfacePos(world, across, up);
+    return Math.hypot(position[0] - world.cut.cx, position[2] - world.cut.cz) <= world.cut.R + 1e-3;
   };
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    if (!keep((i + 0.5) / N, (j + 0.5) / N)) continue;
-    const a = j * (N + 1) + i, b = a + 1, c = a + N + 2, d = a + N + 1;
-    idx.push(a, b, c, a, c, d);
+  for (let j = 0; j < steps; j++) for (let i = 0; i < steps; i++) {
+    if (!keep((i + 0.5) / steps, (j + 0.5) / steps)) continue;
+    const a = j * (steps + 1) + i, b = a + 1, cornerC = a + steps + 2, cornerD = a + steps + 1;
+    idx.push(a, b, cornerC, a, cornerC, cornerD);
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -109,58 +109,58 @@ export function mountRoomEditor(el, api) {
     const seen = new Set();
     state.surfs.forEach((x, i) => {
       seen.add(x.n);
-      let o = groups.get(x.n);
+      let group = groups.get(x.n);
       const world = next.geo[x.n] || screenGeometry(x);
       const cvr = contentTex && world.canvas;
       const key = JSON.stringify([!!cvr, cvr || 0, x.shape, x.w, x.h, x.bend, x.label, i, state.info[x.n] || '', selectedId === x.n, world.cut || null, world.cut ? [x.x, x.y, x.z, x.yaw, x.pitch, x.roll] : 0]);
-      if (!o) {
-        const g = new THREE.Group();
+      if (!group) {
+        const holder = new THREE.Group();
         const mesh = new THREE.Mesh(undefined, new THREE.MeshBasicMaterial({ side: THREE.FrontSide }));
         const back = new THREE.Mesh(undefined, new THREE.MeshBasicMaterial({ color: 0x1a1a1a, side: THREE.BackSide }));
         const edge = new THREE.LineSegments(undefined, new THREE.LineBasicMaterial({ color: 0xe0b84a }));
         mesh.userData.n = back.userData.n = x.n;
-        g.add(mesh, back, edge); scene.add(g);
-        o = { g, mesh, back, edge, key: '' };
-        groups.set(x.n, o);
+        holder.add(mesh, back, edge); scene.add(holder);
+        group = { g: holder, mesh, back, edge, key: '' };
+        groups.set(x.n, group);
       }
-      if (o.key !== key) {
-        o.key = key;
+      if (group.key !== key) {
+        group.key = key;
         const geo = localGeometry(x, world, cvr);
-        if (o.mesh.geometry) o.mesh.geometry.dispose();
-        o.mesh.geometry = geo; o.back.geometry = geo;
-        if (o.mesh.material.map && o.mesh.material.map !== contentTex) o.mesh.material.map.dispose();
-        o.mesh.material.map = cvr ? contentTex : faceTexture(x, i, state.info[x.n], selectedId === x.n); o.mesh.material.needsUpdate = true;
-        if (o.edge.geometry) o.edge.geometry.dispose();
-        o.edge.geometry = new THREE.EdgesGeometry(geo, 30);
+        if (group.mesh.geometry) group.mesh.geometry.dispose();
+        group.mesh.geometry = geo; group.back.geometry = geo;
+        if (group.mesh.material.map && group.mesh.material.map !== contentTex) group.mesh.material.map.dispose();
+        group.mesh.material.map = cvr ? contentTex : faceTexture(x, i, state.info[x.n], selectedId === x.n); group.mesh.material.needsUpdate = true;
+        if (group.edge.geometry) group.edge.geometry.dispose();
+        group.edge.geometry = new THREE.EdgesGeometry(geo, 30);
       }
-      o.edge.visible = selectedId === x.n || (!!contentTex && tool === 'screens');
-      if (!(tc.dragging && tc.object === o.g)) place(o.g, x);
+      group.edge.visible = selectedId === x.n || (!!contentTex && tool === 'screens');
+      if (!(tc.dragging && tc.object === group.g)) place(group.g, x);
     });
-    for (const [n, o] of groups) if (!seen.has(n)) { scene.remove(o.g); o.mesh.geometry && o.mesh.geometry.dispose(); groups.delete(n); }
+    for (const [screenName, entry] of groups) if (!seen.has(screenName)) { scene.remove(entry.g); entry.mesh.geometry && entry.mesh.geometry.dispose(); groups.delete(screenName); }
     if (!(tc.dragging && tc.object === eyeG)) eyeG.position.set(...state.eye);
     stem.geometry.setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, -state.eye[1], 0)]);
     head.material.color.set(state.eyeAuto ? 0x8a7a4a : 0xe0b84a);
     attach();
   }
   function attach() {
-    const o = selectedId === '@eye' ? { g: eyeG } : groups.get(selectedId);
-    if (!o || tool === 'content') { tc.detach(); return; }
+    const entry = selectedId === '@eye' ? { g: eyeG } : groups.get(selectedId);
+    if (!entry || tool === 'content') { tc.detach(); return; }
     const x = state.surfs.find((screen) => screen.n === selectedId);
-    const m = selectedId === '@eye' ? 'translate' : mode;
-    tc.setMode(m);
-    tc.setSpace(m === 'rotate' ? 'local' : 'world');
+    const gizmoMode = selectedId === '@eye' ? 'translate' : mode;
+    tc.setMode(gizmoMode);
+    tc.setSpace(gizmoMode === 'rotate' ? 'local' : 'world');
     const curved = x && x.shape === 'curved';
-    tc.showX = !(m === 'rotate' && curved); tc.showZ = !(m === 'rotate' && curved); tc.showY = true;
-    if (tc.object !== o.g) tc.attach(o.g);
+    tc.showX = !(gizmoMode === 'rotate' && curved); tc.showZ = !(gizmoMode === 'rotate' && curved); tc.showY = true;
+    if (tc.object !== entry.g) tc.attach(entry.g);
   }
   tc.addEventListener('objectChange', () => {
-    const g = tc.object;
-    if (g === eyeG) { api.change('@eye', { eye: [g.position.x, Math.max(0, g.position.y), g.position.z] }); return; }
-    const n = [...groups].find(([, o]) => o.g === g);
-    if (!n) return;
-    const e = new THREE.Euler().setFromQuaternion(g.quaternion, 'YXZ');
-    const r = (v) => Math.round(v * 1000) / 1000;
-    api.change(n[0], { x: r(g.position.x), y: r(g.position.y), z: r(g.position.z), pitch: r(e.x / D2R), yaw: r(e.y / D2R), roll: r(e.z / D2R) });
+    const object = tc.object;
+    if (object === eyeG) { api.change('@eye', { eye: [object.position.x, Math.max(0, object.position.y), object.position.z] }); return; }
+    const found = [...groups].find(([, entry]) => entry.g === object);
+    if (!found) return;
+    const quaternion = new THREE.Euler().setFromQuaternion(object.quaternion, 'YXZ');
+    const round3 = (v) => Math.round(v * 1000) / 1000;
+    api.change(found[0], { x: round3(object.position.x), y: round3(object.position.y), z: round3(object.position.z), pitch: round3(quaternion.x / D2R), yaw: round3(quaternion.y / D2R), roll: round3(quaternion.z / D2R) });
   });
 
   // pick a screen (or the viewer) by clicking it
@@ -169,11 +169,11 @@ export function mountRoomEditor(el, api) {
   const surfHit = (event) => {
     const bounds = renderer.domElement.getBoundingClientRect();
     ray.setFromCamera(new THREE.Vector2((event.clientX - bounds.left) / bounds.width * 2 - 1, -(event.clientY - bounds.top) / bounds.height * 2 + 1), cam);
-    const h = ray.intersectObjects([...groups.values()].map((o) => o.mesh), false)[0];
-    if (!h || !h.uv1) return null;
+    const hit = ray.intersectObjects([...groups.values()].map((entry) => entry.mesh), false)[0];
+    if (!hit || !hit.uv1) return null;
     // the screen's own (s, t) -> the canvas point, from its place on the canvas
-    const screenName = h.object.userData.n, geometry = state.geo && state.geo[screenName] && state.geo[screenName].canvas;
-    return geometry ? [geometry[0] + h.uv1.x * geometry[2], geometry[1] + (1 - h.uv1.y) * geometry[3]] : null;
+    const screenName = hit.object.userData.n, geometry = state.geo && state.geo[screenName] && state.geo[screenName].canvas;
+    return geometry ? [geometry[0] + hit.uv1.x * geometry[2], geometry[1] + (1 - hit.uv1.y) * geometry[3]] : null;
   };
   let cdrag = null;
   const cev = (event, cuv) => ({ cuv, clientX: event.clientX, clientY: event.clientY, button: event.button, pointerId: event.pointerId, preventDefault() {} });
@@ -189,7 +189,7 @@ export function mountRoomEditor(el, api) {
     const cuv = surfHit(event) || cdrag; cdrag = cuv;
     api.contentMove && api.contentMove(cev(event, cuv));
   });
-  addEventListener('pointerup', (e) => { if (!cdrag) return; const cuv = cdrag; cdrag = null; orbit.enabled = true; api.contentUp && api.contentUp(cev(e, cuv)); });
+  addEventListener('pointerup', (event) => { if (!cdrag) return; const cuv = cdrag; cdrag = null; orbit.enabled = true; api.contentUp && api.contentUp(cev(event, cuv)); });
   let down = null;
   renderer.domElement.addEventListener('pointerdown', (event) => { down = [event.clientX, event.clientY]; });
   renderer.domElement.addEventListener('pointerup', (event) => {
@@ -199,30 +199,30 @@ export function mountRoomEditor(el, api) {
     if (tc.axis) return;    // a click on the gizmo itself
     const bounds = renderer.domElement.getBoundingClientRect();
     ray.setFromCamera(new THREE.Vector2((event.clientX - bounds.left) / bounds.width * 2 - 1, -(event.clientY - bounds.top) / bounds.height * 2 + 1), cam);
-    const hits = ray.intersectObjects([head, ...[...groups.values()].flatMap((o) => [o.mesh, o.back])], false);
+    const hits = ray.intersectObjects([head, ...[...groups.values()].flatMap((entry) => [entry.mesh, entry.back])], false);
     api.select(hits.length ? hits[0].object.userData.n : null);
   });
 
   function frame() {
     cam.fov = 50; cam.updateProjectionMatrix();
     const box = new THREE.Box3();
-    for (const o of groups.values()) box.expandByObject(o.g);
+    for (const entry of groups.values()) box.expandByObject(entry.g);
     box.expandByPoint(eyeG.position);
     if (box.isEmpty()) return;
-    const c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3()).length();
-    orbit.target.copy(c);
+    const center = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3()).length();
+    orbit.target.copy(center);
     const dir = new THREE.Vector3(0.4, 0.32, 1).normalize();   // from the front, a little above: looking into the room
-    cam.position.copy(c).addScaledVector(dir, Math.max(4, sz * 1.1));
+    cam.position.copy(center).addScaledVector(dir, Math.max(4, sz * 1.1));
     orbit.update();
   }
   // views from fixed directions
   function view(kind) {
-    const t = orbit.target.clone(), d = cam.position.distanceTo(t);
+    const target = orbit.target.clone(), distance = cam.position.distanceTo(target);
     const dir = { front: [0, 0.15, 1], top: [0, 1, 0.001], side: [1, 0.15, 0], viewer: null }[kind];
     // from the viewer: a wide, roughly human view
     cam.fov = kind === 'viewer' ? 85 : 50; cam.updateProjectionMatrix();
     if (kind === 'viewer') { cam.position.copy(eyeG.position); orbit.target.copy(eyeG.position).add(new THREE.Vector3(0, 0, -1)); }
-    else cam.position.copy(t).addScaledVector(new THREE.Vector3(...dir).normalize(), d);
+    else cam.position.copy(target).addScaledVector(new THREE.Vector3(...dir).normalize(), distance);
     orbit.update();
   }
 
@@ -252,13 +252,13 @@ export function mountRoomEditor(el, api) {
   requestAnimationFrame(loop);
   function dispose() {
     alive = false; tc.detach(); tc.dispose(); orbit.dispose();
-    for (const o of groups.values()) { o.mesh.geometry && o.mesh.geometry.dispose(); o.mesh.material.map && o.mesh.material.map.dispose(); }
+    for (const entry of groups.values()) { entry.mesh.geometry && entry.mesh.geometry.dispose(); entry.mesh.material.map && entry.mesh.material.map.dispose(); }
     renderer.dispose(); renderer.domElement.remove();
   }
   return {
     sync, frame, view,
-    select(n) { selectedId = n; for (const [k, o] of groups) o.edge.visible = k === n; sync(state); },
-    setMode(m) { mode = m; attach(); },
+    select(screenName) { selectedId = screenName; for (const [k, entry] of groups) entry.edge.visible = k === screenName; sync(state); },
+    setMode(newMode) { mode = newMode; attach(); },
     // show the live canvas on the screens (a <video> playing the preview's stream), or the labels again
     // src: the preview's canvas. It is copied every frame into a canvas of our own, which feeds the texture.
     setContent(src) {
@@ -268,10 +268,10 @@ export function mountRoomEditor(el, api) {
       contentCopy = src ? document.createElement('canvas') : null;
       contentTex = src ? new THREE.CanvasTexture(contentCopy) : null;
       if (contentTex) { contentTex.colorSpace = THREE.SRGBColorSpace; contentTex.minFilter = THREE.LinearFilter; contentTex.generateMipmaps = false; }
-      for (const o of groups.values()) o.key = '';
+      for (const entry of groups.values()) entry.key = '';
       sync(state);
     },
-    setTool(t) { tool = t; renderer.domElement.style.cursor = ''; for (const o of groups.values()) o.key = ''; sync(state); },
+    setTool(newTool) { tool = newTool; renderer.domElement.style.cursor = ''; for (const entry of groups.values()) entry.key = ''; sync(state); },
     setSnap(on) { tc.setTranslationSnap(on ? 0.05 : null); tc.setRotationSnap(on ? 5 * D2R : null); },
     get dragging() { return tc.dragging; },
     dispose,

@@ -58,26 +58,26 @@ export async function startWebStream(id, parts) {
   } catch (error) { return false; }
 }
 export function makeWebTexture(width, height) {
-  const t = new THREE.DataTexture(new Uint8Array(width * height * 4), width, height, THREE.RGBAFormat);
-  t.flipY = true; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.magFilter = THREE.LinearFilter;
-  t.needsUpdate = true;
-  return t;
+  const texture = new THREE.DataTexture(new Uint8Array(width * height * 4), width, height, THREE.RGBAFormat);
+  texture.flipY = true; texture.generateMipmaps = false; texture.minFilter = THREE.LinearFilter; texture.magFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
 }
 if (WEB) {
   // each frame is acknowledged once used, so the app only sends the next one then (nothing queues up)
   const ack = (id) => { if (window.engineShell.webAck && (!SPLIT || LEAD)) window.engineShell.webAck(id); };
-  window.engineShell.onWebFrame((f) => {
-    ack(f.id);
-    const parts = layerParts.get(f.id);
+  window.engineShell.onWebFrame((frameData) => {
+    ack(frameData.id);
+    const parts = layerParts.get(frameData.id);
     if (!parts || !parts.web || !parts.tex || parts.web.stream) return;
     const img = parts.tex.image;
-    if (f.W !== img.width || f.H !== img.height) {     // page size changed: start a fresh texture and ask for a full frame
-      parts.tex.dispose(); parts.tex = makeWebTexture(f.W, f.H); parts.web.w = f.W; parts.web.h = f.H; parts.aspect = f.W / f.H;
-      if (!(f.x === 0 && f.y === 0 && f.w === f.W && f.h === f.H)) { window.engineShell.webInvalidate(f.id); return; }
+    if (frameData.W !== img.width || frameData.H !== img.height) {     // page size changed: start a fresh texture and ask for a full frame
+      parts.tex.dispose(); parts.tex = makeWebTexture(frameData.W, frameData.H); parts.web.w = frameData.W; parts.web.h = frameData.H; parts.aspect = frameData.W / frameData.H;
+      if (!(frameData.x === 0 && frameData.y === 0 && frameData.w === frameData.W && frameData.h === frameData.H)) { window.engineShell.webInvalidate(frameData.id); return; }
     }
-    const src = f.data instanceof Uint8Array ? f.data : new Uint8Array(f.data);
-    const dst = parts.tex.image.data, rowBytes = f.w * 4;
-    for (let y = 0; y < f.h; y++) dst.set(src.subarray(y * rowBytes, y * rowBytes + rowBytes), ((f.y + y) * f.W + f.x) * 4);
+    const src = frameData.data instanceof Uint8Array ? frameData.data : new Uint8Array(frameData.data);
+    const dst = parts.tex.image.data, rowBytes = frameData.w * 4;
+    for (let y = 0; y < frameData.h; y++) dst.set(src.subarray(y * rowBytes, y * rowBytes + rowBytes), ((frameData.y + y) * frameData.W + frameData.x) * 4);
     parts.tex.needsUpdate = true;
     setDirty(true);
   });
@@ -85,9 +85,9 @@ if (WEB) {
 // which web layer (and where on its page) is under a point in this window
 export function webHit(clientX, clientY) {
   for (const v of ptrRegions()) {
-    const R = v.rect;
-    if (clientX < R.x || clientX > R.x + R.w || clientY < R.y || clientY > R.y + R.h) continue;
-    const st = screenCoordsAt(settings, v.name, (clientX - R.x) / R.w, 1 - (clientY - R.y) / R.h);
+    const rect = v.rect;
+    if (clientX < rect.x || clientX > rect.x + rect.w || clientY < rect.y || clientY > rect.y + rect.h) continue;
+    const st = screenCoordsAt(settings, v.name, (clientX - rect.x) / rect.w, 1 - (clientY - rect.y) / rect.h);
     if (st[0] < 0 || st[0] > 1 || st[1] < 0 || st[1] > 1) return null;
     const [cu, cv] = surfaceCanvas(rigOf(settings).geo[v.name], st[0], st[1]);
     for (let i = layerList.length - 1; i >= 0; i--) {

@@ -28,9 +28,9 @@ let shellHidden = false;
 setInterval(async () => { try { const st = await window.engineShell.canvasState(); if (!st.open && lastSeen) canvasGone(); const hid = !!(st.open && st.visible === false); if (hid !== shellHidden) { shellHidden = hid; renderHeader(); } } catch (error) { /* ignore */ } }, 1000);
 // mouse modes only change how clicks are handled: tell the windows straight away, without refreshing the canvas
 function pushModes() { channel.postMessage({ t: 'cfg', cfg: { ...settings, canvas: { layers } } }); saveConfig(); }
-function setLookMode(m) { settings.lookMode = m === 'drag' ? 'drag' : 'capture'; pushModes(); renderHeader(); }
-export function setMouseMode(m) {
-  settings.canvasMouse = m === 'arrange' ? 'arrange' : 'interact';
+function setLookMode(mode) { settings.lookMode = mode === 'drag' ? 'drag' : 'capture'; pushModes(); renderHeader(); }
+export function setMouseMode(mode) {
+  settings.canvasMouse = mode === 'arrange' ? 'arrange' : 'interact';
   pushModes(); renderHeader();
 }
 // true when the canvas is drawn in software instead of on a graphics card
@@ -59,8 +59,8 @@ if (window.engineShell && window.engineShell.onGraphicsRestarted) window.engineS
 export function showTab(name) {
   $('app').dataset.tab = name;
   // the node editor belongs to a visual layer: its tab only shows while a visual layer is selected
-  for (const t of ['canvas', 'nodes', 'content', 'setup', 'perf', 'help']) $('tab-' + t).classList.toggle('on', t === name);
-  for (const t of ['canvas', 'content', 'setup', 'nodes', 'perf', 'help']) $('page-' + t).style.display = t === name ? (t === 'setup' || t === 'perf' || t === 'help' ? '' : 'flex') : 'none';
+  for (const tab of ['canvas', 'nodes', 'content', 'setup', 'perf', 'help']) $('tab-' + tab).classList.toggle('on', tab === name);
+  for (const tab of ['canvas', 'content', 'setup', 'nodes', 'perf', 'help']) $('page-' + tab).style.display = tab === name ? (tab === 'setup' || tab === 'perf' || tab === 'help' ? '' : 'flex') : 'none';
   if (name === 'help') renderHelp();
   if (name === 'nodes') openNodes(); else closeNodes();
   if (name === 'setup') renderSetup();
@@ -118,7 +118,7 @@ channel.onmessage = (event) => {
       const s2 = message.layers && message.layers[layer.id];
       if (layer.type === 'youtube' && layer.autoName && s2 && s2.title && !s2.ad && layer.name !== s2.title) { layer.name = s2.title; layer.autoName = false; pushLayers(); saveLink('https://www.youtube.com/watch?v=' + layer.yt, s2.title, true); }
     }
-    const key = JSON.stringify([message.test, message.gamepad, Object.entries(message.layers || {}).map(([id, s]) => [id, s.loaded, s.error, s.kind, s.playing, s.slide, s.muted, !!s.size])]);
+    const key = JSON.stringify([message.test, message.gamepad, Object.entries(message.layers || {}).map(([id, layerState]) => [id, layerState.loaded, layerState.error, layerState.kind, layerState.playing, layerState.slide, layerState.muted, !!layerState.size])]);
     if (key !== lastKey) { lastKey = key; renderLayers(); if (!drag) renderProps(); }
     updateLive();
   }

@@ -14,10 +14,10 @@ function shrinkSteps(width, height) {
   const scale = Math.min(1, Math.sqrt(COPY_PIXELS / (width * height)));
   const last = [Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale))];
   const steps = [];
-  let w = width, h = height;
-  while (w > last[0] * 2 || h > last[1] * 2) {
-    w = Math.max(last[0], Math.ceil(w / 2)); h = Math.max(last[1], Math.ceil(h / 2));
-    steps.push([w, h]);
+  let copyWidth = width, copyHeight = height;
+  while (copyWidth > last[0] * 2 || copyHeight > last[1] * 2) {
+    copyWidth = Math.max(last[0], Math.ceil(copyWidth / 2)); copyHeight = Math.max(last[1], Math.ceil(copyHeight / 2));
+    steps.push([copyWidth, copyHeight]);
   }
   steps.push(last);
   return steps;
@@ -36,13 +36,13 @@ export function createCanvasCopier(gl) {
     if (key === stagesFor) return stages;
     freeStages();
     stagesFor = key;
-    for (const [w, h] of shrinkSteps(width, height)) {
+    for (const [stepWidth, stepHeight] of shrinkSteps(width, height)) {
       const store = gl.createRenderbuffer(), frame = gl.createFramebuffer();
       gl.bindRenderbuffer(gl.RENDERBUFFER, store);
-      gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, w, h);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, stepWidth, stepHeight);
       gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, store);
-      stages.push({ frame, store, w, h });
+      stages.push({ frame, store, w: stepWidth, h: stepHeight });
     }
     gl.bindRenderbuffer(gl.RENDERBUFFER, null);
     return stages;

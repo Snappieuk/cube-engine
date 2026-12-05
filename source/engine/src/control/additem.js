@@ -9,19 +9,19 @@ import { importStatus } from './importing.js';
 // a saved visual in the library is a node network in a file: read it, then add the layer
 const needsGraph = (it) => it.kind === 'visual' && it.src && !it.graph;
 async function withGraph(it) {
-  try { const j = await (await fetch(contentUrl(it.src), { cache: 'no-store' })).json(); return { ...it, graph: j.graph || j }; } catch (error) { importStatus(`${it.name}: this saved visual could not be read.`, true); return null; }
+  try { const reply = await (await fetch(contentUrl(it.src), { cache: 'no-store' })).json(); return { ...it, graph: reply.graph || reply }; } catch (error) { importStatus(`${it.name}: this saved visual could not be read.`, true); return null; }
 }
 export function showItem(it) {
   if (needsGraph(it)) { withGraph(it).then((x) => x && showItem(x)); return; }
   const layer = layerFromItem(it, settings);
   if (stepsOn() && stepCount() > 1) {   // replace only what is on this step
-    const n = curStep(), N = stepCount();
+    const step = curStep(), count = stepCount();
     setLayers(layers.flatMap((x) => {
-      if (!inStep(x, n)) return [x];
-      const st = (Array.isArray(x.steps) && x.steps.length ? x.steps : Array.from({ length: N }, (_, k) => k + 1)).filter((k) => k !== n);
+      if (!inStep(x, step)) return [x];
+      const st = (Array.isArray(x.steps) && x.steps.length ? x.steps : Array.from({ length: count }, (_, k) => k + 1)).filter((k) => k !== step);
       return st.length ? [{ ...x, steps: st }] : [];
     }));
-    layer.steps = [n]; layers.push(layer);
+    layer.steps = [step]; layers.push(layer);
   } else setLayers([layer]);
   setSelectedId(layer.id);
   pushLayers();

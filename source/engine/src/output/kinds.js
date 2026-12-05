@@ -31,9 +31,9 @@ function makeVisual(layer, parts) {
   parts.tex = parts.vis.tex(); parts.aspect = width / height; parts.loaded = true;
 }
 
-function makeGenerated(d, parts) {
-  drawGenerated(d, parts);
-  parts.kind = roomText(d) ? 'pano' : 'flat'; parts.loaded = true;
+function makeGenerated(layer, parts) {
+  drawGenerated(layer, parts);
+  parts.kind = roomText(layer) ? 'pano' : 'flat'; parts.loaded = true;
 }
 
 async function makeWebPage(layer, parts) {
@@ -61,9 +61,9 @@ async function makeWebPage(layer, parts) {
   parts.loaded = true;
 }
 
-function makeVolumePage(d, parts) {
+function makeVolumePage(layer, parts) {
   if (!buildsFit(settings)) throw new Error('Volume pages were made for the older one-wall layout and do not run on this setup yet.');
-  parts.iframe = makeFrame(volumeSrc(d), 'volume');   // a volume page is one hidden frame covering every surface
+  parts.iframe = makeFrame(volumeSrc(layer), 'volume');   // a volume page is one hidden frame covering every surface
   parts.loaded = true; placeFrames();
 }
 
@@ -109,14 +109,14 @@ async function makePicture(layer, parts) {
 }
 
 // Pictures, videos and slide decks share the kinds 'auto', 'flat' and 'pano'. What the file is decides how it is made.
-const makeMedia = (layer, r) => (layer.media === 'slides' ? makeSlides(layer, r) : layer.media === 'video' ? makeVideo(layer, r) : makePicture(layer, r));
+const makeMedia = (layer, parts) => (layer.media === 'slides' ? makeSlides(layer, parts) : layer.media === 'video' ? makeVideo(layer, parts) : makePicture(layer, parts));
 
 const surroundIf = (yes) => (yes ? 'pano' : 'flat');
 
 // make: fills in the layer's working parts.
 // shownAs: 'flat' or 'pano' (a surround), where the layer's own settings decide it. Left out where make decides.
 export const KINDS = {
-  auto: { make: makeMedia, shownAs: (d, parts) => surroundIf(Math.abs(parts.aspect - 2) < 0.04) },   // a 2:1 picture is taken as a 360
+  auto: { make: makeMedia, shownAs: (layer, parts) => surroundIf(Math.abs(parts.aspect - 2) < 0.04) },   // a 2:1 picture is taken as a 360
   flat: { make: makeMedia, shownAs: () => 'flat' },
   pano: { make: makeMedia, shownAs: () => 'pano' },
   youtube: { make: createYouTube, shownAs: (layer) => surroundIf(layer.as !== 'flat') },

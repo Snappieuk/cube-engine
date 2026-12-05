@@ -17,15 +17,15 @@ export function sendSync(dt) {
   }
   channel.postMessage({ t: 'gsync', at: Date.now(), nav: [nav.pos.toArray(), nav.yaw, nav.owner], spins, vids });
 }
-export function takeSync(m) {
+export function takeSync(message) {
   if (!SPLIT || LEAD) return;
-  nav.pos.fromArray(m.nav[0]); nav.yaw = m.nav[1]; nav.owner = m.nav[2]; nav.v = { fwd: 0, strafe: 0, turn: 0, rise: 0 };
-  for (const [id, a] of Object.entries(m.spins || {})) { const parts = layerParts.get(id); if (parts && parts.spin) { [parts.spin.yaw, parts.spin.pitch, parts.spin.zoom, parts.spin.auto] = a; } }
-  for (const [id, [t, paused]] of Object.entries(m.vids || {})) {
+  nav.pos.fromArray(message.nav[0]); nav.yaw = message.nav[1]; nav.owner = message.nav[2]; nav.v = { fwd: 0, strafe: 0, turn: 0, rise: 0 };
+  for (const [id, a] of Object.entries(message.spins || {})) { const parts = layerParts.get(id); if (parts && parts.spin) { [parts.spin.yaw, parts.spin.pitch, parts.spin.zoom, parts.spin.auto] = a; } }
+  for (const [id, [time, paused]] of Object.entries(message.vids || {})) {
     const parts = layerParts.get(id), v = parts && parts.video; if (!v || v.readyState < 2) continue;
     if (paused !== v.paused) { if (paused) v.pause(); else v.play().catch(() => {}); }
     const dur = isFinite(v.duration) ? v.duration : 0;
-    let diff = t + (paused ? 0 : (Date.now() - m.at) / 1000) - v.currentTime;
+    let diff = time + (paused ? 0 : (Date.now() - message.at) / 1000) - v.currentTime;
     if (dur && Math.abs(diff) > dur / 2) diff -= Math.sign(diff) * dur;   // one of them just looped
     if (Math.abs(diff) > (paused ? 0.04 : 0.5)) { v.currentTime = (v.currentTime + diff + dur) % (dur || Infinity); v.playbackRate = 1; }
     else v.playbackRate = Math.abs(diff) > 0.03 ? 1 + clamp(diff * 0.5, -0.08, 0.08) : 1;

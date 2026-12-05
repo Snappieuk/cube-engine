@@ -12,7 +12,7 @@ export async function loadSessions() {
   const sel2 = $('sessions');
   sel2.innerHTML = '';
   sel2.append(h('option', { value: '' }, list.length ? 'Choose a session…' : 'No saved sessions yet'));
-  for (const s of list) sel2.append(h('option', { value: s.name, selected: s.name === sessionName }, s.name));
+  for (const session of list) sel2.append(h('option', { value: session.name, selected: session.name === sessionName }, session.name));
 }
 export async function saveSession(asNew) {
   let name = sessionName;
@@ -28,10 +28,10 @@ export async function openSession(name) {
   if (!name) return;
   const response = await fetch('/api/sessions/' + encodeURIComponent(name), { cache: 'no-store' });
   if (!response.ok) return;
-  const s = await response.json();
-  setLayers(Array.isArray(s.layers) ? s.layers : []);
-  setCues(Array.isArray(s.cues) ? s.cues : []);
-  if (s.steps) { settings.cueSteps = s.steps.count || 1; settings.cueStep = 1; settings.cueTrans = s.steps.trans || 'fade'; settings.cueDur = s.steps.dur ?? 0.8; settings.cueAuto = s.steps.auto || 0; settings.cueLoop = !!s.steps.loop; renderCueLoop(); }
+  const reply = await response.json();
+  setLayers(Array.isArray(reply.layers) ? reply.layers : []);
+  setCues(Array.isArray(reply.cues) ? reply.cues : []);
+  if (reply.steps) { settings.cueSteps = reply.steps.count || 1; settings.cueStep = 1; settings.cueTrans = reply.steps.trans || 'fade'; settings.cueDur = reply.steps.dur ?? 0.8; settings.cueAuto = reply.steps.auto || 0; settings.cueLoop = !!reply.steps.loop; renderCueLoop(); }
   renderCues();
   setSelectedId(layers.length ? layers[layers.length - 1].id : null);
   setSessionName(name); $('sessnote').textContent = `Loaded "${name}"`;
@@ -44,7 +44,7 @@ export async function sessionHistory(btn) {
   if (!name) { openMenu(b.left, b.top - 8, { name: 'History' }, [['Choose a saved session first', () => {}, '', false]]); aboveBtn(b); return; }
   let versions = [];
   try { versions = (await (await fetch('/api/sessionHistory/' + encodeURIComponent(name), { cache: 'no-store' })).json()).versions || []; } catch (error) { /* none */ }
-  const when = (t) => { const layer = new Date(t); return layer.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ', ' + layer.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
+  const when = (time) => { const layer = new Date(time); return layer.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ', ' + layer.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
   const items = versions.length ? versions.map((v) => ['As it was before ' + when(v), async () => {
     const response = await fetch(`/api/sessionHistory/${encodeURIComponent(name)}/${v}`, { cache: 'no-store' });
     if (!response.ok) return;

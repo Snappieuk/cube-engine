@@ -42,15 +42,15 @@ function renderDisplayRows(diag, sec) {
     sec.append(h('p', { class: 'hint' }, 'One borderless canvas window covers all the displays. Tell the engine which display is which.'));
     // two surfaces on one display only works on purpose (split into areas): say so plainly
     const byKey = {};
-    for (const [n, sc] of Object.entries(settings.screens || {})) if (sc && sc.key && rigNames(settings).includes(n)) (byKey[sc.key] = byKey[sc.key] || []).push(n);
+    for (const [screenName, sc] of Object.entries(settings.screens || {})) if (sc && sc.key && rigNames(settings).includes(screenName)) (byKey[sc.key] = byKey[sc.key] || []).push(screenName);
     const shared = Object.values(byKey).filter((ns) => ns.length > 1 && !ns.every((screenName) => settings.sub && settings.sub[screenName]));
-    for (const ns of shared) sec.append(h('p', { class: 'hint err' }, `${ns.map((n) => screenLabel(settings, n)).join(' and ')} are both on the same display, so they will show on top of each other. Pick a different display for one of them, or split the display into areas.`));
+    for (const ns of shared) sec.append(h('p', { class: 'hint err' }, `${ns.map((screenName) => screenLabel(settings, screenName)).join(' and ')} are both on the same display, so they will show on top of each other. Pick a different display for one of them, or split the display into areas.`));
     const list = detected || [];
     sec.append(h('div', { class: 'row' }, h('label', {}, 'Displays'),
       h('button', { onclick: async () => { await screenDetails(); renderSetup(); } }, list.length ? 'Detect again' : 'Detect displays'),
       list.length ? h('button', { onclick: () => { const a = autoAssign(list, settings); if (a) { settings.screens = a; pushSettings(); renderSetup(); } } }, 'Assign automatically') : null));
     if (list.length) {
-      sec.append(h('table', { class: 'crop' }, h('tr', {}, ['Display', 'Size', 'Position', ''].map((t) => h('th', {}, t))),
+      sec.append(h('table', { class: 'crop' }, h('tr', {}, ['Display', 'Size', 'Position', ''].map((heading) => h('th', {}, heading))),
         list.map((layer, i) => h('tr', {}, h('td', {}, displayName(layer, i)), h('td', {}, `${Math.round(layer.width * layer.devicePixelRatio)}×${Math.round(layer.height * layer.devicePixelRatio)}`),
           h('td', {}, `${layer.left}, ${layer.top}`), h('td', {}, layer.isPrimary ? 'main display' : '')))));
     } else sec.append(h('p', { class: 'hint' }, 'Press Detect displays.'));
@@ -64,10 +64,10 @@ function renderDisplayRows(diag, sec) {
         const saved = settings.screens[role];
         const opts = [h('option', { value: '' }, saved ? `${saved.num || saved.label ? displayName(saved) : 'Saved display'} (${surfacePx(settings, role).join('×')})` : 'Not assigned')];
         list.forEach((layer, i) => opts.push(h('option', { value: String(i) }, `${displayName(layer, i)}, ${Math.round(layer.width * layer.devicePixelRatio)}×${Math.round(layer.height * layer.devicePixelRatio)}`)));
-        const names = 'Covers ' + mates.map((q) => (q.label.match(/\((\w+)/) || [])[1] || q.label).join(', ');
+        const names = 'Covers ' + mates.map((mate) => (mate.label.match(/\((\w+)/) || [])[1] || mate.label).join(', ');
         const outN = (sx.group.match(/^wo(\d+)$/) || [])[1];
         sec.append(h('div', { class: 'row' }, h('label', {}, (outN ? `Wall output ${outN}` : 'Wall') + ' display'),
-          h('select', { title: 'Shared by ' + names, onchange: (event) => { if (event.target.value !== '') { const si = screenInfo(list[+event.target.value]); for (const q of mates) settings.screens[q.n] = si; pushSettings(); renderSetup(); } } }, opts),
+          h('select', { title: 'Shared by ' + names, onchange: (event) => { if (event.target.value !== '') { const si = screenInfo(list[+event.target.value]); for (const mate of mates) settings.screens[mate.n] = si; pushSettings(); renderSetup(); } } }, opts),
           h('span', { class: 'dim sharenote' }, names)));
         continue;
       }
@@ -87,16 +87,16 @@ function renderDisplayRows(diag, sec) {
 function renderQualityRows(sec) {
   sec.append(h('div', { class: 'row' }, h('label', {}, 'Performance'),
     h('select', { onchange: (event) => { settings.perf = event.target.value; pushSettings(); renderSetup(); } },
-      Object.entries(PERF).map(([k, p]) => h('option', { value: k, selected: settings.perf === k }, p.label)))));
-  const P = PERF[settings.perf] || PERF.balanced;
+      Object.entries(PERF).map(([k, preset]) => h('option', { value: k, selected: settings.perf === k }, preset.label)))));
+  const quality = PERF[settings.perf] || PERF.balanced;
   const percent = (k) => `${Math.round(k * 100)}%`;
-  sec.append(h('p', { class: 'hint' }, (P.canvas < 1 ? `The whole canvas is drawn at ${percent(P.canvas)} size. ` : 'Pictures, video and text are drawn at full sharpness. ')
-    + (P.detail < 1 ? `3D models, visuals and 360 pictures are drawn at ${percent(P.detail)}. ` : '3D models, visuals and 360 pictures are too. ')
-    + `${P.shadow ? 'Shadows on' : 'Shadows off'}, smoothing ${P.aa ? 'on' : 'off'}. The canvas window reopens to apply changes.`
+  sec.append(h('p', { class: 'hint' }, (quality.canvas < 1 ? `The whole canvas is drawn at ${percent(quality.canvas)} size. ` : 'Pictures, video and text are drawn at full sharpness. ')
+    + (quality.detail < 1 ? `3D models, visuals and 360 pictures are drawn at ${percent(quality.detail)}. ` : '3D models, visuals and 360 pictures are too. ')
+    + `${quality.shadow ? 'Shadows on' : 'Shadows off'}, smoothing ${quality.aa ? 'on' : 'off'}. The canvas window reopens to apply changes.`
     + (status && status.render ? ` The main window is drawing ${status.render[0]}×${status.render[1]} at ${status.fps} fps.` : '')));
   sec.append(h('div', { class: 'row' }, h('label', {}, 'YouTube quality'),
     h('select', { onchange: (event) => { settings.ytQuality = event.target.value; pushSettings(); } },
-      [['hd1080', 'Up to 1080p'], ['hd1440', 'Up to 1440p'], ['hd2160', 'Up to 4K (recommended)'], ['highres', 'Up to 8K (needs a strong PC)']].map(([k, t]) => h('option', { value: k, selected: (settings.ytQuality || 'hd2160') === k }, t)))),
+      [['hd1080', 'Up to 1080p'], ['hd1440', 'Up to 1440p'], ['hd2160', 'Up to 4K (recommended)'], ['highres', 'Up to 8K (needs a strong PC)']].map(([k, label]) => h('option', { value: k, selected: (settings.ytQuality || 'hd2160') === k }, label)))),
     h('p', { class: 'hint' }, 'The most YouTube may send. Lower it if YouTube videos stutter.'));
 }
 
@@ -104,11 +104,11 @@ function renderQualityRows(sec) {
 function renderOrientation(box) {
   const orient = h('div', {});
   for (const u of displayUnits()) {
-    const s = u.names[0], all = (f) => { for (const n of u.names) f(n); fixGroups(); pushSettings(); };
+    const firstName = u.names[0], all = (change) => { for (const screenName of u.names) change(screenName); fixGroups(); pushSettings(); };
     orient.append(h('div', { class: 'row' }, h('label', {}, u.label),
       h('select', { onchange: (ev) => all((screenName) => { settings.rot[screenName] = +ev.target.value; }) },
-        (u.group ? [0, 180] : [0, 90, 180, 270]).map((d) => h('option', { value: d, selected: (settings.rot[s] || 0) === d }, d ? `Rotate ${d}°` : 'Normal'))),
-      h('input', { type: 'checkbox', checked: !!settings.flip[s], onchange: (ev) => all((screenName) => { settings.flip[screenName] = ev.target.checked; }) }),
+        (u.group ? [0, 180] : [0, 90, 180, 270]).map((degrees) => h('option', { value: degrees, selected: (settings.rot[firstName] || 0) === degrees }, degrees ? `Rotate ${degrees}°` : 'Normal'))),
+      h('input', { type: 'checkbox', checked: !!settings.flip[firstName], onchange: (ev) => all((screenName) => { settings.flip[screenName] = ev.target.checked; }) }),
       h('label', { class: 'inline' }, 'Mirror')));
   }
   box.append(h('section', {}, h('h3', {}, 'Screen orientation'),

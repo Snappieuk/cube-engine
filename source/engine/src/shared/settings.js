@@ -26,18 +26,18 @@ const SURF_NAME = /^[a-z][a-z0-9]{0,15}$/;
 // this screen is cut to, like a floor under a curved wall.
 const SURF_DEFAULT = { n: 's1', label: 'Screen', shape: 'flat', x: 0, y: 1.6, z: 0, yaw: 0, pitch: 0, roll: 0, w: 4, h: 2.25, bend: 90, trim: '' };
 function cleanSurf(x) {
-  const o = { ...SURF_DEFAULT };
+  const screen = { ...SURF_DEFAULT };
   if (!x || !SURF_NAME.test(x.n)) return null;
-  o.n = x.n; o.label = String(x.label || x.n).slice(0, 32);
-  o.shape = x.shape === 'curved' ? 'curved' : 'flat';
-  for (const k of ['x', 'y', 'z']) o[k] = isFinite(+x[k]) ? Math.max(-100, Math.min(100, +x[k])) : 0;
-  for (const k of ['yaw', 'pitch', 'roll']) o[k] = isFinite(+x[k]) ? ((((+x[k] + 180) % 360) + 360) % 360) - 180 : 0;
-  for (const k of ['w', 'h']) o[k] = isFinite(+x[k]) && +x[k] > 0.01 ? Math.min(200, +x[k]) : SURF_DEFAULT[k];
-  o.bend = isFinite(+x.bend) ? Math.max(1, Math.min(350, +x.bend)) : 90;
-  o.trim = SURF_NAME.test(x.trim) ? x.trim : '';
-  if (SURF_NAME.test(x.group)) o.group = x.group;     // screens with the same group share one display, side by side
-  if (x.canvas && Array.isArray(x.canvas) && x.canvas.length === 4 && x.canvas.every((v) => isFinite(+v))) o.canvas = x.canvas.map(Number);
-  return o;
+  screen.n = x.n; screen.label = String(x.label || x.n).slice(0, 32);
+  screen.shape = x.shape === 'curved' ? 'curved' : 'flat';
+  for (const k of ['x', 'y', 'z']) screen[k] = isFinite(+x[k]) ? Math.max(-100, Math.min(100, +x[k])) : 0;
+  for (const k of ['yaw', 'pitch', 'roll']) screen[k] = isFinite(+x[k]) ? ((((+x[k] + 180) % 360) + 360) % 360) - 180 : 0;
+  for (const k of ['w', 'h']) screen[k] = isFinite(+x[k]) && +x[k] > 0.01 ? Math.min(200, +x[k]) : SURF_DEFAULT[k];
+  screen.bend = isFinite(+x.bend) ? Math.max(1, Math.min(350, +x.bend)) : 90;
+  screen.trim = SURF_NAME.test(x.trim) ? x.trim : '';
+  if (SURF_NAME.test(x.group)) screen.group = x.group;     // screens with the same group share one display, side by side
+  if (x.canvas && Array.isArray(x.canvas) && x.canvas.length === 4 && x.canvas.every((v) => isFinite(+v))) screen.canvas = x.canvas.map(Number);
+  return screen;
 }
 export const DEFAULTS = {
   rig: { kind: 'halfcube', count: 3, angle: 0, align: 'centre', dist: 1, scale: {}, walls: 2, arc: 120, floor: true, ceiling: true },
@@ -88,62 +88,62 @@ const PLAIN_SETTINGS = {
   ytQuality: oneOf('hd2160', 'hd1080', 'hd1440', 'highres'),   // the most YouTube may send
 };
 
-export function mergeConfig(c) {
-  c = c || {};
+export function mergeConfig(saved) {
+  saved = saved || {};
   const out = JSON.parse(JSON.stringify(DEFAULTS));
-  if (c.room) for (const k of ['W', 'H', 'D']) if (isFinite(+c.room[k]) && +c.room[k] > 0) out.room[k] = +c.room[k];
-  for (const [name, read] of Object.entries(PLAIN_SETTINGS)) out[name] = read(c[name]);
-  if (c.eye && ['x', 'y', 'z'].every((k) => isFinite(+c.eye[k]))) out.eye = { x: +c.eye.x, y: +c.eye.y, z: +c.eye.z };
-  if (LAYOUTS[c.layout]) out.layout = c.layout;
-  if (PERF[c.perf]) out.perf = c.perf;
-  else if (c.quality === 'full') out.perf = 'best';
-  if (c.lan !== undefined) out.lan = !!c.lan;
-  if (c.rig && RIGS[c.rig.kind]) {
-    const r = c.rig;
+  if (saved.room) for (const k of ['W', 'H', 'D']) if (isFinite(+saved.room[k]) && +saved.room[k] > 0) out.room[k] = +saved.room[k];
+  for (const [name, read] of Object.entries(PLAIN_SETTINGS)) out[name] = read(saved[name]);
+  if (saved.eye && ['x', 'y', 'z'].every((k) => isFinite(+saved.eye[k]))) out.eye = { x: +saved.eye.x, y: +saved.eye.y, z: +saved.eye.z };
+  if (LAYOUTS[saved.layout]) out.layout = saved.layout;
+  if (PERF[saved.perf]) out.perf = saved.perf;
+  else if (saved.quality === 'full') out.perf = 'best';
+  if (saved.lan !== undefined) out.lan = !!saved.lan;
+  if (saved.rig && RIGS[saved.rig.kind]) {
+    const rig = saved.rig;
     const surfs = [];
-    if (Array.isArray(r.surfs)) for (const x of r.surfs.slice(0, 16)) { const o = cleanSurf(x); if (o && !surfs.some((screen) => screen.n === o.n)) surfs.push(o); }
+    if (Array.isArray(rig.surfs)) for (const x of rig.surfs.slice(0, 16)) { const surf = cleanSurf(x); if (surf && !surfs.some((screen) => screen.n === surf.n)) surfs.push(surf); }
     out.rig = {
-      surfs, master: SURF_NAME.test(r.master) ? r.master : '',
-      basic: ['halfcube', 'onewall', 'row', 'curved'].includes(r.basic) ? r.basic : '',   // the Basic layout this came from ('' = changed in Advanced)
-      wallOuts: Math.min(6, Math.max(1, Math.round(+r.wallOuts || 1))),   // displays the half-cube's wrapped wall uses
-      kind: r.kind,
-      count: Math.min(6, Math.max(1, Math.round(+r.count || 3))),
-      angle: Math.min(60, Math.max(0, +r.angle || 0)),
-      align: ['centre', 'bottom', 'top'].includes(r.align) ? r.align : 'centre',
-      dist: Math.min(3, Math.max(0.3, +r.dist || 1)),
-      scale: r.scale && typeof r.scale === 'object' ? r.scale : {},
-      walls: Math.min(4, Math.max(1, Math.round(+r.walls || 2))),
-      arc: Math.min(300, Math.max(0, +r.arc || 0)),
-      floor: r.floor !== false, ceiling: r.ceiling !== false,
+      surfs, master: SURF_NAME.test(rig.master) ? rig.master : '',
+      basic: ['halfcube', 'onewall', 'row', 'curved'].includes(rig.basic) ? rig.basic : '',   // the Basic layout this came from ('' = changed in Advanced)
+      wallOuts: Math.min(6, Math.max(1, Math.round(+rig.wallOuts || 1))),   // displays the half-cube's wrapped wall uses
+      kind: rig.kind,
+      count: Math.min(6, Math.max(1, Math.round(+rig.count || 3))),
+      angle: Math.min(60, Math.max(0, +rig.angle || 0)),
+      align: ['centre', 'bottom', 'top'].includes(rig.align) ? rig.align : 'centre',
+      dist: Math.min(3, Math.max(0.3, +rig.dist || 1)),
+      scale: rig.scale && typeof rig.scale === 'object' ? rig.scale : {},
+      walls: Math.min(4, Math.max(1, Math.round(+rig.walls || 2))),
+      arc: Math.min(300, Math.max(0, +rig.arc || 0)),
+      floor: rig.floor !== false, ceiling: rig.ceiling !== false,
     };
-    if (r.kind === 'custom' && !surfs.length) out.rig.kind = 'halfcube';
+    if (rig.kind === 'custom' && !surfs.length) out.rig.kind = 'halfcube';
   }
-  const pt = (p) => Array.isArray(p) && p.length === 2 && p.every((x) => isFinite(+x)) ? [+p[0], +p[1]] : null;
-  for (const [k, v] of Object.entries(c.sub || {})) if (/^[a-z][a-z0-9]{0,15}$/.test(k) && Array.isArray(v) && v.length === 4 && v.every((x) => isFinite(+x))) out.sub[k] = v.map(Number);
-  for (const [k, v] of Object.entries(c.map || {})) {
+  const pt = (point) => Array.isArray(point) && point.length === 2 && point.every((x) => isFinite(+x)) ? [+point[0], +point[1]] : null;
+  for (const [k, v] of Object.entries(saved.sub || {})) if (/^[a-z][a-z0-9]{0,15}$/.test(k) && Array.isArray(v) && v.length === 4 && v.every((x) => isFinite(+x))) out.sub[k] = v.map(Number);
+  for (const [k, v] of Object.entries(saved.map || {})) {
     if (!/^[a-z][a-z0-9]{0,15}$/.test(k) || !v) continue;
     const mapping = {};
     if (Array.isArray(v.pins) && v.pins.length === 4 && v.pins.every(pt)) mapping.pins = v.pins.map(pt);
     if (Array.isArray(v.bows) && v.bows.length === 4) {
       // 1.7.0 saved one bow per edge and 1.7.2 saved three: both are redrawn as the same curve with today's points
-      const edge = (e) => (pt(e) ? resampleBows([0.75, 1, 0.75].map((scale) => [e[0] * scale, e[1] * scale]))
-        : Array.isArray(e) && e.length >= 1 && e.length <= 9 && e.every(pt) ? resampleBows(e.map(pt)) : null);
+      const edge = (points) => (pt(points) ? resampleBows([0.75, 1, 0.75].map((scale) => [points[0] * scale, points[1] * scale]))
+        : Array.isArray(points) && points.length >= 1 && points.length <= 9 && points.every(pt) ? resampleBows(points.map(pt)) : null);
       if (v.bows.every(edge)) mapping.bows = v.bows.map(edge);
     }
     if (Array.isArray(v.mask) && v.mask.length >= 1 && v.mask.every(pt)) mapping.mask = v.mask.map(pt).slice(0, 64);   // used once it has 3 points
     if (mapping.pins || mapping.bows || mapping.mask) out.map[k] = mapping;
   }
   const NAME = /^[a-z][a-z0-9]{0,15}$/;
-  for (const [k, v] of Object.entries(c.rot || {})) if (NAME.test(k) && [0, 90, 180, 270].includes(+v)) out.rot[k] = +v;
-  for (const [k, v] of Object.entries(c.flip || {})) if (NAME.test(k)) out.flip[k] = !!v;
-  for (const [k, sc] of Object.entries(c.screens || {})) if (NAME.test(k) && sc && isFinite(+sc.width) && isFinite(+sc.height)) out.screens[k] = sc;
-  if (isFinite(+c.volume)) out.volume = Math.min(1, Math.max(0, +c.volume));
-  if (c.items && typeof c.items === 'object') out.items = c.items;
+  for (const [k, v] of Object.entries(saved.rot || {})) if (NAME.test(k) && [0, 90, 180, 270].includes(+v)) out.rot[k] = +v;
+  for (const [k, v] of Object.entries(saved.flip || {})) if (NAME.test(k)) out.flip[k] = !!v;
+  for (const [k, sc] of Object.entries(saved.screens || {})) if (NAME.test(k) && sc && isFinite(+sc.width) && isFinite(+sc.height)) out.screens[k] = sc;
+  if (isFinite(+saved.volume)) out.volume = Math.min(1, Math.max(0, +saved.volume));
+  if (saved.items && typeof saved.items === 'object') out.items = saved.items;
   // unless the room was set by hand, its shape follows the displays: the wall's shape, and the ceiling's for the depth
   if (!out.roomManual && out.screens.wall) {
     const wp = surfacePx(out, 'wall'), cp = out.screens.ceiling ? surfacePx(out, 'ceiling') : out.screens.floor ? surfacePx(out, 'floor') : [16, 9];
     out.room = { W: 8, H: +(8 * wp[1] / wp[0]).toFixed(4), D: +(8 * cp[1] / cp[0]).toFixed(4) };
   }
-  if (c.canvas && Array.isArray(c.canvas.layers)) out.canvas = { layers: c.canvas.layers, cues: Array.isArray(c.canvas.cues) ? c.canvas.cues : [] };
+  if (saved.canvas && Array.isArray(saved.canvas.layers)) out.canvas = { layers: saved.canvas.layers, cues: Array.isArray(saved.canvas.cues) ? saved.canvas.cues : [] };
   return out;
 }
