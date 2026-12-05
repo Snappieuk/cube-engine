@@ -91,6 +91,19 @@ const PLAIN_SETTINGS = {
 export function mergeConfig(saved) {
   saved = saved || {};
   const out = JSON.parse(JSON.stringify(DEFAULTS));
+  readPlainSettings(saved, out);
+  readRig(saved, out);
+  readMapping(saved, out);
+  readScreenChoices(saved, out);
+  if (isFinite(+saved.volume)) out.volume = Math.min(1, Math.max(0, +saved.volume));
+  if (saved.items && typeof saved.items === 'object') out.items = saved.items;
+  sizeRoomFromWall(out);
+  if (saved.canvas && Array.isArray(saved.canvas.layers)) out.canvas = { layers: saved.canvas.layers, cues: Array.isArray(saved.canvas.cues) ? saved.canvas.cues : [] };
+  return out;
+}
+
+// The room's size, the viewer's place, and every plain setting.
+function readPlainSettings(saved, out) {
   if (saved.room) for (const k of ['W', 'H', 'D']) if (isFinite(+saved.room[k]) && +saved.room[k] > 0) out.room[k] = +saved.room[k];
   for (const [name, read] of Object.entries(PLAIN_SETTINGS)) out[name] = read(saved[name]);
   if (saved.eye && ['x', 'y', 'z'].every((k) => isFinite(+saved.eye[k]))) out.eye = { x: +saved.eye.x, y: +saved.eye.y, z: +saved.eye.z };
@@ -98,6 +111,10 @@ export function mergeConfig(saved) {
   if (PERF[saved.perf]) out.perf = saved.perf;
   else if (saved.quality === 'full') out.perf = 'best';
   if (saved.lan !== undefined) out.lan = !!saved.lan;
+}
+
+// The screens and where they stand.
+function readRig(saved, out) {
   if (saved.rig && RIGS[saved.rig.kind]) {
     const rig = saved.rig;
     const surfs = [];
@@ -118,6 +135,10 @@ export function mergeConfig(saved) {
     };
     if (rig.kind === 'custom' && !surfs.length) out.rig.kind = 'halfcube';
   }
+}
+
+// Each screen's part of its display, and its mapping.
+function readMapping(saved, out) {
   const pt = (point) => Array.isArray(point) && point.length === 2 && point.every((x) => isFinite(+x)) ? [+point[0], +point[1]] : null;
   for (const [k, v] of Object.entries(saved.sub || {})) if (/^[a-z][a-z0-9]{0,15}$/.test(k) && Array.isArray(v) && v.length === 4 && v.every((x) => isFinite(+x))) out.sub[k] = v.map(Number);
   for (const [k, v] of Object.entries(saved.map || {})) {
@@ -136,18 +157,22 @@ export function mergeConfig(saved) {
     if (Array.isArray(v.mask) && v.mask.length >= 1 && v.mask.every(pt)) mapping.mask = v.mask.map(pt).slice(0, 64);   // used once it has 3 points
     if (mapping.pins || mapping.bows || mapping.mask) out.map[k] = mapping;
   }
+}
+
+// Each screen's turn, flip and display.
+function readScreenChoices(saved, out) {
   const NAME = /^[a-z][a-z0-9]{0,15}$/;
   for (const [k, v] of Object.entries(saved.rot || {})) if (NAME.test(k) && [0, 90, 180, 270].includes(+v)) out.rot[k] = +v;
   for (const [k, v] of Object.entries(saved.flip || {})) if (NAME.test(k)) out.flip[k] = !!v;
   for (const [k, sc] of Object.entries(saved.screens || {})) if (NAME.test(k) && sc && isFinite(+sc.width) && isFinite(+sc.height)) out.screens[k] = sc;
-  if (isFinite(+saved.volume)) out.volume = Math.min(1, Math.max(0, +saved.volume));
-  if (saved.items && typeof saved.items === 'object') out.items = saved.items;
-  // unless the room was set by hand, its shape follows the displays: the wall's shape, and the ceiling's for the depth
+}
+
+// Unless the room's size was typed in, it follows the wall's display.
+// unless the room was set by hand, its shape follows the displays: the wall's shape, and the ceiling's for the depth
+function sizeRoomFromWall(out) {
   if (!out.roomManual && out.screens.wall) {
     const pickCp = () => { if (out.screens.ceiling) return surfacePx(out, 'ceiling'); if (out.screens.floor) return surfacePx(out, 'floor'); return [16, 9]; };
     const wp = surfacePx(out, 'wall'), cp = pickCp();
     out.room = { W: 8, H: +(8 * wp[1] / wp[0]).toFixed(4), D: +(8 * cp[1] / cp[0]).toFixed(4) };
   }
-  if (saved.canvas && Array.isArray(saved.canvas.layers)) out.canvas = { layers: saved.canvas.layers, cues: Array.isArray(saved.canvas.cues) ? saved.canvas.cues : [] };
-  return out;
 }

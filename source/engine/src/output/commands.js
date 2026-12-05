@@ -84,6 +84,13 @@ export function layerCmd(message) {
       if (message.cmd === 'restart') { yp.seekTo(0, true); yp.playVideo(); postStatus(); return; }
     } catch (error) { /* fall back to the video element */ }
   }
+  playbackCommand(message, parts, v);
+  setDirty(true);
+  postStatus();
+}
+
+// Play, pause, seek, mute and slide commands for a video or a slide deck.
+function playbackCommand(message, parts, v) {
   switch (message.cmd) {
     case 'toggle': if (v) { if (v.paused) v.play().catch(() => {}); else v.pause(); } break;
     case 'play': if (v) v.play().catch(() => {}); break;
@@ -96,8 +103,6 @@ export function layerCmd(message) {
     case 'slide': if (parts.slides) gotoSlide(parts, message.index !== undefined ? message.index : parts.slides.index + (message.delta || 0)); break;
     default: break;
   }
-  setDirty(true);
-  postStatus();
 }
 // a press, move, release or scroll at a point in this window, given to whatever is under it.
 // While it runs, fromAfar is set: the mouse can't be locked from another window, so looking around works by dragging.
