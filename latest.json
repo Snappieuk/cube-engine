@@ -1,19 +1,19 @@
 {
   "engine": {
-    "version": "1.8.7",
-    "file": "engine/1.8.7.tar.gz",
-    "url": "https://github.com/Snappieuk/cube-engine/releases/download/v1.8.7/engine-1.8.7.tar.gz",
-    "sha256": "f914f4f6dce3e9cfc8b1806e99f45efc3da1dead5314250fccd8de5580ec6deb",
+    "version": "2.0.0",
+    "file": "engine/2.0.0.tar.gz",
+    "url": "https://github.com/Snappieuk/cube-engine/releases/download/v2.0.0/engine-2.0.0.tar.gz",
+    "sha256": "6a60d1666df11b1135bba4e442e5d8f806f34be60020f75a7cd35ea6a54aa798",
     "minShell": "1.1.0",
-    "size": 2016875
+    "size": 2017534
   },
   "shell": {
     "version": "1.5.2",
     "file": "shell/1.5.2.tar.gz",
-    "url": "https://github.com/Snappieuk/cube-engine/releases/download/v1.8.7/app-1.5.2.tar.gz",
+    "url": "https://github.com/Snappieuk/cube-engine/releases/download/v2.0.0/app-1.5.2.tar.gz",
     "sha256": "2f5d80788ee14c35a2e280d56711fa576f8a92f8297f00d050a8475d18a245dc",
     "size": 43141
   },
-  "published": "2026-12-05T12:42:56.024Z",
-  "notes": "Updates now download from GitHub Releases, with the old place kept as a fallback. The app's server is tidier inside. Nothing behaves differently."
+  "published": "2026-12-05T13:29:46.115Z",
+  "notes": "The engine's code is reorganised into small files, one per job. The control panel's colours and text sizes come from one theme. Nothing should look or behave differently."
 }
