@@ -11,13 +11,18 @@ import { CUBE, drawScene } from './scene-drawing.js';
 
 const CENTRE = [0, CUBE.height / 2, CUBE.depth / 2];
 // how much scrolling, in window heights, the camera rests on each section and takes to travel between them
-const REST = 0.55;
+const REST = 0.32;
 const TRAVEL = 1.25;
-const TOUR_REST = 2.2;
-const STATEMENT_REST = 0.85;
+const TOUR_REST = 1.5;
+const STATEMENT_REST = 0.55;
+// the opening view only holds for a moment before the zoom into the cube starts
+const OPENING_REST = 0.12;
 // the opening view, outside the front, and the view after stepping back out of the cube
 const OPENING_VIEW = { eye: [0.2, 1.55, 6.2], yaw: 19, pitch: -9 };
 const OUTSIDE_VIEW = { eye: [3.3, 2.4, 5.6], yaw: 36, pitch: -18 };
+// the closing view: pulled back above the front of the cube, so the whole cube sits in the field again as it did at
+// the start, with the download section laid over it
+const CLOSING_VIEW = { eye: [-2.6, 4.3, 8.6], yaw: 6, pitch: -21 };
 
 /**
  * The surfaces, in the order the camera visits them. Each has its middle, the yaw and pitch of the camera that reads
@@ -71,10 +76,11 @@ function buildTimeline(faces, view) {
   const stops = [{ view: OPENING_VIEW, face: null }];
   faces.forEach((face) => {
     if (face.outside && !stops.some((stop) => stop.passing)) stops.push({ view: OUTSIDE_VIEW, face: null, passing: true });
-    stops.push({ view: readingCamera(face, view), face });
+    stops.push({ view: face.element.classList.contains('closing') ? CLOSING_VIEW : readingCamera(face, view), face });
   });
   const restLength = (stop) => {
     if (stop.passing) return 0;
+    if (stop === stops[0]) return OPENING_REST;
     if (stop.face && stop.face.element.classList.contains('tour')) return TOUR_REST;
     if (stop.face && stop.face.element.classList.contains('statement')) return STATEMENT_REST;
     return REST;

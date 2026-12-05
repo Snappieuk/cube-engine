@@ -1545,3 +1545,103 @@ td.mono {
 .scenes .band.dark.outer {
   background: rgba(9, 9, 11, 0.9);
 }
+
+/* the closing section: the last thing on the page, set like the opening, with the cube behind it */
+.closing {
+  padding: 120px 0 0;
+  border-top: 1px solid var(--line);
+}
+.closing h2.big {
+  font: 200 clamp(48px, 6.4vw, 92px) / 1 var(--sans);
+  letter-spacing: 0.12em;
+  margin: 14px 0 0 -0.06em;
+}
+.closing .lead {
+  max-width: 560px;
+  font-size: 18px;
+  font-weight: 300;
+  color: var(--dim);
+  margin: 22px 0 30px;
+}
+.close-steps {
+  list-style: none;
+  counter-reset: step;
+  margin: 56px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 32px;
+  max-width: 820px;
+}
+.close-steps li {
+  counter-increment: step;
+  border-top: 1px solid var(--line2);
+  padding-top: 16px;
+  font-size: 14px;
+  color: var(--dim);
+}
+.close-steps li::before {
+  content: counter(step, decimal-leading-zero);
+  display: block;
+  font: 12px var(--mono);
+  color: var(--hi);
+  margin-bottom: 10px;
+}
+.close-steps b {
+  display: block;
+  color: var(--text);
+  font-weight: 500;
+  margin-bottom: 4px;
+}
+.close-steps .mono {
+  font: 12px var(--mono);
+  color: var(--faint);
+}
+.closing .end {
+  display: none;
+}
+@media (max-width: 760px) {
+  .close-steps {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+}
+.scenes .closing,
+.scenes .closing.outer {
+  border: 0;
+  padding: 0;
+  background: linear-gradient(90deg, rgba(8, 8, 10, 0.9) 0%, rgba(8, 8, 10, 0.72) 46%, rgba(8, 8, 10, 0) 74%);
+}
+.scenes .closing .stop-in {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.scenes .closing .end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 18px 0 22px;
+  border-top: 1px solid var(--line);
+  font: 12px var(--mono);
+  color: var(--faint);
+}
+.closing .end a {
+  color: var(--faint);
+}
+.closing .end .sp {
+  flex: 1;
+}
+.closing .end .mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  letter-spacing: 0.12em;
+}

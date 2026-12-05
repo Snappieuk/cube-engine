@@ -342,15 +342,24 @@ ${LAYER_HELP.map(([id, title, d]) => `    <div class="cell rev" data-hover><span
 
 <div class="lines-band" aria-hidden="true"><canvas data-scene="waves"></canvas></div>
 
-<div class="band dark" data-stop data-chapter="Download"><div class="wrap">
-  <div class="head"><div><span class="label">08 · Get it</span><h2>Download</h2></div><p>Engine³ is available for Windows 10 and Windows 11 as a zip file. There is no installer.</p></div>
-  <ol class="steps" data-fx="stair">
-    <li class="rev"><b>Download the zip file.</b> ${esc(ZIP)}</li>
-    <li class="rev"><b>Extract it to a folder you can write to,</b> such as Documents. Do not use Program Files, because Engine³ saves its updates into its own folder.</li>
-    <li class="rev"><b>Double-click Cube Engine.exe</b> to start Engine³. Then choose your layout in Settings and select Open canvas.</li>
-  </ol>
+<div class="closing" data-stop data-chapter="Download"><div class="wrap">
+  <span class="label">08 · Get it</span>
+  <h2 class="big">DOWNLOAD</h2>
+  <p class="lead">Engine³ runs on Windows 10 and Windows 11, 64-bit. It comes as a zip file and runs from the folder you extract it to, with no installer.</p>
   <div class="btns">${dlButton()}<a class="btn" href="/download/">Older versions and notes</a></div>
-  <div class="head"></div>
+  <ol class="close-steps">
+    <li><b>Download the zip file</b><span class="mono" data-file>${esc(ZIP)}</span></li>
+    <li><b>Extract it to a folder you can write to</b>Documents works. Program Files does not, because Engine³ saves its updates into its own folder.</li>
+    <li><b>Double-click Cube Engine.exe</b>Then choose your layout in Settings and select Open canvas.</li>
+  </ol>
+  <div class="end">
+    <span class="mark"><img src="${asset['logo.svg']}" alt="" width="18" height="18">ENGINE³ <span data-ver>${VER}</span></span>
+    <span>Latest release <span data-date>${PUBLISHED}</span></span>
+    <span class="sp"></span>
+    <a href="/docs/">Docs</a>
+    <a href="https://github.com/${REPO}">Source on GitHub</a>
+    <span>Made by Harry Smith</span>
+  </div>
 </div></div>
 
 <canvas class="scene-art" data-scene-art aria-hidden="true"></canvas>
