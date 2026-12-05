@@ -22,6 +22,22 @@ export function renderSetup() {
   const diag = h('canvas', { width: 480, height: 300, class: 'diag' });
   box.append(renderRigSetup());
   const sec = h('section', {}, h('h3', {}, 'Output'), h('div', { class: 'row' }, h('label', {}, 'Layout'), layoutSel));
+  renderDisplayRows(diag, sec);
+  renderQualityRows(sec);
+  box.append(sec);
+  drawDiagram(diag);
+  box.append(renderMapping());
+  renderShellSetup(box);
+  renderOrientation(box);
+  // updates last, at the bottom of Settings
+  box.append(h('section', {}, h('h3', {}, 'Cues'),
+    seg('Cues panel', [['off', 'Hidden'], ['on', 'Shown']], settings.showCues ? 'on' : 'off', (v) => { settings.showCues = v === 'on'; saveConfig(); applyCuesShown(); renderSetup(); pushLayers(); renderCues(); }),
+    h('p', { class: 'hint' }, 'Cues save the canvas as it is so you can step through a running order with Go or a presentation clicker. Show the panel if you want to use them.')));
+  if (window.engineShell.onUpdate) { const ub = h('div', { id: 'updbox' }); fillUpdates(ub); box.append(h('section', {}, h('h3', {}, 'Updates'), ub)); }
+}
+
+// Which display each screen is on.
+function renderDisplayRows(diag, sec) {
   if (settings.layout === 'span') {
     sec.append(h('p', { class: 'hint' }, 'One borderless canvas window covers all the displays. Tell the engine which display is which.'));
     // two surfaces on one display only works on purpose (split into areas): say so plainly
@@ -65,6 +81,10 @@ export function renderSetup() {
       h('p', { class: 'hint' }, 'Opens the canvas window when Engine³ starts.'));
     sec.append(diag);
   } else sec.append(diag, cropTable());
+}
+
+// The quality choice, what it means in numbers, and the most YouTube may send.
+function renderQualityRows(sec) {
   sec.append(h('div', { class: 'row' }, h('label', {}, 'Performance'),
     h('select', { onchange: (event) => { settings.perf = event.target.value; pushSettings(); renderSetup(); } },
       Object.entries(PERF).map(([k, p]) => h('option', { value: k, selected: settings.perf === k }, p.label)))));
@@ -78,10 +98,10 @@ export function renderSetup() {
     h('select', { onchange: (event) => { settings.ytQuality = event.target.value; pushSettings(); } },
       [['hd1080', 'Up to 1080p'], ['hd1440', 'Up to 1440p'], ['hd2160', 'Up to 4K (recommended)'], ['highres', 'Up to 8K (needs a strong PC)']].map(([k, t]) => h('option', { value: k, selected: (settings.ytQuality || 'hd2160') === k }, t)))),
     h('p', { class: 'hint' }, 'The most YouTube may send. Lower it if YouTube videos stutter.'));
-  box.append(sec);
-  drawDiagram(diag);
-  box.append(renderMapping());
-  renderShellSetup(box);
+}
+
+// Turning or flipping the picture on each display.
+function renderOrientation(box) {
   const orient = h('div', {});
   for (const u of displayUnits()) {
     const s = u.names[0], all = (f) => { for (const n of u.names) f(n); fixGroups(); pushSettings(); };
@@ -94,9 +114,4 @@ export function renderSetup() {
   box.append(h('section', {}, h('h3', {}, 'Screen orientation'),
     h('p', { class: 'hint' }, 'Turn on the test pattern. If a screen is upside down or mirrored, fix it here.'),
     h('button', { class: 'testbtn', onclick: toggleTest }, status && status.test ? 'Hide test pattern' : 'Show test pattern'), orient));
-  // updates last, at the bottom of Settings
-  box.append(h('section', {}, h('h3', {}, 'Cues'),
-    seg('Cues panel', [['off', 'Hidden'], ['on', 'Shown']], settings.showCues ? 'on' : 'off', (v) => { settings.showCues = v === 'on'; saveConfig(); applyCuesShown(); renderSetup(); pushLayers(); renderCues(); }),
-    h('p', { class: 'hint' }, 'Cues save the canvas as it is so you can step through a running order with Go or a presentation clicker. Show the panel if you want to use them.')));
-  if (window.engineShell.onUpdate) { const ub = h('div', { id: 'updbox' }); fillUpdates(ub); box.append(h('section', {}, h('h3', {}, 'Updates'), ub)); }
 }

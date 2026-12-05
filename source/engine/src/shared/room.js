@@ -49,68 +49,74 @@ export function rigOf(settings) {
   const key = JSON.stringify([settings.rig, settings.room, settings.screens, settings.sub, settings.rot]);
   if (_rigCache.key === key) return _rigCache.rig;
   const r = settings.rig || DEFAULTS.rig;
-  const geo = {};
   let out;
   if (r.kind === 'custom') out = customRig(settings, r);
   else if (r.kind === 'curved') out = curvedRig(settings, r);
-  else if (r.kind !== 'row') {
-    const { W, H, D } = settings.room;
-    const T = 2 * D + H;
-    geo.ceiling = { O: [-W / 2, H, 0], U: [W, 0, 0], V: [0, 0, D], canvas: [0, 0, 1, D / T] };
-    geo.wall = { O: [-W / 2, 0, 0], U: [W, 0, 0], V: [0, H, 0], canvas: [0, D / T, 1, H / T] };
-    geo.floor = { O: [-W / 2, 0, D], U: [W, 0, 0], V: [0, 0, -D], canvas: [0, (D + H) / T, 1, D / T] };
-    out = { kind: 'halfcube', names: SURFS, master: 'wall', geo, W, T, eye: [0, Math.min(1.6, H * 0.85), 0.6 * D], top: H };
-  } else if (r.kind === 'row') {
-    const names = rigNames(settings);
-    // screens in a row are usually the same height (a 27" 16:9 and a 49" 32:9 are both about 34 cm tall), whatever their
-    // resolution. So each is one unit tall and as wide as its shape, times its size setting.
-    // The whole row is then scaled to 8 units across, like the half-cube's wall.
-    const px = names.map((screenName) => {
-      const pixels = surfacePx(settings, screenName), k = +(r.scale && r.scale[screenName]) || 1;
-      const rot = ((settings.rot && settings.rot[screenName]) || 0) % 180 === 90;
-      const aspect = rot ? pixels[1] / pixels[0] : pixels[0] / pixels[1];
-      return [aspect * k, k];
-    });
-    const K = 8 / px.reduce((a, p) => a + p[0], 0);
-    const size = px.map((p) => [p[0] * K, p[1] * K]);
-    const m = names.indexOf(rigMaster(settings));
-    const eyeY = 1.6, maxH = Math.max(...size.map((z) => z[1]));
-    const yOf = (h) => (r.align === 'bottom' ? eyeY - maxH / 2 : r.align === 'top' ? eyeY + maxH / 2 - h : eyeY - h / 2);
-    const a = r.angle * Math.PI / 180;
-    const [mw, mh] = size[m];
-    geo[names[m]] = { O: [-mw / 2, yOf(mh), 0], U: [mw, 0, 0], V: [0, mh, 0] };
-    // screens to the right hinge on the right edge and turn in towards the viewer, the same to the left
-    let ex = mw / 2, ez = 0;
-    for (let i = m + 1; i < names.length; i++) {
-      const ang = a * (i - m), [width, height] = size[i];
-      const U = [Math.cos(ang) * width, 0, Math.sin(ang) * width];
-      geo[names[i]] = { O: [ex, yOf(height), ez], U, V: [0, height, 0] };
-      ex += U[0]; ez += U[2];
-    }
-    ex = -mw / 2; ez = 0;
-    for (let i = m - 1; i >= 0; i--) {
-      const ang = a * (m - i), [width, height] = size[i];
-      const dx = Math.cos(ang) * width, dz = Math.sin(ang) * width;
-      geo[names[i]] = { O: [ex - dx, yOf(height), ez + dz], U: [dx, 0, -dz], V: [0, height, 0] };
-      ex -= dx; ez += dz;
-    }
-    // the canvas: the screens unfolded side by side, keeping their heights
-    const W = 8;
-    const topY = Math.max(...names.map((screenName) => geo[screenName].O[1] + geo[screenName].V[1]));
-    const botY = Math.min(...names.map((screenName) => geo[screenName].O[1]));
-    const T = topY - botY;
-    let u = 0;
-    names.forEach((screenName, i) => {
-      const geometry = geo[screenName], [width, height] = size[i];
-      geometry.canvas = [u / W, (topY - (geometry.O[1] + height)) / T, width / W, height / T];
-      u += width;
-    });
-    const fz = Math.max(0, ...names.map((screenName) => Math.max(geo[screenName].O[2], geo[screenName].O[2] + geo[screenName].U[2])));
-    out = { kind: 'row', names, master: names[m], geo, W, T, eye: [0, eyeY, fz + 2.7 * r.dist], top: topY };
-  }
+  else if (r.kind === 'row') out = rowRig(settings, r);
+  else out = threeSurfaceRig(settings);
   for (const screenName of out.names) if (!out.geo[screenName].shape) out.geo[screenName].shape = 'plane';
   _rigCache.key = key; _rigCache.rig = out;
   return out;
+}
+// A room with a ceiling, one wall and a floor, each with its own display.
+function threeSurfaceRig(settings) {
+  const geo = {};
+  const { W, H, D } = settings.room;
+  const T = 2 * D + H;
+  geo.ceiling = { O: [-W / 2, H, 0], U: [W, 0, 0], V: [0, 0, D], canvas: [0, 0, 1, D / T] };
+  geo.wall = { O: [-W / 2, 0, 0], U: [W, 0, 0], V: [0, H, 0], canvas: [0, D / T, 1, H / T] };
+  geo.floor = { O: [-W / 2, 0, D], U: [W, 0, 0], V: [0, 0, -D], canvas: [0, (D + H) / T, 1, D / T] };
+  return { kind: 'halfcube', names: SURFS, master: 'wall', geo, W, T, eye: [0, Math.min(1.6, H * 0.85), 0.6 * D], top: H };
+}
+// Screens side by side: monitors or a video wall.
+function rowRig(settings, r) {
+  const geo = {};
+  const names = rigNames(settings);
+  // screens in a row are usually the same height (a 27" 16:9 and a 49" 32:9 are both about 34 cm tall), whatever their
+  // resolution. So each is one unit tall and as wide as its shape, times its size setting.
+  // The whole row is then scaled to 8 units across, like the half-cube's wall.
+  const px = names.map((screenName) => {
+    const pixels = surfacePx(settings, screenName), k = +(r.scale && r.scale[screenName]) || 1;
+    const rot = ((settings.rot && settings.rot[screenName]) || 0) % 180 === 90;
+    const aspect = rot ? pixels[1] / pixels[0] : pixels[0] / pixels[1];
+    return [aspect * k, k];
+  });
+  const K = 8 / px.reduce((a, p) => a + p[0], 0);
+  const size = px.map((p) => [p[0] * K, p[1] * K]);
+  const m = names.indexOf(rigMaster(settings));
+  const eyeY = 1.6, maxH = Math.max(...size.map((z) => z[1]));
+  const yOf = (h) => (r.align === 'bottom' ? eyeY - maxH / 2 : r.align === 'top' ? eyeY + maxH / 2 - h : eyeY - h / 2);
+  const a = r.angle * Math.PI / 180;
+  const [mw, mh] = size[m];
+  geo[names[m]] = { O: [-mw / 2, yOf(mh), 0], U: [mw, 0, 0], V: [0, mh, 0] };
+  // screens to the right hinge on the right edge and turn in towards the viewer, the same to the left
+  let ex = mw / 2, ez = 0;
+  for (let i = m + 1; i < names.length; i++) {
+    const ang = a * (i - m), [width, height] = size[i];
+    const U = [Math.cos(ang) * width, 0, Math.sin(ang) * width];
+    geo[names[i]] = { O: [ex, yOf(height), ez], U, V: [0, height, 0] };
+    ex += U[0]; ez += U[2];
+  }
+  ex = -mw / 2; ez = 0;
+  for (let i = m - 1; i >= 0; i--) {
+    const ang = a * (m - i), [width, height] = size[i];
+    const dx = Math.cos(ang) * width, dz = Math.sin(ang) * width;
+    geo[names[i]] = { O: [ex - dx, yOf(height), ez + dz], U: [dx, 0, -dz], V: [0, height, 0] };
+    ex -= dx; ez += dz;
+  }
+  // the canvas: the screens unfolded side by side, keeping their heights
+  const W = 8;
+  const topY = Math.max(...names.map((screenName) => geo[screenName].O[1] + geo[screenName].V[1]));
+  const botY = Math.min(...names.map((screenName) => geo[screenName].O[1]));
+  const T = topY - botY;
+  let u = 0;
+  names.forEach((screenName, i) => {
+    const geometry = geo[screenName], [width, height] = size[i];
+    geometry.canvas = [u / W, (topY - (geometry.O[1] + height)) / T, width / W, height / T];
+    u += width;
+  });
+  const fz = Math.max(0, ...names.map((screenName) => Math.max(geo[screenName].O[2], geo[screenName].O[2] + geo[screenName].U[2])));
+  return { kind: 'row', names, master: names[m], geo, W, T, eye: [0, eyeY, fz + 2.7 * r.dist], top: topY };
 }
 // the pixel shape of a screen's area (its part of a display, turned if the screen is rotated)
 function areaPx(settings, screenName) {

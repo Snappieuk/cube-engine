@@ -108,6 +108,18 @@ export function renderProps(force) {
   if (layer.type === 'auto' || ((layer.type === 'pano' || layer.type === 'flat') && layer.media !== 'slides')) {
     box.append(seg('Show as', [['pano', '360°'], ['flat', 'Flat']], kind, (v) => updateLayer(layer.id, { type: v, rect: layer.rect || presets(settings).main.rect.slice() }, true)));
   }
+  renderYouTubeProps(box, layer, st);
+  renderPlaybackProps(box, layer, st);
+  if (OWN_PARAMETERS[layer.type]) OWN_PARAMETERS[layer.type](box, layer);
+  renderPlaceProps(box, layer, st, kind);
+  renderSurroundProps(box, layer, st, kind);
+  if (kind === 'model') renderModelProps(box, layer, st);
+  if (['flat', 'pano', 'web'].includes(kind) && layer.type !== 'colour' && !st.direct) renderAdjust(box, layer, kind);   // a page shown direct is drawn by the browser, so colour changes don't reach it
+  if (kind === 'volume') box.append(h('p', { class: 'hint' }, 'While a volume page is visible it fills the back wall, ceiling and floor. Click on the displays to play it.'));
+}
+
+// A YouTube layer's format and resolution.
+function renderYouTubeProps(box, layer, st) {
   if (layer.type === 'youtube') {
     const fmtv = layer.as === 'flat' ? 'flat' : layer.proj === 'auto' && layer.stereo === 'auto' ? 'auto'
       : layer.proj === 'eac' ? (layer.stereo === 'sbs' || layer.stereo === 'tb' ? 'eac3d' : 'eac') : layer.stereo === 'tb' ? '3d' : 'equi';
@@ -133,7 +145,11 @@ export function renderProps(force) {
     }
     box.append(h('p', { class: 'hint' }, 'If the picture looks folded or doubled, pick the format by hand. Most YouTube 360 videos are "360 (16:9)" while they stream. Adverts play on the wall before the video, just like on YouTube.'));
   }
-  // a video file with more pixels than the canvas can show takes more work to play than it needs to
+}
+
+// Play, pause and seek for a video, and the buttons for a slide deck.
+// a video file with more pixels than the canvas can show takes more work to play than it needs to
+function renderPlaybackProps(box, layer, st) {
   if (layer.media === 'video' && layer.type !== 'youtube' && st.vsize && status && status.render && st.vsize[0] * st.vsize[1] > OVERSIZED_VIDEO * status.render[0] * status.render[1]) {
     box.append(h('p', { class: 'hint warn' }, `This video is ${st.vsize[0]}×${st.vsize[1]}, which is more than the screens can show (${status.render[0]}×${status.render[1]}). It takes more work to play than it needs to. A smaller copy of the file would play more smoothly.`));
   }
@@ -156,8 +172,11 @@ export function renderProps(force) {
       h('span', { class: 'muted' }, st.slides ? `Slide ${st.slide + 1} of ${st.slides}` : ''),
       h('button', { onclick: () => cmd(layer.id, 'slide', { delta: 1 }) }, 'Next ▶')));
   }
-  if (OWN_PARAMETERS[layer.type]) OWN_PARAMETERS[layer.type](box, layer);
-  // where a flat layer sits, the same rows for every kind of layer
+}
+
+// Where a flat layer sits. The same rows for every kind of layer.
+// where a flat layer sits, the same rows for every kind of layer
+function renderPlaceProps(box, layer, st, kind) {
   if (kind === 'flat' || kind === 'web') {
     const P = presets(settings);
     box.append(head('Place'), h('div', { class: 'row' }, h('label', {}, 'Place on'),
@@ -181,6 +200,10 @@ export function renderProps(force) {
         h('p', { class: 'hint' }, 'Raise the zoom to make the page\'s text bigger.'));
     } else box.append(h('p', { class: 'hint' }, 'Drag the box in the preview to move it, or drag a corner to resize. It can fold across the corners onto the floor or ceiling.'));
   }
+}
+
+// How a 360 layer is projected and how much of the room it covers.
+function renderSurroundProps(box, layer, st, kind) {
   if (kind === 'pano' && layer.as !== 'game' && layer.type !== 'text') {
     const prj = resolveProj(layer, st.aspect || 2);
     const auto = prj.proj === 'eac' || layer.type === 'youtube' ? [360, 180] : panoCoverage(prj.eyeAspect);
@@ -198,7 +221,4 @@ export function renderProps(force) {
         h('div', { class: 'transport' }, h('button', { onclick: () => updateLayer(layer.id, { hfov: null, vfov: null }, true) }, 'Detect from picture shape')),
         h('p', { class: 'hint' }, 'How much of the view the picture covers. A full 360° picture is 360° × 180°. A phone panorama usually covers about 360° × 60°. Any part it doesn\'t cover is shown as black.')));
   }
-  if (kind === 'model') renderModelProps(box, layer, st);
-  if (['flat', 'pano', 'web'].includes(kind) && layer.type !== 'colour' && !st.direct) renderAdjust(box, layer, kind);   // a page shown direct is drawn by the browser, so colour changes don't reach it
-  if (kind === 'volume') box.append(h('p', { class: 'hint' }, 'While a volume page is visible it fills the back wall, ceiling and floor. Click on the displays to play it.'));
 }
