@@ -8,8 +8,6 @@ export const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 /** Eases 0 to 1 in and out, so moves start and finish gently. */
 export const ease = (amount) => (amount < 0.5 ? 4 * amount ** 3 : 1 - (-2 * amount + 2) ** 3 / 2);
 
-export const mix = (a, b, amount) => a + (b - a) * amount;
-
 // 3D points and directions as [x, y, z]
 export const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 export const subtract = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];

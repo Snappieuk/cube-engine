@@ -8,7 +8,7 @@ import { REDUCED_MOTION, cssColour } from './page.js';
 import { animateCanvas } from './canvas.js';
 import { DRAWINGS } from './drawings.js';
 import { ICONS } from './icons.js';
-import { revealOnScroll, runCounters } from './reveal.js';
+import { revealOnScroll } from './reveal.js';
 import { setUpScrollPage } from './scroll-page.js';
 import { setUpCubeScene } from './cube-scene.js';
 import { runCueList } from './cue-list.js';
@@ -30,7 +30,6 @@ for (const canvas of document.querySelectorAll('canvas[data-icon]')) {
 }
 
 revealOnScroll();
-runCounters();
 if (cubeScene) setUpCubeScene();
 else setUpScrollPage();
 runCueList();

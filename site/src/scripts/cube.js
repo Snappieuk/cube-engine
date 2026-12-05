@@ -10,7 +10,7 @@ export const WIDTH = 2;
 export const HEIGHT = 1.2;
 export const DEPTH = 1.1;
 export const WALL_STRIP = DEPTH + WIDTH + DEPTH; // left, back and right walls in a row
-export const MIDDLE_STRIP = DEPTH + HEIGHT + DEPTH; // ceiling, back wall and floor in a column
+const MIDDLE_STRIP = DEPTH + HEIGHT + DEPTH; // ceiling, back wall and floor in a column
 
 // a point on each surface: along and up it, and how far the surface is folded up (angle in radians)
 export const SURFACE = {
@@ -33,7 +33,7 @@ export function pointOnWalls(along, y, fold) {
 }
 
 /** A point down the middle: along runs from the open edge of the ceiling, down the back wall, to the floor's edge. */
-export function pointDownMiddle(x, along, fold) {
+function pointDownMiddle(x, along, fold) {
   const angle = foldAngle(fold);
   const distance = clamp(along, 0, MIDDLE_STRIP);
   if (distance < DEPTH) return SURFACE.ceiling(x, DEPTH - distance, angle);
