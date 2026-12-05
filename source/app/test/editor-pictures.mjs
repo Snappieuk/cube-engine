@@ -19,8 +19,17 @@ try {
   await shot('nodes-samples-menu');
   await app.control.evaluate(() => [...document.querySelectorAll('.ctxitem')].find((item) => item.textContent.includes('Water droplet')).click()); await wait(2500);
   await shot('nodes-sample-added');
+  // use it the way a person would: drag a box, zoom, open the add menu, undo with the keyboard
+  const mouse = app.control.mouse;
+  await mouse.move(400, 330); await mouse.down(); await mouse.move(520, 380, { steps: 5 }); await mouse.up(); await wait(300);
+  await mouse.move(600, 500); await mouse.wheel(0, -200); await wait(300);
+  await mouse.click(700, 250, { button: 'right' }); await wait(400);
+  await shot('nodes-used');
+  await app.control.keyboard.press('Escape'); await wait(200);
   await app.control.evaluate(() => document.getElementById('tab-setup').click()); await wait(1200);
   await app.press('Advanced'); await wait(3000);
   await shot('room-editor');
+  await mouse.click(700, 450); await wait(500); await mouse.move(650, 500); await mouse.down(); await mouse.move(760, 520, { steps: 5 }); await mouse.up(); await wait(500);
+  await shot('room-editor-used');
   console.log('saved to', folder, 'layers', await app.control.evaluate(() => window.__ctl.layers.map((layer) => layer.type).join(',')), 'errors', app.errors);
 } finally { await app.close(); }

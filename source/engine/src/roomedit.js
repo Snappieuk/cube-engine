@@ -72,114 +72,34 @@ function localGeometry(x, world, cv) {
 
 export function mountRoomEditor(el, api) {
   // what the functions below share
-  const shared = {};
+  const shared = { el, api };
   shared.sync = (...args) => sync(shared, ...args);
+  shared.onTcObjectChange = (...args) => onTcObjectChange(shared, ...args);
+  shared.onCanvasPointerdown = (...args) => onCanvasPointerdown(shared, ...args);
+  shared.onCanvasPointermove = (...args) => onCanvasPointermove(shared, ...args);
+  shared.onCanvasPointerup = (...args) => onCanvasPointerup(shared, ...args);
   shared.frame = (...args) => frame(shared, ...args);
   shared.view = (...args) => view(shared, ...args);
+  shared.loop = (...args) => loop(shared, ...args);
   shared.dispose = (...args) => dispose(shared, ...args);
-  shared.renderer = new THREE.WebGLRenderer({ antialias: true });
-  shared.renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
-  shared.renderer.setClearColor(0x121212);
-  el.append(shared.renderer.domElement);
-  shared.renderer.domElement.style.display = 'block';
-  shared.scene = new THREE.Scene();
-  shared.cam = new THREE.PerspectiveCamera(50, 1, 0.05, 500);
-  shared.cam.position.set(6, 6, 10);
-  shared.scene.add(new THREE.AmbientLight(0xffffff, 1));
-  const grid = new THREE.GridHelper(30, 30, 0x3a3a3a, 0x232323); shared.scene.add(grid);
-  const axes = new THREE.Group(); shared.scene.add(axes);
-  shared.orbit = new OrbitControls(shared.cam, shared.renderer.domElement);
-  shared.orbit.enableDamping = true; shared.orbit.target.set(0, 1.2, 0);
-  shared.tc = new TransformControls(shared.cam, shared.renderer.domElement);
-  shared.tc.setTranslationSnap(0.05); shared.tc.setRotationSnap(5 * D2R); shared.tc.setSize(0.8);
-  shared.scene.add(shared.tc.getHelper ? shared.tc.getHelper() : shared.tc);
-  shared.tc.addEventListener('dragging-changed', (event) => { shared.orbit.enabled = !event.value; if (!event.value) api.commit && api.commit(); });
+  buildRoomScene(shared);      // name -> { g, mesh, back, key }
 
-  // the viewer: a head and a line to show where it stands
-  shared.eyeG = new THREE.Group();
-  shared.head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 20, 14), new THREE.MeshBasicMaterial({ color: 0xe0b84a }));
-  shared.head.userData.n = '@eye';
-  shared.stem = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, -1, 0)]), new THREE.LineBasicMaterial({ color: 0xe0b84a, transparent: true, opacity: 0.5 }));
-  shared.eyeG.add(shared.head, shared.stem); shared.scene.add(shared.eyeG);
-
-  shared.state = { surfs: [], eye: [0, 1.6, 3], info: {} }; shared.selectedId = null; shared.mode = 'translate';
-  shared.tool = 'screens'; shared.contentTex = null; shared.contentVideo = null; shared.contentCopy = null;   // tool: 'screens' moves screens, 'content' works on the picture
-  shared.groups = new Map();      // name -> { g, mesh, back, key }
-
-  shared.tc.addEventListener('objectChange', () => {
-    const object = shared.tc.object;
-    if (object === shared.eyeG) { api.change('@eye', { eye: [object.position.x, Math.max(0, object.position.y), object.position.z] }); return; }
-    const found = [...shared.groups].find(([, entry]) => entry.g === object);
-    if (!found) return;
-    const quaternion = new THREE.Euler().setFromQuaternion(object.quaternion, 'YXZ');
-    const round3 = (v) => Math.round(v * 1000) / 1000;
-    api.change(found[0], { x: round3(object.position.x), y: round3(object.position.y), z: round3(object.position.z), pitch: round3(quaternion.x / D2R), yaw: round3(quaternion.y / D2R), roll: round3(quaternion.z / D2R) });
-  });
+  shared.tc.addEventListener('objectChange', shared.onTcObjectChange);
 
   // pick a screen (or the viewer) by clicking it
-  const ray = new THREE.Raycaster();
-  // working on the picture: a press on a screen goes to the canvas at that point, empty space still orbits
-  const surfHit = (event) => {
-    const bounds = shared.renderer.domElement.getBoundingClientRect();
-    ray.setFromCamera(new THREE.Vector2((event.clientX - bounds.left) / bounds.width * 2 - 1, -(event.clientY - bounds.top) / bounds.height * 2 + 1), shared.cam);
-    const hit = ray.intersectObjects([...shared.groups.values()].map((entry) => entry.mesh), false)[0];
-    if (!hit || !hit.uv1) return null;
-    // the screen's own (s, t) -> the canvas point, from its place on the canvas
-    const screenName = hit.object.userData.n, geometry = shared.state.geo && shared.state.geo[screenName] && shared.state.geo[screenName].canvas;
-    return geometry ? [geometry[0] + hit.uv1.x * geometry[2], geometry[1] + (1 - hit.uv1.y) * geometry[3]] : null;
-  };
-  let cdrag = null;
-  const cev = (event, cuv) => ({ cuv, clientX: event.clientX, clientY: event.clientY, button: event.button, pointerId: event.pointerId, preventDefault() {} });
-  shared.renderer.domElement.addEventListener('pointerdown', (event) => {
-    if (shared.tool !== 'content' || event.button !== 0) return;
-    const cuv = surfHit(event); if (!cuv) return;
-    shared.orbit.enabled = false; cdrag = cuv;
-    try { shared.renderer.domElement.setPointerCapture(event.pointerId); } catch (err) { /* ignore */ }
-    api.contentDown && api.contentDown(cev(event, cuv));
-  }, true);
-  shared.renderer.domElement.addEventListener('pointermove', (event) => {
-    if (!cdrag) { if (shared.tool === 'content') shared.renderer.domElement.style.cursor = surfHit(event) ? 'move' : 'grab'; return; }
-    const cuv = surfHit(event) || cdrag; cdrag = cuv;
-    api.contentMove && api.contentMove(cev(event, cuv));
-  });
-  addEventListener('pointerup', (event) => { if (!cdrag) return; const cuv = cdrag; cdrag = null; shared.orbit.enabled = true; api.contentUp && api.contentUp(cev(event, cuv)); });
-  let down = null;
-  shared.renderer.domElement.addEventListener('pointerdown', (event) => { down = [event.clientX, event.clientY]; });
-  shared.renderer.domElement.addEventListener('pointerup', (event) => {
-    if (shared.tool === 'content') { down = null; return; }
-    if (!down || Math.hypot(event.clientX - down[0], event.clientY - down[1]) > 4 || shared.tc.dragging) { down = null; return; }
-    down = null;
-    if (shared.tc.axis) return;    // a click on the gizmo itself
-    const bounds = shared.renderer.domElement.getBoundingClientRect();
-    ray.setFromCamera(new THREE.Vector2((event.clientX - bounds.left) / bounds.width * 2 - 1, -(event.clientY - bounds.top) / bounds.height * 2 + 1), shared.cam);
-    const hits = ray.intersectObjects([shared.head, ...[...shared.groups.values()].flatMap((entry) => [entry.mesh, entry.back])], false);
-    api.select(hits.length ? hits[0].object.userData.n : null);
-  });
+  shared.ray = new THREE.Raycaster();
+  shared.cdrag = null;
+  shared.renderer.domElement.addEventListener('pointerdown', shared.onCanvasPointerdown, true);
+  shared.renderer.domElement.addEventListener('pointermove', shared.onCanvasPointermove);
+  addEventListener('pointerup', (event) => { if (!shared.cdrag) return; const cuv = shared.cdrag; shared.cdrag = null; shared.orbit.enabled = true; shared.api.contentUp && shared.api.contentUp(cev(shared, event, cuv)); });
+  shared.down = null;
+  shared.renderer.domElement.addEventListener('pointerdown', (event) => { shared.down = [event.clientX, event.clientY]; });
+  shared.renderer.domElement.addEventListener('pointerup', shared.onCanvasPointerup);
 
   shared.alive = true; shared.w0 = 0; shared.h0 = 0; shared.need = true; shared.copyAt = 0;
   shared.orbit.addEventListener('change', () => { shared.need = true; });
   shared.tc.addEventListener('change', () => { shared.need = true; });
-  const loop = () => {
-    if (!shared.alive) return;
-    // hidden (another tab, or Setup on Basic): wait without drawing, and carry on when it comes back
-    if (!el.isConnected || !el.clientWidth) { requestAnimationFrame(loop); return; }
-    const width = el.clientWidth, height = el.clientHeight;
-    if (width !== shared.w0 || height !== shared.h0) { shared.need = true; shared.w0 = width; shared.h0 = height; shared.renderer.setSize(width, height, false); shared.renderer.domElement.style.width = width + 'px'; shared.renderer.domElement.style.height = height + 'px'; shared.cam.aspect = width / Math.max(1, height); shared.cam.updateProjectionMatrix(); }
-    // draw only when something changed: the camera moving, an edit, or (at most 15 times a second) the live canvas
-    if (shared.orbit.update()) shared.need = true;
-    shared.eyeG.visible = shared.cam.position.distanceTo(shared.eyeG.position) > 0.6;   // not in the way when looking from the viewer
-    const nowT = performance.now();
-    if (shared.contentTex && shared.contentVideo && shared.contentVideo.width && nowT - shared.copyAt > 66) {
-      shared.copyAt = nowT; shared.need = true;
-      if (shared.contentCopy.width !== shared.contentVideo.width || shared.contentCopy.height !== shared.contentVideo.height) {
-        shared.contentCopy.width = shared.contentVideo.width; shared.contentCopy.height = shared.contentVideo.height; shared.contentTex.dispose();
-      }
-      try { shared.contentCopy.getContext('2d').drawImage(shared.contentVideo, 0, 0); shared.contentTex.needsUpdate = true; } catch (error) { /* the preview is reloading */ }
-    }
-    if (shared.need || shared.tc.dragging) { shared.need = false; shared.renderer.render(shared.scene, shared.cam); }
-    requestAnimationFrame(loop);
-  };
-  requestAnimationFrame(loop);
+  requestAnimationFrame(shared.loop);
   return {
     sync: shared.sync, frame: shared.frame, view: shared.view,
     select(screenName) { shared.selectedId = screenName; for (const [k, entry] of shared.groups) entry.edge.visible = k === screenName; sync(shared, shared.state); },
@@ -201,6 +121,38 @@ export function mountRoomEditor(el, api) {
     get dragging() { return shared.tc.dragging; },
     dispose: shared.dispose,
   };
+}
+
+// The 3D scene the room editor shows: camera, grid, orbit and move controls, and the viewer marker.
+function buildRoomScene(shared) {
+  shared.renderer = new THREE.WebGLRenderer({ antialias: true });
+  shared.renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+  shared.renderer.setClearColor(0x121212);
+  shared.el.append(shared.renderer.domElement);
+  shared.renderer.domElement.style.display = 'block';
+  shared.scene = new THREE.Scene();
+  shared.cam = new THREE.PerspectiveCamera(50, 1, 0.05, 500);
+  shared.cam.position.set(6, 6, 10);
+  shared.scene.add(new THREE.AmbientLight(0xffffff, 1));
+  const grid = new THREE.GridHelper(30, 30, 0x3a3a3a, 0x232323); shared.scene.add(grid);
+  const axes = new THREE.Group(); shared.scene.add(axes);
+  shared.orbit = new OrbitControls(shared.cam, shared.renderer.domElement);
+  shared.orbit.enableDamping = true; shared.orbit.target.set(0, 1.2, 0);
+  shared.tc = new TransformControls(shared.cam, shared.renderer.domElement);
+  shared.tc.setTranslationSnap(0.05); shared.tc.setRotationSnap(5 * D2R); shared.tc.setSize(0.8);
+  shared.scene.add(shared.tc.getHelper ? shared.tc.getHelper() : shared.tc);
+  shared.tc.addEventListener('dragging-changed', (event) => { shared.orbit.enabled = !event.value; if (!event.value) shared.api.commit && shared.api.commit(); });
+
+  // the viewer: a head and a line to show where it stands
+  shared.eyeG = new THREE.Group();
+  shared.head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 20, 14), new THREE.MeshBasicMaterial({ color: 0xe0b84a }));
+  shared.head.userData.n = '@eye';
+  shared.stem = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, -1, 0)]), new THREE.LineBasicMaterial({ color: 0xe0b84a, transparent: true, opacity: 0.5 }));
+  shared.eyeG.add(shared.head, shared.stem); shared.scene.add(shared.eyeG);
+
+  shared.state = { surfs: [], eye: [0, 1.6, 3], info: {} }; shared.selectedId = null; shared.mode = 'translate';
+  shared.tool = 'screens'; shared.contentTex = null; shared.contentVideo = null; shared.contentCopy = null;   // tool: 'screens' moves screens, 'content' works on the picture
+  shared.groups = new Map();
 }
 
 function place(shared, gp, x) {
@@ -259,6 +211,54 @@ function attach(shared) {
   if (shared.tc.object !== entry.g) shared.tc.attach(entry.g);
 }
 
+function onTcObjectChange(shared) {
+  const object = shared.tc.object;
+  if (object === shared.eyeG) { shared.api.change('@eye', { eye: [object.position.x, Math.max(0, object.position.y), object.position.z] }); return; }
+  const found = [...shared.groups].find(([, entry]) => entry.g === object);
+  if (!found) return;
+  const quaternion = new THREE.Euler().setFromQuaternion(object.quaternion, 'YXZ');
+  const round3 = (v) => Math.round(v * 1000) / 1000;
+  shared.api.change(found[0], { x: round3(object.position.x), y: round3(object.position.y), z: round3(object.position.z), pitch: round3(quaternion.x / D2R), yaw: round3(quaternion.y / D2R), roll: round3(quaternion.z / D2R) });
+}
+
+// working on the picture: a press on a screen goes to the canvas at that point, empty space still orbits
+function surfHit(shared, event) {
+  const bounds = shared.renderer.domElement.getBoundingClientRect();
+  shared.ray.setFromCamera(new THREE.Vector2((event.clientX - bounds.left) / bounds.width * 2 - 1, -(event.clientY - bounds.top) / bounds.height * 2 + 1), shared.cam);
+  const hit = shared.ray.intersectObjects([...shared.groups.values()].map((entry) => entry.mesh), false)[0];
+  if (!hit || !hit.uv1) return null;
+  // the screen's own (s, t) -> the canvas point, from its place on the canvas
+  const screenName = hit.object.userData.n, geometry = shared.state.geo && shared.state.geo[screenName] && shared.state.geo[screenName].canvas;
+  return geometry ? [geometry[0] + hit.uv1.x * geometry[2], geometry[1] + (1 - hit.uv1.y) * geometry[3]] : null;
+}
+
+function cev(shared, event, cuv) { return { cuv, clientX: event.clientX, clientY: event.clientY, button: event.button, pointerId: event.pointerId, preventDefault() {} }; }
+
+function onCanvasPointerdown(shared, event) {
+  if (shared.tool !== 'content' || event.button !== 0) return;
+  const cuv = surfHit(shared, event); if (!cuv) return;
+  shared.orbit.enabled = false; shared.cdrag = cuv;
+  try { shared.renderer.domElement.setPointerCapture(event.pointerId); } catch (err) { /* ignore */ }
+  shared.api.contentDown && shared.api.contentDown(cev(shared, event, cuv));
+}
+
+function onCanvasPointermove(shared, event) {
+  if (!shared.cdrag) { if (shared.tool === 'content') shared.renderer.domElement.style.cursor = surfHit(shared, event) ? 'move' : 'grab'; return; }
+  const cuv = surfHit(shared, event) || shared.cdrag; shared.cdrag = cuv;
+  shared.api.contentMove && shared.api.contentMove(cev(shared, event, cuv));
+}
+
+function onCanvasPointerup(shared, event) {
+  if (shared.tool === 'content') { shared.down = null; return; }
+  if (!shared.down || Math.hypot(event.clientX - shared.down[0], event.clientY - shared.down[1]) > 4 || shared.tc.dragging) { shared.down = null; return; }
+  shared.down = null;
+  if (shared.tc.axis) return;    // a click on the gizmo itself
+  const bounds = shared.renderer.domElement.getBoundingClientRect();
+  shared.ray.setFromCamera(new THREE.Vector2((event.clientX - bounds.left) / bounds.width * 2 - 1, -(event.clientY - bounds.top) / bounds.height * 2 + 1), shared.cam);
+  const hits = shared.ray.intersectObjects([shared.head, ...[...shared.groups.values()].flatMap((entry) => [entry.mesh, entry.back])], false);
+  shared.api.select(hits.length ? hits[0].object.userData.n : null);
+}
+
 function frame(shared) {
   shared.cam.fov = 50; shared.cam.updateProjectionMatrix();
   const box = new THREE.Box3();
@@ -281,6 +281,27 @@ function view(shared, kind) {
   if (kind === 'viewer') { shared.cam.position.copy(shared.eyeG.position); shared.orbit.target.copy(shared.eyeG.position).add(new THREE.Vector3(0, 0, -1)); }
   else shared.cam.position.copy(target).addScaledVector(new THREE.Vector3(...dir).normalize(), distance);
   shared.orbit.update();
+}
+
+function loop(shared) {
+  if (!shared.alive) return;
+  // hidden (another tab, or Setup on Basic): wait without drawing, and carry on when it comes back
+  if (!shared.el.isConnected || !shared.el.clientWidth) { requestAnimationFrame(shared.loop); return; }
+  const width = shared.el.clientWidth, height = shared.el.clientHeight;
+  if (width !== shared.w0 || height !== shared.h0) { shared.need = true; shared.w0 = width; shared.h0 = height; shared.renderer.setSize(width, height, false); shared.renderer.domElement.style.width = width + 'px'; shared.renderer.domElement.style.height = height + 'px'; shared.cam.aspect = width / Math.max(1, height); shared.cam.updateProjectionMatrix(); }
+  // draw only when something changed: the camera moving, an edit, or (at most 15 times a second) the live canvas
+  if (shared.orbit.update()) shared.need = true;
+  shared.eyeG.visible = shared.cam.position.distanceTo(shared.eyeG.position) > 0.6;   // not in the way when looking from the viewer
+  const nowT = performance.now();
+  if (shared.contentTex && shared.contentVideo && shared.contentVideo.width && nowT - shared.copyAt > 66) {
+    shared.copyAt = nowT; shared.need = true;
+    if (shared.contentCopy.width !== shared.contentVideo.width || shared.contentCopy.height !== shared.contentVideo.height) {
+      shared.contentCopy.width = shared.contentVideo.width; shared.contentCopy.height = shared.contentVideo.height; shared.contentTex.dispose();
+    }
+    try { shared.contentCopy.getContext('2d').drawImage(shared.contentVideo, 0, 0); shared.contentTex.needsUpdate = true; } catch (error) { /* the preview is reloading */ }
+  }
+  if (shared.need || shared.tc.dragging) { shared.need = false; shared.renderer.render(shared.scene, shared.cam); }
+  requestAnimationFrame(shared.loop);
 }
 
 function dispose(shared) {
