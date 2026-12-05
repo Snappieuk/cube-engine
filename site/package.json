@@ -1,6 +1,7 @@
 {
   "name": "engine3-site",
   "private": true,
+  "license": "SEE LICENSE IN ../LICENSE",
   "type": "module",
   "description": "The engine3.snappie.uk website: home page, download page, docs, and the routes kept free for the online remote.",
   "scripts": {

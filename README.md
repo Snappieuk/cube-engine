@@ -23,3 +23,8 @@ When an update is ready, a button in the top bar applies it (**Reload to update*
 - `source/app`: the Windows desktop app (Electron), its packaging and the publish script.
 - `source/browser`: the browser-only kit (Python server and batch files), for PCs that cannot run the app.
 - `.github/workflows/build.yml`: builds the Windows zip on GitHub and puts it on a release whenever `source/` changes.
+
+## Licence
+
+All rights reserved. The code is public so it can be read, not reused. See [LICENSE](LICENSE) for what you
+may and may not do with it.

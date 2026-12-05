@@ -1,0 +1,28 @@
+Engine³
+Copyright (c) 2026 Harry Smith. All rights reserved.
+
+This repository is public so that its source code can be read. Being able to read it does not give you
+permission to use it.
+
+You may view the files in this repository on GitHub. You may download and run the official release builds
+published on the repository's Releases page or at https://engine3.snappie.uk for your own use.
+
+Without written permission from the copyright holder, you may not:
+
+- copy, modify, merge or translate the source code, in whole or in part
+- distribute, publish, sublicense or sell the source code or any work based on it
+- distribute modified versions of the release builds
+- use the source code or the release builds to build a competing product or service
+
+No other rights are granted, by implication or otherwise. The copyright holder may change these terms for
+future versions at any time.
+
+Third-party libraries included in this repository or in the release builds remain under their own licences.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+For permission to use the code in other ways, contact the copyright holder through GitHub.

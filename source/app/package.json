@@ -1,6 +1,7 @@
 {
   "name": "engine3-app",
   "private": true,
+  "license": "SEE LICENSE IN ../../LICENSE",
   "scripts": {
     "test": "node --test --test-concurrency=1 --test-timeout=180000 \"test/*.test.mjs\""
   },
