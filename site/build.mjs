@@ -20,7 +20,10 @@ fs.copyFileSync(path.join(ROOT, 'source/engine/src/help.js'), helpCopy);
 const { GETTING_STARTED, LAYER_HELP, SHORTCUTS } = await import(pathToFileURL(helpCopy).href);
 const latest = JSON.parse(fs.readFileSync(path.join(ROOT, 'latest.json'), 'utf8'));
 const VER = latest.engine.version;
-const ZIP = `CubeEngine-${VER}-Windows.zip`;
+// releases up to 2.0.0 were packaged as Cube Engine, later ones as Engine3
+const OLD_NAMES = /^([01]\.|2\.0\.0$)/.test(VER);
+const ZIP = `${OLD_NAMES ? 'CubeEngine' : 'Engine3'}-${VER}-Windows.zip`;
+const EXE = OLD_NAMES ? 'Cube Engine.exe' : 'Engine3.exe';
 const ZIP_URL = `https://github.com/${REPO}/releases/download/v${VER}/${ZIP}`;
 const PUBLISHED = new Date(latest.published).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -115,7 +118,7 @@ const KIND_TAG = {
   flat: 'Media',
   slides: 'Slides',
   web: 'Web',
-  cube: 'Cube',
+  volume: 'Volume',
   model: '3D',
   visual: 'Visual',
   text: 'Text',
@@ -243,7 +246,7 @@ write(
     ['Screen capture', 'o'],
     ['Text', ''],
     ['Colours', 'o'],
-    ['Cube builds', 'h'],
+    ['Volume pages', 'h'],
     ['GLSL', ''],
     ['YouTube', 'o'],
   ])}
@@ -294,7 +297,7 @@ ${LAYER_HELP.map(([id, title, d]) => `    <div class="cell rev" data-hover><span
 <div class="band" data-stop data-chapter="Layouts"><div class="wrap">
   <div class="head"><div><span class="label">05 · Layouts</span><h2>Any shape of volume</h2></div><p>These layouts are built in. Any other arrangement of screens can be drawn in Settings, and the canvas opens one window for each group of displays that touch.</p></div>
   <div class="rooms" data-fx="swing">
-    <div class="room rev" data-hover><div class="vis"><canvas class="fill" data-scene="cube" aria-hidden="true"></canvas></div><div class="txt"><h3>Cube</h3><p>A room with walls, a floor and a ceiling. Content can run round the corners onto any surface.</p></div></div>
+    <div class="room rev" data-hover><div class="vis"><canvas class="fill" data-scene="cube" aria-hidden="true"></canvas></div><div class="txt"><h3>Half-cube</h3><p>A room with walls, a floor and a ceiling. Content can run round the corners onto any surface.</p></div></div>
     <div class="room rev" data-hover><div class="vis"><canvas class="fill" data-scene="curved" aria-hidden="true"></canvas></div><div class="txt"><h3>Curved wall</h3><p>A curved wall across one or more outputs, with or without a floor and ceiling.</p></div></div>
     <div class="room rev" data-hover><div class="vis"><canvas class="fill" data-scene="desk" aria-hidden="true"></canvas></div><div class="txt"><h3>Multi-monitor</h3><p>Screens in a row, such as monitors on a desk. It is useful for making content before it goes onto the volume.</p></div></div>
   </div>
@@ -350,7 +353,7 @@ ${LAYER_HELP.map(([id, title, d]) => `    <div class="cell rev" data-hover><span
   <ol class="close-steps">
     <li><b>Download the zip file</b><span class="mono" data-file>${esc(ZIP)}</span></li>
     <li><b>Extract it to a folder you can write to</b>Documents works. Program Files does not, because Engine³ saves its updates into its own folder.</li>
-    <li><b>Double-click Cube Engine.exe</b>Then choose your layout in Settings and select Open canvas.</li>
+    <li><b>Double-click ${EXE}</b>Then choose your layout in Settings and select Open canvas.</li>
   </ol>
   <div class="end">
     <span class="mark"><img src="${asset['logo.svg']}" alt="" width="18" height="18">ENGINE³ <span data-ver>${VER}</span></span>
@@ -403,13 +406,13 @@ write(
         <ol class="big">
           <li><span><b>Download the zip file</b>The download button on this page always links to the latest release.</span></li>
           <li><span><b>Extract the zip file</b>Extract it to a folder your user account can write to, such as Documents or the Desktop. Do not extract it into Program Files. Engine³ saves its updates into its own folder and cannot do that there.</span></li>
-          <li><span><b>Start Engine³</b>Double-click Cube Engine.exe in the extracted folder. The control panel opens. To set up your screens, open Settings. See <a href="/docs/">Getting started</a> for the full steps.</span></li>
+          <li><span><b>Start Engine³</b>Double-click ${EXE} in the extracted folder. The control panel opens. To set up your screens, open Settings. See <a href="/docs/">Getting started</a> for the full steps.</span></li>
         </ol>
         <p>There is no installer and administrator rights are not needed. Engine³ runs from the folder you extracted it to.</p>
       </section>
       <section id="warning"><h2>Windows SmartScreen</h2>
         <div class="note"><p>Engine³ is not code signed yet. The first time you start a new download, Windows may show a dialog that says Windows protected your PC. Select More info, then Run anyway. This is needed once for each download.</p></div>
-        <p>If your antivirus software quarantines Cube Engine.exe, check that the zip file was downloaded from this site or from the GitHub releases page. Then report the file to your antivirus vendor as a false positive.</p>
+        <p>If your antivirus software quarantines ${EXE}, check that the zip file was downloaded from this site or from the GitHub releases page. Then report the file to your antivirus vendor as a false positive.</p>
       </section>
       <section id="updates"><h2>Updating</h2>
         <p>Engine³ checks for updates by itself. To check manually, open Settings &gt; Updates and select Check for updates. The same page shows which version is installed.</p>
@@ -491,8 +494,8 @@ doc(
   `
     <p>Settings holds the shape of the volume. Engine³ uses it to work out which part of the canvas each display shows, so it only has to be set up once for each PC.</p>
     <section id="kinds"><h2>Layouts</h2>
-      <h3>Cube</h3>
-      <p>Walls, a floor and a ceiling, open at the front. In Settings this is the Half-cube layout. The walls can run as one strip on one display, with the floor and ceiling on their own. The canvas is all the surfaces folded together, so content can run round the corners from wall to wall and onto the floor or ceiling.</p>
+      <h3>Half-cube</h3>
+      <p>Walls, a floor and a ceiling, open at the front. The walls can run as one strip on one display, with the floor and ceiling on their own. The canvas is all the surfaces folded together, so content can run round the corners from wall to wall and onto the floor or ceiling.</p>
       <h3>Curved wall</h3>
       <p>A curved wall across one or more outputs, with or without a floor and ceiling. Engine³ joins the parts so the wall shows as one picture.</p>
       <h3>Multi-monitor</h3>
@@ -536,7 +539,7 @@ ${tips.length ? `      <ul>${tips.map((x) => `<li>${esc(x)}</li>`).join('')}</ul
     <section id="library"><h2>The library</h2>
       <p>The library lists everything in the content folder, sorted into folders by kind. Double-click an item to add it to the canvas. Deleting, renaming and moving can be undone with Ctrl+Z while the Content tab is open.</p>
       <p>Deleted content goes to Recently deleted at the bottom of the Content tab and stays there for 30 days, so it can be put back.</p>
-      <p>Sample content, also in the Content tab, downloads ready-made pictures, visuals and cube builds to try.</p>
+      <p>Sample content, also in the Content tab, downloads ready-made pictures, visuals and volume pages to try.</p>
     </section>
 `,
   LAYER_HELP.map(([id, t]) => ['help-' + id, t]).concat([['library', 'The library']]),

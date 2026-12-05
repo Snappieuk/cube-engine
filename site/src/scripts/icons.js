@@ -107,8 +107,8 @@ function web(context, view, seconds, colour) {
   context.globalAlpha = 1;
 }
 
-/** The cube with a wave running round its walls, for cube builds. */
-function cube(context, view, seconds, colour) {
+/** A room with a wave running round its walls, for volume pages. */
+function volume(context, view, seconds, colour) {
   const project = orbitCamera(view, {
     yaw: 0.6 * Math.sin(seconds * 0.8) + 0.4,
     pitch: 0.3,
@@ -255,4 +255,4 @@ function screen(context, view, seconds, colour) {
   context.fillRect(width / 2 - 10, y + boxHeight + 4, 20, 2);
 }
 
-export const ICONS = { pano, flat, slides, web, cube, model, visual, text, colour: colours, camera, screen };
+export const ICONS = { pano, flat, slides, web, volume, model, visual, text, colour: colours, camera, screen };

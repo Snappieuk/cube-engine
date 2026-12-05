@@ -14,7 +14,7 @@
   --t-flat: #5f9c6c;
   --t-slides: #c08a3e;
   --t-web: #c0618f;
-  --t-cube: #4fa3a0;
+  --t-volume: #4fa3a0;
   --t-model: #b9a53c;
   --t-visual: #45a85f;
   --t-text: #9a9a9a;
@@ -441,8 +441,8 @@ canvas.fill {
 .t-web {
   color: var(--t-web);
 }
-.t-cube {
-  color: var(--t-cube);
+.t-volume {
+  color: var(--t-volume);
 }
 .t-model {
   color: var(--t-model);
