@@ -5,6 +5,12 @@ for (const name of ['output', 'control']) {
   await build({ entryPoints: [`src/${name}.js`], bundle: true, format: 'iife', minify: true, outfile: out + name + '.js', target: 'es2020' });
   fs.copyFileSync(`src/${name}.html`, out + name + '.html');
 }
+// the control panel's stylesheets go into its page, so it stays one file
+{
+  const styles = ['tokens', 'control'].map((name) => fs.readFileSync(`src/styles/${name}.css`, 'utf8')).join('\n');
+  const page = fs.readFileSync('src/control.html', 'utf8').replace('/* styles: tokens.css and control.css are put here by build.mjs */', () => styles);
+  fs.writeFileSync(out + 'control.html', page);
+}
 fs.copyFileSync('src/remote.html', out + 'remote.html');
 for (const name of ['pdfrender', 'pptxrender', 'pptxtemplate', 'roomedit']) {
   await build({ entryPoints: [`src/${name}.js`], bundle: true, format: 'esm', minify: true, outfile: out + name + '.js', target: 'es2022',
