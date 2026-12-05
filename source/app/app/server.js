@@ -308,6 +308,258 @@ function startServer({ engineDir: engineDirOpt, dataDir, port = 8765, host = '12
     fs.copyFileSync(f, path.join(dir, Date.now() + '.json'));
     while (prev.length >= 30) fs.unlinkSync(path.join(dir, prev.shift()));
   }
+  // Every request the server answers: "METHOD /path" and what to do with it. A path ending in * matches anything
+  // that starts with it. GET routes also answer HEAD. Each gets { req, res, url, p, local }: the request, the reply,
+  // the parsed address, its path, and whether it came from this PC.
+  const routes = {
+    'GET /': async ({ req, res, url, p, local }) => {
+      res.writeHead(302, { Location: local ? '/control' : '/remote' }); res.end(); return;
+    },
+    'GET /control': async ({ req, res, url, p, local }) => {
+      // another device on the network gets the remote, never the control panel
+      if (!local && fs.existsSync(path.join(ED(), 'remote.html'))) { res.writeHead(302, { Location: '/remote' }); res.end(); return; }
+      return sendFile(req, res, path.join(ED(), 'control.html'), true);
+    },
+    'GET /remote': async ({ req, res, url, p, local }) => {
+      return sendFile(req, res, path.join(ED(), 'remote.html'), true);
+    },
+    'GET /api/remote/events': async ({ req, res, url, p, local }) => {
+      // Server-Sent Events: the control panel hears commands, remotes hear the state
+      const role = url.searchParams.get('role') === 'control' ? 'control' : 'remote';
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+      res.write('retry: 2000\n\n');
+      const c = { role, res };
+      remote.clients.add(c);
+      if (role === 'remote' && remote.state) res.write('data: ' + remote.state + '\n\n');
+      if (role === 'remote') relay('control', JSON.stringify({ c: 'hello' }));
+      const ping = setInterval(() => { try { res.write(': ping\n\n'); } catch (e) { /* gone */ } }, 20000);
+      req.on('close', () => { clearInterval(ping); remote.clients.delete(c); });
+      return;
+    },
+    'GET /output': async ({ req, res, url, p, local }) => {
+      return sendFile(req, res, path.join(ED(), 'output.html'), true);
+    },
+    'GET /engine/*': async ({ req, res, url, p, local }) => {
+      return sendFile(req, res, safeJoin(ED(), p.slice(8)), true);
+    },
+    'GET /content/*': async ({ req, res, url, p, local }) => {
+      return sendFile(req, res, safeJoin(contentDir, p.slice(9)), false);
+    },
+    'GET /api/library': async ({ req, res, url, p, local }) => {
+      return sendJson(res, { items: scanLibrary(contentDir) });
+    },
+    'GET /api/samples': async ({ req, res, url, p, local }) => {
+      try {
+        const list = await samples();
+        const items = (list.items || []).map((it) => ({ ...it, have: !!safeJoin(contentDir, it.folder + '/' + it.save) && fs.existsSync(safeJoin(contentDir, it.folder + '/' + it.save)), thumbUrl: it.thumb ? sampleUrl(it.thumb) : null }));
+        return sendJson(res, { ok: true, groups: list.groups || [], items });
+      } catch (e) { return sendJson(res, { ok: false, error: String(e && e.message || e) }, 502); }
+    },
+    'GET /api/thumb': async ({ req, res, url, p, local }) => {
+      const f = path.join(dataDir, '.thumbs', thumbKey(url.searchParams.get('id')) + '.jpg');
+      if (!fs.existsSync(f) || fs.statSync(f).mtimeMs < +(url.searchParams.get('v') || 0)) { res.writeHead(404); res.end(); return; }
+      return sendFile(req, res, f, true);
+    },
+    'GET /api/config': async ({ req, res, url, p, local }) => {
+      return sendJson(res, loadConfig());
+    },
+    'GET /api/bin': async ({ req, res, url, p, local }) => {
+      purgeBin();
+      const items = [];
+      for (const stamp of fs.existsSync(binDir) ? fs.readdirSync(binDir) : []) {
+        try { const m = JSON.parse(fs.readFileSync(path.join(binDir, stamp, '_item.json'), 'utf8')); items.push({ id: stamp, from: m.from, at: m.at, name: path.basename(m.from, path.extname(m.from)) }); } catch (e) { /* not ours */ }
+      }
+      items.sort((a, b) => b.at - a.at);
+      return sendJson(res, { items });
+    },
+    'GET /api/samples/progress': async ({ req, res, url, p, local }) => {
+      return sendJson(res, progress.get(url.searchParams.get('id')) || {});
+    },
+    'GET /api/sessionHistory/*': async ({ req, res, url, p, local }) => {
+      // earlier versions of a session: newest first, or one of them
+      const [name, ver] = p.slice(20).split('/').map(decodeURIComponent);
+      const dir = historyDir(name); if (!dir) return sendJson(res, { error: 'bad name' }, 400);
+      if (ver) { const f = path.join(dir, path.basename(ver) + '.json'); return fs.existsSync(f) ? sendJson(res, JSON.parse(fs.readFileSync(f, 'utf8'))) : sendJson(res, { error: 'not found' }, 404); }
+      const list = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => +f.slice(0, -5)).sort((a, b) => b - a) : [];
+      return sendJson(res, { versions: list });
+    },
+    'GET /api/sessions': async ({ req, res, url, p, local }) => {
+      const list = fs.readdirSync(sessionsDir).filter((f) => f.endsWith('.json') && !f.startsWith('_')).sort(byNatural)
+        .map((f) => ({ name: f.slice(0, -5), modified: fs.statSync(path.join(sessionsDir, f)).mtimeMs / 1000 }));
+      return sendJson(res, { sessions: list });
+    },
+    'GET /api/sessions/*': async ({ req, res, url, p, local }) => {
+      const f = sessionPath(sessionsDir, p.slice(14));
+      if (!f || !fs.existsSync(f)) return sendJson(res, { error: 'not found' }, 404);
+      return sendJson(res, JSON.parse(fs.readFileSync(f, 'utf8')));
+    },
+    'POST /api/remote/send': async ({ req, res, url, p, local }) => {
+      const to = url.searchParams.get('to') === 'control' ? 'control' : 'remote';
+      const body = String(await readBody(req, 512 * 1024) || '{}');
+      JSON.parse(body);   // only JSON is passed on
+      if (to === 'remote') remote.state = body;
+      relay(to, body);
+      return sendJson(res, { ok: true });
+    },
+    'POST /api/config': async ({ req, res, url, p, local }) => {
+      const data = JSON.parse(await readBody(req) || '{}');
+      if (typeof data !== 'object' || Array.isArray(data) || !data) return sendJson(res, { ok: false, error: 'config must be an object' }, 400);
+      writeJsonAtomic(configFile, data);
+      if (onConfig) onConfig(data);
+      return sendJson(res, { ok: true });
+    },
+    'POST /api/bin/restore': async ({ req, res, url, p, local }) => {
+      const { id } = JSON.parse(await readBody(req, 4096) || '{}');
+      if (p === '/api/bin/empty') { fs.rmSync(binDir, { recursive: true, force: true }); return sendJson(res, { ok: true }); }
+      const dir = path.join(binDir, path.basename(String(id || '')));
+      let m; try { m = JSON.parse(fs.readFileSync(path.join(dir, '_item.json'), 'utf8')); } catch (e) { return sendJson(res, { ok: false, error: 'That item is no longer in the bin.' }, 404); }
+      const src = path.join(dir, ...m.from.split('/'));
+      const want = safeJoin(contentDir, m.from); if (!want) return sendJson(res, { ok: false, error: 'bad name' }, 400);
+      fs.mkdirSync(path.dirname(want), { recursive: true });
+      const ext = m.dir ? '' : path.extname(want);
+      const dst = fs.existsSync(want) ? freePath(path.dirname(want), path.basename(want, ext), ext) : want;
+      fs.renameSync(src, dst);
+      fs.rmSync(dir, { recursive: true, force: true });
+      return sendJson(res, { ok: true, id: path.relative(contentDir, dst).split(path.sep).join('/') });
+    },
+    'POST /api/sessions/*': async ({ req, res, url, p, local }) => {
+      const f = sessionPath(sessionsDir, p.slice(14));
+      if (!f) return sendJson(res, { ok: false, error: 'bad name' }, 400);
+      keepVersion(f);
+      writeJsonAtomic(f, JSON.parse(await readBody(req) || '{}'));
+      return sendJson(res, { ok: true });
+    },
+    // add a file to the content folder: ?folder=360&name=Beach.jpg (a taken name gets " (2)")
+    // ?dir=1 makes a new empty folder instead (for slides), and returns its name
+    'POST /api/upload': async ({ req, res, url, p, local }) => {
+      const folder = String(url.searchParams.get('folder') || '').replace(/\\/g, '/');
+      const dir = safeJoin(contentDir, folder);
+      if (!dir || !folder) return sendJson(res, { ok: false, error: 'bad folder' }, 400);
+      const raw = url.searchParams.get('name') || 'Untitled';
+      const ext = path.extname(raw).toLowerCase().replace(/[^.a-z0-9]/g, '');
+      const base = cleanName(path.basename(raw, path.extname(raw)));
+      if (url.searchParams.get('dir') === '1') {
+        const d = freePath(dir, cleanName(raw), '');
+        fs.mkdirSync(d, { recursive: true });
+        req.resume();
+        return sendJson(res, { ok: true, folder: path.relative(contentDir, d).split(path.sep).join('/') });
+      }
+      const f = url.searchParams.get('replace') === '1' ? path.join(dir, base + ext) : freePath(dir, base, ext);
+      await saveBody(req, f);
+      return sendJson(res, { ok: true, path: path.relative(contentDir, f).split(path.sep).join('/') });
+    },
+    'POST /api/thumb': async ({ req, res, url, p, local }) => {
+      const dir = path.join(dataDir, '.thumbs');
+      fs.mkdirSync(dir, { recursive: true });
+      await saveBody(req, path.join(dir, thumbKey(url.searchParams.get('id')) + '.jpg'));
+      return sendJson(res, { ok: true });
+    },
+    'POST /api/content/rename': async ({ req, res, url, p, local }) => {
+      const data = JSON.parse(await readBody(req) || '{}');
+      const target = itemTarget(contentDir, String(data.id || ''));
+      if (!target) return sendJson(res, { ok: false, error: 'That item was not found.' }, 404);
+      const relOf = (f) => path.relative(contentDir, f).split(path.sep).join('/');
+      if (p === '/api/content/delete') {
+        // into Engine³'s own bin, where it can be put back from the Content tab (kept for 30 days)
+        const stamp = String(Date.now());
+        const from = relOf(target), dst = path.join(binDir, stamp, ...from.split('/'));
+        fs.mkdirSync(path.dirname(dst), { recursive: true });
+        fs.renameSync(target, dst);
+        writeJsonAtomic(path.join(binDir, stamp, '_item.json'), { from, at: Date.now(), dir: fs.statSync(dst).isDirectory() });
+        return sendJson(res, { ok: true, bin: stamp });
+      }
+      if (p === '/api/content/rename') {
+        const isDir = fs.statSync(target).isDirectory();
+        const full = safeJoin(contentDir, String(data.id));
+        if (isDir && full !== target) {          // a model in its own folder: rename the model file, keep the folder
+          const ext = path.extname(full);
+          const dst = freePath(path.dirname(full), cleanName(data.name), ext);
+          fs.renameSync(full, dst);
+          return sendJson(res, { ok: true, id: relOf(dst) });
+        }
+        const ext = isDir ? '' : path.extname(target);
+        const dst = freePath(path.dirname(target), cleanName(data.name), ext);
+        fs.renameSync(target, dst);
+        return sendJson(res, { ok: true, id: relOf(dst) });
+      }
+      const folder = String(data.folder || '');
+      if (!FOLDER_KINDS[folder.toLowerCase()]) return sendJson(res, { ok: false, error: 'bad folder' }, 400);
+      const dir = path.join(contentDir, folder);
+      fs.mkdirSync(dir, { recursive: true });
+      const ext = fs.statSync(target).isDirectory() ? '' : path.extname(target);
+      const dst = freePath(dir, path.basename(target, ext), ext);
+      fs.renameSync(target, dst);
+      return sendJson(res, { ok: true, id: relOf(dst) });
+    },
+    // save a web page or YouTube link in the library as a .url shortcut
+    'POST /api/link': async ({ req, res, url, p, local }) => {
+      const data = JSON.parse(await readBody(req) || '{}');
+      const link = String(data.url || '');
+      if (!/^https?:\/\//i.test(link)) return sendJson(res, { ok: false, error: 'bad address' }, 400);
+      const folder = youtubeId(link) ? 'youtube' : /igloo/i.test(link) ? '360' : 'web';
+      const dir = path.join(contentDir, folder);
+      fs.mkdirSync(dir, { recursive: true });
+      const same = fs.readdirSync(dir).find((fn) => fn.toLowerCase().endsWith('.url') && readUrlFile(path.join(dir, fn)) === link);
+      if (same && data.rename) {
+        const f = freePath(dir, cleanName(data.name), '.url');
+        fs.renameSync(path.join(dir, same), f);
+        return sendJson(res, { ok: true, path: folder + '/' + path.basename(f) });
+      }
+      if (same) return sendJson(res, { ok: true, path: folder + '/' + same });
+      const f = freePath(dir, cleanName(data.name), '.url');
+      fs.writeFileSync(f, `[InternetShortcut]\r\nURL=${link}\r\n`);
+      return sendJson(res, { ok: true, path: folder + '/' + path.basename(f) });
+    },
+    // add one sample to the content folder (with its thumbnail beside it, for saved visuals)
+    'POST /api/samples/add': async ({ req, res, url, p, local }) => {
+      try {
+        const { id } = JSON.parse(await readBody(req, 4096) || '{}');
+        const it = ((await samples()).items || []).find((x) => x.id === id);
+        if (!it) return sendJson(res, { ok: false, error: 'That sample is not in the list.' }, 404);
+        const dst = safeJoin(contentDir, it.folder + '/' + it.save);
+        if (!dst) return sendJson(res, { ok: false, error: 'bad name' }, 400);
+        // a link (like the Igloo games launcher, which must stay on its own site) is saved as a shortcut
+        if (it.link) { fs.mkdirSync(path.dirname(dst), { recursive: true }); fs.writeFileSync(dst, '[InternetShortcut]\r\nURL=' + it.link + '\r\n'); }
+        else await download(sampleUrl(it.file), dst, it.id);
+        if (it.thumb && it.kind === 'visual') { try { await download(sampleUrl(it.thumb), dst.replace(/\.cubenodes$/, path.extname(it.thumb))); } catch (e) { /* no picture */ } }
+        return sendJson(res, { ok: true, path: path.relative(contentDir, dst).split(path.sep).join('/') });
+      } catch (e) { return sendJson(res, { ok: false, error: String(e && e.message || e) }, 502); }
+    },
+    // PowerPoint file in, PDF out
+    'POST /api/convert': async ({ req, res, url, p, local }) => {
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cube-ppt-'));
+      const raw = url.searchParams.get('name') || 'slides.pptx';
+      const ext = path.extname(raw).toLowerCase().replace(/[^.a-z0-9]/g, '') || '.pptx';
+      const input = path.join(tmpDir, 'presentation' + ext);
+      try {
+        await saveBody(req, input);
+        const pdf = await presentationToPdf(input);
+        const body = fs.readFileSync(pdf);
+        res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': body.length, 'Cache-Control': 'no-store' });
+        res.end(body);
+      } catch (e) {
+        sendJson(res, { ok: false, error: String(e && e.message || e) }, 501);
+      } finally { fs.rmSync(tmpDir, { recursive: true, force: true }); }
+      return;
+    },
+    'DELETE /api/sessions/*': async ({ res, p }) => {
+      const f = sessionPath(sessionsDir, p.slice(14));
+      if (f && fs.existsSync(f)) { keepVersion(f); fs.unlinkSync(f); }
+      return sendJson(res, { ok: true });
+    },
+  };
+  // paths that share a handler with another
+  routes['GET /index.html'] = routes['GET /'];
+  routes['POST /api/bin/empty'] = routes['POST /api/bin/restore'];
+  routes['POST /api/content/move'] = routes['POST /api/content/rename'];
+  routes['POST /api/content/delete'] = routes['POST /api/content/rename'];
+  const openEnded = Object.keys(routes).filter((key) => key.endsWith('*')).map((key) => ({ start: key.slice(0, -1), run: routes[key] }));
+  function routeFor(method, p) {
+    const wanted = `${method === 'HEAD' ? 'GET' : method} ${p}`;
+    if (routes[wanted]) return routes[wanted];
+    const found = openEnded.find((route) => wanted.startsWith(route.start));
+    return found ? found.run : null;
+  }
   const handler = async (req, res) => {
     try {
       const url = new URL(req.url, 'http://x');
@@ -315,224 +567,9 @@ function startServer({ engineDir: engineDirOpt, dataDir, port = 8765, host = '12
       // other devices on the network get the simple remote and nothing else; this PC gets everything
       const local = LOOPBACK_ADDRESSES.includes(req.socket.remoteAddress);
       if (!local && !networkMayReach(req.method, p, url.searchParams)) { res.writeHead(403, { 'Content-Type': 'text/plain' }); res.end('Only available on the engine PC'); return; }
-      if (req.method === 'GET' || req.method === 'HEAD') {
-        if (p === '/' || p === '/index.html') { res.writeHead(302, { Location: local ? '/control' : '/remote' }); res.end(); return; }
-        if (p === '/control' && !local && fs.existsSync(path.join(ED(), 'remote.html'))) { res.writeHead(302, { Location: '/remote' }); res.end(); return; }
-        if (p === '/control') return sendFile(req, res, path.join(ED(), 'control.html'), true);
-        if (p === '/remote') return sendFile(req, res, path.join(ED(), 'remote.html'), true);
-        if (p === '/api/remote/events') {   // Server-Sent Events: the control panel hears commands, remotes hear the state
-          const role = url.searchParams.get('role') === 'control' ? 'control' : 'remote';
-          res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
-          res.write('retry: 2000\n\n');
-          const c = { role, res };
-          remote.clients.add(c);
-          if (role === 'remote' && remote.state) res.write('data: ' + remote.state + '\n\n');
-          if (role === 'remote') relay('control', JSON.stringify({ c: 'hello' }));
-          const ping = setInterval(() => { try { res.write(': ping\n\n'); } catch (e) { /* gone */ } }, 20000);
-          req.on('close', () => { clearInterval(ping); remote.clients.delete(c); });
-          return;
-        }
-        if (p === '/output') return sendFile(req, res, path.join(ED(), 'output.html'), true);
-        if (p.startsWith('/engine/')) return sendFile(req, res, safeJoin(ED(), p.slice(8)), true);
-        if (p.startsWith('/content/')) return sendFile(req, res, safeJoin(contentDir, p.slice(9)), false);
-        if (p === '/api/library') return sendJson(res, { items: scanLibrary(contentDir) });
-        if (p === '/api/samples') {
-          try {
-            const list = await samples();
-            const items = (list.items || []).map((it) => ({ ...it, have: !!safeJoin(contentDir, it.folder + '/' + it.save) && fs.existsSync(safeJoin(contentDir, it.folder + '/' + it.save)), thumbUrl: it.thumb ? sampleUrl(it.thumb) : null }));
-            return sendJson(res, { ok: true, groups: list.groups || [], items });
-          } catch (e) { return sendJson(res, { ok: false, error: String(e && e.message || e) }, 502); }
-        }
-        if (p === '/api/thumb') {
-          const f = path.join(dataDir, '.thumbs', thumbKey(url.searchParams.get('id')) + '.jpg');
-          if (!fs.existsSync(f) || fs.statSync(f).mtimeMs < +(url.searchParams.get('v') || 0)) { res.writeHead(404); res.end(); return; }
-          return sendFile(req, res, f, true);
-        }
-        if (p === '/api/config') return sendJson(res, loadConfig());
-        if (p === '/api/bin') {
-          purgeBin();
-          const items = [];
-          for (const stamp of fs.existsSync(binDir) ? fs.readdirSync(binDir) : []) {
-            try { const m = JSON.parse(fs.readFileSync(path.join(binDir, stamp, '_item.json'), 'utf8')); items.push({ id: stamp, from: m.from, at: m.at, name: path.basename(m.from, path.extname(m.from)) }); } catch (e) { /* not ours */ }
-          }
-          items.sort((a, b) => b.at - a.at);
-          return sendJson(res, { items });
-        }
-        if (p === '/api/samples/progress') return sendJson(res, progress.get(url.searchParams.get('id')) || {});
-        if (p.startsWith('/api/sessionHistory/')) {
-          // earlier versions of a session: newest first, or one of them
-          const [name, ver] = p.slice(20).split('/').map(decodeURIComponent);
-          const dir = historyDir(name); if (!dir) return sendJson(res, { error: 'bad name' }, 400);
-          if (ver) { const f = path.join(dir, path.basename(ver) + '.json'); return fs.existsSync(f) ? sendJson(res, JSON.parse(fs.readFileSync(f, 'utf8'))) : sendJson(res, { error: 'not found' }, 404); }
-          const list = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => +f.slice(0, -5)).sort((a, b) => b - a) : [];
-          return sendJson(res, { versions: list });
-        }
-        if (p === '/api/sessions') {
-          const list = fs.readdirSync(sessionsDir).filter((f) => f.endsWith('.json') && !f.startsWith('_')).sort(byNatural)
-            .map((f) => ({ name: f.slice(0, -5), modified: fs.statSync(path.join(sessionsDir, f)).mtimeMs / 1000 }));
-          return sendJson(res, { sessions: list });
-        }
-        if (p.startsWith('/api/sessions/')) {
-          const f = sessionPath(sessionsDir, p.slice(14));
-          if (!f || !fs.existsSync(f)) return sendJson(res, { error: 'not found' }, 404);
-          return sendJson(res, JSON.parse(fs.readFileSync(f, 'utf8')));
-        }
-      } else if (req.method === 'POST') {
-        if (p === '/api/remote/send') {
-          const to = url.searchParams.get('to') === 'control' ? 'control' : 'remote';
-          const body = String(await readBody(req, 512 * 1024) || '{}');
-          JSON.parse(body);   // only JSON is passed on
-          if (to === 'remote') remote.state = body;
-          relay(to, body);
-          return sendJson(res, { ok: true });
-        }
-        if (p === '/api/config') {
-          const data = JSON.parse(await readBody(req) || '{}');
-          if (typeof data !== 'object' || Array.isArray(data) || !data) return sendJson(res, { ok: false, error: 'config must be an object' }, 400);
-          writeJsonAtomic(configFile, data);
-          if (onConfig) onConfig(data);
-          return sendJson(res, { ok: true });
-        }
-        if (p === '/api/bin/restore' || p === '/api/bin/empty') {
-          const { id } = JSON.parse(await readBody(req, 4096) || '{}');
-          if (p === '/api/bin/empty') { fs.rmSync(binDir, { recursive: true, force: true }); return sendJson(res, { ok: true }); }
-          const dir = path.join(binDir, path.basename(String(id || '')));
-          let m; try { m = JSON.parse(fs.readFileSync(path.join(dir, '_item.json'), 'utf8')); } catch (e) { return sendJson(res, { ok: false, error: 'That item is no longer in the bin.' }, 404); }
-          const src = path.join(dir, ...m.from.split('/'));
-          const want = safeJoin(contentDir, m.from); if (!want) return sendJson(res, { ok: false, error: 'bad name' }, 400);
-          fs.mkdirSync(path.dirname(want), { recursive: true });
-          const ext = m.dir ? '' : path.extname(want);
-          const dst = fs.existsSync(want) ? freePath(path.dirname(want), path.basename(want, ext), ext) : want;
-          fs.renameSync(src, dst);
-          fs.rmSync(dir, { recursive: true, force: true });
-          return sendJson(res, { ok: true, id: path.relative(contentDir, dst).split(path.sep).join('/') });
-        }
-        if (p.startsWith('/api/sessions/')) {
-          const f = sessionPath(sessionsDir, p.slice(14));
-          if (!f) return sendJson(res, { ok: false, error: 'bad name' }, 400);
-          keepVersion(f);
-          writeJsonAtomic(f, JSON.parse(await readBody(req) || '{}'));
-          return sendJson(res, { ok: true });
-        }
-        // add a file to the content folder: ?folder=360&name=Beach.jpg (a taken name gets " (2)")
-        // ?dir=1 makes a new empty folder instead (for slides), and returns its name
-        if (p === '/api/upload') {
-          const folder = String(url.searchParams.get('folder') || '').replace(/\\/g, '/');
-          const dir = safeJoin(contentDir, folder);
-          if (!dir || !folder) return sendJson(res, { ok: false, error: 'bad folder' }, 400);
-          const raw = url.searchParams.get('name') || 'Untitled';
-          const ext = path.extname(raw).toLowerCase().replace(/[^.a-z0-9]/g, '');
-          const base = cleanName(path.basename(raw, path.extname(raw)));
-          if (url.searchParams.get('dir') === '1') {
-            const d = freePath(dir, cleanName(raw), '');
-            fs.mkdirSync(d, { recursive: true });
-            req.resume();
-            return sendJson(res, { ok: true, folder: path.relative(contentDir, d).split(path.sep).join('/') });
-          }
-          const f = url.searchParams.get('replace') === '1' ? path.join(dir, base + ext) : freePath(dir, base, ext);
-          await saveBody(req, f);
-          return sendJson(res, { ok: true, path: path.relative(contentDir, f).split(path.sep).join('/') });
-        }
-        if (p === '/api/thumb') {
-          const dir = path.join(dataDir, '.thumbs');
-          fs.mkdirSync(dir, { recursive: true });
-          await saveBody(req, path.join(dir, thumbKey(url.searchParams.get('id')) + '.jpg'));
-          return sendJson(res, { ok: true });
-        }
-        if (p === '/api/content/rename' || p === '/api/content/move' || p === '/api/content/delete') {
-          const data = JSON.parse(await readBody(req) || '{}');
-          const target = itemTarget(contentDir, String(data.id || ''));
-          if (!target) return sendJson(res, { ok: false, error: 'That item was not found.' }, 404);
-          const relOf = (f) => path.relative(contentDir, f).split(path.sep).join('/');
-          if (p === '/api/content/delete') {
-            // into Engine³'s own bin, where it can be put back from the Content tab (kept for 30 days)
-            const stamp = String(Date.now());
-            const from = relOf(target), dst = path.join(binDir, stamp, ...from.split('/'));
-            fs.mkdirSync(path.dirname(dst), { recursive: true });
-            fs.renameSync(target, dst);
-            writeJsonAtomic(path.join(binDir, stamp, '_item.json'), { from, at: Date.now(), dir: fs.statSync(dst).isDirectory() });
-            return sendJson(res, { ok: true, bin: stamp });
-          }
-          if (p === '/api/content/rename') {
-            const isDir = fs.statSync(target).isDirectory();
-            const full = safeJoin(contentDir, String(data.id));
-            if (isDir && full !== target) {          // a model in its own folder: rename the model file, keep the folder
-              const ext = path.extname(full);
-              const dst = freePath(path.dirname(full), cleanName(data.name), ext);
-              fs.renameSync(full, dst);
-              return sendJson(res, { ok: true, id: relOf(dst) });
-            }
-            const ext = isDir ? '' : path.extname(target);
-            const dst = freePath(path.dirname(target), cleanName(data.name), ext);
-            fs.renameSync(target, dst);
-            return sendJson(res, { ok: true, id: relOf(dst) });
-          }
-          const folder = String(data.folder || '');
-          if (!FOLDER_KINDS[folder.toLowerCase()]) return sendJson(res, { ok: false, error: 'bad folder' }, 400);
-          const dir = path.join(contentDir, folder);
-          fs.mkdirSync(dir, { recursive: true });
-          const ext = fs.statSync(target).isDirectory() ? '' : path.extname(target);
-          const dst = freePath(dir, path.basename(target, ext), ext);
-          fs.renameSync(target, dst);
-          return sendJson(res, { ok: true, id: relOf(dst) });
-        }
-        // save a web page or YouTube link in the library as a .url shortcut
-        if (p === '/api/link') {
-          const data = JSON.parse(await readBody(req) || '{}');
-          const link = String(data.url || '');
-          if (!/^https?:\/\//i.test(link)) return sendJson(res, { ok: false, error: 'bad address' }, 400);
-          const folder = youtubeId(link) ? 'youtube' : /igloo/i.test(link) ? '360' : 'web';
-          const dir = path.join(contentDir, folder);
-          fs.mkdirSync(dir, { recursive: true });
-          const same = fs.readdirSync(dir).find((fn) => fn.toLowerCase().endsWith('.url') && readUrlFile(path.join(dir, fn)) === link);
-          if (same && data.rename) {
-            const f = freePath(dir, cleanName(data.name), '.url');
-            fs.renameSync(path.join(dir, same), f);
-            return sendJson(res, { ok: true, path: folder + '/' + path.basename(f) });
-          }
-          if (same) return sendJson(res, { ok: true, path: folder + '/' + same });
-          const f = freePath(dir, cleanName(data.name), '.url');
-          fs.writeFileSync(f, `[InternetShortcut]\r\nURL=${link}\r\n`);
-          return sendJson(res, { ok: true, path: folder + '/' + path.basename(f) });
-        }
-        // add one sample to the content folder (with its thumbnail beside it, for saved visuals)
-        if (p === '/api/samples/add') {
-          try {
-            const { id } = JSON.parse(await readBody(req, 4096) || '{}');
-            const it = ((await samples()).items || []).find((x) => x.id === id);
-            if (!it) return sendJson(res, { ok: false, error: 'That sample is not in the list.' }, 404);
-            const dst = safeJoin(contentDir, it.folder + '/' + it.save);
-            if (!dst) return sendJson(res, { ok: false, error: 'bad name' }, 400);
-            // a link (like the Igloo games launcher, which must stay on its own site) is saved as a shortcut
-            if (it.link) { fs.mkdirSync(path.dirname(dst), { recursive: true }); fs.writeFileSync(dst, '[InternetShortcut]\r\nURL=' + it.link + '\r\n'); }
-            else await download(sampleUrl(it.file), dst, it.id);
-            if (it.thumb && it.kind === 'visual') { try { await download(sampleUrl(it.thumb), dst.replace(/\.cubenodes$/, path.extname(it.thumb))); } catch (e) { /* no picture */ } }
-            return sendJson(res, { ok: true, path: path.relative(contentDir, dst).split(path.sep).join('/') });
-          } catch (e) { return sendJson(res, { ok: false, error: String(e && e.message || e) }, 502); }
-        }
-        // PowerPoint file in, PDF out
-        if (p === '/api/convert') {
-          const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cube-ppt-'));
-          const raw = url.searchParams.get('name') || 'slides.pptx';
-          const ext = path.extname(raw).toLowerCase().replace(/[^.a-z0-9]/g, '') || '.pptx';
-          const input = path.join(tmpDir, 'presentation' + ext);
-          try {
-            await saveBody(req, input);
-            const pdf = await presentationToPdf(input);
-            const body = fs.readFileSync(pdf);
-            res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': body.length, 'Cache-Control': 'no-store' });
-            res.end(body);
-          } catch (e) {
-            sendJson(res, { ok: false, error: String(e && e.message || e) }, 501);
-          } finally { fs.rmSync(tmpDir, { recursive: true, force: true }); }
-          return;
-        }
-      } else if (req.method === 'DELETE' && p.startsWith('/api/sessions/')) {
-        const f = sessionPath(sessionsDir, p.slice(14));
-        if (f && fs.existsSync(f)) { keepVersion(f); fs.unlinkSync(f); }
-        return sendJson(res, { ok: true });
-      }
-      res.writeHead(404); res.end('Not found');
+      const run = routeFor(req.method, p);
+      if (run) await run({ req, res, url, p, local });
+      if (!res.headersSent) { res.writeHead(404); res.end('Not found'); }
     } catch (e) {
       try { sendJson(res, { ok: false, error: String(e && e.message || e) }, 500); } catch (e2) { /* ignore */ }
     }
