@@ -1,5 +1,5 @@
 // The Content tab: browsing, thumbnails, the bin and the examples.
-import { h } from '../dom.js';
+import { dom } from '../dom.js';
 import { contentUrl, presets } from '../shared.js';
 import { $, GROUPS, settings, layers, library } from './state.js';
 import { pushLayers } from './pushing.js';
@@ -78,33 +78,33 @@ function cbItems() {
 export function renderBrowser() {
   const nav = $('cbfolders');
   nav.innerHTML = '';
-  nav.append(h('div', { class: 'fh' }, 'Folders'));
+  nav.append(dom('div', { class: 'fh' }, 'Folders'));
   const count = (k) => (k === 'all' ? library.length : library.filter((it) => groupOf(it) === k).length);
   for (const [k, title] of [['all', 'All content'], ...GROUPS]) {
     if (k === '' && !count('')) continue;
-    nav.append(h('button', { class: browserFolder === k ? 'on' : '', onclick: () => { browserFolder = k; renderBrowser(); } }, title, h('span', { class: 'n' }, String(count(k)))));
+    nav.append(dom('button', { class: browserFolder === k ? 'on' : '', onclick: () => { browserFolder = k; renderBrowser(); } }, title, dom('span', { class: 'n' }, String(count(k)))));
   }
-  nav.append(h('div', { class: 'fh' }, 'Get more'),
-    h('button', { class: browserFolder === '@samples' ? 'on' : '', onclick: () => { browserFolder = '@samples'; renderBrowser(); } }, 'Sample content'),
-    h('button', { class: browserFolder === '@bin' ? 'on' : '', onclick: () => { browserFolder = '@bin'; renderBrowser(); } }, 'Recently deleted'));
+  nav.append(dom('div', { class: 'fh' }, 'Get more'),
+    dom('button', { class: browserFolder === '@samples' ? 'on' : '', onclick: () => { browserFolder = '@samples'; renderBrowser(); } }, 'Sample content'),
+    dom('button', { class: browserFolder === '@bin' ? 'on' : '', onclick: () => { browserFolder = '@bin'; renderBrowser(); } }, 'Recently deleted'));
   const grid = $('cbgrid');
   grid.innerHTML = '';
   if (browserFolder === '@samples') { renderSamples(grid); return; }
   if (browserFolder === '@bin') { renderBin(grid); return; }
   const list = cbItems();
-  if (!list.length) grid.append(h('div', { class: 'cbempty' }, library.length ? 'Nothing here. Try another folder or search.' : 'No content yet. Press "+ Add" or drag files onto this window.'));
+  if (!list.length) grid.append(dom('div', { class: 'cbempty' }, library.length ? 'Nothing here. Try another folder or search.' : 'No content yet. Press "+ Add" or drag files onto this window.'));
   for (const it of list) {
     const [bt, bc] = BADGE[it.kind] || [it.media === 'video' ? 'VIDEO' : 'IMAGE', 'b-flat'];
-    const img = h('img', { alt: '', draggable: 'false' });
-    const ph = h('span', { class: 'ph' }, it.kind === 'model' ? (it.fmt || '3D').toUpperCase() : it.kind === 'web' ? (it.url ? 'LINK' : 'HTML') : it.kind === 'volume' ? 'PAGE' : '');
+    const img = dom('img', { alt: '', draggable: 'false' });
+    const ph = dom('span', { class: 'ph' }, it.kind === 'model' ? (it.fmt || '3D').toUpperCase() : it.kind === 'web' ? (it.url ? 'LINK' : 'HTML') : it.kind === 'volume' ? 'PAGE' : '');
     img.addEventListener('load', () => { img.classList.add('ok'); ph.remove(); });
-    const card = h('div', { class: 'card' + (browserSelection === it.id ? ' on' : ''), title: it.id,
+    const card = dom('div', { class: 'card' + (browserSelection === it.id ? ' on' : ''), title: it.id,
       onclick: () => { browserSelection = it.id; grid.querySelectorAll('.card.on').forEach((x) => x.classList.remove('on')); card.classList.add('on'); renderCbInfo(); },
       ondblclick: () => showItem(it),
       oncontextmenu: (event) => { event.preventDefault(); browserSelection = it.id; renderBrowser(); renderCbInfo(); openItemMenu(event.clientX, event.clientY, it); } },
-    h('div', { class: 'thumb ' + bc }, ph, img, h('span', { class: 'bd' }, bt)),
-    h('div', { class: 'cn' }, it.name),
-    h('div', { class: 'cm' }, [typeName(it), it.kind === 'slides' && it.files ? it.files.length + ' slides' : '', fmtSize(it.size), fmtDate(it.mtime)].filter(Boolean).join(', ')));
+    dom('div', { class: 'thumb ' + bc }, ph, img, dom('span', { class: 'bd' }, bt)),
+    dom('div', { class: 'cn' }, it.name),
+    dom('div', { class: 'cm' }, [typeName(it), it.kind === 'slides' && it.files ? it.files.length + ' slides' : '', fmtSize(it.size), fmtDate(it.mtime)].filter(Boolean).join(', ')));
     grid.append(card);
     thumbFor(it, img);
   }
@@ -113,23 +113,23 @@ export function renderBrowser() {
 // Recently deleted: Engine³'s bin, kept for 30 days
 async function renderBin(grid) {
   $('cbinfo').innerHTML = '';
-  $('cbinfo').append(h('div', { class: 'empty' }, 'Deleted content stays here for 30 days. Put it back to return it to its folder in the library.'));
+  $('cbinfo').append(dom('div', { class: 'empty' }, 'Deleted content stays here for 30 days. Put it back to return it to its folder in the library.'));
   let items = [];
   try { items = (await (await fetch('/api/bin', { cache: 'no-store' })).json()).items || []; } catch (error) { /* none */ }
   if (browserFolder !== '@bin') return;
   grid.innerHTML = '';
-  if (!items.length) { grid.append(h('div', { class: 'cbempty' }, 'Nothing has been deleted.')); return; }
-  grid.append(h('div', { class: 'cbgroup' }, h('b', {}, `${items.length} deleted`),
-    h('button', { onclick: async () => {
+  if (!items.length) { grid.append(dom('div', { class: 'cbempty' }, 'Nothing has been deleted.')); return; }
+  grid.append(dom('div', { class: 'cbgroup' }, dom('b', {}, `${items.length} deleted`),
+    dom('button', { onclick: async () => {
       if (!await ask('Empty the bin? Everything in it is deleted for good and cannot be put back.', { ok: 'Empty bin' })) return;
       await fetch('/api/bin/empty', { method: 'POST', body: '{}' }); renderBrowser();
     } }, 'Empty bin')));
   for (const it of items) {
     const when = new Date(it.at), days = Math.floor((Date.now() - it.at) / 864e5);
-    grid.append(h('div', { class: 'card sample' },
-      h('div', { class: 'cn' }, it.name),
-      h('div', { class: 'sd' }, `From ${it.from.includes('/') ? it.from.split('/')[0] : 'the library'}, deleted ${days ? days + (days === 1 ? ' day' : ' days') + ' ago' : 'today at ' + when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`),
-      h('div', { class: 'sa' }, h('button', { class: 'primary', onclick: async () => {
+    grid.append(dom('div', { class: 'card sample' },
+      dom('div', { class: 'cn' }, it.name),
+      dom('div', { class: 'sd' }, `From ${it.from.includes('/') ? it.from.split('/')[0] : 'the library'}, deleted ${days ? days + (days === 1 ? ' day' : ' days') + ' ago' : 'today at ' + when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`),
+      dom('div', { class: 'sa' }, dom('button', { class: 'primary', onclick: async () => {
         try { await binRestore(it.id); await loadLibrary(); importStatus(`"${it.name}" is back in the library.`); renderBrowser(); } catch (error) { importStatus(error.message, true); }
       } }, 'Put back'))));
   }
@@ -138,15 +138,15 @@ async function renderBin(grid) {
 let sampleCache = null;
 async function renderSamples(grid) {
   $('cbinfo').innerHTML = '';
-  $('cbinfo').append(h('div', { class: 'empty' }, 'Ready-made content to try on the screens. Adding one downloads it into your library, where it stays and works without the internet.'));
+  $('cbinfo').append(dom('div', { class: 'empty' }, 'Ready-made content to try on the screens. Adding one downloads it into your library, where it stays and works without the internet.'));
   if (!sampleCache) {
-    grid.append(h('div', { class: 'cbempty' }, 'Loading the sample list…'));
+    grid.append(dom('div', { class: 'cbempty' }, 'Loading the sample list…'));
     try { const response = await fetch('/api/samples'); sampleCache = await response.json(); } catch (error) { sampleCache = { ok: false, error: String(error) }; }
     if (browserFolder !== '@samples') return;
     grid.innerHTML = '';
   }
   if (!sampleCache.ok) {
-    grid.append(h('div', { class: 'cbempty' }, (sampleCache.error || 'The sample list could not be loaded.') + ' ', h('button', { onclick: () => { sampleCache = null; renderBrowser(); } }, 'Try again')));
+    grid.append(dom('div', { class: 'cbempty' }, (sampleCache.error || 'The sample list could not be loaded.') + ' ', dom('button', { onclick: () => { sampleCache = null; renderBrowser(); } }, 'Try again')));
     sampleCache = null;
     return;
   }
@@ -154,13 +154,13 @@ async function renderSamples(grid) {
   for (const group of sampleCache.groups) {
     const items = sampleCache.items.filter((it) => it.group === group.id && (!query || (it.name + ' ' + it.desc).toLowerCase().includes(query)));
     if (!items.length) continue;
-    grid.append(h('div', { class: 'cbgroup' }, h('b', {}, group.title), group.desc ? h('span', {}, group.desc) : null));
+    grid.append(dom('div', { class: 'cbgroup' }, dom('b', {}, group.title), group.desc ? dom('span', {}, group.desc) : null));
     for (const it of items) {
       const [bt, bc] = BADGE[it.kind] || BADGE.auto;
-      const img = h('img', { alt: '', draggable: 'false' });
+      const img = dom('img', { alt: '', draggable: 'false' });
       img.addEventListener('load', () => img.classList.add('ok'));
       if (it.thumbUrl) img.src = it.thumbUrl;
-      const btn = h('button', { class: it.have ? '' : 'primary' }, it.have ? 'Show on canvas' : 'Add to library');
+      const btn = dom('button', { class: it.have ? '' : 'primary' }, it.have ? 'Show on canvas' : 'Add to library');
       btn.addEventListener('click', async (event) => {
         event.stopPropagation();
         if (it.have) { const x = library.find((y) => y.id === it.folder + '/' + it.save); if (x) showItem(x); return; }
@@ -177,11 +177,11 @@ async function renderSamples(grid) {
           btn.disabled = false; btn.className = ''; btn.textContent = 'Show on canvas';
         } catch (err) { clearInterval(poll); btn.disabled = false; btn.textContent = 'Add to library'; importStatus(`${it.name}: ${err.message || err}`, true); }
       });
-      grid.append(h('div', { class: 'card sample', title: it.desc },
-        h('div', { class: 'thumb ' + bc }, h('span', { class: 'ph' }, it.thumbUrl ? '' : bt), img, h('span', { class: 'bd' }, bt)),
-        h('div', { class: 'cn' }, it.name),
-        h('div', { class: 'sd' }, it.desc),
-        h('div', { class: 'sa' }, btn, it.size ? h('span', {}, fmtSize(it.size)) : null)));
+      grid.append(dom('div', { class: 'card sample', title: it.desc },
+        dom('div', { class: 'thumb ' + bc }, dom('span', { class: 'ph' }, it.thumbUrl ? '' : bt), img, dom('span', { class: 'bd' }, bt)),
+        dom('div', { class: 'cn' }, it.name),
+        dom('div', { class: 'sd' }, it.desc),
+        dom('div', { class: 'sa' }, btn, it.size ? dom('span', {}, fmtSize(it.size)) : null)));
     }
   }
 }
@@ -204,30 +204,30 @@ function renderCbInfo() {
   const box = $('cbinfo');
   box.innerHTML = '';
   const it = library.find((x) => x.id === browserSelection);
-  if (!it) { box.append(h('div', { class: 'empty' }, 'Select something to see it here. Double-click to show it on the canvas.')); return; }
-  const img = h('img', { alt: '' });
+  if (!it) { box.append(dom('div', { class: 'empty' }, 'Select something to see it here. Double-click to show it on the canvas.')); return; }
+  const img = dom('img', { alt: '' });
   img.addEventListener('load', () => img.classList.add('ok'));
   const [bt, bc] = BADGE[it.kind] || [it.media === 'video' ? 'VIDEO' : 'IMAGE', 'b-flat'];
-  box.append(h('div', { class: 'big thumb ' + bc }, h('span', { class: 'ph' }, it.kind === 'model' ? (it.fmt || '3D').toUpperCase() : ''), img, h('span', { class: 'bd' }, bt)));
+  box.append(dom('div', { class: 'big thumb ' + bc }, dom('span', { class: 'ph' }, it.kind === 'model' ? (it.fmt || '3D').toUpperCase() : ''), img, dom('span', { class: 'bd' }, bt)));
   thumbFor(it, img);
-  const moveSel = h('select', { title: 'Move to another folder' }, h('option', { value: '' }, 'Move to…'),
-    MOVE_TO.filter(([k]) => k !== (it.folder || '').toLowerCase()).map(([k, label]) => h('option', { value: k }, label)));
+  const moveSel = dom('select', { title: 'Move to another folder' }, dom('option', { value: '' }, 'Move to…'),
+    MOVE_TO.filter(([k]) => k !== (it.folder || '').toLowerCase()).map(([k, label]) => dom('option', { value: k }, label)));
   moveSel.addEventListener('change', async () => {
     const folder = moveSel.value; if (!folder) return;
     moveItem(it, folder);
   });
   const where = it.url ? it.url : 'content/' + it.id;
-  box.append(h('div', { class: 'det' },
-    h('div', { class: 't' }, it.name),
-    h('div', { class: 'k' }, [typeName(it), it.kind === 'slides' && it.files ? it.files.length + ' slides' + (it.place && it.place !== 'wall' && it.place !== 'main' ? ', ' + (presets(settings)[it.place] || {}).label : '') : '', fmtSize(it.size), fmtDate(it.mtime)].filter(Boolean).join(', ')),
-    h('div', { class: 'k', title: where }, where),
-    h('div', { class: 'acts' },
-      h('button', { class: 'primary', onclick: () => showItem(it) }, 'Show on canvas'),
-      h('button', { onclick: () => addItem(it) }, 'Add as layer'),
-      h('button', { onclick: () => renameItem(it) }, 'Rename'),
+  box.append(dom('div', { class: 'det' },
+    dom('div', { class: 't' }, it.name),
+    dom('div', { class: 'k' }, [typeName(it), it.kind === 'slides' && it.files ? it.files.length + ' slides' + (it.place && it.place !== 'wall' && it.place !== 'main' ? ', ' + (presets(settings)[it.place] || {}).label : '') : '', fmtSize(it.size), fmtDate(it.mtime)].filter(Boolean).join(', ')),
+    dom('div', { class: 'k', title: where }, where),
+    dom('div', { class: 'acts' },
+      dom('button', { class: 'primary', onclick: () => showItem(it) }, 'Show on canvas'),
+      dom('button', { onclick: () => addItem(it) }, 'Add as layer'),
+      dom('button', { onclick: () => renameItem(it) }, 'Rename'),
       moveSel,
-      h('button', { onclick: () => window.engineShell.showItem(it.id) }, 'Show in folder'),
-      h('button', { onclick: () => deleteItem(it) }, 'Delete'))));
+      dom('button', { onclick: () => window.engineShell.showItem(it.id) }, 'Show in folder'),
+      dom('button', { onclick: () => deleteItem(it) }, 'Delete'))));
 }
 $('cbsearch').addEventListener('input', (event) => { cbQuery = event.target.value; renderBrowser(); });
 $('cbsort').addEventListener('change', renderBrowser);

@@ -1,6 +1,6 @@
 // Steps: numbered moments in the show.
 import { clamp } from '../maths.js';
-import { h } from '../dom.js';
+import { dom } from '../dom.js';
 import { inStep } from '../shared.js';
 import { $, settings, channel, layers, layerStatus, selectedId, setSelectedId } from './state.js';
 import { saveConfig } from './saving.js';
@@ -48,17 +48,17 @@ export function renderCues() {
   if (!box) return;
   box.innerHTML = '';
   const count = stepCount(), step = curStep();
-  box.append(h('div', { class: 'steps' },
-    ...Array.from({ length: count }, (_, k) => h('button', { class: 'step' + (k + 1 === step ? ' on' : ''), title: 'Go to step ' + (k + 1), onclick: () => goStep(k + 1) }, String(k + 1))),
-    h('button', { class: 'step add', title: 'Add a step at the end', onclick: () => { settings.cueSteps = count + 1; saveConfig(); goStep(count + 1); } }, '+'),
-    count > 1 ? h('button', { class: 'step add', title: 'Remove the last step. Layers only in it move to the step before.', onclick: () => {
+  box.append(dom('div', { class: 'steps' },
+    ...Array.from({ length: count }, (_, k) => dom('button', { class: 'step' + (k + 1 === step ? ' on' : ''), title: 'Go to step ' + (k + 1), onclick: () => goStep(k + 1) }, String(k + 1))),
+    dom('button', { class: 'step add', title: 'Add a step at the end', onclick: () => { settings.cueSteps = count + 1; saveConfig(); goStep(count + 1); } }, '+'),
+    count > 1 ? dom('button', { class: 'step add', title: 'Remove the last step. Layers only in it move to the step before.', onclick: () => {
       for (const layer of layers) if (layer.steps) { layer.steps = layer.steps.filter((k) => k !== count); if (!layer.steps.length) layer.steps = [count - 1]; }
       settings.cueSteps = count - 1; if (settings.cueStep > count - 1) settings.cueStep = count - 1; pushLayers(); goStep(curStep());
     } }, '−') : null));
   box.append(seg('Change', [['fade', 'Fade'], ['cut', 'Cut']], settings.cueTrans, (v) => { settings.cueTrans = v; saveConfig(); renderCues(); }));
   if (settings.cueTrans !== 'cut') box.append(slider('Fade time', 0.2, 5, 0.1, settings.cueDur, (v) => { settings.cueDur = v; saveConfig(); }, 's', 1));
   box.append(slider('Next after', 0, 600, 1, settings.cueAuto, (v) => { settings.cueAuto = v; saveConfig(); }, 's'),
-    h('p', { class: 'hint' }, 'Pick the steps each layer shows in, in its Parameters. Go, the arrows or a clicker move to the next step, after going through any slides on screen. Next after moves on by itself. 0 waits for you.'));
+    dom('p', { class: 'hint' }, 'Pick the steps each layer shows in, in its Parameters. Go, the arrows or a clicker move to the next step, after going through any slides on screen. Next after moves on by itself. 0 waits for you.'));
 }
 setInterval(() => { if (stepEnds && $('cues')) { const el = document.querySelector('#cues .step.on'); if (el) el.title = `Next in ${Math.max(0, Math.ceil((stepEnds - Date.now()) / 1000))} s`; } }, 500);
 $('cuego').addEventListener('click', () => { if (nextStep() !== curStep()) goStep(nextStep()); });
@@ -74,9 +74,9 @@ export function stepsRow(layer) {
     st = st.includes(k) ? st.filter((x) => x !== k) : [...st, k].sort((a, b) => a - b);
     updateLayer(layer.id, { steps: st.length ? st : undefined }, true); pushLayers();
   };
-  return h('div', {}, h('div', { class: 'row' }, h('label', {}, 'Shows in'),
-    h('div', { class: 'steps small' }, h('button', { class: 'step wide' + (all ? ' on' : ''), onclick: () => { updateLayer(layer.id, { steps: undefined }, true); pushLayers(); } }, 'Every step'),
-      ...Array.from({ length: count }, (_, k) => h('button', { class: 'step' + (!all && layer.steps.includes(k + 1) ? ' on' : ''), onclick: () => toggle(k + 1) }, String(k + 1))))));
+  return dom('div', {}, dom('div', { class: 'row' }, dom('label', {}, 'Shows in'),
+    dom('div', { class: 'steps small' }, dom('button', { class: 'step wide' + (all ? ' on' : ''), onclick: () => { updateLayer(layer.id, { steps: undefined }, true); pushLayers(); } }, 'Every step'),
+      ...Array.from({ length: count }, (_, k) => dom('button', { class: 'step' + (!all && layer.steps.includes(k + 1) ? ' on' : ''), onclick: () => toggle(k + 1) }, String(k + 1))))));
 }
 
 // other parts change these through here

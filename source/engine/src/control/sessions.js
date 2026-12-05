@@ -1,5 +1,5 @@
 // Saving and opening sessions.
-import { h } from '../dom.js';
+import { dom } from '../dom.js';
 import { $, settings, layers, sessionName, setLayers, setSelectedId, setSessionName } from './state.js';
 import { pushLayers } from './pushing.js';
 import { menuElement, openMenu } from './menus.js';
@@ -11,8 +11,8 @@ export async function loadSessions() {
   try { const response = await fetch('/api/sessions', { cache: 'no-store' }); list = (await response.json()).sessions || []; } catch (error) { /* none */ }
   const sel2 = $('sessions');
   sel2.innerHTML = '';
-  sel2.append(h('option', { value: '' }, list.length ? 'Choose a session…' : 'No saved sessions yet'));
-  for (const session of list) sel2.append(h('option', { value: session.name, selected: session.name === sessionName }, session.name));
+  sel2.append(dom('option', { value: '' }, list.length ? 'Choose a session…' : 'No saved sessions yet'));
+  for (const session of list) sel2.append(dom('option', { value: session.name, selected: session.name === sessionName }, session.name));
 }
 export async function saveSession(asNew) {
   let name = sessionName;

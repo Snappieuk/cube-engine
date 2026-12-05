@@ -2,7 +2,7 @@
 // to input (left). Each family has its own colour: TOPs (pictures), CHOPs (numbers), SOPs (3D shapes), MATs and COMPs.
 // Dragging a CHOP's output onto another operator drives one of its settings, like exporting in TouchDesigner.
 // Drag empty space to pan, scroll to zoom, Tab or right-click for the operator menu.
-import { h } from './dom.js';
+import { dom } from './dom.js';
 import { OPS, OP_CATS, FAMS, PORT, nodeName, freshName, defaultsOf, insOf } from './ops.js';
 import { EXAMPLES } from './examples.js';
 
@@ -18,40 +18,40 @@ const opOf = (node) => (OPS[node.type] ? { ...OPS[node.type], ins: insOf(node) }
 export function createNodeEditor(host, api) {
   const editor = { pan: [40, 40], zoom: 1, drag: null, menu: null, boxes: new Map(), mouse: [200, 200], multi: new Set(), space: false };
   host.innerHTML = '';
-  const area = h('div', { class: 'ne-area', tabindex: 0 });
-  const world = h('div', { class: 'ne-world' });
+  const area = dom('div', { class: 'ne-area', tabindex: 0 });
+  const world = dom('div', { class: 'ne-world' });
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('class', 'ne-links');
   world.append(svg);
   area.append(world);
-  const title = h('span', { class: 'ne-title' });
-  const bar = h('div', { class: 'ne-bar' }, title, h('span', { class: 'sp' }),
-    api.toLibrary ? h('button', { onclick: () => api.toLibrary({ engine3: 'node network', version: 1, name: api.name() || 'Visual', graph: currentGraph() }, viewCv), title: 'Keep this network in the library, in Visuals, so it can be added again like any other content' }, 'Save to library') : null,
-    h('button', { onclick: (event) => { const bounds = event.target.getBoundingClientRect(); openFileMenu(bounds.left, bounds.bottom + 4); }, title: 'Save this network as a file, or open one' }, 'File'),
-    h('button', { onclick: (event) => { const bounds = event.target.getBoundingClientRect(); openExamples(bounds.left, bounds.bottom + 4); }, title: 'The visuals from Sample content, to add here and pull apart' }, 'Samples'),
-    h('button', { onclick: (event) => { const bounds = event.target.getBoundingClientRect(); const a = area.getBoundingClientRect(); openAdd(bounds.left, bounds.bottom + 4, null, toWorld(a.left + a.width / 2, a.top + a.height / 2)); } }, '+ Add a box'),
-    h('button', { onclick: () => fit(), title: 'Show every operator' }, 'Fit'));
-  const tip = h('div', { class: 'ne-tip' }, 'Right-click or Tab adds a box. Drag across empty space to select several. Hold Space or the middle button and drag to move around. Scroll to zoom.');
-  const marquee = h('div', { class: 'ne-marquee', hidden: true });
-  const picker = h('input', { type: 'file', accept: '.json,.e3nodes,.cubenodes', hidden: true });
+  const title = dom('span', { class: 'ne-title' });
+  const bar = dom('div', { class: 'ne-bar' }, title, dom('span', { class: 'sp' }),
+    api.toLibrary ? dom('button', { onclick: () => api.toLibrary({ engine3: 'node network', version: 1, name: api.name() || 'Visual', graph: currentGraph() }, viewCv), title: 'Keep this network in the library, in Visuals, so it can be added again like any other content' }, 'Save to library') : null,
+    dom('button', { onclick: (event) => { const bounds = event.target.getBoundingClientRect(); openFileMenu(bounds.left, bounds.bottom + 4); }, title: 'Save this network as a file, or open one' }, 'File'),
+    dom('button', { onclick: (event) => { const bounds = event.target.getBoundingClientRect(); openExamples(bounds.left, bounds.bottom + 4); }, title: 'The visuals from Sample content, to add here and pull apart' }, 'Samples'),
+    dom('button', { onclick: (event) => { const bounds = event.target.getBoundingClientRect(); const a = area.getBoundingClientRect(); openAdd(bounds.left, bounds.bottom + 4, null, toWorld(a.left + a.width / 2, a.top + a.height / 2)); } }, '+ Add a box'),
+    dom('button', { onclick: () => fit(), title: 'Show every operator' }, 'Fit'));
+  const tip = dom('div', { class: 'ne-tip' }, 'Right-click or Tab adds a box. Drag across empty space to select several. Hold Space or the middle button and drag to move around. Scroll to zoom.');
+  const marquee = dom('div', { class: 'ne-marquee', hidden: true });
+  const picker = dom('input', { type: 'file', accept: '.json,.e3nodes,.cubenodes', hidden: true });
   picker.addEventListener('change', () => { const file = picker.files[0]; picker.value = ''; if (file) importFile(file); });
   // a panel on the right, beside the network: what the canvas shows, and how the editor works
-  const help = h('div', { class: 'ne-help' },
-    h('div', { class: 'ne-shead' }, h('span', {}, 'How it works'), h('button', { class: 'mini', onclick: () => { help.hidden = true; try { localStorage.setItem('e3.nodesHelp', '1'); } catch (error) { /* fine */ } } }, 'Hide')),
-    h('ol', {},
-      h('li', {}, 'Each box makes something or changes it. Purple boxes are pictures, green are numbers, blue are 3D shapes.'),
-      h('li', {}, 'Drag from the dot on the right of a box to the dot on the left of another to connect them. Things flow from left to right.'),
-      h('li', {}, 'Whatever is connected to Out is what shows on the canvas.'),
-      h('li', {}, 'To make something move, connect a green box such as Wave to another box and pick the setting it should change.'),
-      h('li', {}, 'Right-click or press Tab on empty space to add a box. Click a box to change its settings on the right.')),
-    h('p', {}, 'Samples adds finished networks you can pull apart.'));
+  const help = dom('div', { class: 'ne-help' },
+    dom('div', { class: 'ne-shead' }, dom('span', {}, 'How it works'), dom('button', { class: 'mini', onclick: () => { help.hidden = true; try { localStorage.setItem('e3.nodesHelp', '1'); } catch (error) { /* fine */ } } }, 'Hide')),
+    dom('ol', {},
+      dom('li', {}, 'Each box makes something or changes it. Purple boxes are pictures, green are numbers, blue are 3D shapes.'),
+      dom('li', {}, 'Drag from the dot on the right of a box to the dot on the left of another to connect them. Things flow from left to right.'),
+      dom('li', {}, 'Whatever is connected to Out is what shows on the canvas.'),
+      dom('li', {}, 'To make something move, connect a green box such as Wave to another box and pick the setting it should change.'),
+      dom('li', {}, 'Right-click or press Tab on empty space to add a box. Click a box to change its settings on the right.')),
+    dom('p', {}, 'Samples adds finished networks you can pull apart.'));
   try { help.hidden = localStorage.getItem('e3.nodesHelp') === '1'; } catch (error) { /* show it */ }
-  bar.insertBefore(h('button', { onclick: () => { help.hidden = !help.hidden; try { localStorage.setItem('e3.nodesHelp', help.hidden ? '1' : ''); } catch (error) { /* fine */ } }, title: 'Show or hide how the node editor works' }, 'Help'), bar.children[2]);
+  bar.insertBefore(dom('button', { onclick: () => { help.hidden = !help.hidden; try { localStorage.setItem('e3.nodesHelp', help.hidden ? '1' : ''); } catch (error) { /* fine */ } }, title: 'Show or hide how the node editor works' }, 'Help'), bar.children[2]);
   area.append(marquee, tip);
-  const viewCv = h('canvas', { width: 480, height: 240 });
-  const viewNote = h('div', { class: 'ne-vnote', hidden: true }, 'Nothing is connected to Out yet');
-  const view = h('div', { class: 'ne-view' }, h('div', { class: 'ne-shead' }, h('span', {}, 'On the canvas')), h('div', { class: 'ne-vpic' }, viewCv, viewNote));
-  const side = h('div', { class: 'ne-side' }, view, help);
-  const split = h('div', { class: 'ne-split', title: 'Drag to make the picture bigger or smaller' });
+  const viewCv = dom('canvas', { width: 480, height: 240 });
+  const viewNote = dom('div', { class: 'ne-vnote', hidden: true }, 'Nothing is connected to Out yet');
+  const view = dom('div', { class: 'ne-view' }, dom('div', { class: 'ne-shead' }, dom('span', {}, 'On the canvas')), dom('div', { class: 'ne-vpic' }, viewCv, viewNote));
+  const side = dom('div', { class: 'ne-side' }, view, help);
+  const split = dom('div', { class: 'ne-split', title: 'Drag to make the picture bigger or smaller' });
   const setSideW = (width) => { const max = host.clientWidth > 500 ? host.clientWidth - 300 : 1200; side.style.width = Math.round(Math.max(200, Math.min(max, width))) + 'px'; };
   try { setSideW(+localStorage.getItem('e3.nodesSideW') || 360); } catch (error) { setSideW(360); }
   split.addEventListener('pointerdown', (event) => {
@@ -61,7 +61,7 @@ export function createNodeEditor(host, api) {
     const up = () => { split.removeEventListener('pointermove', mv); split.removeEventListener('pointerup', up); try { localStorage.setItem('e3.nodesSideW', side.offsetWidth); } catch (err) { /* fine */ } };
     split.addEventListener('pointermove', mv); split.addEventListener('pointerup', up);
   });
-  host.append(bar, h('div', { class: 'ne-main' }, area, split, side), picker);
+  host.append(bar, dom('div', { class: 'ne-main' }, area, split, side), picker);
 
   const currentGraph = () => api.graph() || { nodes: [], links: [], next: 1 };
   const save = (final) => api.save(currentGraph(), final);
@@ -90,12 +90,12 @@ export function createNodeEditor(host, api) {
     for (const node of graph.nodes) {
       if (!OPS[node.type]) continue;
       const op = opOf(node), bh = bodyH(op);
-      const cv = keepCv.get(node.id) || h('canvas', { width: 128, height: Math.round(128 * bh / NW), class: 'ne-pic' });
-      const ins = op.ins.map((input, k) => h('span', { class: 'ne-port in', 'data-k': k, 'data-t': input, style: `top:${portY(op, k) - 7}px;--pc:${PORT[input][1]}`, title: (op.inNames ? op.inNames[k] + ': ' : op.ins.length > 1 ? 'Input ' + (k + 1) + ': ' : 'Input: ') + PORT[input][0] }));
-      const outp = op.out ? h('span', { class: 'ne-port out', style: `top:${HEAD + bh / 2 - 7}px;--pc:${PORT[op.out][1]}`, title: 'Output: ' + PORT[op.out][0] + '. Drag from here to connect.' }) : null;
-      const box = h('div', { class: `ne-node fam-${op.fam}` + (node.id === selectedId || editor.multi.has(node.id) ? ' on' : ''), style: `left:${node.x}px;top:${node.y}px;width:${NW}px;--fc:${FAMC[op.fam]}`, 'data-id': node.id },
-        h('div', { class: 'ne-head' }, h('span', { class: 'ne-name' }, nodeName(node)), h('span', { class: 'ne-tag' }, node.type === 'out' ? ((node.params && (node.params.show | 0)) ? 'hidden' : 'canvas') : op.kind)),
-        h('div', { class: 'ne-body', style: `height:${bh}px` }, cv), ...ins, outp);
+      const cv = keepCv.get(node.id) || dom('canvas', { width: 128, height: Math.round(128 * bh / NW), class: 'ne-pic' });
+      const ins = op.ins.map((input, k) => dom('span', { class: 'ne-port in', 'data-k': k, 'data-t': input, style: `top:${portY(op, k) - 7}px;--pc:${PORT[input][1]}`, title: (op.inNames ? op.inNames[k] + ': ' : op.ins.length > 1 ? 'Input ' + (k + 1) + ': ' : 'Input: ') + PORT[input][0] }));
+      const outp = op.out ? dom('span', { class: 'ne-port out', style: `top:${HEAD + bh / 2 - 7}px;--pc:${PORT[op.out][1]}`, title: 'Output: ' + PORT[op.out][0] + '. Drag from here to connect.' }) : null;
+      const box = dom('div', { class: `ne-node fam-${op.fam}` + (node.id === selectedId || editor.multi.has(node.id) ? ' on' : ''), style: `left:${node.x}px;top:${node.y}px;width:${NW}px;--fc:${FAMC[op.fam]}`, 'data-id': node.id },
+        dom('div', { class: 'ne-head' }, dom('span', { class: 'ne-name' }, nodeName(node)), dom('span', { class: 'ne-tag' }, node.type === 'out' ? ((node.params && (node.params.show | 0)) ? 'hidden' : 'canvas') : op.kind)),
+        dom('div', { class: 'ne-body', style: `height:${bh}px` }, cv), ...ins, outp);
       world.append(box);
       editor.boxes.set(node.id, { box, cv, n: node, op });
       if (op.out === 'CAM' || op.out === 'LIGHT') drawIcon(cv, op.out);
@@ -173,20 +173,20 @@ export function createNodeEditor(host, api) {
     const fams = FAMS.filter(([family]) => Object.entries(OPS).some(([type, op]) => op.fam === family && ok(type, op)));
     if (!fams.length) return;
     let fam = from && fams.some(([family]) => family === OPS[from.type].fam) ? OPS[from.type].fam : fams[0][0];
-    const search = h('input', { type: 'text', class: 'ne-search', placeholder: 'Search' });
-    const tabs = h('div', { class: 'ne-ftabs' });
-    const list = h('div', { class: 'ne-mlist' });
+    const search = dom('input', { type: 'text', class: 'ne-search', placeholder: 'Search' });
+    const tabs = dom('div', { class: 'ne-ftabs' });
+    const list = dom('div', { class: 'ne-mlist' });
     const fill = () => {
       const query = search.value.trim().toLowerCase();
-      tabs.replaceChildren(...fams.map(([family, label, colour]) => h('button', { class: family === fam && !query ? 'on' : '', style: `--fc:${colour}`, title: 'TouchDesigner calls these ' + family + 's', onclick: () => { fam = family; search.value = ''; fill(); search.focus(); } }, label)));
+      tabs.replaceChildren(...fams.map(([family, label, colour]) => dom('button', { class: family === fam && !query ? 'on' : '', style: `--fc:${colour}`, title: 'TouchDesigner calls these ' + family + 's', onclick: () => { fam = family; search.value = ''; fill(); search.focus(); } }, label)));
       list.replaceChildren();
       for (const [family] of (query ? fams : [[fam]])) for (const [cat, label] of OP_CATS) {
         const ops = Object.entries(OPS).filter(([type, op]) => op.fam === family && op.cat === cat && ok(type, op) && (!query || (op.name + ' ' + (op.desc || '') + ' ' + type).toLowerCase().includes(query)));
         if (!ops.length) continue;
-        if (!query) list.append(h('div', { class: 'ne-mcat' }, label));
-        list.append(h('div', { class: 'ne-mgrid' }, ops.map(([type, op]) => h('button', { style: `--fc:${FAMC[op.fam]}`, onclick: () => { closeMenu(); addNode(type, pos[0], pos[1] - 40, from); } }, h('i'), h('span', {}, h('b', {}, op.name), h('small', {}, op.desc || ''))))));
+        if (!query) list.append(dom('div', { class: 'ne-mcat' }, label));
+        list.append(dom('div', { class: 'ne-mgrid' }, ops.map(([type, op]) => dom('button', { style: `--fc:${FAMC[op.fam]}`, onclick: () => { closeMenu(); addNode(type, pos[0], pos[1] - 40, from); } }, dom('i'), dom('span', {}, dom('b', {}, op.name), dom('small', {}, op.desc || ''))))));
       }
-      if (!list.children.length) list.append(h('div', { class: 'ne-mcat' }, 'Nothing matches'));
+      if (!list.children.length) list.append(dom('div', { class: 'ne-mcat' }, 'Nothing matches'));
     };
     search.addEventListener('input', fill);
     search.addEventListener('keydown', (event) => {
@@ -194,23 +194,23 @@ export function createNodeEditor(host, api) {
       if (event.key === 'Escape') closeMenu();
       if (event.key === 'Enter') { const b = list.querySelector('button'); if (b) b.click(); }
     });
-    editor.menu = h('div', { class: 'ctx ne-menu' }, h('div', { class: 'ctxhead' }, h('span', { class: 'ctxname' }, from ? 'Add after ' + nodeName(from) : 'Add a box')), tabs, search, list);
+    editor.menu = dom('div', { class: 'ctx ne-menu' }, dom('div', { class: 'ctxhead' }, dom('span', { class: 'ctxname' }, from ? 'Add after ' + nodeName(from) : 'Add a box')), tabs, search, list);
     fill();
     placeMenu(x, y);
     search.focus();
   }
   function openFileMenu(x, y) {
     closeMenu();
-    editor.menu = h('div', { class: 'ctx' },
-      h('button', { class: 'ctxitem', onclick: () => { closeMenu(); exportFile(); } }, 'Save to file'),
-      h('button', { class: 'ctxitem', onclick: () => { closeMenu(); picker.click(); } }, 'Open file'));
+    editor.menu = dom('div', { class: 'ctx' },
+      dom('button', { class: 'ctxitem', onclick: () => { closeMenu(); exportFile(); } }, 'Save to file'),
+      dom('button', { class: 'ctxitem', onclick: () => { closeMenu(); picker.click(); } }, 'Open file'));
     placeMenu(x, y);
   }
   function openExamples(x, y) {
     closeMenu();
-    editor.menu = h('div', { class: 'ctx ne-ex' }, h('div', { class: 'ctxhead' }, h('span', { class: 'ctxname' }, 'Add a sample')),
-      ...EXAMPLES.map(([label, desc, make]) => h('button', { class: 'ctxitem tall', onclick: () => { closeMenu(); addExample(make()); } }, h('span', {}, h('b', {}, label), h('small', {}, desc)))),
-      h('div', { class: 'ne-mcat' }, 'The sample is connected to Out. Your other boxes stay where they are.'));
+    editor.menu = dom('div', { class: 'ctx ne-ex' }, dom('div', { class: 'ctxhead' }, dom('span', { class: 'ctxname' }, 'Add a sample')),
+      ...EXAMPLES.map(([label, desc, make]) => dom('button', { class: 'ctxitem tall', onclick: () => { closeMenu(); addExample(make()); } }, dom('span', {}, dom('b', {}, label), dom('small', {}, desc)))),
+      dom('div', { class: 'ne-mcat' }, 'The sample is connected to Out. Your other boxes stay where they are.'));
     placeMenu(x, y);
   }
   function addExample(ex) {
@@ -233,25 +233,25 @@ export function createNodeEditor(host, api) {
     const graph = currentGraph(), op = OPS[node.type];
     const nums = op.params.filter((param) => param.type === 'num' && !param.hidden);
     if (!nums.length) return;
-    editor.menu = h('div', { class: 'ctx' }, h('div', { class: 'ctxhead', style: `--c:${FAMC.CHOP}` }, h('span', { class: 'ctxname' }, `Which setting of ${nodeName(node)} should ${nodeName(chop)} change?`)),
+    editor.menu = dom('div', { class: 'ctx' }, dom('div', { class: 'ctxhead', style: `--c:${FAMC.CHOP}` }, dom('span', { class: 'ctxname' }, `Which setting of ${nodeName(node)} should ${nodeName(chop)} change?`)),
       ...nums.map((param) => {
         const on = graph.links.find((link) => link.to === node.id && link.param === param.k);
-        return h('button', { class: 'ctxitem', onclick: () => { closeMenu(); graph.links = graph.links.filter((link) => !(link.to === node.id && link.param === param.k)); graph.links.push({ from: chop.id, to: node.id, param: param.k }); save(true); drawLinks(); api.select(node.id); } },
-          h('span', {}, param.label), on ? h('kbd', {}, nodeName(graph.nodes.find((message) => message.id === on.from) || {})) : null);
+        return dom('button', { class: 'ctxitem', onclick: () => { closeMenu(); graph.links = graph.links.filter((link) => !(link.to === node.id && link.param === param.k)); graph.links.push({ from: chop.id, to: node.id, param: param.k }); save(true); drawLinks(); api.select(node.id); } },
+          dom('span', {}, param.label), on ? dom('kbd', {}, nodeName(graph.nodes.find((message) => message.id === on.from) || {})) : null);
       }));
     placeMenu(x, y);
   }
   function nodeMenu(x, y, node) {
     closeMenu();
     const graph = currentGraph();
-    const act = (label, fn, danger) => h('button', { class: 'ctxitem' + (danger ? ' danger' : ''), onclick: () => { closeMenu(); fn(); } }, h('span', {}, label));
+    const act = (label, fn, danger) => dom('button', { class: 'ctxitem' + (danger ? ' danger' : ''), onclick: () => { closeMenu(); fn(); } }, dom('span', {}, label));
     const list = [];
     list.push(act('Duplicate', () => { const copy = JSON.parse(JSON.stringify(node)); copy.id = newId(graph); copy.name = freshName(graph, node.type); copy.x += 30; copy.y += 30; graph.nodes.push(copy); save(true); api.select(copy.id); render(); }));
     list.push(act('Disconnect inputs', () => { graph.links = graph.links.filter((link) => link.to !== node.id || link.param); save(true); render(); }));
     if (graph.links.some((link) => link.to === node.id && link.param)) list.push(act('Stop numbers changing its settings', () => { graph.links = graph.links.filter((link) => !(link.to === node.id && link.param)); save(true); render(); api.select(node.id); }));
     list.push(act('Copy', () => { if (!editor.multi.has(node.id)) setSelectedId([node.id]); copySel(); }));
-    if (node.type !== 'out' || outCount() > 1) list.push(h('div', { class: 'ctxsep' }), act(editor.multi.size > 1 && editor.multi.has(node.id) ? `Delete ${editor.multi.size} boxes` : 'Delete', () => { if (!editor.multi.has(node.id)) setSelectedId([node.id]); removeSelected(); }, true));
-    editor.menu = h('div', { class: 'ctx' }, h('div', { class: 'ctxhead', style: `--c:${FAMC[OPS[node.type].fam]}` }, h('span', { class: 'ctxname' }, nodeName(node)), h('span', { class: 'tag' }, OPS[node.type].kind)), ...list);
+    if (node.type !== 'out' || outCount() > 1) list.push(dom('div', { class: 'ctxsep' }), act(editor.multi.size > 1 && editor.multi.has(node.id) ? `Delete ${editor.multi.size} boxes` : 'Delete', () => { if (!editor.multi.has(node.id)) setSelectedId([node.id]); removeSelected(); }, true));
+    editor.menu = dom('div', { class: 'ctx' }, dom('div', { class: 'ctxhead', style: `--c:${FAMC[OPS[node.type].fam]}` }, dom('span', { class: 'ctxname' }, nodeName(node)), dom('span', { class: 'tag' }, OPS[node.type].kind)), ...list);
     placeMenu(x, y);
   }
   function outCount() { return currentGraph().nodes.filter((node) => node.type === 'out').length; }
@@ -309,7 +309,7 @@ export function createNodeEditor(host, api) {
   function exportFile() {
     const graph = currentGraph();
     const blob = new Blob([JSON.stringify({ engine3: 'node network', version: 1, graph: graph }, null, 1)], { type: 'application/json' });
-    const a = h('a', { href: URL.createObjectURL(blob), download: (api.name() || 'visual').replace(/[^\w\- ]+/g, '') + '.e3nodes' });
+    const a = dom('a', { href: URL.createObjectURL(blob), download: (api.name() || 'visual').replace(/[^\w\- ]+/g, '') + '.e3nodes' });
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
   async function importFile(file) {

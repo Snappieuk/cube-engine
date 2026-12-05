@@ -1,5 +1,5 @@
 // The live canvas for the 3D views.
-import { h } from '../dom.js';
+import { dom } from '../dom.js';
 import { $, settings, channel, outputOpen } from './state.js';
 import { previewDown, previewMove, previewUp } from './preview.js';
 import { editScreen, room, roomPush, roomSync } from './room.js';
@@ -43,14 +43,14 @@ async function setView(v) {
   const box = $('pv3d'); box.hidden = !view3d.on;
   if (!view3d.on) return;
   if (!view3d.el) {
-    view3d.el = h('div', { class: 'roomview' });
-    const tools = h('div', { class: 'roomtools' },
-      h('div', { class: 'seg' }, [['content', 'Content'], ['screens', 'Screens']].map(([tab, label]) => h('button', { class: view3d.tool === tab ? 'on' : '', title: tab === 'content' ? 'Drag pictures and turn 360s on the screens' : 'Pick and move the screens themselves', onclick: (event) => {
+    view3d.el = dom('div', { class: 'roomview' });
+    const tools = dom('div', { class: 'roomtools' },
+      dom('div', { class: 'seg' }, [['content', 'Content'], ['screens', 'Screens']].map(([tab, label]) => dom('button', { class: view3d.tool === tab ? 'on' : '', title: tab === 'content' ? 'Drag pictures and turn 360s on the screens' : 'Pick and move the screens themselves', onclick: (event) => {
         view3d.tool = tab; view3d.ed && view3d.ed.setTool(tab);
         event.target.parentNode.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === event.target)); } }, label))),
-      h('span', { class: 'sp' }),
-      h('div', { class: 'seg views' }, [['fit', 'Fit'], ['front', 'Front'], ['top', 'Top'], ['viewer', 'Viewer']].map(([k, label]) => h('button', { onclick: () => view3d.ed && (k === 'fit' ? view3d.ed.frame() : view3d.ed.view(k)) }, label))));
-    box.append(tools, view3d.el, h('div', { class: 'roomkeys' }, 'Click and drag on a screen to use what is on it, the same as on the real screens. Drag empty space to look around.'));
+      dom('span', { class: 'sp' }),
+      dom('div', { class: 'seg views' }, [['fit', 'Fit'], ['front', 'Front'], ['top', 'Top'], ['viewer', 'Viewer']].map(([k, label]) => dom('button', { onclick: () => view3d.ed && (k === 'fit' ? view3d.ed.frame() : view3d.ed.view(k)) }, label))));
+    box.append(tools, view3d.el, dom('div', { class: 'roomkeys' }, 'Click and drag on a screen to use what is on it, the same as on the real screens. Drag empty space to look around.'));
     const { mountRoomEditor } = await loadMod('/engine/roomedit.js');
     view3d.ed = mountRoomEditor(view3d.el, contentApi());
     view3d.ed.setTool(view3d.tool);

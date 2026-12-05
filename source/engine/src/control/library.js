@@ -1,5 +1,5 @@
 // The library list on the left.
-import { h } from '../dom.js';
+import { dom } from '../dom.js';
 import { $, GROUPS, filter, library, setLibrary } from './state.js';
 import { renderBrowser } from './browser.js';
 import { addItem, showItem } from './additem.js';
@@ -25,19 +25,19 @@ export function renderLibrary() {
     const items = library.filter((it) => groupOf(it) === key && (!query || it.name.toLowerCase().includes(query)));
     if (!items.length) continue;
     const shut = !query && !libOpen.has(key);     // a search opens every section
-    box.append(h('button', { class: 'ghead' + (shut ? ' shut' : ''), title: shut ? 'Show this section' : 'Hide this section',
+    box.append(dom('button', { class: 'ghead' + (shut ? ' shut' : ''), title: shut ? 'Show this section' : 'Hide this section',
       onclick: () => { if (libOpen.has(key)) libOpen.delete(key); else libOpen.add(key); try { localStorage.setItem('e3.libOpen', JSON.stringify([...libOpen])); } catch (error) { /* ignore */ } renderLibrary(); } },
-    h('span', { class: 'tw' }, shut ? '▸' : '▾'), title, h('span', { class: 'gn' }, String(items.length))));
+    dom('span', { class: 'tw' }, shut ? '▸' : '▾'), title, dom('span', { class: 'gn' }, String(items.length))));
     if (shut) { count += items.length; continue; }
     for (const it of items) {
       count++;
       const [bt, bc] = BADGE[it.kind] || [it.media === 'video' ? 'VIDEO' : 'IMAGE', 'b-flat'];
-      box.append(h('div', { class: 'item ' + bc, title: it.id, oncontextmenu: (event) => { event.preventDefault(); openItemMenu(event.clientX, event.clientY, it); } },
-        h('button', { class: 'iname', onclick: () => showItem(it), title: 'Show on its own' }, it.name),
-        h('span', { class: 'tag' }, bt),
-        h('button', { class: 'add', onclick: () => addItem(it), title: 'Add as a new layer on top' }, '+')));
+      box.append(dom('div', { class: 'item ' + bc, title: it.id, oncontextmenu: (event) => { event.preventDefault(); openItemMenu(event.clientX, event.clientY, it); } },
+        dom('button', { class: 'iname', onclick: () => showItem(it), title: 'Show on its own' }, it.name),
+        dom('span', { class: 'tag' }, bt),
+        dom('button', { class: 'add', onclick: () => addItem(it), title: 'Add as a new layer on top' }, '+')));
     }
   }
-  if (!count) box.append(h('div', { class: 'empty' }, library.length ? 'Nothing matches that search.' : 'The content folder is empty. Add files, then press Refresh.'));
+  if (!count) box.append(dom('div', { class: 'empty' }, library.length ? 'Nothing matches that search.' : 'The content folder is empty. Add files, then press Refresh.'));
   if ($('page-content').style.display !== 'none') renderBrowser();
 }

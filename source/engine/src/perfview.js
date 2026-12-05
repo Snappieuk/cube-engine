@@ -1,7 +1,7 @@
 // The Performance tab of the control panel: a rolling log of how the canvas window is keeping up.
 // The canvas window measures itself once a second (perfsample.js) and sends the sample with its status.
 // This file keeps the last few minutes of samples, notes what changed along the way, and shows it all.
-import { h } from './dom.js';
+import { dom } from './dom.js';
 
 const LOG_LIMIT = 900;          // rows kept: about fifteen minutes
 const ROWS_SHOWN = 150;         // rows in the table, newest first
@@ -136,25 +136,25 @@ export function createPerformanceView(log, host) {
   }
 
   function build() {
-    const cell = (label) => { const value = h('b', {}, ''); return { el: h('div', { class: 'perfcell' }, h('span', {}, label), value), value }; };
+    const cell = (label) => { const value = dom('b', {}, ''); return { el: dom('div', { class: 'perfcell' }, dom('span', {}, label), value), value }; };
     const cells = { drawn: cell('Frames drawn a second'), offered: cell('Frames offered a second'), wait: cell('Longest wait'), card: cell('Graphics card, each frame'), processor: cell('Processor, each frame'), video: cell('Video frames dropped') };
     parts = {
       cells,
-      verdict: h('p', { class: 'perfsay' }),
-      graph: h('canvas', { class: 'perfgraph' }),
-      facts: h('div', {}),
-      body: h('tbody', {}),
-      stats: h('div', {}),
+      verdict: dom('p', { class: 'perfsay' }),
+      graph: dom('canvas', { class: 'perfgraph' }),
+      facts: dom('div', {}),
+      body: dom('tbody', {}),
+      stats: dom('div', {}),
     };
-    const copy = h('button', { onclick: () => copyReport(copy) }, 'Copy report');
+    const copy = dom('button', { onclick: () => copyReport(copy) }, 'Copy report');
     root.replaceChildren(
-      h('section', {}, h('h3', {}, 'Now'), h('div', { class: 'perfnow' }, Object.values(cells).map((oneCell) => oneCell.el)), parts.verdict),
-      h('section', {}, h('h3', {}, 'Last two minutes'), parts.graph,
-        h('p', { class: 'hint' }, 'Bars are the frames drawn each second. The line is the frames the screen offered. A second that was slow is drawn in amber.')),
-      h('section', {}, h('h3', {}, 'Log', h('span', { class: 'perftools' }, copy, h('button', { onclick: () => { log.clear(); refresh(); } }, 'Clear'))),
-        h('table', { class: 'perflog' }, h('thead', {}, h('tr', {}, COLUMNS.map(([name]) => h('th', {}, name)))), parts.body)),
-      h('section', {}, h('h3', {}, 'Graphics'), parts.facts),
-      h('section', {}, h('h3', {}, 'On the canvas'), parts.stats),
+      dom('section', {}, dom('h3', {}, 'Now'), dom('div', { class: 'perfnow' }, Object.values(cells).map((oneCell) => oneCell.el)), parts.verdict),
+      dom('section', {}, dom('h3', {}, 'Last two minutes'), parts.graph,
+        dom('p', { class: 'hint' }, 'Bars are the frames drawn each second. The line is the frames the screen offered. A second that was slow is drawn in amber.')),
+      dom('section', {}, dom('h3', {}, 'Log', dom('span', { class: 'perftools' }, copy, dom('button', { onclick: () => { log.clear(); refresh(); } }, 'Clear'))),
+        dom('table', { class: 'perflog' }, dom('thead', {}, dom('tr', {}, COLUMNS.map(([name]) => dom('th', {}, name)))), parts.body)),
+      dom('section', {}, dom('h3', {}, 'Graphics'), parts.facts),
+      dom('section', {}, dom('h3', {}, 'On the canvas'), parts.stats),
     );
   }
 
@@ -178,20 +178,20 @@ export function createPerformanceView(log, host) {
     if (status) lines.push(['Drawn by', status.gpu], ['Canvas', `${(status.render || []).join('×')} pixels drawn, ${QUALITY_NAMES[status.perf] || status.perf} quality`]);
     lines.push(...cardLines(graphics));
     if (!lines.length) lines.push(['Canvas', 'closed']);
-    parts.facts.replaceChildren(...lines.map(([label, value]) => h('div', { class: 'row' }, h('label', {}, label), h('span', {}, value))));
+    parts.facts.replaceChildren(...lines.map(([label, value]) => dom('div', { class: 'row' }, dom('label', {}, label), dom('span', {}, value))));
   }
   function fillLog() {
     const newest = log.rows.slice(-ROWS_SHOWN).reverse();
     parts.body.replaceChildren(...newest.map((row) => (row.kind === 'note'
-      ? h('tr', { class: 'note' + (row.warn ? ' warn' : '') }, h('td', {}, clock(row.at)), h('td', { colspan: COLUMNS.length - 1 }, row.text))
-      : h('tr', { class: isSlow(row) ? 'warn' : '' }, COLUMNS.map(([, value]) => h('td', {}, value(row)))))));
+      ? dom('tr', { class: 'note' + (row.warn ? ' warn' : '') }, dom('td', {}, clock(row.at)), dom('td', { colspan: COLUMNS.length - 1 }, row.text))
+      : dom('tr', { class: isSlow(row) ? 'warn' : '' }, COLUMNS.map(([, value]) => dom('td', {}, value(row)))))));
   }
   function fillStats() {
     const shown = host.statsShown();
     parts.stats.replaceChildren(
-      h('div', { class: 'row' }, h('label', {}, 'Readout'),
-        h('div', { class: 'seg' }, [[false, 'Hidden'], [true, 'Shown']].map(([on, text]) => h('button', { class: on === shown ? 'on' : '', onclick: () => { host.setStatsShown(on); fillStats(); } }, text)))),
-      h('p', { class: 'hint' }, 'Shows the frame rate in the corner of the main screen, with how each video and game is keeping up.'));
+      dom('div', { class: 'row' }, dom('label', {}, 'Readout'),
+        dom('div', { class: 'seg' }, [[false, 'Hidden'], [true, 'Shown']].map(([on, text]) => dom('button', { class: on === shown ? 'on' : '', onclick: () => { host.setStatsShown(on); fillStats(); } }, text)))),
+      dom('p', { class: 'hint' }, 'Shows the frame rate in the corner of the main screen, with how each video and game is keeping up.'));
   }
 
   function refresh() {

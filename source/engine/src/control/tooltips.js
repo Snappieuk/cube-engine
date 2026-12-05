@@ -1,11 +1,11 @@
 // Tooltips. "HEADING|text" shows a heading line.
 import { clamp } from '../maths.js';
-import { h } from '../dom.js';
+import { dom } from '../dom.js';
 import { $, selectedId } from './state.js';
 import { removeLayer } from './layerslist.js';
 
 // ---- tooltips: quicker and easier to read than the system ones. "HEADING|text" shows a heading line.
-const tipEl = h('div', { id: 'tip', role: 'tooltip' });
+const tipEl = dom('div', { id: 'tip', role: 'tooltip' });
 document.body.append(tipEl);
 let tipT = null, tipFor = null;
 function hideTip() { clearTimeout(tipT); tipT = null; tipFor = null; tipEl.classList.remove('on'); }
@@ -18,7 +18,7 @@ addEventListener('pointerover', (event) => {
   tipT = setTimeout(() => {
     if (tipFor !== el || !el.isConnected) return;
     const [head, body] = el.dataset.tip.includes('|') ? el.dataset.tip.split('|') : ['', el.dataset.tip];
-    tipEl.replaceChildren(...(head ? [h('b', {}, head)] : []), h('span', {}, body));
+    tipEl.replaceChildren(...(head ? [dom('b', {}, head)] : []), dom('span', {}, body));
     tipEl.classList.add('on');
     const bounds = el.getBoundingClientRect(), tipBounds = tipEl.getBoundingClientRect();
     const below = bounds.bottom + 8 + tipBounds.height < innerHeight;

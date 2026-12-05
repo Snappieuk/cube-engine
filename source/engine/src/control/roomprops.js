@@ -1,6 +1,6 @@
 // Display setup, Advanced: the room model and the selected screen's settings.
 import { clamp } from '../maths.js';
-import { h } from '../dom.js';
+import { dom } from '../dom.js';
 import { viewerOf, surfacePx, rigMaster, screenBand, halfCubeTemplate, groupSubs } from '../shared.js';
 import { $, settings, channel, layers } from './state.js';
 import { saveConfig } from './saving.js';
@@ -13,11 +13,11 @@ import { contentApi, liveCanvas } from './roomview.js';
 import { loadMod } from './importing.js';
 
 export function renderModel() {
-  const sec = h('section', { class: 'roomsec' });
-  sec.append(h('div', { class: 'ph roomhead' }, h('span', {}, 'Room model'), h('span', { class: 'sp' }), h('span', { class: 'dim' }, 'Start from'),
-    TEMPLATES.map(([, title, rig]) => h('button', { class: 'mini', onclick: () => useTemplate(rig) }, title))));
+  const sec = dom('section', { class: 'roomsec' });
+  sec.append(dom('div', { class: 'ph roomhead' }, dom('span', {}, 'Room model'), dom('span', { class: 'sp' }), dom('span', { class: 'dim' }, 'Start from'),
+    TEMPLATES.map(([, title, rig]) => dom('button', { class: 'mini', onclick: () => useTemplate(rig) }, title))));
   if (!room.el) {
-    room.el = h('div', { class: 'roomview' });
+    room.el = dom('div', { class: 'roomview' });
     room.loading = true;
     loadMod('/engine/roomedit.js').then(({ mountRoomEditor }) => {
       room.loading = false;
@@ -28,16 +28,16 @@ export function renderModel() {
       if (room.el.isConnected) renderRoomProps();
     }).catch((error) => { room.el.textContent = 'The 3D view could not start: ' + error.message; });
   } else if (room.ed) setTimeout(roomSync, 0);
-  const segBtns = (opts, cur, pick) => h('div', { class: 'seg' }, opts.map(([mode, label]) => h('button', { class: cur() === mode ? 'on' : '', onclick: (event) => { pick(mode); event.target.parentNode.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === event.target)); } }, label)));
-  const tools = h('div', { class: 'roomtools' },
+  const segBtns = (opts, cur, pick) => dom('div', { class: 'seg' }, opts.map(([mode, label]) => dom('button', { class: cur() === mode ? 'on' : '', onclick: (event) => { pick(mode); event.target.parentNode.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === event.target)); } }, label)));
+  const tools = dom('div', { class: 'roomtools' },
     segBtns([['translate', 'Move'], ['rotate', 'Turn']], () => room.mode, (mode) => { room.mode = mode; room.ed && room.ed.setMode(mode); }),
-    h('button', { class: 'toggle' + (room.content ? ' on' : ''), title: 'Show the live canvas on the screens', onclick: (event) => { room.content = !room.content; event.target.classList.toggle('on', room.content); room.ed && room.ed.setContent(room.content ? liveCanvas() : null); } }, 'Content'),
-    h('button', { class: 'toggle' + (room.snap ? ' on' : ''), title: 'Snap moves to 5 cm and turns to 5°', onclick: (event) => { room.snap = !room.snap; event.target.classList.toggle('on', room.snap); room.ed && room.ed.setSnap(room.snap); } }, 'Snap'),
-    h('span', { class: 'sp' }),
-    h('div', { class: 'seg views' }, [['fit', 'Fit'], ['front', 'Front'], ['top', 'Top'], ['side', 'Side'], ['viewer', 'Viewer']].map(([k, label]) => h('button', { onclick: () => room.ed && (k === 'fit' ? room.ed.frame() : room.ed.view(k)) }, label))));
-  const keys = h('div', { class: 'roomkeys' }, 'Click a screen to pick it. Drag empty space to look around.');
-  const side = h('div', { class: 'roomside' }, h('div', { id: 'roomprops' }));
-  const grip = h('div', { class: 'roomgrip', title: 'Drag to resize the model' });
+    dom('button', { class: 'toggle' + (room.content ? ' on' : ''), title: 'Show the live canvas on the screens', onclick: (event) => { room.content = !room.content; event.target.classList.toggle('on', room.content); room.ed && room.ed.setContent(room.content ? liveCanvas() : null); } }, 'Content'),
+    dom('button', { class: 'toggle' + (room.snap ? ' on' : ''), title: 'Snap moves to 5 cm and turns to 5°', onclick: (event) => { room.snap = !room.snap; event.target.classList.toggle('on', room.snap); room.ed && room.ed.setSnap(room.snap); } }, 'Snap'),
+    dom('span', { class: 'sp' }),
+    dom('div', { class: 'seg views' }, [['fit', 'Fit'], ['front', 'Front'], ['top', 'Top'], ['side', 'Side'], ['viewer', 'Viewer']].map(([k, label]) => dom('button', { onclick: () => room.ed && (k === 'fit' ? room.ed.frame() : room.ed.view(k)) }, label))));
+  const keys = dom('div', { class: 'roomkeys' }, 'Click a screen to pick it. Drag empty space to look around.');
+  const side = dom('div', { class: 'roomside' }, dom('div', { id: 'roomprops' }));
+  const grip = dom('div', { class: 'roomgrip', title: 'Drag to resize the model' });
   grip.addEventListener('pointerdown', (event) => {
     grip.setPointerCapture(event.pointerId);
     const y0 = event.clientY, h0 = room.el.getBoundingClientRect().height;
@@ -45,7 +45,7 @@ export function renderModel() {
     grip.onpointerup = () => { grip.onpointermove = null; try { localStorage.setItem('e3.roomH', String(room.h)); } catch (err) { /* ignore */ } };
   });
   applyRoomH();
-  sec.append(h('div', { class: 'roomwrap' }, h('div', { class: 'roomleft' }, tools, room.el, keys), side), grip);
+  sec.append(dom('div', { class: 'roomwrap' }, dom('div', { class: 'roomleft' }, tools, room.el, keys), side), grip);
   setTimeout(renderRoomProps, 0);
   return sec;
 }
@@ -92,52 +92,52 @@ export function renderRoomProps() {
   box.innerHTML = '';
   const surfs = roomScreens(), master = rigMaster(settings);
   const pick = (screenName) => { room.sel = screenName; room.ed && room.ed.select(screenName); renderRoomProps(); };
-  box.append(h('div', { class: 'ph' }, h('span', {}, 'Screens'), h('span', { class: 'sp' }), h('span', { class: 'dim' }, `${surfs.length}`)));
-  const list = h('div', { class: 'roomlist' });
-  surfs.forEach((x, i) => list.append(h('div', { class: 'layer' + (room.sel === x.n ? ' on' : ''), style: `--c:${ROOM_COL[i % ROOM_COL.length]}`, onclick: () => pick(x.n) },
-    h('span', { class: 'lname' }, x.label), x.n === master ? h('span', { class: 'tag main', title: 'Main screen' }, 'MAIN') : null,
-    h('span', { class: 'tag' }, x.shape === 'curved' ? 'CURVED' : screenBand(x) === 'top' ? 'CEILING' : screenBand(x) === 'bottom' ? 'FLOOR' : 'FLAT'))));
-  list.append(h('div', { class: 'layer' + (room.sel === '@eye' ? ' on' : ''), style: '--c:var(--sel)', onclick: () => pick('@eye') },
-    h('span', { class: 'lname' }, 'Viewer'), h('span', { class: 'tag' }, settings.eye ? 'SET' : 'AUTO')));
-  box.append(list, h('div', { class: 'roomadd' }, h('span', {}, 'Add'),
-    ...[['flat', 'Flat'], ['curved', 'Curved'], ['floor', 'Floor'], ['ceiling', 'Ceiling']].map(([k, label]) => h('button', { title: 'Add a ' + label.toLowerCase() + ' screen in front of the viewer', onclick: () => addScreen(k) }, label))));
+  box.append(dom('div', { class: 'ph' }, dom('span', {}, 'Screens'), dom('span', { class: 'sp' }), dom('span', { class: 'dim' }, `${surfs.length}`)));
+  const list = dom('div', { class: 'roomlist' });
+  surfs.forEach((x, i) => list.append(dom('div', { class: 'layer' + (room.sel === x.n ? ' on' : ''), style: `--c:${ROOM_COL[i % ROOM_COL.length]}`, onclick: () => pick(x.n) },
+    dom('span', { class: 'lname' }, x.label), x.n === master ? dom('span', { class: 'tag main', title: 'Main screen' }, 'MAIN') : null,
+    dom('span', { class: 'tag' }, x.shape === 'curved' ? 'CURVED' : screenBand(x) === 'top' ? 'CEILING' : screenBand(x) === 'bottom' ? 'FLOOR' : 'FLAT'))));
+  list.append(dom('div', { class: 'layer' + (room.sel === '@eye' ? ' on' : ''), style: '--c:var(--sel)', onclick: () => pick('@eye') },
+    dom('span', { class: 'lname' }, 'Viewer'), dom('span', { class: 'tag' }, settings.eye ? 'SET' : 'AUTO')));
+  box.append(list, dom('div', { class: 'roomadd' }, dom('span', {}, 'Add'),
+    ...[['flat', 'Flat'], ['curved', 'Curved'], ['floor', 'Floor'], ['ceiling', 'Ceiling']].map(([k, label]) => dom('button', { title: 'Add a ' + label.toLowerCase() + ' screen in front of the viewer', onclick: () => addScreen(k) }, label))));
   if (room.sel === '@eye') {
     const viewer = viewerOf(settings), set = (k, v) => { const eye = settings.eye || { x: viewer[0], y: viewer[1], z: viewer[2] }; editScreen('@eye', { eye: k === 0 ? [v, eye.y, eye.z] : k === 1 ? [eye.x, v, eye.z] : [eye.x, eye.y, v] }, 'slider'); };
-    box.append(h('div', { class: 'ophead', style: '--c:var(--sel)' }, h('span', { class: 'tag' }, 'VIEW'), h('span', { class: 'ptitle' }, 'Viewer')),
-      h('div', { class: 'roomrows' },
+    box.append(dom('div', { class: 'ophead', style: '--c:var(--sel)' }, dom('span', { class: 'tag' }, 'VIEW'), dom('span', { class: 'ptitle' }, 'Viewer')),
+      dom('div', { class: 'roomrows' },
         check('Automatic', !settings.eye, (v) => { if (v) settings.eye = null; else settings.eye = { x: viewer[0], y: viewer[1], z: viewer[2] }; roomSync(); roomPush(true); renderRoomProps(); }),
         slider('Across', -15, 15, 0.01, viewer[0], (v) => set(0, v), '', 2),
         slider('Height', 0, 6, 0.01, viewer[1], (v) => set(1, v), '', 2),
         slider('Forward/back', -15, 15, 0.01, viewer[2], (v) => set(2, v), '', 2),
-        h('p', { class: 'hint' }, 'Where the audience stands. 360° and 3D look right from here.')));
+        dom('p', { class: 'hint' }, 'Where the audience stands. 360° and 3D look right from here.')));
     return;
   }
   const i = surfs.findIndex((screen) => screen.n === room.sel), x = surfs[i];
-  if (!x) { box.append(h('p', { class: 'hint pad' }, 'Pick a screen in the model or the list.')); return; }
+  if (!x) { box.append(dom('p', { class: 'hint pad' }, 'Pick a screen in the model or the list.')); return; }
   const set = (patch) => editScreen(x.n, patch, 'slider');
   const setP = (patch) => editScreen(x.n, patch, 'panel');
-  const name = h('input', { type: 'text', value: x.label, maxlength: 32 });
+  const name = dom('input', { type: 'text', value: x.label, maxlength: 32 });
   name.addEventListener('change', () => { if (name.value.trim()) { name.blur(); set({ label: name.value.trim() }); renderSetup(); } });
   const curvedOnes = surfs.filter((screen) => screen.shape === 'curved' && screen.n !== x.n);
   const area = areaAspect(x.n);
-  box.append(h('div', { class: 'ophead', style: `--c:${ROOM_COL[i % ROOM_COL.length]}` }, h('span', { class: 'tag' }, x.shape === 'curved' ? 'CURVED' : 'FLAT'), h('span', { class: 'ptitle' }, x.label)));
-  box.append(h('div', { class: 'roomrows' }, ...[
-    h('div', { class: 'row' }, h('label', {}, 'Name'), name),
+  box.append(dom('div', { class: 'ophead', style: `--c:${ROOM_COL[i % ROOM_COL.length]}` }, dom('span', { class: 'tag' }, x.shape === 'curved' ? 'CURVED' : 'FLAT'), dom('span', { class: 'ptitle' }, x.label)));
+  box.append(dom('div', { class: 'roomrows' }, ...[
+    dom('div', { class: 'row' }, dom('label', {}, 'Name'), name),
     seg('Shape', [['flat', 'Flat'], ['curved', 'Curved']], x.shape, (v) => setP(v === 'curved' ? { shape: v, pitch: 0, roll: 0 } : { shape: v })),
     slider('Width', 0.1, 30, 0.01, x.w, (v) => set({ w: v }), '', 2),
     slider('Height', 0.1, 30, 0.01, x.h, (v) => set({ h: v }), '', 2),
-    h('div', { class: 'row' }, h('label', {}, ''), h('button', { title: 'Make the width match the shape of the display picture on this screen', disabled: !area, onclick: () => setP({ w: +(x.h * area).toFixed(3) }) }, 'Match display shape')),
+    dom('div', { class: 'row' }, dom('label', {}, ''), dom('button', { title: 'Make the width match the shape of the display picture on this screen', disabled: !area, onclick: () => setP({ w: +(x.h * area).toFixed(3) }) }, 'Match display shape')),
     x.shape === 'curved' ? slider('Bend', 1, 350, 1, x.bend, (v) => set({ bend: v }), '°') : null,
-    h('div', { class: 'row quick' }, h('label', {}, 'Turn'),
-      ...[[-90, '⟲ 90°'], [-15, '−15°'], [15, '+15°'], [90, '90° ⟳']].map(([degrees, label]) => h('button', { title: 'Turn the screen round (Q and E over the model)', onclick: () => turnSel(degrees) }, label))),
-    x.shape === 'flat' ? h('div', { class: 'row quick' }, h('label', {}, 'Face'),
-      ...[[0, 'Upright'], [90, 'Down'], [-90, 'Up']].map(([degrees, label]) => h('button', { class: Math.round(x.pitch) === degrees ? 'on' : '', title: degrees === 0 ? 'Stand it up like a wall' : degrees === 90 ? 'Face down, like a ceiling' : 'Face up, like a floor', onclick: () => setP({ pitch: degrees, roll: 0 }) }, label))) : null,
-    h('div', { class: 'row quick' }, h('label', {}, 'Picture'),
-      h('button', { title: 'Rotate the picture on this display', onclick: () => turnPic(x.n, -90) }, '⟲'),
-      h('button', { title: 'Rotate the picture on this display', onclick: () => turnPic(x.n, 90) }, '⟳'),
-      h('button', { class: settings.flip[x.n] ? 'on' : '', title: 'Mirror the picture on this display', onclick: () => { settings.flip[x.n] = !settings.flip[x.n]; pushSettings(); renderRoomProps(); } }, 'Mirror'),
-      h('span', { class: 'dim' }, `${settings.rot[x.n] || 0}°`)),
-    h('div', { class: 'sub fold' + (room.fine ? ' open' : ''), onclick: () => { room.fine = !room.fine; renderRoomProps(); } }, (room.fine ? '▾ ' : '▸ ') + 'Fine-tune'),
+    dom('div', { class: 'row quick' }, dom('label', {}, 'Turn'),
+      ...[[-90, '⟲ 90°'], [-15, '−15°'], [15, '+15°'], [90, '90° ⟳']].map(([degrees, label]) => dom('button', { title: 'Turn the screen round (Q and E over the model)', onclick: () => turnSel(degrees) }, label))),
+    x.shape === 'flat' ? dom('div', { class: 'row quick' }, dom('label', {}, 'Face'),
+      ...[[0, 'Upright'], [90, 'Down'], [-90, 'Up']].map(([degrees, label]) => dom('button', { class: Math.round(x.pitch) === degrees ? 'on' : '', title: degrees === 0 ? 'Stand it up like a wall' : degrees === 90 ? 'Face down, like a ceiling' : 'Face up, like a floor', onclick: () => setP({ pitch: degrees, roll: 0 }) }, label))) : null,
+    dom('div', { class: 'row quick' }, dom('label', {}, 'Picture'),
+      dom('button', { title: 'Rotate the picture on this display', onclick: () => turnPic(x.n, -90) }, '⟲'),
+      dom('button', { title: 'Rotate the picture on this display', onclick: () => turnPic(x.n, 90) }, '⟳'),
+      dom('button', { class: settings.flip[x.n] ? 'on' : '', title: 'Mirror the picture on this display', onclick: () => { settings.flip[x.n] = !settings.flip[x.n]; pushSettings(); renderRoomProps(); } }, 'Mirror'),
+      dom('span', { class: 'dim' }, `${settings.rot[x.n] || 0}°`)),
+    dom('div', { class: 'sub fold' + (room.fine ? ' open' : ''), onclick: () => { room.fine = !room.fine; renderRoomProps(); } }, (room.fine ? '▾ ' : '▸ ') + 'Fine-tune'),
     ...(room.fine ? [
       slider('Across', -15, 15, 0.01, x.x, (v) => set({ x: v }), '', 2),
       slider('Up', -5, 10, 0.01, x.y, (v) => set({ y: v }), '', 2),
@@ -145,13 +145,13 @@ export function renderRoomProps() {
       slider('Turn', -180, 180, 1, x.yaw, (v) => set({ yaw: v }), '°'),
       x.shape === 'flat' ? slider('Tilt', -90, 90, 1, x.pitch, (v) => set({ pitch: v }), '°') : null,
       x.shape === 'flat' ? slider('Roll', -180, 180, 1, x.roll, (v) => set({ roll: v }), '°') : null,
-      x.shape === 'flat' && curvedOnes.length ? h('div', { class: 'row' }, h('label', {}, 'Cut to'),
-        h('select', { title: 'Cuts off the parts outside a curved screen, like floor corners behind a curved wall', onchange: (event) => setP({ trim: event.target.value }) }, h('option', { value: '' }, 'Nothing'),
-          curvedOnes.map((curvedOne) => h('option', { value: curvedOne.n, selected: x.trim === curvedOne.n }, `Inside ${curvedOne.label}`)))) : null] : []),
-    h('div', { class: 'acts' },
-      h('button', { disabled: x.n === master, title: 'The main screen leads: flat content and slides go here first', onclick: () => { ensureCustom(); settings.rig = { ...settings.rig, master: x.n }; roomPush(true); renderSetup(); } }, x.n === master ? 'Main' : 'Make main'),
-      h('button', { onclick: () => duplicateScreen(x.n) }, 'Duplicate'),
-      h('button', { disabled: surfs.length <= 1, onclick: () => deleteScreen(x.n) }, 'Delete')),
+      x.shape === 'flat' && curvedOnes.length ? dom('div', { class: 'row' }, dom('label', {}, 'Cut to'),
+        dom('select', { title: 'Cuts off the parts outside a curved screen, like floor corners behind a curved wall', onchange: (event) => setP({ trim: event.target.value }) }, dom('option', { value: '' }, 'Nothing'),
+          curvedOnes.map((curvedOne) => dom('option', { value: curvedOne.n, selected: x.trim === curvedOne.n }, `Inside ${curvedOne.label}`)))) : null] : []),
+    dom('div', { class: 'acts' },
+      dom('button', { disabled: x.n === master, title: 'The main screen leads: flat content and slides go here first', onclick: () => { ensureCustom(); settings.rig = { ...settings.rig, master: x.n }; roomPush(true); renderSetup(); } }, x.n === master ? 'Main' : 'Make main'),
+      dom('button', { onclick: () => duplicateScreen(x.n) }, 'Duplicate'),
+      dom('button', { disabled: surfs.length <= 1, onclick: () => deleteScreen(x.n) }, 'Delete')),
   ].filter(Boolean)));
 }
 // width / height of the picture this screen shows (its part of its display, turned if the screen is rotated)

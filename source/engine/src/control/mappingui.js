@@ -1,6 +1,6 @@
 // Using part of a display, and the mapping controls.
 import { clamp } from '../maths.js';
-import { h } from '../dom.js';
+import { dom } from '../dom.js';
 import { settings } from './state.js';
 import { pushSettings } from './pushing.js';
 import { ask } from './dialog.js';
@@ -12,9 +12,9 @@ const PARTS = [['whole', 'Whole display', [0, 0, 1, 1]], ['l2', 'Left half', [0,
 export function partSelect(screenName) {
   const cur = (settings.sub && settings.sub[screenName]) || [0, 0, 1, 1];
   const match = PARTS.find((part) => part[2].every((x, i) => Math.abs(x - cur[i]) < 1e-3));
-  const selectedId = h('select', { title: 'Which part of the display this screen uses, when one output is split between screens' },
-    PARTS.map(([k, label]) => h('option', { value: k, selected: match && match[0] === k }, label)),
-    h('option', { value: 'custom', selected: !match }, match ? 'Custom area…' : `Custom (${cur.map((x) => Math.round(x * 100)).join(', ')}%)`));
+  const selectedId = dom('select', { title: 'Which part of the display this screen uses, when one output is split between screens' },
+    PARTS.map(([k, label]) => dom('option', { value: k, selected: match && match[0] === k }, label)),
+    dom('option', { value: 'custom', selected: !match }, match ? 'Custom area…' : `Custom (${cur.map((x) => Math.round(x * 100)).join(', ')}%)`));
   selectedId.addEventListener('change', async () => {
     let v;
     if (selectedId.value === 'custom') {

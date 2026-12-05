@@ -1,5 +1,5 @@
 // Choosing a camera or a screen to capture.
-import { h } from '../dom.js';
+import { dom } from '../dom.js';
 import { $ } from './state.js';
 import { updateLayer } from './pushing.js';
 import { addItem } from './additem.js';
@@ -17,10 +17,10 @@ export async function listCameras() {
 function pickDialog(title, items) {   // items: [{label, sub, thumb, value}]
   return new Promise((resolve) => {
     const close = (v) => { back.remove(); resolve(v); };
-    const grid = h('div', { class: 'pickgrid' }, items.map((it) => h('button', { class: 'pick', onclick: () => close(it.value) },
-      it.thumb ? h('img', { src: it.thumb, alt: '' }) : h('div', { class: 'noimg' }, it.icon || ''), h('span', {}, it.label), it.sub ? h('small', {}, it.sub) : null)));
-    const back = h('div', { class: 'dlgback', onclick: (event) => { if (event.target === back) close(null); } },
-      h('div', { class: 'dlg wide' }, h('p', {}, title), items.length ? grid : h('p', { class: 'hint' }, 'Nothing found.'), h('div', { class: 'dlgbtns' }, h('button', { onclick: () => close(null) }, 'Cancel'))));
+    const grid = dom('div', { class: 'pickgrid' }, items.map((it) => dom('button', { class: 'pick', onclick: () => close(it.value) },
+      it.thumb ? dom('img', { src: it.thumb, alt: '' }) : dom('div', { class: 'noimg' }, it.icon || ''), dom('span', {}, it.label), it.sub ? dom('small', {}, it.sub) : null)));
+    const back = dom('div', { class: 'dlgback', onclick: (event) => { if (event.target === back) close(null); } },
+      dom('div', { class: 'dlg wide' }, dom('p', {}, title), items.length ? grid : dom('p', { class: 'hint' }, 'Nothing found.'), dom('div', { class: 'dlgbtns' }, dom('button', { onclick: () => close(null) }, 'Cancel'))));
     back.addEventListener('keydown', (event) => { if (event.key === 'Escape') close(null); });
     document.body.append(back); back.querySelector('button').focus();
   });

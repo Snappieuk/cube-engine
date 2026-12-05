@@ -1,5 +1,5 @@
 // Updates (desktop app).
-import { h } from '../dom.js';
+import { dom } from '../dom.js';
 import { $, settings, library } from './state.js';
 import { pushSettings } from './pushing.js';
 import { loadLibrary } from './library.js';
@@ -49,11 +49,11 @@ export function fillUpdates(box) {
   const st = upd || {};
   const a = updAction();
   box.append(
-    h('div', { class: 'row' }, h('label', {}, 'Version'), h('span', {}, `App ${st.shell || '?'}, engine ${st.engine || '?'}`)),
-    h('div', { class: 'row' }, h('label', {}, ''),
-      h('button', { disabled: st.status === 'checking' || st.status === 'downloading', onclick: () => window.engineShell.checkUpdate() }, 'Check for updates'),
-      a ? h('button', { class: 'primary', onclick: a.run }, a.label) : null),
-    st.message ? h('p', { class: 'hint' }, st.message + (st.checkedAt ? ` (checked ${new Date(st.checkedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})` : '')) : null,
+    dom('div', { class: 'row' }, dom('label', {}, 'Version'), dom('span', {}, `App ${st.shell || '?'}, engine ${st.engine || '?'}`)),
+    dom('div', { class: 'row' }, dom('label', {}, ''),
+      dom('button', { disabled: st.status === 'checking' || st.status === 'downloading', onclick: () => window.engineShell.checkUpdate() }, 'Check for updates'),
+      a ? dom('button', { class: 'primary', onclick: a.run }, a.label) : null),
+    st.message ? dom('p', { class: 'hint' }, st.message + (st.checkedAt ? ` (checked ${new Date(st.checkedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})` : '')) : null,
     check('Check by itself', settings.updateAuto !== false, (v) => { settings.updateAuto = v; window.engineShell.setUpdateAuto(v); pushSettings(); }),
-    h('p', { class: 'hint' }, 'Updates download in the background and wait for you to press Reload or Restart, so nothing changes in the middle of a show.'));
+    dom('p', { class: 'hint' }, 'Updates download in the background and wait for you to press Reload or Restart, so nothing changes in the middle of a show.'));
 }

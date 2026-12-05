@@ -1,6 +1,6 @@
-// Builds a page element: h('div', { class: 'row', onclick: fn }, 'text', otherElement).
+// Builds a page element: dom('div', { class: 'row', onclick: fn }, 'text', otherElement).
 // Attributes set to false, null or undefined are left off, and children that are null or false are skipped.
-export function h(tag, attrs = {}, ...kids) {
+export function dom(tag, attrs = {}, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
     if (k === 'class') el.className = v;

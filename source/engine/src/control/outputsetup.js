@@ -1,5 +1,5 @@
 // Which display shows which screen, with its diagrams.
-import { h } from '../dom.js';
+import { dom } from '../dom.js';
 import { surfacePx, rigNames, screenLabel, tiledFractions } from '../shared.js';
 import { $, settings, channel, shellInfo, status } from './state.js';
 import { saveNow } from './saving.js';
@@ -11,15 +11,15 @@ import { displayUnits } from './room.js';
 import { renderHeader } from './header.js';
 
 export function renderShellSetup(box) {
-  const sec = h('section', {}, h('h3', {}, 'Desktop app'));
+  const sec = dom('section', {}, dom('h3', {}, 'Desktop app'));
   const info = shellInfo || {};
   sec.append(check('Start with Windows', !!info.autoStart, async (v) => { shellInfo.autoStart = await window.engineShell.setAutoStart(v); }));
   sec.append(check('Network remote', !!settings.lan, (v) => { settings.lan = v; pushSettings(); renderSetup(); }),
-    h('p', { class: 'hint' }, 'Lets a phone, tablet or laptop on the same network work a simple remote: next and back, cues, showing and hiding layers, and opening sessions. Editing stays on this PC.'));
-  if (!!settings.lan !== !!info.lan) sec.append(h('div', { class: 'row' }, h('label', {}, ''), h('button', { onclick: async () => { await saveNow(); window.engineShell.restart(); } }, 'Restart Engine³ to apply')));
-  else if (info.lan && info.lanUrls && info.lanUrls.length) sec.append(h('p', { class: 'hint' }, 'On the other device, open ' + info.lanUrls.map((u) => u.replace(/\/control$/, '/remote')).join('  or  ')));
-  sec.append(h('div', { class: 'row' }, h('label', {}, 'Content'), h('button', { onclick: () => window.engineShell.openContentFolder() }, 'Open the content folder')));
-  if (info.dataDir) sec.append(h('p', { class: 'hint' }, `Content, sessions and settings are kept in ${info.dataDir}`));
+    dom('p', { class: 'hint' }, 'Lets a phone, tablet or laptop on the same network work a simple remote: next and back, cues, showing and hiding layers, and opening sessions. Editing stays on this PC.'));
+  if (!!settings.lan !== !!info.lan) sec.append(dom('div', { class: 'row' }, dom('label', {}, ''), dom('button', { onclick: async () => { await saveNow(); window.engineShell.restart(); } }, 'Restart Engine³ to apply')));
+  else if (info.lan && info.lanUrls && info.lanUrls.length) sec.append(dom('p', { class: 'hint' }, 'On the other device, open ' + info.lanUrls.map((u) => u.replace(/\/control$/, '/remote')).join('  or  ')));
+  sec.append(dom('div', { class: 'row' }, dom('label', {}, 'Content'), dom('button', { onclick: () => window.engineShell.openContentFolder() }, 'Open the content folder')));
+  if (info.dataDir) sec.append(dom('p', { class: 'hint' }, `Content, sessions and settings are kept in ${info.dataDir}`));
   box.append(sec);
 }
 export function drawDiagram(cv) {
@@ -80,8 +80,8 @@ function drawDisplayMap(cv, ctx) {
 }
 export function cropTable() {
   const res = status && status.outRes ? status.outRes : [3840, 3960];
-  return h('div', {}, h('p', { class: 'hint' }, `Crop values for the video processor (input source cropping), from a ${res[0]}×${res[1]} output:`),
-    h('table', { class: 'crop' }, h('tr', {}, ['Surface', 'X', 'Y', 'Width', 'Height'].map((heading) => h('th', {}, heading))),
-      rigNames(settings).map((screenName) => { const [x, y, width, hh] = tiledFractions(settings)[screenName]; return h('tr', {}, h('td', {}, screenLabel(settings, screenName)), h('td', {}, Math.round(x * res[0])), h('td', {}, Math.round(y * res[1])), h('td', {}, Math.round(width * res[0])), h('td', {}, Math.round(hh * res[1]))); })));
+  return dom('div', {}, dom('p', { class: 'hint' }, `Crop values for the video processor (input source cropping), from a ${res[0]}×${res[1]} output:`),
+    dom('table', { class: 'crop' }, dom('tr', {}, ['Surface', 'X', 'Y', 'Width', 'Height'].map((heading) => dom('th', {}, heading))),
+      rigNames(settings).map((screenName) => { const [x, y, width, hh] = tiledFractions(settings)[screenName]; return dom('tr', {}, dom('td', {}, screenLabel(settings, screenName)), dom('td', {}, Math.round(x * res[0])), dom('td', {}, Math.round(y * res[1])), dom('td', {}, Math.round(width * res[0])), dom('td', {}, Math.round(hh * res[1]))); })));
 }
 export function toggleTest() { channel.postMessage({ t: 'test', on: !(status && status.test) }); setTimeout(() => { if ($('page-setup').style.display !== 'none') renderSetup(); renderHeader(); }, 200); }

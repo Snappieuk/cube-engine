@@ -1,5 +1,5 @@
 // Display setup, Basic: a layout and a few settings.
-import { h } from '../dom.js';
+import { dom } from '../dom.js';
 import { surfacePx, autoAssign, rigNames, screenLabel, halfCubeTemplate } from '../shared.js';
 import { settings } from './state.js';
 import { pushSettings } from './pushing.js';
@@ -42,45 +42,45 @@ export function setBasic(kind, outs) {
 }
 let setupAdv = (() => { try { return localStorage.getItem('e3.setupAdv') === '1'; } catch (error) { return false; } })();
 export function renderRigSetup() {
-  const wrap = h('div', {});
-  const tabs = h('div', { class: 'seg setmode' }, [['basic', 'Basic'], ['adv', 'Advanced']].map(([k, label]) => h('button', { class: (k === 'adv') === setupAdv ? 'on' : '', onclick: () => { setupAdv = k === 'adv'; try { localStorage.setItem('e3.setupAdv', setupAdv ? '1' : '0'); } catch (error) { /* ignore */ } renderSetup(); } }, label)));
-  wrap.append(h('section', { class: 'sethead' }, h('h3', {}, 'Display setup', tabs)));
+  const wrap = dom('div', {});
+  const tabs = dom('div', { class: 'seg setmode' }, [['basic', 'Basic'], ['adv', 'Advanced']].map(([k, label]) => dom('button', { class: (k === 'adv') === setupAdv ? 'on' : '', onclick: () => { setupAdv = k === 'adv'; try { localStorage.setItem('e3.setupAdv', setupAdv ? '1' : '0'); } catch (error) { /* ignore */ } renderSetup(); } }, label)));
+  wrap.append(dom('section', { class: 'sethead' }, dom('h3', {}, 'Display setup', tabs)));
   wrap.append(setupAdv ? renderModel() : renderBasic());
   return wrap;
 }
 function renderBasic() {
   const parts = settings.rig, b = basicOf();
   const setRig = (patch, rerender = true) => { settings.rig = { ...settings.rig, ...patch }; pushSettings(); sizePreview(); drawPreview(); if (rerender) renderSetup(); };
-  const sec = h('section', {});
-  sec.append(h('div', { class: 'row' }, h('label', {}, 'Layout'),
-    h('select', { onchange: (event) => setBasic(event.target.value) },
-      !b ? h('option', { value: '', selected: true }, 'Custom (made in Advanced)') : null,
-      BASIC.map(([k, label]) => h('option', { value: k, selected: b === k }, label)))));
-  if (!b) sec.append(h('p', { class: 'hint' }, 'These screens were shaped in Advanced. Picking a layout here replaces them.'));
+  const sec = dom('section', {});
+  sec.append(dom('div', { class: 'row' }, dom('label', {}, 'Layout'),
+    dom('select', { onchange: (event) => setBasic(event.target.value) },
+      !b ? dom('option', { value: '', selected: true }, 'Custom (made in Advanced)') : null,
+      BASIC.map(([k, label]) => dom('option', { value: k, selected: b === k }, label)))));
+  if (!b) sec.append(dom('p', { class: 'hint' }, 'These screens were shaped in Advanced. Picking a layout here replaces them.'));
   else if (b === 'halfcube') {
     const wallOutputs = parts.wallOuts || 1;
-    sec.append(h('div', { class: 'row' }, h('label', {}, 'Wall outputs'),
-      h('div', { class: 'seg' }, [1, 2, 3, 4].map((count) => h('button', { class: count === wallOutputs ? 'on' : '', onclick: () => setBasic('halfcube', count) }, String(count))))),
-    h('p', { class: 'hint' }, `A room with an open front. The wall runs round the left, back and right as one strip${wallOutputs > 1 ? `, split evenly across ${wallOutputs} displays` : ' on one display'}. The ceiling and floor each have their own display. The room\'s proportions are worked out from the display resolutions.`));
+    sec.append(dom('div', { class: 'row' }, dom('label', {}, 'Wall outputs'),
+      dom('div', { class: 'seg' }, [1, 2, 3, 4].map((count) => dom('button', { class: count === wallOutputs ? 'on' : '', onclick: () => setBasic('halfcube', count) }, String(count))))),
+    dom('p', { class: 'hint' }, `A room with an open front. The wall runs round the left, back and right as one strip${wallOutputs > 1 ? `, split evenly across ${wallOutputs} displays` : ' on one display'}. The ceiling and floor each have their own display. The room\'s proportions are worked out from the display resolutions.`));
   }
-  else if (b === 'onewall') sec.append(h('p', { class: 'hint' }, 'A single back wall on the wall output, with the ceiling and floor coming forward from its top and bottom edges.'));
+  else if (b === 'onewall') sec.append(dom('p', { class: 'hint' }, 'A single back wall on the wall output, with the ceiling and floor coming forward from its top and bottom edges.'));
   else if (b === 'row') {
-    sec.append(h('div', { class: 'row' }, h('label', {}, 'Screens'),
-      h('div', { class: 'seg' }, [1, 2, 3, 4, 5, 6].map((count) => h('button', { class: count === parts.count ? 'on' : '', onclick: () => { settings.screens = {}; setRig({ count: count }); } }, String(count))))),
+    sec.append(dom('div', { class: 'row' }, dom('label', {}, 'Screens'),
+      dom('div', { class: 'seg' }, [1, 2, 3, 4, 5, 6].map((count) => dom('button', { class: count === parts.count ? 'on' : '', onclick: () => { settings.screens = {}; setRig({ count: count }); } }, String(count))))),
     slider('Turned in', 0, 60, 1, parts.angle, (v) => setRig({ angle: v }, false), '°'),
     seg('Line up', [['centre', 'Centres'], ['bottom', 'Bottoms'], ['top', 'Tops']], parts.align, (v) => setRig({ align: v })),
     slider('Viewing distance', 30, 300, 5, Math.round(parts.dist * 100), (v) => setRig({ dist: v / 100 }, false), '%'));
     for (const screenName of rigNames(settings)) sec.append(slider(`${screenLabel(settings, screenName)} size`, 50, 200, 1, Math.round(((parts.scale || {})[screenName] || 1) * 100), (v) => setRig({ scale: { ...(settings.rig.scale || {}), [screenName]: v / 100 } }, false), '%'));
-    sec.append(h('p', { class: 'hint' }, 'Screens are taken to be the same height, each as wide as its shape. Change a size only if one screen really is bigger.'));
+    sec.append(dom('p', { class: 'hint' }, 'Screens are taken to be the same height, each as wide as its shape. Change a size only if one screen really is bigger.'));
   } else if (b === 'curved') {
-    sec.append(h('div', { class: 'row' }, h('label', {}, 'Wall parts'),
-      h('div', { class: 'seg' }, [1, 2, 3, 4].map((count) => h('button', { class: count === parts.walls ? 'on' : '', onclick: () => setRig({ walls: count }) }, String(count))))),
+    sec.append(dom('div', { class: 'row' }, dom('label', {}, 'Wall parts'),
+      dom('div', { class: 'seg' }, [1, 2, 3, 4].map((count) => dom('button', { class: count === parts.walls ? 'on' : '', onclick: () => setRig({ walls: count }) }, String(count))))),
     slider('Curve', 0, 300, 5, parts.arc, (v) => setRig({ arc: v }, false), '°'),
     check('Floor', parts.floor !== false, (v) => setRig({ floor: v })),
     check('Ceiling', parts.ceiling !== false, (v) => setRig({ ceiling: v })),
     slider('Viewing distance', 30, 300, 5, Math.round(parts.dist * 100), (v) => setRig({ dist: v / 100 }, false), '%'));
     for (const screenName of rigNames(settings)) sec.append(slider(`${screenLabel(settings, screenName)} size`, 50, 200, 1, Math.round(((parts.scale || {})[screenName] || 1) * 100), (v) => setRig({ scale: { ...(settings.rig.scale || {}), [screenName]: v / 100 } }, false), '%'));
   }
-  sec.append(h('p', { class: 'hint' }, 'Advanced shows the screens as a 3D model you can reshape freely.'));
+  sec.append(dom('p', { class: 'hint' }, 'Advanced shows the screens as a 3D model you can reshape freely.'));
   return sec;
 }

@@ -14,7 +14,8 @@ const STRICT_RULES = {
   'max-depth': ['error', 4],
   'max-params': ['error', 5],
   'no-nested-ternary': 'error',
-  'id-length': ['error', { min: 2, exceptions: ['i', 'k', 'x', 'y', 'z', 'u', 'v', 'a', 'b'] }],
+  // properties: 'never' because field names in saved files and messages (a rect's w and h, a message's t) are a format, not a variable
+  'id-length': ['error', { min: 2, properties: 'never', exceptions: ['i', 'j', 'k', 'x', 'y', 'z', 'u', 'v', 'a', 'b', '_', '$'] }],
 };
 
 test('the strict rules are broken no more often than before', async () => {

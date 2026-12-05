@@ -34,11 +34,15 @@
 
 ## Short names
 
-Some one-letter names are used the same way everywhere, so they are kept:
+Variables have words for names. The only one-letter names left are the ones every programmer reads the same way:
 
-- `d` is a layer as the control panel describes it. `r` is that layer's parts.
-- `l` is a layer in the control panel.
-- `h` makes a page element. `$` finds one by its id.
-- `n` is a screen's name. `g` is a screen's geometry.
-- `m` is a message. `e` is an event.
-- `s` and `t` are a place on a screen, across and up, from 0 to 1.
+- `i`, `j` and `k` count through a list.
+- `x`, `y` and `z` are a position.
+- `u` and `v` are a position on a picture, from 0 to 1.
+- `a` and `b` are the two things being compared or joined.
+
+Two short names are used everywhere:
+
+- `dom('div', ...)` makes a page element. `$('id')` finds one by its id.
+
+On a screen, `across` and `up` are a place on it, each from 0 to 1.

@@ -1,6 +1,6 @@
 // The mapping wizard.
 import { clamp } from '../maths.js';
-import { h } from '../dom.js';
+import { dom } from '../dom.js';
 import { surfacePx, mapHandles, moveMapHandle, patchOutline, bowsAreFlat } from '../shared.js';
 import { $, settings, channel, layers, outputOpen } from './state.js';
 import { saveConfig } from './saving.js';
@@ -48,60 +48,60 @@ function wizPush(screenName, done) {
 addEventListener('keydown', (event) => { if (event.key === 'Escape' && wizard && !document.querySelector('.modal, .dlg')) endWizard(); });
 function renderWizard() {
   let el = $('mapwiz');
-  if (!el) { el = h('div', { id: 'mapwiz' }); document.body.append(el); }
+  if (!el) { el = dom('div', { id: 'mapwiz' }); document.body.append(el); }
   el.innerHTML = '';
   const st = wizard.steps[wizard.i];
   const units = displayUnits(), nScreens = units.length;
   const screenNo = st.u ? units.findIndex((u) => u.key === st.u.key) + 1 : 0;
   channel.postMessage({ t: 'mapMode', on: true, focus: st.u ? st.u.names : null, key: st.n || null, label: st.u ? st.u.label : '', wizard: true, tool: st.kind === 'hidden' ? 'mask' : 'pins' });
-  const head = h('div', { class: 'wizhead' },
-    h('span', { class: 'wiztitle' }, 'Mapping'),
-    st.u ? h('span', { class: 'wizstep' }, `Display ${screenNo} of ${nScreens}: ${st.u.label}`) : null,
-    h('span', { class: 'sp' }), h('button', { onclick: endWizard }, 'Close'));
-  const body = h('div', { class: 'wizbody' });
-  const nav = h('div', { class: 'wiznav' });
-  const back = h('button', { onclick: () => { wizard.i = Math.max(0, wizard.i - 1); renderWizard(); } }, '◀ Back');
-  const next = (label = 'Next ▶') => h('button', { class: 'primary', onclick: () => { if (st.n) wizPush(st.n, true); wizard.i = Math.min(wizard.steps.length - 1, wizard.i + 1); renderWizard(); } }, label);
+  const head = dom('div', { class: 'wizhead' },
+    dom('span', { class: 'wiztitle' }, 'Mapping'),
+    st.u ? dom('span', { class: 'wizstep' }, `Display ${screenNo} of ${nScreens}: ${st.u.label}`) : null,
+    dom('span', { class: 'sp' }), dom('button', { onclick: endWizard }, 'Close'));
+  const body = dom('div', { class: 'wizbody' });
+  const nav = dom('div', { class: 'wiznav' });
+  const back = dom('button', { onclick: () => { wizard.i = Math.max(0, wizard.i - 1); renderWizard(); } }, '◀ Back');
+  const next = (label = 'Next ▶') => dom('button', { class: 'primary', onclick: () => { if (st.n) wizPush(st.n, true); wizard.i = Math.min(wizard.steps.length - 1, wizard.i + 1); renderWizard(); } }, label);
   if (st.kind === 'intro') {
-    body.append(h('h2', {}, 'Line the picture up with the real screens'),
-      h('p', {}, 'Use this when the picture does not sit exactly on a screen, or a screen has a curved edge.'),
-      h('p', {}, `There are ${nScreens} displays to go through. On each, line up the yellow border with the edges of the real screen. Anything outside the border goes black. Press Next to skip a step.`));
-    nav.append(h('span', { class: 'sp' }), next('Start ▶'));
+    body.append(dom('h2', {}, 'Line the picture up with the real screens'),
+      dom('p', {}, 'Use this when the picture does not sit exactly on a screen, or a screen has a curved edge.'),
+      dom('p', {}, `There are ${nScreens} displays to go through. On each, line up the yellow border with the edges of the real screen. Anything outside the border goes black. Press Next to skip a step.`));
+    nav.append(dom('span', { class: 'sp' }), next('Start ▶'));
   } else if (st.kind === 'done') {
     const list = units.map((u) => { const mapping = (settings.map || {})[u.key] || {}; return `${u.label}: ${[mapping.pins ? 'edges adjusted' : '', mapping.mask && mapping.mask.length >= 3 ? 'hidden parts blacked out' : ''].filter(Boolean).join(', ') || 'no changes'}`; });
-    body.append(h('h2', {}, 'Mapping done'), h('p', {}, 'Saved. The engine uses it from now on.'), h('ul', {}, list.map((label) => h('li', {}, label))),
-      h('p', { class: 'hint' }, 'Run mapping again from Setup at any time to change it, or reset a screen there.'));
-    nav.append(back, h('span', { class: 'sp' }), h('button', { class: 'primary', onclick: endWizard }, 'Finish'));
+    body.append(dom('h2', {}, 'Mapping done'), dom('p', {}, 'Saved. The engine uses it from now on.'), dom('ul', {}, list.map((label) => dom('li', {}, label))),
+      dom('p', { class: 'hint' }, 'Run mapping again from Setup at any time to change it, or reset a screen there.'));
+    nav.append(back, dom('span', { class: 'sp' }), dom('button', { class: 'primary', onclick: endWizard }, 'Finish'));
   } else {
     const screenName = st.n;
     settings.map = settings.map || {};
     const screenMap = () => settings.map[screenName] || (settings.map[screenName] = {});
     const label = st.u.label + (st.u.sides ? ` (${st.u.sides})` : '');
     if (st.kind === 'edges') {
-      body.append(h('p', { class: 'wizsay' }, `Look at ${label} in the room. The yellow border on it shows where the picture ends.`),
-        h('p', { class: 'wizsay' }, 'Drag the yellow corners below until the border on the screen sits exactly on the screen\'s edges. If it already does, press Next.'),
-        h('p', { class: 'wizsay' }, 'If an edge of the screen is curved, like a floor or ceiling that meets a curved wall, drag the round handles along that edge until the border follows the curve.'));
+      body.append(dom('p', { class: 'wizsay' }, `Look at ${label} in the room. The yellow border on it shows where the picture ends.`),
+        dom('p', { class: 'wizsay' }, 'Drag the yellow corners below until the border on the screen sits exactly on the screen\'s edges. If it already does, press Next.'),
+        dom('p', { class: 'wizsay' }, 'If an edge of the screen is curved, like a floor or ceiling that meets a curved wall, drag the round handles along that edge until the border follows the curve.'));
     } else {
       const has = !!(screenMap().mask && screenMap().mask.length) || wizard.maskOn[screenName];
-      body.append(h('p', { class: 'wizsay' }, `Is any part of ${label} missing or hidden? For example, a corner cut off by a curved wall, or covered by a frame.`),
-        h('div', { class: 'seg wizyn' },
-          h('button', { class: has ? '' : 'on', onclick: () => { wizard.maskOn[screenName] = false; if (settings.map[screenName]) delete settings.map[screenName].mask; wizPush(screenName, true); renderWizard(); } }, 'No, the whole screen shows'),
-          h('button', { class: has ? 'on' : '', onclick: () => { wizard.maskOn[screenName] = true; renderWizard(); } }, 'Yes, part is hidden')));
-      if (has) body.append(h('p', { class: 'wizsay' }, 'Click round the part of the screen that is really there, going round the edge. Drag a point to move it. Right-click a point to remove it. Everything outside the shape goes black.'));
+      body.append(dom('p', { class: 'wizsay' }, `Is any part of ${label} missing or hidden? For example, a corner cut off by a curved wall, or covered by a frame.`),
+        dom('div', { class: 'seg wizyn' },
+          dom('button', { class: has ? '' : 'on', onclick: () => { wizard.maskOn[screenName] = false; if (settings.map[screenName]) delete settings.map[screenName].mask; wizPush(screenName, true); renderWizard(); } }, 'No, the whole screen shows'),
+          dom('button', { class: has ? 'on' : '', onclick: () => { wizard.maskOn[screenName] = true; renderWizard(); } }, 'Yes, part is hidden')));
+      if (has) body.append(dom('p', { class: 'wizsay' }, 'Click round the part of the screen that is really there, going round the edge. Drag a point to move it. Right-click a point to remove it. Everything outside the shape goes black.'));
     }
     const showDiagram = st.kind === 'edges' || (screenMap().mask && screenMap().mask.length) || wizard.maskOn[screenName];
     if (showDiagram) {
-      const cv = h('canvas', { class: 'wizcv' });
+      const cv = dom('canvas', { class: 'wizcv' });
       body.append(cv);
       setTimeout(() => wizDiagram(cv, st.u, st.kind), 0);
     }
-    const tools = h('div', { class: 'wiztools' });
-    if (st.kind === 'edges') tools.append(h('button', { onclick: () => { if (settings.map[screenName]) { delete settings.map[screenName].pins; delete settings.map[screenName].bows; } wizPush(screenName, true); renderWizard(); } }, 'Reset edges'));
-    else if (showDiagram) tools.append(h('button', { onclick: () => { if (settings.map[screenName]) delete settings.map[screenName].mask; wizPush(screenName, true); renderWizard(); } }, 'Clear the shape'));
+    const tools = dom('div', { class: 'wiztools' });
+    if (st.kind === 'edges') tools.append(dom('button', { onclick: () => { if (settings.map[screenName]) { delete settings.map[screenName].pins; delete settings.map[screenName].bows; } wizPush(screenName, true); renderWizard(); } }, 'Reset edges'));
+    else if (showDiagram) tools.append(dom('button', { onclick: () => { if (settings.map[screenName]) delete settings.map[screenName].mask; wizPush(screenName, true); renderWizard(); } }, 'Clear the shape'));
     body.append(tools);
-    nav.append(back, h('span', { class: 'sp' }), next(st.kind === 'hidden' && wizard.i + 1 < wizard.steps.length - 1 ? 'Next screen ▶' : 'Next ▶'));
+    nav.append(back, dom('span', { class: 'sp' }), next(st.kind === 'hidden' && wizard.i + 1 < wizard.steps.length - 1 ? 'Next screen ▶' : 'Next ▶'));
   }
-  el.append(h('div', { class: 'wizbox' }, head, body, nav));
+  el.append(dom('div', { class: 'wizbox' }, head, body, nav));
 }
 // the diagram of one screen: its outline, a grid, the picture's border (corners) and the visible shape
 function wizDiagram(cv, u, kind) {
@@ -181,14 +181,14 @@ function wizDiagram(cv, u, kind) {
   draw();
 }
 export function renderMapping() {
-  const sec = h('section', {}, h('h3', {}, 'Mapping'));
-  sec.append(h('p', { class: 'hint' }, 'Lines the picture up with the real screens, if it spills past an edge, stops short of one, or part of a screen is cut off. A guide takes you through each screen.'),
-    h('div', { class: 'row' }, h('label', {}, 'Mapping'), h('button', { class: 'primary', onclick: startWizard }, 'Start mapping')));
+  const sec = dom('section', {}, dom('h3', {}, 'Mapping'));
+  sec.append(dom('p', { class: 'hint' }, 'Lines the picture up with the real screens, if it spills past an edge, stops short of one, or part of a screen is cut off. A guide takes you through each screen.'),
+    dom('div', { class: 'row' }, dom('label', {}, 'Mapping'), dom('button', { class: 'primary', onclick: startWizard }, 'Start mapping')));
   for (const u of displayUnits()) {
     const screenName = u.key, mapping = (settings.map || {})[screenName] || {};
     const what = [mapping.pins ? 'edges adjusted' : '', mapping.mask && mapping.mask.length >= 3 ? 'hidden parts blacked out' : ''].filter(Boolean).join(', ') || 'not mapped';
-    sec.append(h('div', { class: 'row' }, h('label', {}, u.label), h('span', { class: 'muted' }, what),
-      settings.map && settings.map[screenName] ? h('button', { onclick: () => { delete settings.map[screenName]; fixGroups(); pushSettings(); renderSetup(); } }, 'Reset') : null));
+    sec.append(dom('div', { class: 'row' }, dom('label', {}, u.label), dom('span', { class: 'muted' }, what),
+      settings.map && settings.map[screenName] ? dom('button', { onclick: () => { delete settings.map[screenName]; fixGroups(); pushSettings(); renderSetup(); } }, 'Reset') : null));
   }
   return sec;
 }

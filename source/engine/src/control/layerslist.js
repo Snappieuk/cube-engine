@@ -1,5 +1,5 @@
 // The layers list on the right.
-import { h } from '../dom.js';
+import { dom } from '../dom.js';
 import { newId, layerFromItem, inStep } from '../shared.js';
 import { $, settings, kindOf, layers, library, layerStatus, selectedId, setLayers, setSelectedId } from './state.js';
 import { pushLayers, updateLayer } from './pushing.js';
@@ -58,20 +58,20 @@ export function removeLayer(id) { setLayers(layers.filter((layer) => layer.id !=
 export function renderLayers() {
   const box = $('layers');
   box.innerHTML = '';
-  if (!layers.length) { box.append(h('div', { class: 'empty' }, 'The canvas is empty. Press a name in the library to show it, or "+ Add" to stack layers.')); return; }
+  if (!layers.length) { box.append(dom('div', { class: 'empty' }, 'The canvas is empty. Press a name in the library to show it, or "+ Add" to stack layers.')); return; }
   [...layers].reverse().forEach((layer) => {
     const st = layerStatus(layer.id);
-    const state = st.error ? h('span', { class: 'lerr', title: String(st.error).split('\nDetails:\n')[0] }, 'error') : st.loaded === false ? h('span', { class: 'lload' }, 'loading') : null;
+    const state = st.error ? dom('span', { class: 'lerr', title: String(st.error).split('\nDetails:\n')[0] }, 'error') : st.loaded === false ? dom('span', { class: 'lload' }, 'loading') : null;
     const [ft, fc] = famOf(kindOf(layer), layer.media, layer.type === 'web' && layer.as === 'pano' ? 'web360' : layer.type);
     const outOfStep = stepsOn() && !inStep(layer, curStep());
-    box.append(h('div', { class: 'layer ' + fc + (layer.id === selectedId ? ' on' : '') + (layer.visible === false || outOfStep ? ' off' : ''), title: outOfStep ? 'Not in this step' : '', onclick: (event) => { if (event.target.closest('button,input')) return; setSelectedId(layer.id); renderLayers(); renderProps(); },
+    box.append(dom('div', { class: 'layer ' + fc + (layer.id === selectedId ? ' on' : '') + (layer.visible === false || outOfStep ? ' off' : ''), title: outOfStep ? 'Not in this step' : '', onclick: (event) => { if (event.target.closest('button,input')) return; setSelectedId(layer.id); renderLayers(); renderProps(); },
       oncontextmenu: (event) => { event.preventDefault(); openCtx(event.clientX, event.clientY, layer); }, tabindex: 0 },
-      h('input', { type: 'checkbox', class: 'vis', checked: layer.visible !== false, title: 'Show or hide', onchange: (event) => updateLayer(layer.id, { visible: event.target.checked }, true) }),
-      h('span', { class: 'lname' }, layer.name), state,
-      stepsOn() && Array.isArray(layer.steps) && layer.steps.length ? h('span', { class: 'lsteps', title: 'Shows in steps ' + layer.steps.join(', ') }, layer.steps.join(',')) : null,
-      h('span', { class: 'tag' }, ft),
-      h('button', { class: 'icon', title: 'Bring forward', onclick: () => moveLayer(layer.id, 1) }, '▲'),
-      h('button', { class: 'icon', title: 'Send back', onclick: () => moveLayer(layer.id, -1) }, '▼'),
-      h('button', { class: 'icon', title: 'Remove', onclick: () => removeLayer(layer.id) }, '✕')));
+      dom('input', { type: 'checkbox', class: 'vis', checked: layer.visible !== false, title: 'Show or hide', onchange: (event) => updateLayer(layer.id, { visible: event.target.checked }, true) }),
+      dom('span', { class: 'lname' }, layer.name), state,
+      stepsOn() && Array.isArray(layer.steps) && layer.steps.length ? dom('span', { class: 'lsteps', title: 'Shows in steps ' + layer.steps.join(', ') }, layer.steps.join(',')) : null,
+      dom('span', { class: 'tag' }, ft),
+      dom('button', { class: 'icon', title: 'Bring forward', onclick: () => moveLayer(layer.id, 1) }, '▲'),
+      dom('button', { class: 'icon', title: 'Send back', onclick: () => moveLayer(layer.id, -1) }, '▼'),
+      dom('button', { class: 'icon', title: 'Remove', onclick: () => removeLayer(layer.id) }, '✕')));
   });
 }

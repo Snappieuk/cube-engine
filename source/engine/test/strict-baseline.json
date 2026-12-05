@@ -4,5 +4,5 @@
   "max-depth": 7,
   "max-params": 9,
   "no-nested-ternary": 80,
-  "id-length": 1599
+  "id-length": 0
 }

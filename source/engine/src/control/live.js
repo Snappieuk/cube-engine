@@ -1,5 +1,5 @@
 // Live: a copy of the canvas window shown here.
-import { h } from '../dom.js';
+import { dom } from '../dom.js';
 import { canvasDims, rigOf, rigNames, screenLabel } from '../shared.js';
 import { $, settings, channel, status } from './state.js';
 
@@ -38,7 +38,7 @@ async function liveConnect() {
   let st = null; try { st = await window.engineShell.canvasState(); } catch (error) { /* not ready */ }
   if (!st || !st.open) {
     for (const group of [...live.caps.keys()]) dropCap(group);
-    liveNote(['The canvas window is closed.', h('br'), h('button', { onclick: () => $('openout').click() }, 'Open canvas')]);
+    liveNote(['The canvas window is closed.', dom('br'), dom('button', { onclick: () => $('openout').click() }, 'Open canvas')]);
     return;
   }
   if (!(status && status.pageOnTop)) {   // the copies show everything: no capture needed
