@@ -20,9 +20,10 @@ const OPENING_REST = 0.12;
 // the opening view, outside the front, and the view after stepping back out of the cube
 const OPENING_VIEW = { eye: [0.2, 1.55, 6.2], yaw: 19, pitch: -9 };
 const OUTSIDE_VIEW = { eye: [3.3, 2.4, 5.6], yaw: 36, pitch: -18 };
-// the closing view: pulled back above the front of the cube, so the whole cube sits in the field again as it did at
-// the start, with the download section laid over it
-const CLOSING_VIEW = { eye: [-2.6, 4.3, 8.6], yaw: 6, pitch: -21 };
+// the closing view: pulled back a little above the front of the cube, with the download section laid over it.
+// Its yaw carries on from the outside walls (270) to a full turn (360) and a little more, so the camera keeps turning
+// the same way instead of swinging back round.
+const CLOSING_VIEW = { eye: [-1.7, 3.2, 6.3], yaw: 368, pitch: -18 };
 
 /**
  * The surfaces, in the order the camera visits them. Each has its middle, the yaw and pitch of the camera that reads
