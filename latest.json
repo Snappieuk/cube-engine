@@ -1,17 +1,19 @@
 {
   "engine": {
-    "version": "1.8.6",
-    "file": "engine/1.8.6.tar.gz",
-    "sha256": "fcb2154daae8580e6d21261d8a53e2ca116f1d29c2b5fb8ad23351c0b2830587",
+    "version": "1.8.7",
+    "file": "engine/1.8.7.tar.gz",
+    "url": "https://github.com/Snappieuk/cube-engine/releases/download/v1.8.7/engine-1.8.7.tar.gz",
+    "sha256": "f914f4f6dce3e9cfc8b1806e99f45efc3da1dead5314250fccd8de5580ec6deb",
     "minShell": "1.1.0",
     "size": 2016875
   },
   "shell": {
-    "version": "1.5.1",
-    "file": "shell/1.5.1.tar.gz",
-    "sha256": "4384d8033a437e90bfd1625fa5b00f9c3c1a5d30c10c0042ff11b56d52a8324a",
-    "size": 42371
+    "version": "1.5.2",
+    "file": "shell/1.5.2.tar.gz",
+    "url": "https://github.com/Snappieuk/cube-engine/releases/download/v1.8.7/app-1.5.2.tar.gz",
+    "sha256": "2f5d80788ee14c35a2e280d56711fa576f8a92f8297f00d050a8475d18a245dc",
+    "size": 43141
   },
-  "published": "2026-12-05T00:33:31.290Z",
-  "notes": "See-through parts of a 3D model show the sky behind them again. Help now covers the Performance tab, Live view, the quality settings and YouTube resolution."
+  "published": "2026-12-05T12:42:56.024Z",
+  "notes": "Updates now download from GitHub Releases, with the old place kept as a fallback. The app's server is tidier inside. Nothing behaves differently."
 }

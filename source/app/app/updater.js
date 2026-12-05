@@ -1,6 +1,8 @@
 // Cube Engine updates, from the GitHub repo Snappieuk/cube-engine.
-// The repo holds latest.json (the newest versions and their packages), engine/<version>.tar.gz (the control panel
-// and canvas pages) and shell/<version>.tar.gz (this desktop app's own files: main.js, the server and so on).
+// The repo holds latest.json: the newest versions and where to get their packages. A package is the engine (the
+// control panel and canvas pages) or the shell (this desktop app's own files: main.js, the server and so on). Each is
+// downloaded from its GitHub release, or from the copy of the newest package that the repo keeps for older versions
+// of this app (engine/<version>.tar.gz and shell/<version>.tar.gz).
 // Engine updates are unpacked into the data folder and used after a reload. If a new engine does not report in
 // within 30 seconds of loading, the previous one comes back. Shell updates are written over the app's files on
 // a restart.
@@ -56,6 +58,24 @@ function untarGz(buf, dir) {
   return count;
 }
 const sha256 = (b) => crypto.createHash('sha256').update(b).digest('hex');
+// Where an update package can be downloaded from, best first: its address on GitHub Releases, then its file in the
+// repo. Older versions of latest.json have no address, and a release can take a few minutes to appear after a new
+// version is published, so the repo copy is the fallback.
+function packageSources(pkg, rawBase) {
+  return [pkg.url, pkg.file ? rawBase + pkg.file : null].filter(Boolean);
+}
+// Downloads a package from the first source that gives the right file. `fetchFrom` is get(), or a stand-in in tests.
+async function downloadPackage(pkg, rawBase, what, fetchFrom) {
+  let lastError = new Error(`The ${what} update has nowhere to download from`);
+  for (const source of packageSources(pkg, rawBase)) {
+    try {
+      const buf = await fetchFrom(source);
+      if (sha256(buf) === pkg.sha256) return buf;
+      lastError = new Error(`The ${what} update did not match its checksum`);
+    } catch (err) { lastError = err; }
+  }
+  throw lastError;
+}
 function readJson(f, d) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return d; } }
 
 function createUpdater({ dataDir, appDir, bundledEngine, shellVersion, onState, reloadAll, relaunch, log = () => {} }) {
@@ -96,8 +116,7 @@ function createUpdater({ dataDir, appDir, bundledEngine, shellVersion, onState, 
         if (!download) { emit({ status: 'available', message: 'An update is available' }); return state(); }
         if (wantShell) {
           emit({ status: 'downloading', message: `Downloading app ${s.version}…` });
-          const buf = await get(RAW + s.file);
-          if (sha256(buf) !== s.sha256) throw new Error('The app update did not match its checksum');
+          const buf = await downloadPackage(s, RAW, 'app', get);
           const dir = path.join(root, 'shell-' + s.version);
           fs.rmSync(dir, { recursive: true, force: true }); untarGz(buf, dir);
           ui.shellReady = s.version;
@@ -106,8 +125,7 @@ function createUpdater({ dataDir, appDir, bundledEngine, shellVersion, onState, 
         if (wantEngine && !(e.minShell && newer(e.minShell, shellVersion) && !ui.shellReady)) {
           if (!okEngine(e.version)) {
             emit({ status: 'downloading', message: `Downloading engine ${e.version}…` });
-            const buf = await get(RAW + e.file);
-            if (sha256(buf) !== e.sha256) throw new Error('The engine update did not match its checksum');
+            const buf = await downloadPackage(e, RAW, 'engine', get);
             const tmp = engDir(e.version) + '.tmp';
             fs.rmSync(tmp, { recursive: true, force: true }); untarGz(buf, tmp);
             fs.rmSync(engDir(e.version), { recursive: true, force: true }); fs.renameSync(tmp, engDir(e.version));
@@ -170,4 +188,4 @@ function createUpdater({ dataDir, appDir, bundledEngine, shellVersion, onState, 
   if (st.trying) { st.bad.push(st.trying); st.current = st.previous; st.trying = null; save(); }
   return { engineDir, check, applyEngine, applyShell, engineOk, state };
 }
-module.exports = { createUpdater, newer };
+module.exports = { createUpdater, newer, packageSources, downloadPackage };

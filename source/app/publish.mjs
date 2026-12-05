@@ -31,12 +31,20 @@ const shellVersion = JSON.parse(fs.readFileSync(path.join(APP, 'package.json'), 
 const latestFile = path.join(repo, 'latest.json');
 const latest = fs.existsSync(latestFile) ? JSON.parse(fs.readFileSync(latestFile, 'utf8')) : {};
 fs.mkdirSync(path.join(repo, 'engine'), { recursive: true }); fs.mkdirSync(path.join(repo, 'shell'), { recursive: true });
+// Each release's packages are also put on its GitHub release by the build workflow, under these names. The app
+// downloads from there. The repo keeps only the newest package of each kind, at the path older versions of the app
+// look in, so they can still update.
+const releaseUrl = (name) => `https://github.com/Snappieuk/cube-engine/releases/download/v${ev.version}/${name}`;
+function keepOnly(folder, newest) {
+  for (const f of fs.readdirSync(path.join(repo, folder))) if (f.endsWith('.tar.gz') && f !== newest) fs.unlinkSync(path.join(repo, folder, f));
+}
 // the engine: the control panel and canvas pages
 {
   const buf = tar(path.join(APP, 'engine'), walk(path.join(APP, 'engine')));
   const file = `engine/${ev.version}.tar.gz`;
   fs.writeFileSync(path.join(repo, file), buf);
-  latest.engine = { version: ev.version, file, sha256: sha(buf), minShell: ev.minShell || '0', size: buf.length };
+  latest.engine = { version: ev.version, file, url: releaseUrl(`engine-${ev.version}.tar.gz`), sha256: sha(buf), minShell: ev.minShell || '0', size: buf.length };
+  keepOnly('engine', `${ev.version}.tar.gz`);
 }
 // the app's own files and the window icon (everything but the engine and the sample content)
 {
@@ -44,7 +52,8 @@ fs.mkdirSync(path.join(repo, 'engine'), { recursive: true }); fs.mkdirSync(path.
   const buf = tar(APP, files);
   const file = `shell/${shellVersion}.tar.gz`;
   fs.writeFileSync(path.join(repo, file), buf);
-  latest.shell = { version: shellVersion, file, sha256: sha(buf), size: buf.length };
+  latest.shell = { version: shellVersion, file, url: releaseUrl(`app-${shellVersion}.tar.gz`), sha256: sha(buf), size: buf.length };
+  keepOnly('shell', `${shellVersion}.tar.gz`);
 }
 latest.published = new Date().toISOString();
 if (notes) latest.notes = notes;

@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['source/**', '.github/workflows/build.yml']
+    paths: ['source/**', 'latest.json', '.github/workflows/build.yml']
 permissions:
   contents: write
 jobs:
@@ -36,13 +36,23 @@ jobs:
           $v = (Get-Content ../engine/VERSION -Raw).Trim()
           Compress-Archive -Path "dist/Cube Engine" -DestinationPath "CubeEngine-$v-Windows.zip"
           "VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      # The app updates itself from these two files. latest.json names them and gives their addresses on the release.
+      - name: Name the update packages
+        shell: pwsh
+        run: |
+          $latest = Get-Content latest.json -Raw | ConvertFrom-Json
+          Copy-Item $latest.engine.file "engine-$($latest.engine.version).tar.gz"
+          Copy-Item $latest.shell.file "app-$($latest.shell.version).tar.gz"
       - name: Put it on a release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.VERSION }}
           name: Cube Engine ${{ env.VERSION }}
           make_latest: true
-          files: source/app/CubeEngine-${{ env.VERSION }}-Windows.zip
+          files: |
+            source/app/CubeEngine-${{ env.VERSION }}-Windows.zip
+            engine-*.tar.gz
+            app-*.tar.gz
           body: |
             Download **CubeEngine-${{ env.VERSION }}-Windows.zip** below. Unzip it somewhere your account can write to (Documents is fine) and run **Cube Engine.exe**.
             After that the app updates itself. Settings > Updates > Check for updates.
