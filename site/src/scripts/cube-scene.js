@@ -19,7 +19,9 @@ const STATEMENT_REST = 0.55;
 const OPENING_REST = 0.12;
 // the opening view, outside the front, and the view after stepping back out of the cube
 const OPENING_VIEW = { eye: [0.2, 1.55, 6.2], yaw: 19, pitch: -9 };
-const OUTSIDE_VIEW = { eye: [3.3, 2.4, 5.6], yaw: 36, pitch: -18 };
+// the way out of the cube: just outside its open front, by the front right corner, looking back across it. The camera
+// passes through this view without stopping on its way round to the outside walls, so it never pulls far away.
+const CORNER_VIEW = { eye: [1.85, 0.8, 2.85], yaw: 45, pitch: -6 };
 // the closing view: back to the opening view, a full turn on so the camera keeps turning the same way. The download
 // section fades in over it, the way the opening heading sits over the opening view.
 const CLOSING_VIEW = { ...OPENING_VIEW, yaw: OPENING_VIEW.yaw + 360 };
@@ -75,7 +77,7 @@ function readingCamera(face, view) {
 function buildTimeline(faces, view) {
   const stops = [{ view: OPENING_VIEW, face: null }];
   faces.forEach((face) => {
-    if (face.outside && !stops.some((stop) => stop.passing)) stops.push({ view: OUTSIDE_VIEW, face: null, passing: true });
+    if (face.outside && !stops.some((stop) => stop.passing)) stops.push({ view: CORNER_VIEW, face: null, passing: true });
     stops.push({ view: readingCamera(face, view), face });
   });
   stops.push({ view: CLOSING_VIEW, face: null, closing: true });
@@ -94,7 +96,7 @@ function buildTimeline(faces, view) {
         kind: 'travel',
         from: stops[i - 1],
         to: stop,
-        length: stop.passing || stops[i - 1].passing ? TRAVEL * 0.75 : TRAVEL,
+        length: stop.passing || stops[i - 1].passing ? TRAVEL * 0.6 : TRAVEL,
       });
     if (restLength(stop)) timeline.push({ kind: 'rest', stop, length: restLength(stop) });
   });
@@ -223,7 +225,7 @@ const easeInHalf = (progress) => ease(progress / 2) * 2;
 const easeOutHalf = (progress) => (ease(0.5 + progress / 2) - 0.5) * 2;
 function leavingCamera(from, to, progress) {
   const amount = easeInHalf(progress);
-  const exit = [0.4, CUBE.height * 0.8, CUBE.depth + 1.4];
+  const exit = [0.5, CUBE.height * 0.6, CUBE.depth + 0.9];
   const eye = add(add(scale(from.eye, (1 - amount) ** 2), scale(exit, 2 * amount * (1 - amount))), scale(to.eye, amount ** 2));
   const turn = ease(clamp(progress * 1.8, 0, 1));
   return { eye, yaw: from.yaw + (to.yaw - from.yaw) * amount, pitch: from.pitch + (to.pitch - from.pitch) * turn };
