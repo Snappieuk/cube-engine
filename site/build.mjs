@@ -342,7 +342,7 @@ ${LAYER_HELP.map(([id, title, d]) => `    <div class="cell rev" data-hover><span
 
 <div class="lines-band" aria-hidden="true"><canvas data-scene="waves"></canvas></div>
 
-<div class="closing" data-stop data-chapter="Download"><div class="wrap">
+<div class="closing" data-chapter="Download"><div class="wrap">
   <span class="label">08 · Get it</span>
   <h2 class="big">DOWNLOAD</h2>
   <p class="lead">Engine³ runs on Windows 10 and Windows 11, 64-bit. It comes as a zip file and runs from the folder you extract it to, with no installer.</p>

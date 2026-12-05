@@ -20,10 +20,10 @@ const OPENING_REST = 0.12;
 // the opening view, outside the front, and the view after stepping back out of the cube
 const OPENING_VIEW = { eye: [0.2, 1.55, 6.2], yaw: 19, pitch: -9 };
 const OUTSIDE_VIEW = { eye: [3.3, 2.4, 5.6], yaw: 36, pitch: -18 };
-// the closing view: pulled back a little above the front of the cube, with the download section laid over it.
-// Its yaw carries on from the outside walls (270) to a full turn (360) and a little more, so the camera keeps turning
-// the same way instead of swinging back round.
-const CLOSING_VIEW = { eye: [-1.7, 3.2, 6.3], yaw: 368, pitch: -18 };
+// the closing view: back to the opening view, a full turn on so the camera keeps turning the same way. The download
+// section fades in over it, the way the opening heading sits over the opening view.
+const CLOSING_VIEW = { ...OPENING_VIEW, yaw: OPENING_VIEW.yaw + 360 };
+const CLOSING_REST = 0.4;
 
 /**
  * The surfaces, in the order the camera visits them. Each has its middle, the yaw and pitch of the camera that reads
@@ -49,7 +49,6 @@ function surfaces() {
     surface('[data-chapter="Visuals"]', [width / 2, height / 2, depth / 2], [90, 0], [depth, height], true), // right wall, outside
     surface('[data-chapter="Shows"]', [0, height / 2, 0], [180, 0], [width, height], true), // back wall, outside
     surface('.statement', [-width / 2, height / 2, depth / 2], [270, 0], [depth, height], true), // left wall, outside
-    surface('[data-chapter="Download"]', [0, height, depth / 2], [360, -90], [width, depth], true), // top, outside
   ].filter((face) => face.element);
 }
 
@@ -77,11 +76,13 @@ function buildTimeline(faces, view) {
   const stops = [{ view: OPENING_VIEW, face: null }];
   faces.forEach((face) => {
     if (face.outside && !stops.some((stop) => stop.passing)) stops.push({ view: OUTSIDE_VIEW, face: null, passing: true });
-    stops.push({ view: face.element.classList.contains('closing') ? CLOSING_VIEW : readingCamera(face, view), face });
+    stops.push({ view: readingCamera(face, view), face });
   });
+  stops.push({ view: CLOSING_VIEW, face: null, closing: true });
   const restLength = (stop) => {
     if (stop.passing) return 0;
     if (stop === stops[0]) return OPENING_REST;
+    if (stop.closing) return CLOSING_REST;
     if (stop.face && stop.face.element.classList.contains('tour')) return TOUR_REST;
     if (stop.face && stop.face.element.classList.contains('statement')) return STATEMENT_REST;
     return REST;
@@ -233,6 +234,7 @@ export function setUpCubeScene() {
   const canvas = document.querySelector('[data-scene-art]');
   const track = document.querySelector('[data-scene-track]');
   const heroText = document.querySelector('.hero > .wrap');
+  const closing = document.querySelector('.closing');
   const context = canvas.getContext('2d');
   const view = { width: innerWidth, height: innerHeight, aspect: innerWidth / innerHeight };
   wrapSections();
@@ -264,7 +266,17 @@ export function setUpCubeScene() {
       part.kind === 'rest' ? Number(part.stop === plan.stops[0]) : Number(part.from === plan.stops[0]) * (1 - clamp(progress * 3, 0, 1));
     heroText.style.opacity = opening.toFixed(3);
     heroText.style.visibility = opening === 0 ? 'hidden' : '';
-    showChapter(shot.current);
+    // the download section fades in as the camera arrives back at the opening view
+    const ending =
+      part.kind === 'rest'
+        ? Number(Boolean(part.stop.closing))
+        : Number(Boolean(part.to.closing)) * ease(clamp((progress - 0.5) / 0.5, 0, 1));
+    if (closing) {
+      closing.style.opacity = ending.toFixed(3);
+      closing.style.visibility = ending === 0 ? 'hidden' : 'visible';
+      closing.style.transform = `translateY(${((1 - ending) * 30).toFixed(1)}px)`;
+    }
+    showChapter(ending > 0.5 && closing ? { element: closing } : shot.current);
     requestAnimationFrame(frame);
   }
 

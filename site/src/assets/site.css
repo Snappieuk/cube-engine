@@ -1606,17 +1606,30 @@ td.mono {
     gap: 20px;
   }
 }
-.scenes .closing,
-.scenes .closing.outer {
+.scenes .closing {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
   border: 0;
   padding: 0;
-  background: rgba(8, 8, 10, 0.94);
-}
-.scenes .closing .stop-in {
-  height: 100%;
   display: flex;
-  flex-direction: column;
-  justify-content: center;
+  align-items: center;
+  background: linear-gradient(90deg, rgba(8, 8, 10, 0.7) 0%, rgba(8, 8, 10, 0.35) 42%, rgba(8, 8, 10, 0) 62%);
+  visibility: hidden;
+}
+.scenes .closing > .wrap {
+  width: 100%;
+}
+.scenes .closing h2,
+.scenes .closing p,
+.scenes .closing li {
+  text-shadow:
+    0 0 18px #060607,
+    0 0 4px #060607;
+}
+.scenes .close-steps {
+  max-width: 590px;
+  gap: 22px;
 }
 .scenes .closing .end {
   display: flex;
@@ -1624,8 +1637,8 @@ td.mono {
   align-items: center;
   gap: 8px 24px;
   position: absolute;
-  left: 0;
-  right: 0;
+  left: 40px;
+  right: 40px;
   bottom: 0;
   padding: 18px 0 22px;
   border-top: 1px solid var(--line);
