@@ -1,6 +1,7 @@
 // The preview on the Canvas tab, and moving layers in it with the mouse.
+import { clamp } from '../maths.js';
 import { canvasDims, rigOf, surfLabel, canvasDir, roomTextCovers, roomTextMoved } from '../shared.js';
-import { $, cfg, chan, clamp, kindOf, layers, lstat, outputOpen, sel, selLayer, setSel } from './state.js';
+import { $, cfg, chan, kindOf, layers, lstat, outputOpen, sel, selLayer, setSel } from './state.js';
 import { pushLayers, updateLayer } from './pushing.js';
 import { layerAtUV, removeLayer, renderLayers } from './layerslist.js';
 import { openCtx } from './menus.js';

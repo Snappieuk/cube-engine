@@ -23,7 +23,6 @@ export let cfg = mergeConfig({});
 // worked out at, and works it out again only when the number has moved on.
 export let settingsVersion = 0;
 export const $ = (id) => document.getElementById(id);
-export const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 export const EYE = new THREE.Vector3();
 if (PREVIEW) document.body.classList.add('preview');
 

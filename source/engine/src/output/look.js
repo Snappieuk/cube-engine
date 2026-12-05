@@ -1,5 +1,6 @@
 // Looking around 360 content with the mouse captured.
-import { LEAD, MASTER, SHELL, cfg, clamp } from './state.js';
+import { clamp } from '../maths.js';
+import { LEAD, MASTER, SHELL, cfg } from './state.js';
 import { wallRect } from './surfaces.js';
 import { defs, rt } from './layerbasics.js';
 import { toast } from './layerruntime.js';

@@ -1,6 +1,7 @@
 // The network remote, for a phone or tablet.
+import { clamp } from '../maths.js';
 import { canvasDims, presets, presetKeys } from '../shared.js';
-import { $, cfg, chan, clamp, kindOf, layers, library, lstat, outputOpen, sel, sessionName } from './state.js';
+import { $, cfg, chan, kindOf, layers, library, lstat, outputOpen, sel, sessionName } from './state.js';
 import { pushLayers, updateLayer } from './pushing.js';
 import { loadLibrary } from './library.js';
 import { addItem } from './additem.js';

@@ -1,7 +1,8 @@
 // 360 pages draw only the part the screens show. Also passes the mouse and keys to the page.
+import { clamp } from '../maths.js';
 import * as THREE from 'three';
 import { eyeOf, rigOf, surfacePx, surfacePos, stAt } from '../shared.js';
-import { EYE, cfg, clamp, settingsVersion } from './state.js';
+import { EYE, cfg, settingsVersion } from './state.js';
 import { renderer } from './renderer.js';
 import { prepTex } from './loaders.js';
 import { ptrRegions } from './surfaces.js';

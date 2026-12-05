@@ -1,7 +1,8 @@
 // Steps: numbered moments in the show.
+import { clamp } from '../maths.js';
 import { h } from '../dom.js';
 import { inStep } from '../shared.js';
-import { $, cfg, chan, clamp, layers, lstat, sel, setSel } from './state.js';
+import { $, cfg, chan, layers, lstat, sel, setSel } from './state.js';
 import { saveConfig } from './saving.js';
 import { pushLayers, updateLayer } from './pushing.js';
 import { renderLayers } from './layerslist.js';

@@ -1,26 +1,18 @@
 // Making and removing the working parts of a layer: its texture, video, sound and material.
-import * as THREE from 'three';
-import { createVisual } from '../visual.js';
-import { contentUrl, PERF, rigMaster, buildsFit } from '../shared.js';
-import { $, LEAD, MASTER, PREVIEW, SPLIT, WEB, cfg, clamp } from './state.js';
+import { clamp } from '../maths.js';
+import { PERF, rigMaster } from '../shared.js';
+import { $, LEAD, MASTER, PREVIEW, SPLIT, cfg } from './state.js';
 import { renderer } from './renderer.js';
-import { roomText } from './scene.js';
-import { loadImage, loadModel, prepTex } from './loaders.js';
 import { visible } from './surfaces.js';
-import { muted, rt, setDirty } from './layerbasics.js';
-import { directMode, hookDirectFrame, ownsDirect, pageMode, pageUrl } from './directpages.js';
-import { drawGenerated } from './textlayers.js';
-import { createPanoPage } from './pages360.js';
+import { rt, setDirty } from './layerbasics.js';
+import { directMode, ownsDirect, pageMode } from './directpages.js';
 import { panoBand, panoPpd } from './pagecull.js';
-import { createLive } from './capturelayers.js';
 import { canvasOpen, previewPlays } from './mirror.js';
-import { createYouTube } from './youtube.js';
-import { preloadSlide } from './slides.js';
 import { webPageSize } from './webpages.js';
-import { WEB_STREAM, makeWebTexture, startWebStream, stopWebStream } from './webstream.js';
+import { stopWebStream } from './webstream.js';
 import { modelOpts, resetWalk } from './models.js';
-import { cubeSrc, makeFrame, placeFrames } from './frames.js';
 import { postStatus } from './commands.js';
+import { kindOf } from './kinds.js';
 
 // The size of a visual's picture. Whole room: a 360 picture as sharp as the screens, of which only the part on
 // show is drawn. A box: the number of screen pixels it covers. The preview draws at half size.
@@ -96,90 +88,10 @@ export async function createRt(d) {
   if (PREVIEW && !(await previewPlays(r))) { r.loaded = true; r.kind = 'none'; setDirty(true); return; }
   if (r.dead) return;
   try {
-    if (d.type === 'youtube') {
-      await createYouTube(d, r);
-      if (r.dead) return;
-    } else if (d.type === 'visual') {
-      r.vis = createVisual();
-      const room = (d.visual || {}).fill !== 'box';
-      r.kind = room ? 'pano' : 'flat';
-      const [w, h] = visualSize(d);
-      r.vis.update(renderer, d.visual || {}, w, h, performance.now(), 1000, null, 0);
-      r.tex = r.vis.tex(); r.aspect = w / h; r.loaded = true;
-    } else if (d.type === 'text' || d.type === 'colour') {
-      drawGenerated(d, r);
-      r.kind = roomText(d) ? 'pano' : 'flat'; r.loaded = true;
-    } else if (d.type === 'camera' || d.type === 'screen') {
-      await createLive(d, r);
-      if (r.dead) return;
-    } else if (d.type === 'web' && directMode(d) && !ownsDirect(d)) {
-      r.kind = 'none'; r.loaded = true;   // another canvas window shows this page
-    } else if (d.type === 'web' && directMode(d)) {
-      r.direct = true; r.kind = 'flat';
-      r.iframe = makeFrame(pageUrl(d), 'web'); r.iframe.classList.add('direct'); hookDirectFrame(r.iframe);
-      r.loaded = true; placeFrames();
-    } else if (d.type === 'web' && pageMode(d) === '360') {
-      await createPanoPage(d, r);
-      if (r.dead) return;
-    } else if (d.type === 'web') {
-      // the page runs in a hidden window of the app and arrives here as a picture, so it can go anywhere on the canvas
-      if (!WEB) throw new Error('Web pages need the Engine³ desktop app.');
-      const [pw, ph] = webPageSize(d);
-      r.web = { w: pw, h: ph, url: pageUrl(d), zoom: d.zoom || 100, stream: null };
-      r.tex = makeWebTexture(pw, ph);
-      r.aspect = pw / ph; r.kind = 'flat'; r.swap = 1;
-      // with several canvas windows the lead makes the page, and every window shows its picture
-      const page = { id: d.id, url: r.web.url, width: pw, height: ph, zoom: r.web.zoom / 100 };
-      if (!SPLIT || LEAD) await window.cubeShell.webCreate({ ...page, stream: WEB_STREAM });
-      if (WEB_STREAM && !(await startWebStream(d.id, r)) && !r.dead && (!SPLIT || LEAD)) {
-        await window.cubeShell.webCreate({ ...page, stream: false });   // no stream: have the app send raw frames
-      }
-      if (r.dead) return;
-      r.loaded = true;
-    } else if (d.type === 'cube' && !buildsFit(cfg)) {
-      throw new Error('Cube builds were made for the older one-wall layout and do not run on this setup yet.');
-    } else if (d.type === 'cube') {
-      // a cube build is one hidden frame covering every surface
-      r.iframe = makeFrame(cubeSrc(d), 'cube');
-      r.loaded = true; placeFrames();
-    } else if (d.type === 'model') {
-      const { obj, animations } = await loadModel(d.src);
-      if (r.dead) return;
-      const box = new THREE.Box3().setFromObject(obj);
-      r.box = box; r.size0 = box.getSize(new THREE.Vector3()); r.center0 = box.getCenter(new THREE.Vector3());
-      r.obj = obj; r.pivot = new THREE.Group(); r.inner = new THREE.Group();
-      r.inner.add(obj); r.pivot.add(r.inner);
-      if (animations.length) { r.mixer = new THREE.AnimationMixer(obj); animations.forEach((a) => r.mixer.clipAction(a).play()); }
-      r.loaded = true;
-    } else if (d.media === 'slides') {
-      const i0 = clamp(d.slide | 0, 0, d.files.length - 1);   // a cue can start the deck part-way through
-      r.slides = { files: d.files, index: i0, texs: [] };
-      r.slides.texs[i0] = await loadImage(d.files[i0]);
-      r.aspect = r.slides.texs[i0].image.width / r.slides.texs[i0].image.height;
-      r.kind = 'flat'; r.loaded = true;
-      preloadSlide(r, i0 + 1); preloadSlide(r, i0 - 1);
-    } else if (d.media === 'video') {
-      const v = document.createElement('video');
-      v.src = contentUrl(d.src); v.loop = d.loop !== false; v.playsInline = true; v.preload = 'auto'; v.volume = cfg.volume; v.muted = muted || !!d.muted;
-      await new Promise((res, rej) => {
-        v.addEventListener('loadeddata', res, { once: true });
-        v.addEventListener('error', () => rej(new Error('This video format could not be played. Try H.264 MP4.')), { once: true });
-      });
-      if (r.dead) { v.removeAttribute('src'); return; }
-      try { await v.play(); } catch (e) { v.muted = true; try { await v.play(); } catch (e2) { /* ignore */ } }
-      r.video = v; r.aspect = v.videoWidth / v.videoHeight;
-      r.tex = prepTex(new THREE.VideoTexture(v));
-      r.tex.generateMipmaps = false; r.tex.minFilter = THREE.LinearFilter;   // mipmapping a 4K video every frame is expensive
-      r.loaded = true;
-    } else {
-      r.tex = await loadImage(d.src);
-      if (r.dead) return;
-      r.aspect = r.tex.image.width / r.tex.image.height; r.loaded = true;
-    }
-    if (d.type === 'auto') r.kind = Math.abs(r.aspect - 2) < 0.04 ? 'pano' : 'flat';
-    if (d.type === 'pano' || d.type === 'flat') r.kind = d.type;
-    if (d.type === 'youtube') r.kind = d.as === 'flat' ? 'flat' : 'pano';
-    if (d.type === 'camera' || d.type === 'screen') r.kind = d.as === 'pano' || d.as === 'game' ? 'pano' : 'flat';
+    const kind = kindOf(d);
+    await kind.make(d, r);
+    if (r.dead) return;
+    if (kind.shownAs) r.kind = kind.shownAs(d, r);
     if (r.kind === 'model' && modelOpts(d).mode === 'walk') resetWalk(d, r);
   } catch (e) {
     r.error = (e && e.message) || 'Could not load this item';

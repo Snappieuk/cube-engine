@@ -1,6 +1,7 @@
 // Slide decks: moving between slides.
+import { clamp } from '../maths.js';
 import * as THREE from 'three';
-import { MASTER, clamp } from './state.js';
+import { MASTER } from './state.js';
 import { loadImage } from './loaders.js';
 import { setDirty } from './layerbasics.js';
 import { toast } from './layerruntime.js';

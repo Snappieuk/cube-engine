@@ -1,9 +1,9 @@
 // The 3D scene: lights, sky, shadows and the camera for each screen, so the room shows true perspective.
+import { clamp } from '../maths.js';
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { panoCoverage, resolveProj } from '../shared.js';
-import { clamp } from './state.js';
 import { blankTex, renderer } from './renderer.js';
 import { ADJUST, UNFOLD, surfUniforms } from './shaders.js';
 import { sceneTargets } from './scenedraw.js';

@@ -1,7 +1,8 @@
 // 3D models: placing them and walking through them.
+import { clamp } from '../maths.js';
 import * as THREE from 'three';
 import { MODEL_DEFAULTS } from '../shared.js';
-import { EYE, LEAD, SPLIT, chan, clamp } from './state.js';
+import { EYE, LEAD, SPLIT, chan } from './state.js';
 import { roomGroup, setSkyTurn, world } from './scene.js';
 import { defs, nav, rt, setDirty } from './layerbasics.js';
 import { commands } from './commands.js';

@@ -1,7 +1,8 @@
 // Display setup, Advanced: the room model and the selected screen's settings.
+import { clamp } from '../maths.js';
 import { h } from '../dom.js';
 import { eyeOf, surfacePx, rigMaster, surfBand, halfCubeTemplate, groupSubs } from '../shared.js';
-import { $, cfg, chan, clamp, layers } from './state.js';
+import { $, cfg, chan, layers } from './state.js';
 import { saveConfig } from './saving.js';
 import { pushCfg } from './pushing.js';
 import { check, seg, slider } from './props.js';

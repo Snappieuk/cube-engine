@@ -1,6 +1,7 @@
 // Using part of a display, and the mapping controls.
+import { clamp } from '../maths.js';
 import { h } from '../dom.js';
-import { cfg, clamp } from './state.js';
+import { cfg } from './state.js';
 import { pushCfg } from './pushing.js';
 import { ask } from './dialog.js';
 import { renderSetup } from './setuptab.js';

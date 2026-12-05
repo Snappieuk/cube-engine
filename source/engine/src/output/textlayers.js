@@ -1,7 +1,8 @@
 // Text and colour layers, drawn here.
+import { clamp } from '../maths.js';
 import * as THREE from 'three';
 import { canvasDims } from '../shared.js';
-import { cfg, clamp } from './state.js';
+import { cfg } from './state.js';
 import { roomText } from './scene.js';
 import { setDirty } from './layerbasics.js';
 

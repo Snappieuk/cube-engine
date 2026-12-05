@@ -1,6 +1,7 @@
 // The right-click menu on the canvas window.
+import { clamp } from '../maths.js';
 import { roomTextMoved } from '../shared.js';
-import { MASTER, ROLE, SHELL, chan, clamp } from './state.js';
+import { MASTER, ROLE, SHELL, chan } from './state.js';
 import { roomText } from './scene.js';
 import { defs, rt } from './layerbasics.js';
 import { forwardToFrame, frontPage, pagePointAt } from './pagecull.js';

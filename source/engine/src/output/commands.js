@@ -1,8 +1,8 @@
 // Telling the control panel what is happening, and doing what it asks.
+import { clamp } from '../maths.js';
 import * as THREE from 'three';
 import { mergeConfig, rigOf } from '../shared.js';
-import { GROUP, LEAD, MASTER, PREVIEW, Q, ROLE, SPLIT, cfg, chan, clamp, setCfg, setSettingsVersion,
-  settingsVersion } from './state.js';
+import { GROUP, LEAD, MASTER, PREVIEW, Q, ROLE, SPLIT, cfg, chan, setCfg, setSettingsVersion, settingsVersion } from './state.js';
 import { GPU_NAME, perfSample, renderer } from './renderer.js';
 import { computeLayout, visible } from './surfaces.js';
 import { defs, nav, rt, setDirty, setTestOn, startCue, testOn } from './layerbasics.js';

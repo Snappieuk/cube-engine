@@ -1,7 +1,8 @@
 // The mapping wizard.
+import { clamp } from '../maths.js';
 import { h } from '../dom.js';
 import { surfacePx, mapHandles, moveMapHandle, patchOutline, bowsAreFlat } from '../shared.js';
-import { $, cfg, chan, clamp, layers, outputOpen } from './state.js';
+import { $, cfg, chan, layers, outputOpen } from './state.js';
 import { saveConfig } from './saving.js';
 import { pushCfg } from './pushing.js';
 import { ask } from './dialog.js';

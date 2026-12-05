@@ -97,3 +97,12 @@ test('the outline of a mapping is a closed loop through its corners', () => {
   assert.equal(outline.length % 4, 0);
   assert.deepEqual(outline[0].map((x) => Math.round(x * 1000)), mapHandles(map)[0].map((x) => Math.round(x * 1000)));
 });
+
+test('saved settings that are missing or wrong fall back to safe values', () => {
+  const fresh = mergeConfig({});
+  assert.deepEqual([fresh.canvasMouse, fresh.cueTrans, fresh.lookMode, fresh.ytQuality, fresh.updateAuto, fresh.cueSteps, fresh.cueDur],
+    ['interact', 'fade', 'capture', 'hd2160', true, 1, 0.8]);
+  const odd = mergeConfig({ canvasMouse: 'sideways', cueTrans: 'cut', lookMode: 'drag', ytQuality: 'hd1080', updateAuto: false, cueSteps: 500, cueDur: -2, showStats: 1, cueAuto: 'x' });
+  assert.deepEqual([odd.canvasMouse, odd.cueTrans, odd.lookMode, odd.ytQuality, odd.updateAuto, odd.cueSteps, odd.cueDur, odd.showStats, odd.cueAuto],
+    ['interact', 'cut', 'drag', 'hd1080', false, 99, 0.8, true, 0]);
+});

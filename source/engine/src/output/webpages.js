@@ -1,6 +1,7 @@
 // Web page layers (desktop app only).
+import { clamp } from '../maths.js';
 import { canvasDims, rigOf, surfacePx } from '../shared.js';
-import { cfg, clamp } from './state.js';
+import { cfg } from './state.js';
 
 // The page is drawn at the real number of display pixels it covers, so text stays sharp even across every screen.
 // Zoom makes everything on the page bigger (the page is laid out narrower, then stretched to fill its box).

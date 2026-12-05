@@ -1,0 +1,76 @@
+// Layers: making one from a library item, and how its picture is projected.
+import { presets } from './displays.js';
+
+export function contentUrl(rel) { return '/content/' + rel.split('/').map(encodeURIComponent).join('/'); }
+
+export function screenKey(s) { return `${s.left},${s.top},${s.width}x${s.height}`; }
+export const MODEL_DEFAULTS = {
+  mode: 'showcase', size: 2.4, height: 1.3, distance: 3.2, autoRotate: true,
+  scale: 1, speed: 1.6, light: 'studio', ground: true, exposure: 1,
+};
+export const MODEL_EXT = ['.glb', '.gltf', '.obj', '.fbx', '.stl', '.ply'];
+
+let _idc = 0;
+export function newId() { return 'L' + Date.now().toString(36) + (++_idc).toString(36) + Math.floor(Math.random() * 1e4).toString(36); }
+
+// turn a library item into a new layer definition
+export function layerFromItem(item, cfg) {
+  const base = { id: newId(), name: item.name, src: item.src || null, url: item.url || null, files: item.files || null, media: item.media, visible: true, opacity: 1 };
+  const P = presets(cfg);
+  switch (item.kind) {
+    case 'pano': return { ...base, type: 'pano', yaw: 0, pitch: 0, loop: true };
+    case 'model': return { ...base, type: 'model', model: { ...MODEL_DEFAULTS } };
+    case 'cube': return { ...base, type: 'cube' };
+    case 'web': return { ...base, type: 'web', rect: P.main.rect.slice() };
+    case 'web360': return { ...base, type: 'web', as: 'pano', yaw: 0, pitch: 0, rect: P.main.rect.slice() };
+    case 'text': return { ...base, type: 'text', rect: [0.1, P.main.rect[1] + P.main.rect[3] * 0.3, 0.8, P.main.rect[3] * 0.4], fit: 'stretch', text: { value: item.value || 'Title', align: 'center', size: 0, bold: true, color: '#e6e6e6', panel: false } };
+    case 'visual': return { ...base, src: null, type: 'visual', rect: P.whole.rect.slice(), fit: 'stretch', yaw: 0, pitch: 0, visual: { style: 'flow', fill: 'room', c1: '#0a1428', c2: '#2a6db0', c3: '#f0a860', speed: 50, scale: 50, intensity: 60, ...(item.graph ? { graph: item.graph } : {}) } };
+    case 'colour': return { ...base, type: 'colour', rect: P.whole.rect.slice(), fit: 'stretch', colour: { mode: 'gradient', c1: '#1a2a44', c2: '#050505', angle: 180 } };
+    case 'camera': return { ...base, type: 'camera', media: 'live', device: item.device || null, deviceLabel: item.deviceLabel || null, as: 'flat', rect: P.main.rect.slice(), fit: 'fit' };
+    case 'screen': return { ...base, type: 'screen', media: 'live', source: item.source, as: 'flat', rect: P.main.rect.slice(), fit: 'fit' };
+    case 'youtube': return { ...base, type: 'youtube', media: 'video', yt: item.yt, as: 'pano', proj: 'auto', stereo: 'auto', yaw: 0, pitch: 0, loop: true, autoName: true, rect: P.main.rect.slice(), fit: 'fit', glow: false };
+    case 'slides': return { ...base, type: 'flat', media: 'slides', rect: (P[item.place] || P.main).rect.slice(), fit: P[item.place] && item.place !== 'wall' && item.place !== 'main' ? 'stretch' : 'fit', glow: false, slide: 0 };
+    case 'flat': return { ...base, type: 'flat', rect: P.main.rect.slice(), fit: 'fit', glow: false, loop: true };
+    default: return { ...base, type: 'auto', rect: P.main.rect.slice(), fit: 'fit', glow: false, loop: true, yaw: 0, pitch: 0 };
+  }
+}
+
+// how much of the view a panorama covers, guessed from its shape (degrees across, degrees up/down)
+export function panoCoverage(aspect) {
+  if (!isFinite(aspect) || aspect <= 0) return [360, 180];
+  if (Math.abs(aspect - 2) < 0.05) return [360, 180];          // full 360 (equirectangular)
+  if (aspect > 2) return [360, Math.max(10, 360 / aspect)];     // wide panorama all the way round
+  if (aspect >= 0.9) return [Math.min(360, 180 * aspect), 180]; // 180 degree video/photo and similar
+  return [180, 180];
+}
+
+// how a 360 picture is packed. 'auto' guesses from the shape: YouTube streams 360 video as a cubemap in a 16:9 frame,
+// a square 360 frame is usually 3D with the two eyes stacked top and bottom.
+export function resolveProj(d, aspect, seen) {
+  // seen: what the engine worked out from the picture itself ({ proj, stereo, rot }), or an older plain projection name
+  const S = typeof seen === 'string' ? { proj: seen } : (seen || {});
+  let proj = d.proj && d.proj !== 'auto' ? d.proj : 'equirect';
+  let stereo = d.stereo && d.stereo !== 'auto' ? d.stereo : 'mono';
+  if (!d.proj || d.proj === 'auto') {
+    if (d.type === 'youtube' && aspect > 1.65 && aspect < 1.85) proj = S.proj || 'eac';
+    else if (d.type === 'youtube' && S.proj) proj = S.proj;
+  }
+  if (!d.stereo || d.stereo === 'auto') {
+    if (S.stereo) stereo = S.stereo;
+    else if (proj === 'equirect' && aspect > 0.9 && aspect < 1.1 && (d.type === 'youtube' || d.folder360)) stereo = 'tb';
+  }
+  const eyeAspect = stereo === 'tb' ? aspect * 2 : stereo === 'sbs' ? aspect / 2 : aspect;
+  // turn: quarter turns the picture is rotated by. YouTube's 3D cubemaps have each eye turned a quarter turn
+  // anticlockwise, so they read as narrower than tall.
+  let rot = d.rot !== undefined && d.rot !== 'auto' ? (+d.rot || 0) : (S.rot !== undefined ? S.rot : (proj === 'eac' && eyeAspect < 1 ? 1 : 0));
+  rot = ((rot % 4) + 4) % 4;
+  return { proj, stereo, eyeAspect, rot };
+}
+export function youtubeId(url) {
+  const m = String(url || '').match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/|v\/))([A-Za-z0-9_-]{11})/);
+  if (m) return m[1];
+  return /^[A-Za-z0-9_-]{11}$/.test(String(url || '').trim()) ? String(url).trim() : null;
+}
+
+// cues as steps: a layer shows in the steps listed in its 'steps', or in every step when it has none
+export function inStep(l, step) { return !Array.isArray(l.steps) || !l.steps.length || l.steps.includes(step); }

@@ -1,7 +1,8 @@
 // The Parameters panel and the controls it is built from.
+import { clamp } from '../maths.js';
 import { h } from '../dom.js';
 import { presets, panoCoverage, resolveProj, presetKeys } from '../shared.js';
-import { $, cfg, chan, clamp, fmt, kindOf, lstat, selLayer, status } from './state.js';
+import { $, cfg, chan, fmt, kindOf, lstat, selLayer, status } from './state.js';
 import { saveConfig } from './saving.js';
 import { pushLayers, updateLayer } from './pushing.js';
 import { famOf } from './library.js';
@@ -12,6 +13,9 @@ import { stepsOn, stepsRow } from './cues.js';
 import { helpIdOf, openHelp } from './help.js';
 import { showNodeErrors } from './codeerrors.js';
 import { showTab } from './header.js';
+
+// The parameters only one kind of layer has. The rows every kind shares are in renderProps.
+const OWN_PARAMETERS = { text: renderTextProps, colour: renderColourProps, visual: renderVisualProps, camera: renderLiveProps, screen: renderLiveProps };
 
 export function seg(label, options, value, onpick) {
   return h('div', { class: 'row' }, h('label', {}, label),
@@ -152,10 +156,7 @@ export function renderProps(force) {
       h('span', { class: 'muted' }, st.slides ? `Slide ${st.slide + 1} of ${st.slides}` : ''),
       h('button', { onclick: () => cmd(l.id, 'slide', { delta: 1 }) }, 'Next ▶')));
   }
-  if (l.type === 'text') renderTextProps(box, l);
-  if (l.type === 'colour') renderColourProps(box, l);
-  if (l.type === 'visual') renderVisualProps(box, l);
-  if (l.type === 'camera' || l.type === 'screen') renderLiveProps(box, l);
+  if (OWN_PARAMETERS[l.type]) OWN_PARAMETERS[l.type](box, l);
   // where a flat layer sits, the same rows for every kind of layer
   if (kind === 'flat' || kind === 'web') {
     const P = presets(cfg);

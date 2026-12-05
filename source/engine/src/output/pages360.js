@@ -1,6 +1,7 @@
 // 360 web pages: Igloo games and other pages that draw a whole surround.
+import { clamp } from '../maths.js';
 import { eyeOf, contentUrl, PERF, rigOf, surfacePx, surfacePos } from '../shared.js';
-import { cfg, clamp } from './state.js';
+import { cfg } from './state.js';
 import { fovK } from './layerbasics.js';
 import { hookGL, usePageCanvas } from './pagecull.js';
 

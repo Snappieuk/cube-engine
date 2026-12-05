@@ -1,7 +1,8 @@
 // Fading between steps, and small helpers for a layer's place, crop and colour.
+import { clamp } from '../maths.js';
 import * as THREE from 'three';
 import { rigOf, rigMaster, surfacePos } from '../shared.js';
-import { EYE, cfg, clamp, settingsVersion } from './state.js';
+import { EYE, cfg, settingsVersion } from './state.js';
 import { setLayers } from './layerlist.js';
 
 export let defs = [];

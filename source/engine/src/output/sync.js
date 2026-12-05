@@ -1,5 +1,6 @@
 // Keeping several canvas windows in step.
-import { LEAD, SPLIT, chan, clamp } from './state.js';
+import { clamp } from '../maths.js';
+import { LEAD, SPLIT, chan } from './state.js';
 import { nav, rt, setDirty } from './layerbasics.js';
 
 // With several canvas windows the lead sends what moves on its own (the walking position, turned models, video

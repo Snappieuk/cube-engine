@@ -1,12 +1,12 @@
 // The room model: every screen of a custom rig as a 3D surface you can pick, move, turn, resize and bend.
 // Loaded on demand by the control panel's Setup page.
+import { D2R } from './maths.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { surfGeo, surfacePos } from './shared.js';
 
 const COLOURS = ['#4a7fc1', '#45a85f', '#b9a53c', '#8a62c4', '#c0618f', '#a07ad6', '#4aa8b8', '#c47a3d'];   // the engine's content colours
-const D2R = Math.PI / 180;
 
 function faceTexture(x, i, info, picked) {
   const asp = Math.max(0.2, Math.min(6, x.w / x.h));

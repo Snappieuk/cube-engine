@@ -1,6 +1,7 @@
 // Mapping handles: fitting each screen's picture to its real edges.
+import { clamp } from '../maths.js';
 import { mapHandles, moveMapHandle, patchOutline, surfLabel } from '../shared.js';
-import { MASTER, cfg, chan, clamp, setSettingsVersion, settingsVersion } from './state.js';
+import { MASTER, cfg, chan, setSettingsVersion, settingsVersion } from './state.js';
 import { octx } from './renderer.js';
 import { visible } from './surfaces.js';
 import { setDirty } from './layerbasics.js';

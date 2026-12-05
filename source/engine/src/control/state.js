@@ -6,7 +6,6 @@ export const chan = new BroadcastChannel('cube-engine');
 export const SHELL = !!(window.cubeShell && window.cubeShell.isShell);
 export let shellInfo = null;
 export const $ = (id) => document.getElementById(id);
-export const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 export const fmt = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
 export let cfg = mergeConfig({});

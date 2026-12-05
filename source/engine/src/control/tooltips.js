@@ -1,6 +1,7 @@
 // Tooltips. "HEADING|text" shows a heading line.
+import { clamp } from '../maths.js';
 import { h } from '../dom.js';
-import { $, clamp, sel } from './state.js';
+import { $, sel } from './state.js';
 import { removeLayer } from './layerslist.js';
 
 // ---- tooltips: quicker and easier to read than the system ones. "HEADING|text" shows a heading line.
