@@ -1,7 +1,7 @@
 {
   "name": "engine3",
   "productName": "Engine³",
-  "version": "1.5.2",
+  "version": "1.6.0",
   "description": "Plays content across any set of screens as one canvas: LED rooms, curved walls, video walls and monitors.",
   "main": "main.js",
   "author": "Harry Smith",

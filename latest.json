@@ -1,19 +1,19 @@
 {
   "engine": {
-    "version": "2.0.1",
-    "file": "engine/2.0.1.tar.gz",
-    "url": "https://github.com/Snappieuk/cube-engine/releases/download/v2.0.1/engine-2.0.1.tar.gz",
-    "sha256": "29d7538cbdc880c7a584f2165cfc3d83f56ee0ed5a4ee5d667d54c86e1d08b86",
-    "minShell": "1.1.0",
-    "size": 2017501
+    "version": "2.0.2",
+    "file": "engine/2.0.2.tar.gz",
+    "url": "https://github.com/Snappieuk/cube-engine/releases/download/v2.0.2/engine-2.0.2.tar.gz",
+    "sha256": "618868a40d142859d1f0a4d314ee8bdb5bca197767c7e7639bf5cbf7f4b22278",
+    "minShell": "1.6.0",
+    "size": 2018865
   },
   "shell": {
-    "version": "1.5.2",
-    "file": "shell/1.5.2.tar.gz",
-    "url": "https://github.com/Snappieuk/cube-engine/releases/download/v2.0.1/app-1.5.2.tar.gz",
-    "sha256": "f74b8491abd4a63f2096995896a993233e10c58114869a8835db371b1ece44f0",
-    "size": 43152
+    "version": "1.6.0",
+    "file": "shell/1.6.0.tar.gz",
+    "url": "https://github.com/Snappieuk/cube-engine/releases/download/v2.0.2/app-1.6.0.tar.gz",
+    "sha256": "4c3e196e5e166a85337b98fedbc856f8bd4886367abb890fc78f78bcc094f739",
+    "size": 43881
   },
-  "published": "2026-12-05T14:02:46.734Z",
-  "notes": "Plainer names so the app fits any set of screens: layouts are Room, three walls and Room, one wall. The Unfolded label is gone. Capture for one layer is under More. The node editor has a File menu and Samples. The exe in new downloads is Engine3.exe."
+  "published": "2026-12-05T20:16:25.701Z",
+  "notes": "The code is easier to read and extend: clear names everywhere and the drawing loop in small steps. The app is Engine3 throughout, and cube builds are now volume pages. Nothing should look or behave differently."
 }
