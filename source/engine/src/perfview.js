@@ -122,95 +122,102 @@ function reportText(log, status, graphics, versions) {
 // host gives: status() the canvas window's latest status or null, shell the desktop app's bridge or null,
 // versions { engine, app }, statsShown() and setStatsShown(on) for the readout on the canvas itself.
 export function createPerformanceView(log, host) {
-  let root = null, graphics = null, parts = null;
-
-  async function loadGraphics() {
-    if (!host.shell || !host.shell.graphics) return;
-    try { graphics = await host.shell.graphics(); } catch (error) { graphics = null; }
-    refresh();
-  }
-  async function copyReport(button) {
-    const text = reportText(log, host.status(), graphics, host.versions());
-    try { await navigator.clipboard.writeText(text); button.textContent = 'Copied'; } catch (error) { button.textContent = 'Could not copy'; }
-    setTimeout(() => { button.textContent = 'Copy report'; }, 2000);
-  }
-
-  function build() {
-    const cell = (label) => { const value = dom('b', {}, ''); return { el: dom('div', { class: 'perfcell' }, dom('span', {}, label), value), value }; };
-    const cells = { drawn: cell('Frames drawn a second'), offered: cell('Frames offered a second'), wait: cell('Longest wait'), card: cell('Graphics card, each frame'), processor: cell('Processor, each frame'), video: cell('Video frames dropped') };
-    parts = {
-      cells,
-      verdict: dom('p', { class: 'perfsay' }),
-      graph: dom('canvas', { class: 'perfgraph' }),
-      facts: dom('div', {}),
-      body: dom('tbody', {}),
-      stats: dom('div', {}),
-    };
-    const copy = dom('button', { onclick: () => copyReport(copy) }, 'Copy report');
-    root.replaceChildren(
-      dom('section', {}, dom('h3', {}, 'Now'), dom('div', { class: 'perfnow' }, Object.values(cells).map((oneCell) => oneCell.el)), parts.verdict),
-      dom('section', {}, dom('h3', {}, 'Last two minutes'), parts.graph,
-        dom('p', { class: 'hint' }, 'Bars are the frames drawn each second. The line is the frames the screen offered. A second that was slow is drawn in amber.')),
-      dom('section', {}, dom('h3', {}, 'Log', dom('span', { class: 'perftools' }, copy, dom('button', { onclick: () => { log.clear(); refresh(); } }, 'Clear'))),
-        dom('table', { class: 'perflog' }, dom('thead', {}, dom('tr', {}, COLUMNS.map(([name]) => dom('th', {}, name)))), parts.body)),
-      dom('section', {}, dom('h3', {}, 'Graphics'), parts.facts),
-      dom('section', {}, dom('h3', {}, 'On the canvas'), parts.stats),
-    );
-  }
-
-  function fillNow(sample, status) {
-    const { cells } = parts;
-    cells.drawn.value.textContent = sample ? sample.drawn : '';
-    cells.offered.value.textContent = sample ? sample.offered : '';
-    cells.wait.value.textContent = sample ? `${sample.longestWait} ms` : '';
-    cells.card.value.textContent = sample ? ms(sample.card) : '';
-    cells.processor.value.textContent = sample ? `${sample.processor} ms` : '';
-    cells.video.value.textContent = sample ? (sample.videoFrames ? `${sample.videoDrops} of ${sample.videoFrames}` : 'no video') : '';
-    cells.offered.el.classList.toggle('warn', !!sample && sample.offered < SMOOTH_FRAMES);
-    cells.wait.el.classList.toggle('warn', !!sample && sample.longestWait > LONG_WAIT_MS);
-    cells.card.el.classList.toggle('warn', !!sample && sample.card !== null && sample.card > SLOW_CARD_MS);
-    const said = verdict(sample, status);
-    parts.verdict.textContent = said.text;
-    parts.verdict.classList.toggle('warn', said.warn);
-  }
-  function fillFacts(status) {
-    const lines = [];
-    if (status) lines.push(['Drawn by', status.gpu], ['Canvas', `${(status.render || []).join('×')} pixels drawn, ${QUALITY_NAMES[status.perf] || status.perf} quality`]);
-    lines.push(...cardLines(graphics));
-    if (!lines.length) lines.push(['Canvas', 'closed']);
-    parts.facts.replaceChildren(...lines.map(([label, value]) => dom('div', { class: 'row' }, dom('label', {}, label), dom('span', {}, value))));
-  }
-  function fillLog() {
-    const newest = log.rows.slice(-ROWS_SHOWN).reverse();
-    parts.body.replaceChildren(...newest.map((row) => (row.kind === 'note'
-      ? dom('tr', { class: 'note' + (row.warn ? ' warn' : '') }, dom('td', {}, clock(row.at)), dom('td', { colspan: COLUMNS.length - 1 }, row.text))
-      : dom('tr', { class: isSlow(row) ? 'warn' : '' }, COLUMNS.map(([, value]) => dom('td', {}, value(row)))))));
-  }
-  function fillStats() {
-    const shown = host.statsShown();
-    parts.stats.replaceChildren(
-      dom('div', { class: 'row' }, dom('label', {}, 'Readout'),
-        dom('div', { class: 'seg' }, [[false, 'Hidden'], [true, 'Shown']].map(([on, text]) => dom('button', { class: on === shown ? 'on' : '', onclick: () => { host.setStatsShown(on); fillStats(); } }, text)))),
-      dom('p', { class: 'hint' }, 'Shows the frame rate in the corner of the main screen, with how each video and game is keeping up.'));
-  }
-
-  function refresh() {
-    if (!root || !root.isConnected || root.offsetParent === null) return;
-    const status = host.status(), sample = status ? log.latest() : null;
-    fillNow(sample, status);
-    drawGraph(parts.graph, log.rows.filter((row) => row.kind === 'sample'));
-    fillFacts(status);
-    fillLog();
-  }
+  // what the functions below share
+  const view = { log, host };
+  view.refresh = (...args) => refresh(view, ...args);
+  view.root = null; view.graphics = null; view.parts = null;
 
   return {
     // puts the tab's contents into el. Call again whenever the tab is opened.
     mount(el) {
-      if (root !== el) { root = el; build(); }
-      fillStats();
-      refresh();
-      loadGraphics();
+      if (view.root !== el) { view.root = el; build(view); }
+      fillStats(view);
+      refresh(view);
+      loadGraphics(view);
     },
-    refresh,
+    refresh: view.refresh,
   };
+}
+
+async function loadGraphics(view) {
+  if (!view.host.shell || !view.host.shell.graphics) return;
+  try { view.graphics = await view.host.shell.graphics(); } catch (error) { view.graphics = null; }
+  refresh(view);
+}
+
+async function copyReport(view, button) {
+  const text = reportText(view.log, view.host.status(), view.graphics, view.host.versions());
+  try { await navigator.clipboard.writeText(text); button.textContent = 'Copied'; } catch (error) { button.textContent = 'Could not copy'; }
+  setTimeout(() => { button.textContent = 'Copy report'; }, 2000);
+}
+
+function build(view) {
+  const cell = (label) => { const value = dom('b', {}, ''); return { el: dom('div', { class: 'perfcell' }, dom('span', {}, label), value), value }; };
+  const cells = { drawn: cell('Frames drawn a second'), offered: cell('Frames offered a second'), wait: cell('Longest wait'), card: cell('Graphics card, each frame'), processor: cell('Processor, each frame'), video: cell('Video frames dropped') };
+  view.parts = {
+    cells,
+    verdict: dom('p', { class: 'perfsay' }),
+    graph: dom('canvas', { class: 'perfgraph' }),
+    facts: dom('div', {}),
+    body: dom('tbody', {}),
+    stats: dom('div', {}),
+  };
+  const copy = dom('button', { onclick: () => copyReport(view, copy) }, 'Copy report');
+  view.root.replaceChildren(
+    dom('section', {}, dom('h3', {}, 'Now'), dom('div', { class: 'perfnow' }, Object.values(cells).map((oneCell) => oneCell.el)), view.parts.verdict),
+    dom('section', {}, dom('h3', {}, 'Last two minutes'), view.parts.graph,
+      dom('p', { class: 'hint' }, 'Bars are the frames drawn each second. The line is the frames the screen offered. A second that was slow is drawn in amber.')),
+    dom('section', {}, dom('h3', {}, 'Log', dom('span', { class: 'perftools' }, copy, dom('button', { onclick: () => { view.log.clear(); refresh(view); } }, 'Clear'))),
+      dom('table', { class: 'perflog' }, dom('thead', {}, dom('tr', {}, COLUMNS.map(([name]) => dom('th', {}, name)))), view.parts.body)),
+    dom('section', {}, dom('h3', {}, 'Graphics'), view.parts.facts),
+    dom('section', {}, dom('h3', {}, 'On the canvas'), view.parts.stats),
+  );
+}
+
+function fillNow(view, sample, status) {
+  const { cells } = view.parts;
+  cells.drawn.value.textContent = sample ? sample.drawn : '';
+  cells.offered.value.textContent = sample ? sample.offered : '';
+  cells.wait.value.textContent = sample ? `${sample.longestWait} ms` : '';
+  cells.card.value.textContent = sample ? ms(sample.card) : '';
+  cells.processor.value.textContent = sample ? `${sample.processor} ms` : '';
+  cells.video.value.textContent = sample ? (sample.videoFrames ? `${sample.videoDrops} of ${sample.videoFrames}` : 'no video') : '';
+  cells.offered.el.classList.toggle('warn', !!sample && sample.offered < SMOOTH_FRAMES);
+  cells.wait.el.classList.toggle('warn', !!sample && sample.longestWait > LONG_WAIT_MS);
+  cells.card.el.classList.toggle('warn', !!sample && sample.card !== null && sample.card > SLOW_CARD_MS);
+  const said = verdict(sample, status);
+  view.parts.verdict.textContent = said.text;
+  view.parts.verdict.classList.toggle('warn', said.warn);
+}
+
+function fillFacts(view, status) {
+  const lines = [];
+  if (status) lines.push(['Drawn by', status.gpu], ['Canvas', `${(status.render || []).join('×')} pixels drawn, ${QUALITY_NAMES[status.perf] || status.perf} quality`]);
+  lines.push(...cardLines(view.graphics));
+  if (!lines.length) lines.push(['Canvas', 'closed']);
+  view.parts.facts.replaceChildren(...lines.map(([label, value]) => dom('div', { class: 'row' }, dom('label', {}, label), dom('span', {}, value))));
+}
+
+function fillLog(view) {
+  const newest = view.log.rows.slice(-ROWS_SHOWN).reverse();
+  view.parts.body.replaceChildren(...newest.map((row) => (row.kind === 'note'
+    ? dom('tr', { class: 'note' + (row.warn ? ' warn' : '') }, dom('td', {}, clock(row.at)), dom('td', { colspan: COLUMNS.length - 1 }, row.text))
+    : dom('tr', { class: isSlow(row) ? 'warn' : '' }, COLUMNS.map(([, value]) => dom('td', {}, value(row)))))));
+}
+
+function fillStats(view) {
+  const shown = view.host.statsShown();
+  view.parts.stats.replaceChildren(
+    dom('div', { class: 'row' }, dom('label', {}, 'Readout'),
+      dom('div', { class: 'seg' }, [[false, 'Hidden'], [true, 'Shown']].map(([on, text]) => dom('button', { class: on === shown ? 'on' : '', onclick: () => { view.host.setStatsShown(on); fillStats(view); } }, text)))),
+    dom('p', { class: 'hint' }, 'Shows the frame rate in the corner of the main screen, with how each video and game is keeping up.'));
+}
+
+function refresh(view) {
+  if (!view.root || !view.root.isConnected || view.root.offsetParent === null) return;
+  const status = view.host.status(), sample = status ? view.log.latest() : null;
+  fillNow(view, sample, status);
+  drawGraph(view.parts.graph, view.log.rows.filter((row) => row.kind === 'sample'));
+  fillFacts(view, status);
+  fillLog(view);
 }

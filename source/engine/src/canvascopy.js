@@ -24,70 +24,73 @@ function shrinkSteps(width, height) {
 }
 
 export function createCanvasCopier(gl) {
-  let stages = [], stagesFor = '';   // one small picture per shrink step, kept between copies
+  // what the functions below share
+  const copier = { gl };
+  copier.stages = []; copier.stagesFor = '';   // one small picture per shrink step, kept between copies
   let packBuffer = null, waiting = null, lastAt = 0;
-
-  function freeStages() {
-    for (const stage of stages) { gl.deleteFramebuffer(stage.frame); gl.deleteRenderbuffer(stage.store); }
-    stages = [];
-  }
-  function stagesOf(width, height) {
-    const key = `${width}x${height}`;
-    if (key === stagesFor) return stages;
-    freeStages();
-    stagesFor = key;
-    for (const [stepWidth, stepHeight] of shrinkSteps(width, height)) {
-      const store = gl.createRenderbuffer(), frame = gl.createFramebuffer();
-      gl.bindRenderbuffer(gl.RENDERBUFFER, store);
-      gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, stepWidth, stepHeight);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
-      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, store);
-      stages.push({ frame, store, w: stepWidth, h: stepHeight });
-    }
-    gl.bindRenderbuffer(gl.RENDERBUFFER, null);
-    return stages;
-  }
 
   return {
     due: (now) => !waiting && now - lastAt >= COPY_EVERY_MS,
     // Shrinks the picture now on the canvas and asks for the small result. The canvas must have just been drawn,
     // with no scissor area set. The canvas itself is left as it was.
     capture(width, height, now) {
-      const list = stagesOf(width, height), end = list[list.length - 1];
+      const list = stagesOf(copier, width, height), end = list[list.length - 1];
       let from = null, fw = width, fh = height;
       list.forEach((stage, i) => {
         const lastStep = i === list.length - 1;
-        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, from);
-        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, stage.frame);
+        copier.gl.bindFramebuffer(copier.gl.READ_FRAMEBUFFER, from);
+        copier.gl.bindFramebuffer(copier.gl.DRAW_FRAMEBUFFER, stage.frame);
         // the last step also turns the picture the right way up: the card keeps pictures with the bottom row first
-        gl.blitFramebuffer(0, 0, fw, fh, 0, lastStep ? stage.h : 0, stage.w, lastStep ? 0 : stage.h, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+        copier.gl.blitFramebuffer(0, 0, fw, fh, 0, lastStep ? stage.h : 0, stage.w, lastStep ? 0 : stage.h, copier.gl.COLOR_BUFFER_BIT, copier.gl.LINEAR);
         from = stage.frame; fw = stage.w; fh = stage.h;
       });
       // read the small picture into a buffer on the card, and collect it later so the canvas never waits for it
-      if (!packBuffer) packBuffer = gl.createBuffer();
-      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, end.frame);
-      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, packBuffer);
-      gl.bufferData(gl.PIXEL_PACK_BUFFER, end.w * end.h * 4, gl.STREAM_READ);
-      gl.readPixels(0, 0, end.w, end.h, gl.RGBA, gl.UNSIGNED_BYTE, 0);
-      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);   // back to the canvas, for reading and for drawing
-      waiting = { sync: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), width: end.w, height: end.h };
-      gl.flush();
+      if (!packBuffer) packBuffer = copier.gl.createBuffer();
+      copier.gl.bindFramebuffer(copier.gl.READ_FRAMEBUFFER, end.frame);
+      copier.gl.bindBuffer(copier.gl.PIXEL_PACK_BUFFER, packBuffer);
+      copier.gl.bufferData(copier.gl.PIXEL_PACK_BUFFER, end.w * end.h * 4, copier.gl.STREAM_READ);
+      copier.gl.readPixels(0, 0, end.w, end.h, copier.gl.RGBA, copier.gl.UNSIGNED_BYTE, 0);
+      copier.gl.bindBuffer(copier.gl.PIXEL_PACK_BUFFER, null);
+      copier.gl.bindFramebuffer(copier.gl.FRAMEBUFFER, null);   // back to the canvas, for reading and for drawing
+      waiting = { sync: copier.gl.fenceSync(copier.gl.SYNC_GPU_COMMANDS_COMPLETE, 0), width: end.w, height: end.h };
+      copier.gl.flush();
       lastAt = now;
     },
     collect() {
       if (!waiting) return null;
-      const state = gl.clientWaitSync(waiting.sync, 0, 0);
-      if (state === gl.TIMEOUT_EXPIRED) return null;
+      const state = copier.gl.clientWaitSync(waiting.sync, 0, 0);
+      if (state === copier.gl.TIMEOUT_EXPIRED) return null;
       const { sync, width, height } = waiting;
       waiting = null;
-      gl.deleteSync(sync);
-      if (state === gl.WAIT_FAILED) return null;
+      copier.gl.deleteSync(sync);
+      if (state === copier.gl.WAIT_FAILED) return null;
       const pixels = new Uint8Array(width * height * 4);
-      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, packBuffer);
-      gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, pixels);
-      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      copier.gl.bindBuffer(copier.gl.PIXEL_PACK_BUFFER, packBuffer);
+      copier.gl.getBufferSubData(copier.gl.PIXEL_PACK_BUFFER, 0, pixels);
+      copier.gl.bindBuffer(copier.gl.PIXEL_PACK_BUFFER, null);
       return { width, height, pixels };
     },
   };
+}
+
+function freeStages(copier) {
+  for (const stage of copier.stages) { copier.gl.deleteFramebuffer(stage.frame); copier.gl.deleteRenderbuffer(stage.store); }
+  copier.stages = [];
+}
+
+function stagesOf(copier, width, height) {
+  const key = `${width}x${height}`;
+  if (key === copier.stagesFor) return copier.stages;
+  freeStages(copier);
+  copier.stagesFor = key;
+  for (const [stepWidth, stepHeight] of shrinkSteps(width, height)) {
+    const store = copier.gl.createRenderbuffer(), frame = copier.gl.createFramebuffer();
+    copier.gl.bindRenderbuffer(copier.gl.RENDERBUFFER, store);
+    copier.gl.renderbufferStorage(copier.gl.RENDERBUFFER, copier.gl.RGBA8, stepWidth, stepHeight);
+    copier.gl.bindFramebuffer(copier.gl.FRAMEBUFFER, frame);
+    copier.gl.framebufferRenderbuffer(copier.gl.FRAMEBUFFER, copier.gl.COLOR_ATTACHMENT0, copier.gl.RENDERBUFFER, store);
+    copier.stages.push({ frame, store, w: stepWidth, h: stepHeight });
+  }
+  copier.gl.bindRenderbuffer(copier.gl.RENDERBUFFER, null);
+  return copier.stages;
 }
