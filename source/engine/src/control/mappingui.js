@@ -1,0 +1,29 @@
+// Using part of a display, and the mapping controls.
+import { h } from '../dom.js';
+import { cfg, clamp } from './state.js';
+import { pushCfg } from './pushing.js';
+import { ask } from './dialog.js';
+import { renderSetup } from './setuptab.js';
+
+const PARTS = [['whole', 'Whole display', [0, 0, 1, 1]], ['l2', 'Left half', [0, 0, 0.5, 1]], ['r2', 'Right half', [0.5, 0, 0.5, 1]],
+  ['t2', 'Top half', [0, 0, 1, 0.5]], ['b2', 'Bottom half', [0, 0.5, 1, 0.5]],
+  ['l3', 'Left third', [0, 0, 1 / 3, 1]], ['m3', 'Middle third', [1 / 3, 0, 1 / 3, 1]], ['r3', 'Right third', [2 / 3, 0, 1 / 3, 1]]];
+export function partSelect(n) {
+  const cur = (cfg.sub && cfg.sub[n]) || [0, 0, 1, 1];
+  const match = PARTS.find((p) => p[2].every((x, i) => Math.abs(x - cur[i]) < 1e-3));
+  const sel = h('select', { title: 'Which part of the display this screen uses, when one output is split between screens' },
+    PARTS.map(([k, t]) => h('option', { value: k, selected: match && match[0] === k }, t)),
+    h('option', { value: 'custom', selected: !match }, match ? 'Custom area…' : `Custom (${cur.map((x) => Math.round(x * 100)).join(', ')}%)`));
+  sel.addEventListener('change', async () => {
+    let v;
+    if (sel.value === 'custom') {
+      const t = ((await ask('The area of the display, in percent: left, top, width, height', { input: cur.map((x) => Math.round(x * 100)).join(', '), ok: 'Use' })) || '').split(/[ ,]+/).map(Number).filter((x) => isFinite(x));
+      if (t.length !== 4) { renderSetup(); return; }
+      v = t.map((x) => clamp(x / 100, 0, 1));
+    } else v = PARTS.find((p) => p[0] === sel.value)[2].slice();
+    cfg.sub = cfg.sub || {};
+    if (v.join() === '0,0,1,1') delete cfg.sub[n]; else cfg.sub[n] = v;
+    pushCfg(); renderSetup();
+  });
+  return sel;
+}

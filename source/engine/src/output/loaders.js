@@ -1,0 +1,67 @@
+// Loading pictures and 3D models.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
+import { MTLLoader } from 'three/examples/jsm/loaders/MTLLoader.js';
+import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
+import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
+import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js';
+import { contentUrl } from '../shared.js';
+import { maxAniso, renderer } from './renderer.js';
+
+const draco = new DRACOLoader().setDecoderPath('/engine/draco/');
+const ktx2 = new KTX2Loader().setTranscoderPath('/engine/basis/').detectSupport(renderer);
+const gltfLoader = new GLTFLoader().setDRACOLoader(draco).setKTX2Loader(ktx2).setMeshoptDecoder(MeshoptDecoder);
+const texLoader = new THREE.TextureLoader();
+export function prepTex(t) {
+  t.anisotropy = maxAniso; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
+  t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true;
+  return t;
+}
+export async function loadImage(rel) { return prepTex(await texLoader.loadAsync(contentUrl(rel))); }
+export async function loadModel(rel) {
+  const url = contentUrl(rel);
+  const ext = (rel.match(/\.[^.\/]+$/) || [''])[0].toLowerCase();
+  let obj, animations = [];
+  if (ext === '.glb' || ext === '.gltf') {
+    const g = await gltfLoader.loadAsync(url); obj = g.scene; animations = g.animations || [];
+  } else if (ext === '.obj') {
+    const loader = new OBJLoader();
+    const mtlRel = rel.replace(/\.obj$/i, '.mtl');
+    try {
+      const r = await fetch(contentUrl(mtlRel), { method: 'HEAD' });
+      if (r.ok) {
+        const ml = new MTLLoader(); ml.setResourcePath(contentUrl(rel.replace(/[^/]*$/, '')));
+        const mats = await ml.loadAsync(contentUrl(mtlRel)); mats.preload(); loader.setMaterials(mats);
+      }
+    } catch (e) { /* no materials */ }
+    obj = await loader.loadAsync(url);
+  } else if (ext === '.fbx') {
+    obj = await new FBXLoader().loadAsync(url); animations = obj.animations || [];
+  } else if (ext === '.stl') {
+    const geo = await new STLLoader().loadAsync(url); geo.computeVertexNormals();
+    obj = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0xb8bcc6, metalness: 0.3, roughness: 0.45 }));
+  } else if (ext === '.ply') {
+    const geo = await new PLYLoader().loadAsync(url);
+    const colors = !!geo.attributes.color;
+    if (geo.index || (geo.attributes.normal && geo.attributes.position.count % 3 === 0 && !colors)) {
+      if (!geo.attributes.normal) geo.computeVertexNormals();
+      obj = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: colors ? 0xffffff : 0xb8bcc6, vertexColors: colors, roughness: 0.8 }));
+    } else {
+      geo.computeBoundingBox();
+      const s = geo.boundingBox.getSize(new THREE.Vector3()).length();
+      obj = new THREE.Points(geo, new THREE.PointsMaterial({ size: s / 600, vertexColors: colors, color: colors ? 0xffffff : 0xcfd6e6 }));
+    }
+  } else throw new Error('This 3D format is not supported. Use GLB, glTF, OBJ, FBX, STL or PLY.');
+  obj.traverse((o) => {
+    if (o.isMesh) {
+      o.castShadow = true; o.receiveShadow = true;
+      const ms = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of ms) if (m && m.map) m.map.anisotropy = maxAniso;
+    }
+  });
+  return { obj, animations };
+}

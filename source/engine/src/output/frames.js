@@ -1,0 +1,95 @@
+// Pages in frames: web pages and cube builds.
+import { buildParams, contentUrl, rigOf } from '../shared.js';
+import { $, MASTER, ROLE, cfg } from './state.js';
+import { BL } from './surfaces.js';
+import { defs, rt, testOn } from './layerbasics.js';
+import { directBox } from './directpages.js';
+import { arranging } from './pointer.js';
+
+let buildStream = null, feedId = 1, lastSource = null;
+export function cubeSrc(d) { const base = d.url || contentUrl(d.src); return base + (base.includes('?') ? '&' : '?') + buildParams(cfg, BL, ROLE === 'span' ? devicePixelRatio : 1); }
+export function makeFrame(src, kind) {
+  const f = document.createElement('iframe');
+  f.src = src;
+  f.allow = 'autoplay; fullscreen; clipboard-read; clipboard-write; gamepad';
+  f.className = kind === 'cube' ? 'frame cube' : 'frame web';
+  f.style.opacity = '0';
+  (kind === 'cube' ? $('world') : $('frames')).appendChild(f);
+  f.addEventListener('load', () => { f.style.opacity = '1'; if (kind === 'cube') buildStream = null; });
+  return f;
+}
+export function activeCube() { for (let i = defs.length - 1; i >= 0; i--) if (defs[i].type === 'cube' && defs[i].visible !== false) return defs[i]; return null; }
+export function placeFrames() {
+  const cube = activeCube();
+  defs.forEach((d, i) => {
+    const r = rt.get(d.id);
+    if (!r || !r.iframe) return;
+    if (r.direct) { placeDirect(d, r, i); return; }
+    // a cube build: one frame covering every surface, shown in the canvas window (the preview shows a feed of it)
+    if (d.type === 'cube' && MASTER) {
+      r.iframe.style.zIndex = String(2 + i);
+      Object.assign(r.iframe.style, { left: '0px', top: '0px', width: BL.Wc + 'px', height: BL.Hc + 'px', display: cube && cube.id === d.id && !testOn ? 'block' : 'none' });
+    }
+  });
+}
+function placeDirect(d, r, i) {
+  const b = directBox(d);
+  Object.assign(r.iframe.style, b ? { left: b.x + 'px', top: b.y + 'px', width: b.w + 'px', height: b.h + 'px', transform: 'none' } : {});
+  r.iframe.style.zIndex = String(4 + i);   // above the canvas picture and its overlay
+  r.iframe.style.pointerEvents = arranging() ? 'none' : 'auto';
+  r.iframe.style.display = !b || d.visible === false || testOn ? 'none' : 'block';
+}
+function buildCanvas() {
+  const cube = activeCube();
+  const r = cube && rt.get(cube.id);
+  if (!r || !r.iframe) return null;
+  let doc; try { doc = r.iframe.contentDocument; } catch (e) { return null; }
+  if (!doc) return null;
+  const marked = doc.querySelector('canvas[data-cube-output]');
+  if (marked) return marked;
+  let best = null, area = 0;
+  for (const c of doc.querySelectorAll('canvas')) {
+    let gl = null; try { gl = c.getContext('webgl2') || c.getContext('webgl'); } catch (e) { gl = null; }
+    if (gl && c.width * c.height > area) { area = c.width * c.height; best = c; }
+  }
+  return best;
+}
+// the preview's view of a cube build it runs itself: a live feed of the build's canvas, cut into its surfaces
+function getFeed() {
+  const bc = testOn ? null : buildCanvas();
+  if (!bc) return { id: 'none', stream: null };
+  if (!buildStream || buildStream._canvas !== bc) { buildStream = bc.captureStream(); buildStream._canvas = bc; }
+  if (buildStream !== lastSource) { lastSource = buildStream; feedId++; }
+  return { id: feedId + ':' + JSON.stringify([BL.Wc, BL.Hc, BL.regions]), stream: buildStream, Wc: BL.Wc, Hc: BL.Hc, regions: BL.regions };
+}
+// a click or drag into an embedded page, at a point in its own coordinates
+export function framePointer(frame, m) {
+  let doc; try { doc = frame.contentDocument; } catch (e) { return; }
+  if (!doc) return;
+  const target = doc.elementFromPoint(m.x, m.y) || doc.body;
+  const win = frame.contentWindow;
+  const base = { bubbles: true, cancelable: true, composed: true, clientX: m.x, clientY: m.y, screenX: m.x, screenY: m.y, button: 0, buttons: m.buttons || 0, view: win };
+  const P = win.PointerEvent || PointerEvent, M = win.MouseEvent || MouseEvent;
+  const pe = (type) => new P(type, { ...base, pointerId: 1, pointerType: 'mouse', isPrimary: true });
+  if (m.type === 'down') { target.dispatchEvent(pe('pointerdown')); target.dispatchEvent(new M('mousedown', base)); }
+  else if (m.type === 'move') { target.dispatchEvent(pe('pointermove')); target.dispatchEvent(new M('mousemove', base)); }
+  else if (m.type === 'up') { target.dispatchEvent(pe('pointerup')); target.dispatchEvent(new M('mouseup', base)); target.dispatchEvent(new M('click', base)); }
+  else if (m.type === 'wheel') target.dispatchEvent(new (win.WheelEvent || WheelEvent)('wheel', { ...base, deltaY: m.deltaY || 0 }));
+}
+
+export const feedVideos = [];
+export function cubeFeedFor(names) {
+  const f = getFeed();
+  if (!f.stream) { feedVideos.forEach((v) => { v.style.display = 'none'; }); return false; }
+  names.forEach((n, i) => {
+    let v = feedVideos[i];
+    if (!v) { v = document.createElement('video'); v.muted = true; v.autoplay = true; v.playsInline = true; v.className = 'feed'; $('feeds').appendChild(v); feedVideos[i] = v; }
+    if (v.srcObject !== f.stream) { v.srcObject = f.stream; v.play().catch(() => {}); }
+    const src = f.regions[n];
+    const c = rigOf(cfg).geo[n].canvas, dst = { x: c[0] * innerWidth, y: c[1] * innerHeight, w: c[2] * innerWidth, h: c[3] * innerHeight };
+    const sx = dst.w / src.w, sy = dst.h / src.h;
+    Object.assign(v.style, { display: 'block', width: f.Wc * sx + 'px', height: f.Hc * sy + 'px', left: dst.x - src.x * sx + 'px', top: dst.y - src.y * sy + 'px',
+      clipPath: `inset(${src.y * sy}px ${(f.Wc - src.x - src.w) * sx}px ${(f.Hc - src.y - src.h) * sy}px ${src.x * sx}px)` });
+  });
+  return true;
+}

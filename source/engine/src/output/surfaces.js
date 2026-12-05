@@ -1,0 +1,94 @@
+// Which screens this window draws, and where each one sits in the window.
+import * as THREE from 'three';
+import { eyeOf, cornersFor, stackLayout, tiledLayout, PERF, rigOf, rigNames, rigMaster, withBackWall } from '../shared.js';
+import { $, EYE, PREVIEW, ROLE, SHELL, cfg } from './state.js';
+import { renderer } from './renderer.js';
+import { sun } from './scene.js';
+import { defs, setDirty } from './layerbasics.js';
+import { setLayers } from './layerlist.js';
+import { resize } from './loop.js';
+
+// regions: { name: {x,y,w,h} } in canvas pixels. visible: [{ name, rect }] in window CSS pixels.
+export let regions = {}, visible = [];
+export let layoutAt = null;   // where the window was when the surfaces were placed
+// where each display sits inside the canvas window, from the app (null in a normal window)
+export let placement = null;
+if (SHELL && ROLE === 'span') {
+  // a page shown directly may belong to another window once the screens are known, so the layers are looked at again
+  window.cubeShell.onPlacement((p) => { if (JSON.stringify(p) !== JSON.stringify(placement)) { placement = p; resize(); setLayers(defs); } });
+  window.cubeShell.placement().then((p) => { if (p) { placement = p; resize(); setLayers(defs); } });
+}
+let scale = 1;
+export const NOROT = () => ({ ...cfg, rot: {}, flip: {} });
+export function cornersOf(n) { return cornersFor(n, PREVIEW ? NOROT() : cfg); }
+export function computeLayout() {
+  const P = PERF[cfg.perf] || PERF.balanced;
+  const dpr = devicePixelRatio;
+  scale = PREVIEW ? 1 : P.canvas;
+  const Wc = Math.max(16, Math.round(innerWidth * dpr * scale)), Hc = Math.max(16, Math.round(innerHeight * dpr * scale));
+  if (ROLE === 'main') {
+    regions = tiledLayout(Wc, Hc, cfg).regions;
+    visible = rigNames(cfg).map((n) => { const r = regions[n]; return { name: n, rect: { x: r.x / Wc * innerWidth, y: r.y / Hc * innerHeight, w: r.w / Wc * innerWidth, h: r.h / Hc * innerHeight } }; });
+  } else if (ROLE === 'span') {
+    // one window across the displays: each surface is drawn where its display sits inside the window. The app works
+    // that out (as fractions of the window, in real pixels) and tells this page; a surface with no display draws nothing.
+    layoutAt = [window.screenX, window.screenY];
+    regions = {}; visible = [];
+    if (placement) {
+      for (const n of rigNames(cfg)) {
+        const f = placement[n]; if (!f) continue;
+        const sub = (cfg.sub && cfg.sub[n]) || [0, 0, 1, 1];
+        const css = { x: (f[0] + sub[0] * f[2]) * innerWidth, y: (f[1] + sub[1] * f[3]) * innerHeight, w: sub[2] * f[2] * innerWidth, h: sub[3] * f[3] * innerHeight };
+        visible.push({ name: n, rect: css });
+        // each edge is rounded to a whole pixel, and the size is the gap between edges. Rounding the size itself can
+        // leave a one-pixel black line between two screens that share a display.
+        const px = (v) => Math.round(v * dpr * scale), left = px(css.x), top = px(css.y);
+        regions[n] = { x: left, y: top, w: px(css.x + css.w) - left, h: px(css.y + css.h) - top };
+      }
+    } else {   // a normal window while the displays aren't all assigned: the surfaces side by side
+      regions = tiledLayout(Wc, Hc, cfg).regions;
+      visible = rigNames(cfg).map((n) => { const r = regions[n]; return { name: n, rect: { x: r.x / Wc * innerWidth, y: r.y / Hc * innerHeight, w: r.w / Wc * innerWidth, h: r.h / Hc * innerHeight } }; });
+    }
+  } else {
+    regions = {};
+    // the canvas, unfolded, fills the preview
+    const rg = rigOf(cfg);
+    for (const n of rg.names) { const c = rg.geo[n].canvas, left = Math.round(c[0] * Wc), top = Math.round(c[1] * Hc); regions[n] = { x: left, y: top, w: Math.round((c[0] + c[2]) * Wc) - left, h: Math.round((c[1] + c[3]) * Hc) - top }; }
+    visible = [];
+  }
+  const size = renderer.getSize(new THREE.Vector2());
+  if (size.x !== Wc || size.y !== Hc) renderer.setSize(Wc, Hc, false);
+  const sm = P.shadow || 0;
+  sun.castShadow = sm > 0;
+  if (sm && sun.shadow.mapSize.x !== sm) { sun.shadow.mapSize.set(sm, sm); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+  renderer.shadowMap.type = P.soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+  EYE.fromArray(eyeOf(cfg));
+  computeBuildLayout();
+  setDirty(true);
+}
+// the screens' areas in this window, for the mouse. The preview draws nothing over itself (its list of visible
+// screens stays empty) but still needs to know where each screen is, as the unfolded canvas fills it.
+export function ptrRegions() {
+  if (!PREVIEW) return visible;
+  const rg = rigOf(cfg);
+  return rg.names.map((n) => { const c = rg.geo[n].canvas; return { name: n, rect: { x: c[0] * innerWidth, y: c[1] * innerHeight, w: c[2] * innerWidth, h: c[3] * innerHeight } }; });
+}
+export function wallRect() { const v = visible.find((x) => x.name === rigMaster(cfg)); return v ? v.rect : { x: 0, y: 0, w: innerWidth, h: innerHeight }; }
+
+// Cube builds draw one canvas covering the back wall, floor and ceiling. The canvas window shows it where the
+// screens are. The preview, while it plays everything itself, runs it hidden in a stacked layout and shows each part.
+export let BL = null, view = { sx: 1, sy: 1, tx: 0, ty: 0 };
+function computeBuildLayout() {
+  if (PREVIEW) { BL = stackLayout(cfg); view = { sx: 1, sy: 1, tx: 0, ty: 0 }; }
+  else if (ROLE === 'span') {
+    const regionsCss = {};
+    for (const v of visible) regionsCss[v.name] = { x: Math.round(v.rect.x), y: Math.round(v.rect.y), w: Math.round(v.rect.w), h: Math.round(v.rect.h) };
+    BL = { Wc: innerWidth, Hc: innerHeight, regions: withBackWall(cfg, regionsCss) };
+    view = { sx: 1, sy: 1, tx: 0, ty: 0 };
+  } else {
+    const dpr = devicePixelRatio;
+    BL = tiledLayout(Math.round(innerWidth * dpr), Math.round(innerHeight * dpr), cfg);
+    view = { sx: 1 / dpr, sy: 1 / dpr, tx: 0, ty: 0 };
+  }
+  Object.assign($('world').style, { width: BL.Wc + 'px', height: BL.Hc + 'px', transform: `translate(${view.tx}px, ${view.ty}px) scale(${view.sx}, ${view.sy})` });
+}

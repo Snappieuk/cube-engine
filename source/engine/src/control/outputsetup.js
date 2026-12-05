@@ -1,0 +1,87 @@
+// Which display shows which screen, with its diagrams.
+import { h } from '../dom.js';
+import { surfacePx, rigNames, surfLabel, tiledFractions } from '../shared.js';
+import { $, cfg, chan, shellInfo, status } from './state.js';
+import { saveNow } from './saving.js';
+import { pushCfg } from './pushing.js';
+import { detected } from './canvaswindow.js';
+import { check, dispName } from './props.js';
+import { renderSetup } from './setuptab.js';
+import { displayUnits } from './room.js';
+import { renderHeader } from './header.js';
+
+export function renderShellSetup(box) {
+  const sec = h('section', {}, h('h3', {}, 'Desktop app'));
+  const info = shellInfo || {};
+  sec.append(check('Start with Windows', !!info.autoStart, async (v) => { shellInfo.autoStart = await window.cubeShell.setAutoStart(v); }));
+  sec.append(check('Network remote', !!cfg.lan, (v) => { cfg.lan = v; pushCfg(); renderSetup(); }),
+    h('p', { class: 'hint' }, 'Lets a phone, tablet or laptop on the same network work a simple remote: next and back, cues, showing and hiding layers, and opening sessions. Editing stays on this PC.'));
+  if (!!cfg.lan !== !!info.lan) sec.append(h('div', { class: 'row' }, h('label', {}, ''), h('button', { onclick: async () => { await saveNow(); window.cubeShell.restart(); } }, 'Restart Engine³ to apply')));
+  else if (info.lan && info.lanUrls && info.lanUrls.length) sec.append(h('p', { class: 'hint' }, 'On the other device, open ' + info.lanUrls.map((u) => u.replace(/\/control$/, '/remote')).join('  or  ')));
+  sec.append(h('div', { class: 'row' }, h('label', {}, 'Content'), h('button', { onclick: () => window.cubeShell.openContentFolder() }, 'Open the content folder')));
+  if (info.dataDir) sec.append(h('p', { class: 'hint' }, `Content, sessions and settings are kept in ${info.dataDir}`));
+  box.append(sec);
+}
+export function drawDiagram(cv) {
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#141414'; ctx.fillRect(0, 0, cv.width, cv.height);
+  const PAL = ['#3e5a72', '#2f6b4a', '#7a5a2a', '#5a3e72', '#2a6b6b', '#6b2a3e'];
+  const names = rigNames(cfg);
+  const col = Object.fromEntries(names.map((n, i) => [n, PAL[i % PAL.length]]));
+  if (cfg.layout === 'span') { drawDisplayMap(cv, ctx); return; }
+  const F = tiledFractions(cfg);
+  const rects = Object.fromEntries(names.map((s) => { const f = F[s]; return [s, [f[0] * cv.width, f[1] * cv.width * 9 / 16, f[2] * cv.width, f[3] * cv.width * 9 / 16, '']]; }));
+  for (const s of names) {
+    const [x, y, w, hh, label] = rects[s];
+    ctx.fillStyle = col[s]; ctx.fillRect(x + 2, y + 2, w - 4, hh - 4);
+    ctx.fillStyle = '#eaeaea'; ctx.font = '600 14px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(surfLabel(cfg, s).toUpperCase(), x + w / 2, y + hh / 2 - (label ? 9 : 0));
+    if (label) { ctx.font = '500 12px system-ui'; ctx.fillText(label, x + w / 2, y + hh / 2 + 10); }
+  }
+}
+// The desktop as Windows has it: every display, with the part of the room each one shows. Screens that share a
+// display (the half-cube's wall) are one box. Outputs with no display yet are listed underneath.
+function drawDisplayMap(cv, ctx) {
+  const units = displayUnits();
+  const sameDisp = (a, b) => a && b && a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height;
+  const known = (detected && detected.length ? detected : []).map((d) => ({ left: d.left, top: d.top, width: d.width, height: d.height, label: dispName(d) }));
+  for (const u of units) { const sc = cfg.screens[u.names[0]]; if (sc && !known.some((d) => sameDisp(d, sc))) known.push({ left: sc.left, top: sc.top, width: sc.width, height: sc.height, label: dispName(sc) }); }
+  const missing = units.filter((u) => !cfg.screens[u.names[0]]);
+  const listH = missing.length ? 22 : 0;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  if (!known.length) { ctx.fillStyle = '#6a6a6a'; ctx.font = '13px system-ui'; ctx.fillText('No displays found yet. Press Detect again.', cv.width / 2, cv.height / 2); return; }
+  const x0 = Math.min(...known.map((d) => d.left)), y0 = Math.min(...known.map((d) => d.top));
+  const x1 = Math.max(...known.map((d) => d.left + d.width)), y1 = Math.max(...known.map((d) => d.top + d.height));
+  const k = Math.min((cv.width - 12) / (x1 - x0), (cv.height - 12 - listH) / (y1 - y0));
+  const box = (d) => [6 + (d.left - x0) * k, 6 + (d.top - y0) * k, d.width * k, d.height * k];
+  const fit = (t, max, size, weight) => { let px = size; do { ctx.font = `${weight} ${px}px system-ui`; px -= 1; } while (ctx.measureText(t).width > max && px > 8); };
+  // every display, outlined
+  for (const d of known) {
+    const [x, y, w, hh] = box(d);
+    ctx.strokeStyle = '#3a3a3a'; ctx.lineWidth = 1; ctx.strokeRect(x + 2.5, y + 2.5, w - 5, hh - 5);
+    ctx.fillStyle = '#5a5a5a'; fit(d.label, w - 12, 11, 400); ctx.fillText(d.label, x + w / 2, y + hh - 12);
+  }
+  // the part of the room on each one
+  const PAL = ['#3e5a72', '#2f6b4a', '#7a5a2a', '#5a3e72', '#2a6b6b', '#6b2a3e'];
+  units.forEach((u, i) => {
+    const sc = cfg.screens[u.names[0]]; if (!sc) return;
+    const [bx, by, bw, bh] = box(sc);
+    const sb = (!u.group && cfg.sub && cfg.sub[u.names[0]]) || [0, 0, 1, 1];
+    const x = bx + sb[0] * bw, y = by + sb[1] * bh, w = sb[2] * bw, hh = sb[3] * bh;
+    ctx.fillStyle = PAL[i % PAL.length]; ctx.fillRect(x + 4, y + 4, w - 8, hh - 8);
+    ctx.fillStyle = '#eaeaea'; fit(u.label.toUpperCase(), w - 16, 14, 600); ctx.fillText(u.label.toUpperCase(), x + w / 2, y + hh / 2 - 9);
+    const sub = u.sides ? u.sides : `${surfacePx(cfg, u.names[0]).join('×')}`;
+    fit(sub, w - 16, 12, 400); ctx.fillStyle = '#d0d0d0'; ctx.fillText(sub, x + w / 2, y + hh / 2 + 10);
+  });
+  if (missing.length) {
+    ctx.fillStyle = '#c9a04a'; fit('Not assigned yet: ' + missing.map((u) => u.label).join(', '), cv.width - 16, 12, 400);
+    ctx.fillText('Not assigned yet: ' + missing.map((u) => u.label).join(', '), cv.width / 2, cv.height - 11);
+  }
+}
+export function cropTable() {
+  const res = status && status.outRes ? status.outRes : [3840, 3960];
+  return h('div', {}, h('p', { class: 'hint' }, `Crop values for the H9 (input source cropping), from a ${res[0]}×${res[1]} output:`),
+    h('table', { class: 'crop' }, h('tr', {}, ['Surface', 'X', 'Y', 'Width', 'Height'].map((t) => h('th', {}, t))),
+      rigNames(cfg).map((s) => { const [x, y, w, hh] = tiledFractions(cfg)[s]; return h('tr', {}, h('td', {}, surfLabel(cfg, s)), h('td', {}, Math.round(x * res[0])), h('td', {}, Math.round(y * res[1])), h('td', {}, Math.round(w * res[0])), h('td', {}, Math.round(hh * res[1]))); })));
+}
+export function toggleTest() { chan.postMessage({ t: 'test', on: !(status && status.test) }); setTimeout(() => { if ($('page-setup').style.display !== 'none') renderSetup(); renderHeader(); }, 200); }

@@ -1,0 +1,83 @@
+// Renaming, moving, deleting and restoring library items.
+import { layers, sel, setLayers, setSel } from './state.js';
+import { libDone } from './undo.js';
+import { pushLayers } from './pushing.js';
+import { BADGE, loadLibrary } from './library.js';
+import { MOVE_TO, cbSel, contentAction, relinkLayers, setCbSel } from './browser.js';
+import { addItem, showItem } from './additem.js';
+import { closeCtx, ctxEl, openMenu } from './menus.js';
+import { ask } from './dialog.js';
+import { impStatus } from './importing.js';
+
+// library items: the same actions as the Content tab
+// rename or move an item, keeping layers that use it pointing at it; returns its new id
+async function renameTo(id, name) { const j = await contentAction('rename', { id, name }); relinkLayers(id, j.id); if (cbSel === id) setCbSel(j.id); return j.id; }
+async function moveTo(id, folder) { const j = await contentAction('move', { id, folder }); relinkLayers(id, j.id); if (cbSel === id) setCbSel(j.id); return j.id; }
+export async function renameItem(it) {
+  const name = ((await ask('New name:', { input: it.name, ok: 'Rename' })) || '').trim();
+  if (!name || name === it.name) return;
+  try {
+    const at = { id: await renameTo(it.id, name) }, old = it.name;
+    libDone({ label: `renamed "${old}"`, undo: async () => { at.id = await renameTo(at.id, old); }, redo: async () => { at.id = await renameTo(at.id, name); } });
+    await loadLibrary();
+  } catch (e) { impStatus(e.message, true); }
+}
+export async function moveItem(it, folder) {
+  try {
+    const at = { id: await moveTo(it.id, folder) }, old = it.folder || '';
+    libDone({ label: `moved "${it.name}"`, undo: async () => { at.id = await moveTo(at.id, old); }, redo: async () => { at.id = await moveTo(at.id, folder); } });
+    await loadLibrary();
+  } catch (e) { impStatus(e.message, true); }
+}
+// deleting puts the item in Engine³'s bin (Content tab, Recently deleted) and takes its layers off the canvas.
+// Undo puts both back.
+export async function binRestore(id) {
+  const r = await fetch('/api/bin/restore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
+  const j = await r.json(); if (!j.ok) throw new Error(j.error || 'It could not be put back.');
+  return j.id;
+}
+export async function deleteItem(it) {
+  if (!await ask(`Delete "${it.name}"? It goes to Recently deleted in the Content tab, where it can be put back for 30 days.`, { ok: 'Delete' })) return;
+  try {
+    const j = await contentAction('delete', { id: it.id });
+    const uses = (l) => l.src === it.id || (l.files && l.files.some((f) => f === it.id || f.startsWith(it.id + '/')));
+    const gone = layers.map((l, i) => [i, l]).filter(([, l]) => uses(l));
+    if (gone.length) { setLayers(layers.filter((l) => !uses(l))); if (!layers.find((l) => l.id === sel)) setSel(layers.length ? layers[layers.length - 1].id : null); pushLayers(); }
+    if (cbSel === it.id) setCbSel(null);
+    const at = { bin: j.bin, id: it.id };
+    libDone({
+      label: `deleted "${it.name}"`,
+      undo: async () => {
+        at.id = await binRestore(at.bin);
+        for (const [i, l] of gone) if (!layers.some((x) => x.id === l.id)) layers.splice(Math.min(i, layers.length), 0, { ...l, src: l.src === it.id ? at.id : l.src });
+        if (gone.length) pushLayers();
+      },
+      redo: async () => { const k = await contentAction('delete', { id: at.id }); at.bin = k.bin; if (gone.length) { setLayers(layers.filter((l) => !gone.some(([, g]) => g.id === l.id))); pushLayers(); } },
+    });
+    await loadLibrary();
+    impStatus(`Deleted "${it.name}". Press Ctrl+Z on this tab, or open Recently deleted, to put it back.`);
+  } catch (e) { impStatus(e.message, true); }
+}
+export function openItemMenu(x, y, it) {
+  const [bt, bc] = BADGE[it.kind] || [it.media === 'video' ? 'VIDEO' : 'IMAGE', 'b-flat'];
+  const head = { tag: bt, fc: bc, name: it.name };
+  const moveTo = () => {   // the folders replace the menu, with a way back
+    openMenu(x, y, { ...head, name: 'Move to' }, [
+      ...MOVE_TO.filter(([k]) => k !== (it.folder || '').toLowerCase()).map(([k, t]) => [t, () => { moveItem(it, k); }]),
+      null, ['Back', () => { openItemMenu(x, y, it); return true; }]]);
+    return true;
+  };
+  openMenu(x, y, head, [
+    ['Show on its own', () => showItem(it)],
+    ['Add as a layer', () => addItem(it)],
+    null,
+    ['Rename', () => { renameItem(it); }],
+    ['Move to…', moveTo],
+    !it.url ? ['Show in folder', () => window.cubeShell.showItem(it.id)] : null,
+    null,
+    ['Delete', () => { deleteItem(it); }, '', true],
+  ].filter((v, k, a) => v !== null || (k > 0 && a[k - 1] !== null)));
+}
+addEventListener('pointerdown', (e) => { if (ctxEl && !ctxEl.contains(e.target)) closeCtx(); }, true);
+addEventListener('keydown', (e) => { if (ctxEl && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeCtx(); } }, true);
+addEventListener('blur', closeCtx);

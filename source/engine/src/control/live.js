@@ -1,0 +1,146 @@
+// Live: a copy of the canvas window shown here.
+import { h } from '../dom.js';
+import { canvasDims, rigOf, rigNames, surfLabel } from '../shared.js';
+import { $, cfg, chan, status } from './state.js';
+
+// For a desk that faces away from the cube: this shows what is really on the screens, and the mouse and keyboard
+// here are passed to the canvas window, the same as using it in person.
+// The canvas can be one window or several (one per group of touching displays). Each window sends a small copy of its
+// finished picture about twenty times a second (canvascopy.js), and the preview and the Live view both show that.
+// A web page or game shown as its own page on top of the canvas is not in that picture. While one is showing, the
+// window is screen-captured instead, which is far heavier, so a large canvas is then only captured for the Live view.
+const LARGE_CANVAS_PIXELS = 10e6;      // a canvas window with more pixels than this is only captured while the Live view is open
+const LARGE_CANVAS_CAPTURE_FPS = 8;    // and then this often
+export const live = { on: false, caps: new Map(), copies: new Map(), raf: 0 };   // caps: group -> { src, stream, video, bounds }, copies: group -> canvas
+const copyChan = new BroadcastChannel('cube-engine-canvas-copy');
+copyChan.onmessage = (e) => {
+  const m = e.data;
+  let copy = live.copies.get(m.group);
+  if (!copy) { copy = document.createElement('canvas'); live.copies.set(m.group, copy); }
+  if (copy.width !== m.width || copy.height !== m.height) { copy.width = m.width; copy.height = m.height; }
+  copy.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(m.pixels), m.width, m.height), 0, 0);
+  copy.dataset.copyNo = String((+copy.dataset.copyNo || 0) + 1);   // the preview redraws when this changes
+};
+// The picture of one canvas window to show: its capture while there is one, otherwise its latest copy.
+function canvasPicture(g) {
+  const c = live.caps.get(g);
+  if (c && c.video.readyState >= 2 && c.video.videoWidth) return c.video;
+  return live.copies.get(g) || null;
+}
+window.__canvasPicture = canvasPicture;   // the preview shows the same pictures
+function liveNote(html) { $('livenote').innerHTML = ''; if (html) $('livenote').append(...html); }
+function dropCap(g) {
+  const c = live.caps.get(g); if (!c) return;
+  if (c.stream) c.stream.getTracks().forEach((t) => t.stop());
+  c.video.srcObject = null; live.caps.delete(g);
+}
+async function liveConnect() {
+  let st = null; try { st = await window.cubeShell.canvasState(); } catch (e) { /* not ready */ }
+  if (!st || !st.open) {
+    for (const g of [...live.caps.keys()]) dropCap(g);
+    liveNote(['The canvas window is closed.', h('br'), h('button', { onclick: () => $('openout').click() }, 'Open canvas')]);
+    return;
+  }
+  if (!(status && status.pageOnTop)) {   // the copies show everything: no capture needed
+    for (const g of [...live.caps.keys()]) dropCap(g);
+    liveNote(null);
+    return;
+  }
+  let list = []; try { list = await window.cubeShell.canvasSources(); } catch (e) { /* not ready */ }
+  if (!list || !list.length) { liveNote(['The canvas window could not be shown here.']); return; }
+  for (const g of [...live.caps.keys()]) if (!list.some((x) => x.group === g)) dropCap(g);
+  let failed = false;
+  for (const x of list) {
+    let c = live.caps.get(x.group);
+    const large = (x.pixels || 0) > LARGE_CANVAS_PIXELS;
+    if (large && !live.on) { if (c) dropCap(x.group); continue; }
+    const frameRate = large ? LARGE_CANVAS_CAPTURE_FPS : 20;
+    if (c && c.src === x.id && c.frameRate === frameRate && c.stream && c.stream.active) { c.bounds = x.bounds; continue; }
+    if (c) dropCap(x.group);
+    c = { src: x.id, bounds: x.bounds, frameRate, stream: null, video: Object.assign(document.createElement('video'), { muted: true, autoplay: true, playsInline: true }) };
+    try {
+      c.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: x.id, maxWidth: 2560, maxHeight: 1440, maxFrameRate: frameRate } } });
+      c.video.srcObject = c.stream; c.video.play().catch(() => {});
+      live.caps.set(x.group, c);
+    } catch (e) { failed = true; }
+  }
+  liveNote(failed && !live.caps.size ? ['The canvas window could not be shown here.'] : null);
+}
+// The Live view is laid out like the room itself (the unfolded canvas: ceiling above the wall, floor below, side walls
+// beside it), whatever order the displays are in. Each canvas window says where each of its surfaces' corners are in its
+// own pixels, and the surface is copied from that window's capture into its place, turned the right way up.
+export const liveLay = new Map();   // canvas window group -> { win, map: { surface: [top-left, top-right, bottom-left] } }
+function liveFit() {
+  const box = $('pvlive'), { W, T } = canvasDims(cfg);
+  const k = Math.min(box.clientWidth / W, box.clientHeight / T);
+  return { cw: Math.max(1, Math.round(W * k)), ch: Math.max(1, Math.round(T * k)) };
+}
+function liveDraw() {
+  live.raf = 0;
+  if (!live.on) return;
+  const cv = $('livecv'), dpr = devicePixelRatio, { cw, ch } = liveFit();
+  if (cv.width !== cw * dpr || cv.height !== ch * dpr) { cv.width = cw * dpr; cv.height = ch * dpr; cv.style.width = cw + 'px'; cv.style.height = ch + 'px'; }
+  const x = cv.getContext('2d'), CW = cv.width, CH = cv.height, geo = rigOf(cfg).geo;
+  x.setTransform(1, 0, 0, 1, 0, 0);
+  x.fillStyle = '#000'; x.fillRect(0, 0, CW, CH);
+  for (const [g, L] of liveLay) {
+    const v = canvasPicture(g);
+    if (!v) continue;
+    const s = (v.videoWidth || v.width) / L.win[0];   // the picture is smaller or larger than the window itself
+    for (const [n, P] of Object.entries(L.map)) {
+      const r = geo[n] && geo[n].canvas; if (!r) continue;
+      const D0 = [r[0] * CW, r[1] * CH], D1 = [(r[0] + r[2]) * CW, r[1] * CH], D2 = [r[0] * CW, (r[1] + r[3]) * CH];
+      const S0 = [P[0][0] * s, P[0][1] * s], S1 = [P[1][0] * s, P[1][1] * s], S2 = [P[2][0] * s, P[2][1] * s];
+      // the affine map that takes the surface's corners in the capture onto its place in the room
+      const sa = [S1[0] - S0[0], S1[1] - S0[1]], sb = [S2[0] - S0[0], S2[1] - S0[1]];
+      const da = [D1[0] - D0[0], D1[1] - D0[1]], db = [D2[0] - D0[0], D2[1] - D0[1]];
+      const det = sa[0] * sb[1] - sb[0] * sa[1]; if (!det) continue;
+      const i00 = sb[1] / det, i01 = -sb[0] / det, i10 = -sa[1] / det, i11 = sa[0] / det;
+      const a = da[0] * i00 + db[0] * i10, cc = da[0] * i01 + db[0] * i11;
+      const b = da[1] * i00 + db[1] * i10, d = da[1] * i01 + db[1] * i11;
+      x.save();
+      x.beginPath(); x.rect(D0[0], D0[1], r[2] * CW, r[3] * CH); x.clip();
+      x.setTransform(a, b, cc, d, D0[0] - (a * S0[0] + cc * S0[1]), D0[1] - (b * S0[0] + d * S0[1]));
+      x.drawImage(v, 0, 0);
+      x.restore();
+    }
+  }
+  // the surfaces' outlines and names, faintly, so the room's shape reads even where a surface is dark
+  x.strokeStyle = 'rgba(255,255,255,.16)'; x.lineWidth = dpr; x.fillStyle = 'rgba(255,255,255,.45)'; x.font = `600 ${10 * dpr}px system-ui`;
+  for (const n of rigNames(cfg)) {
+    const r = geo[n] && geo[n].canvas; if (!r) continue;
+    x.strokeRect(r[0] * CW + 0.5, r[1] * CH + 0.5, r[2] * CW - 1, r[3] * CH - 1);
+    x.fillText(surfLabel(cfg, n).toUpperCase(), r[0] * CW + 6 * dpr, r[1] * CH + 14 * dpr);
+  }
+  live.raf = requestAnimationFrame(liveDraw);
+}
+export function liveView(on) {
+  live.on = on;
+  $('pvlive').hidden = !on;
+  if (on) { if (!live.raf) live.raf = requestAnimationFrame(liveDraw); setTimeout(() => $('pvlive').focus(), 50); }
+  liveConnect();   // starts or stops capturing a large canvas straight away
+}
+// checks every two seconds whether a capture is needed, and starts or stops it
+setInterval(liveConnect, 2000);
+// a point on the Live view is a point in the unfolded room (canvas units), which the canvas windows place themselves
+function liveSend(type, e, extra = {}) {
+  const r = $('livecv').getBoundingClientRect(); if (!r.width) return;
+  const cu = (e.clientX - r.left) / r.width, cv = (e.clientY - r.top) / r.height;
+  const k = canvasDims(cfg).W / r.width;   // canvas units per pixel here, for mouse movement
+  chan.postMessage({ t: 'vpointer', to: 'canvas', type, cu, cv, button: e.button || 0, buttons: e.buttons || 0, mx: (e.movementX || 0) * k, my: (e.movementY || 0) * k, ...extra });
+}
+{
+  const el = $('pvlive'), cv = $('livecv');
+  cv.addEventListener('pointerdown', (e) => { e.preventDefault(); el.focus(); cv.setPointerCapture(e.pointerId); liveSend('down', e); });
+  cv.addEventListener('pointermove', (e) => liveSend('move', e));
+  cv.addEventListener('pointerup', (e) => liveSend('up', e, { buttons: 0 }));
+  cv.addEventListener('wheel', (e) => { e.preventDefault(); liveSend('wheel', e, { deltaY: e.deltaY }); }, { passive: false });
+  cv.addEventListener('contextmenu', (e) => e.preventDefault());
+  const key = (e, type) => {
+    if (e.ctrlKey && ['s', 'z', 'y'].includes(e.key.toLowerCase())) return;   // the control panel's own shortcuts still work
+    e.preventDefault(); e.stopPropagation();
+    chan.postMessage({ t: 'rkey', to: 'canvas', type, key: e.key, code: e.code });
+  };
+  el.addEventListener('keydown', (e) => key(e, 'down'));
+  el.addEventListener('keyup', (e) => key(e, 'up'));
+}

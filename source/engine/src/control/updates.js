@@ -1,0 +1,59 @@
+// Updates (desktop app).
+import { h } from '../dom.js';
+import { $, cfg, library } from './state.js';
+import { pushCfg } from './pushing.js';
+import { loadLibrary } from './library.js';
+import { contentAction } from './browser.js';
+import { check } from './props.js';
+import { impStatus, pdfToSlides } from './importing.js';
+
+export let upd = null;
+function updAction() {
+  if (!upd) return null;
+  if (upd.shellReady) return { label: 'Restart to update', run: () => window.cubeShell.applyShellUpdate() };
+  if (upd.engineReady) return { label: 'Reload to update', run: () => window.cubeShell.applyEngineUpdate() };
+  return null;
+}
+if (window.cubeShell.onUpdate) {
+  window.cubeShell.onUpdate((st) => { upd = st; renderUpdateBtn(); const box = $('updbox'); if (box) fillUpdates(box); });
+  window.cubeShell.updateState().then((st) => { upd = st; renderUpdateBtn(); });
+}
+function renderVersion() { const v = $('verlbl'); if (v && upd) { v.textContent = upd.engine ? 'v' + upd.engine : ''; v.title = `App ${upd.shell}, engine ${upd.engine}. Updates are in Settings.`; } }
+function renderUpdateBtn() {
+  renderVersion();
+  const b = $('updbtn'); if (!b) return;
+  const a = updAction();
+  b.hidden = !a;
+  if (a) { b.textContent = a.label; b.onclick = a.run; }
+}
+// example decks that come with the engine: added to the library once (deleting one does not bring it back)
+let seeding = false;
+export async function seedExamples() {
+  const name = 'Cube template example - wrap-around';
+  try {
+    if (localStorage.getItem('cubeSeedWrap') || seeding) return;
+    const had = library.find((it) => it.name === name);
+    if (had && had.place) { localStorage.setItem('cubeSeedWrap', '1'); return; }
+    seeding = true;
+    if (had) await contentAction('delete', { id: had.id });   // an earlier try was cut short
+    const r = await fetch('/engine/samples/wrap-example.pdf'); if (!r.ok) return;
+    await pdfToSlides(await r.arrayBuffer(), name, 'whole');
+    localStorage.setItem('cubeSeedWrap', '1');
+    impStatus('');
+    await loadLibrary();
+  } catch (e) { /* the example is only a nicety */ }
+}
+export function applyCuesShown() { $('app').classList.toggle('nocues', !cfg.showCues); }
+export function fillUpdates(box) {
+  box.innerHTML = '';
+  const st = upd || {};
+  const a = updAction();
+  box.append(
+    h('div', { class: 'row' }, h('label', {}, 'Version'), h('span', {}, `App ${st.shell || '?'}, engine ${st.engine || '?'}`)),
+    h('div', { class: 'row' }, h('label', {}, ''),
+      h('button', { disabled: st.status === 'checking' || st.status === 'downloading', onclick: () => window.cubeShell.checkUpdate() }, 'Check for updates'),
+      a ? h('button', { class: 'primary', onclick: a.run }, a.label) : null),
+    st.message ? h('p', { class: 'hint' }, st.message + (st.checkedAt ? ` (checked ${new Date(st.checkedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})` : '')) : null,
+    check('Check by itself', cfg.updateAuto !== false, (v) => { cfg.updateAuto = v; window.cubeShell.setUpdateAuto(v); pushCfg(); }),
+    h('p', { class: 'hint' }, 'Updates download in the background and wait for you to press Reload or Restart, so nothing changes in the middle of a show.'));
+}

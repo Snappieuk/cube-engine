@@ -1,0 +1,43 @@
+// Choosing a camera or a screen to capture.
+import { h } from '../dom.js';
+import { $ } from './state.js';
+import { updateLayer } from './pushing.js';
+import { addItem } from './additem.js';
+import { ask } from './dialog.js';
+
+export async function listCameras() {
+  try {
+    let devs = await navigator.mediaDevices.enumerateDevices();
+    if (!devs.some((d) => d.kind === 'videoinput' && d.label)) {   // labels only appear after permission
+      try { const st = await navigator.mediaDevices.getUserMedia({ video: true }); st.getTracks().forEach((t) => t.stop()); devs = await navigator.mediaDevices.enumerateDevices(); } catch (e) { /* no permission */ }
+    }
+    return devs.filter((d) => d.kind === 'videoinput');
+  } catch (e) { return []; }
+}
+function pickDialog(title, items) {   // items: [{label, sub, thumb, value}]
+  return new Promise((resolve) => {
+    const close = (v) => { back.remove(); resolve(v); };
+    const grid = h('div', { class: 'pickgrid' }, items.map((it) => h('button', { class: 'pick', onclick: () => close(it.value) },
+      it.thumb ? h('img', { src: it.thumb, alt: '' }) : h('div', { class: 'noimg' }, it.icon || ''), h('span', {}, it.label), it.sub ? h('small', {}, it.sub) : null)));
+    const back = h('div', { class: 'dlgback', onclick: (e) => { if (e.target === back) close(null); } },
+      h('div', { class: 'dlg wide' }, h('p', {}, title), items.length ? grid : h('p', { class: 'hint' }, 'Nothing found.'), h('div', { class: 'dlgbtns' }, h('button', { onclick: () => close(null) }, 'Cancel'))));
+    back.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(null); });
+    document.body.append(back); back.querySelector('button').focus();
+  });
+}
+export async function pickScreen(existingId) {
+  $('addmenu').hidden = true;
+  const list = await window.cubeShell.sources();
+  const v = await pickDialog('Pick a window or screen to show on the cube:', list.map((x) => ({ label: x.name, sub: x.screen ? 'Whole screen' : 'Window', thumb: x.thumb, value: x })));
+  if (!v) return;
+  if (existingId) updateLayer(existingId, { source: v.id, name: v.name }, true);
+  else addItem({ kind: 'screen', name: v.name, source: v.id });
+}
+export async function pickCamera() {
+  $('addmenu').hidden = true;
+  const cams = await listCameras();
+  if (!cams.length) { await ask('No camera or capture card was found. Plug it in, then try again.', { ok: 'OK', noCancel: true }); return; }
+  const v = cams.length === 1 ? cams[0] : await pickDialog('Pick a camera or capture card:', cams.map((c, i) => ({ label: c.label || 'Camera ' + (i + 1), icon: 'CAM', value: c })));
+  if (!v) return;
+  addItem({ kind: 'camera', name: v.label || 'Camera', device: v.deviceId, deviceLabel: v.label || null });
+}
