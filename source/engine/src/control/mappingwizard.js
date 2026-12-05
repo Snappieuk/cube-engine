@@ -105,80 +105,93 @@ function renderWizard() {
 }
 // the diagram of one screen: its outline, a grid, the picture's border (corners) and the visible shape
 function wizDiagram(cv, u, kind) {
-  const screenName = u.key;
-  const box = cv.parentElement.getBoundingClientRect();
-  const px = surfacePx(settings, u.names[0]), sub = (!u.group && settings.sub && settings.sub[screenName]) || [0, 0, 1, 1];
+  // what the functions below share
+  const diagram = { cv, u, kind };
+  diagram.onpointerdown2 = (...args) => onpointerdown2(diagram, ...args);
+  diagram.onpointermove2 = (...args) => onpointermove2(diagram, ...args);
+  diagram.screenName = diagram.u.key;
+  const box = diagram.cv.parentElement.getBoundingClientRect();
+  const px = surfacePx(settings, diagram.u.names[0]), sub = (!diagram.u.group && settings.sub && settings.sub[diagram.screenName]) || [0, 0, 1, 1];
   const aspect = (px[0] * sub[2]) / (px[1] * sub[3]);
-  const pad = 40, dpr = devicePixelRatio;
-  const maxW = Math.min(box.width - 4 - pad * 2, 700), maxH = 340;
-  let width = maxW, hh = width / aspect; if (hh > maxH) { hh = maxH; width = hh * aspect; }
-  cv.style.width = (width + pad * 2) + 'px'; cv.style.height = (hh + pad * 2) + 'px';
-  cv.width = Math.round((width + pad * 2) * dpr); cv.height = Math.round((hh + pad * 2) * dpr);
-  const context = cv.getContext('2d');
-  const toPixels = (point) => [(pad + point[0] * width) * dpr, (pad + point[1] * hh) * dpr];
-  const inv = (event) => { const bounds = cv.getBoundingClientRect(); return [(event.clientX - bounds.left - pad) / width, (event.clientY - bounds.top - pad) / hh]; };
-  const screenMap = () => (settings.map[screenName] = settings.map[screenName] || {});
-  const draw = () => {
-    context.setTransform(1, 0, 0, 1, 0, 0); context.clearRect(0, 0, cv.width, cv.height);
-    // the screen itself
-    context.fillStyle = '#0c0c0c'; context.fillRect(...toPixels([0, 0]), width * dpr, hh * dpr);
-    context.strokeStyle = '#3a3a3a'; context.lineWidth = dpr;
-    for (let i = 1; i < 8; i++) { context.beginPath(); context.moveTo(...toPixels([i / 8, 0])); context.lineTo(...toPixels([i / 8, 1])); context.stroke(); context.beginPath(); context.moveTo(...toPixels([0, i / 8])); context.lineTo(...toPixels([1, i / 8])); context.stroke(); }
-    context.strokeStyle = '#7d7d7d'; context.lineWidth = 2 * dpr; context.strokeRect(...toPixels([0, 0]), width * dpr, hh * dpr);
-    context.fillStyle = '#7d7d7d'; context.font = `600 ${11 * dpr}px Segoe UI, sans-serif`; context.textAlign = 'left'; context.textBaseline = 'bottom';
-    context.fillText(u.label, ...toPixels([0, -0.02]));
-    if (u.group) { context.strokeStyle = '#555'; context.setLineDash([4 * dpr, 4 * dpr]); for (const nm of u.names.slice(1)) { const sb = settings.sub[nm]; if (sb) { context.beginPath(); context.moveTo(...toPixels([sb[0], 0])); context.lineTo(...toPixels([sb[0], 1])); context.stroke(); } } context.setLineDash([]); }
-    const pins = screenMap().pins || DEF_PINS();
-    // visible shape
-    const mask = screenMap().mask || [];
-    if (mask.length) {
-      if (mask.length >= 3) { context.beginPath(); context.rect(...toPixels([0, 0]), width * dpr, hh * dpr); mask.forEach((point, i) => (i ? context.lineTo : context.moveTo).apply(context, toPixels(point))); context.closePath(); context.fillStyle = 'rgba(0,0,0,0.7)'; context.fill('evenodd'); }
-      context.strokeStyle = '#4fd1ff'; context.lineWidth = 2 * dpr; context.setLineDash([6 * dpr, 4 * dpr]);
-      context.beginPath(); mask.forEach((point, i) => (i ? context.lineTo : context.moveTo).apply(context, toPixels(point))); if (mask.length > 2) context.closePath(); context.stroke(); context.setLineDash([]);
-      if (kind === 'hidden') for (const point of mask) { const [x, y] = toPixels(point); context.beginPath(); context.arc(x, y, 6 * dpr, 0, 7); context.fillStyle = '#4fd1ff'; context.fill(); }
-    }
-    // the picture's border
-    context.strokeStyle = '#e0b84a'; context.lineWidth = (kind === 'edges' ? 3 : 1.5) * dpr;
-    context.beginPath(); patchOutline(screenMap()).forEach((point, i) => (i ? context.lineTo : context.moveTo).apply(context, toPixels(point))); context.closePath(); context.stroke();
-    // round handles along each edge: drag them to curve that edge
-    if (kind === 'edges') for (const point of mapHandles(screenMap()).slice(4)) { const [x, y] = toPixels(point); context.beginPath(); context.arc(x, y, 7 * dpr, 0, Math.PI * 2); context.fillStyle = '#e0b84a'; context.fill(); context.strokeStyle = '#000'; context.lineWidth = dpr; context.stroke(); }
-    if (kind === 'edges') for (const point of pins) { const [x, y] = toPixels(point); context.fillStyle = '#e0b84a'; context.fillRect(x - 8 * dpr, y - 8 * dpr, 16 * dpr, 16 * dpr); context.strokeStyle = '#000'; context.lineWidth = dpr; context.strokeRect(x - 8 * dpr, y - 8 * dpr, 16 * dpr, 16 * dpr); }
-  };
-  const near = (spot, list) => { let best = -1, bd = 14 / Math.min(width, hh); list.forEach((point, i) => { const distance = Math.hypot((point[0] - spot[0]) * width, (point[1] - spot[1]) * hh) / Math.min(width, hh); if (distance < bd) { bd = distance; best = i; } }); return best; };
-  cv.oncontextmenu = (event) => event.preventDefault();
-  cv.onpointerdown = (event) => {
-    const point = inv(event);
-    if (kind === 'edges') {
-      const i = near(point, mapHandles(screenMap())); if (i < 0) return;
-      wizard.drag = { i };
-    } else {
-      const maskPoints = screenMap().mask || (screenMap().mask = []);
-      const i = near(point, maskPoints);
-      if (event.button === 2) { if (i >= 0) { maskPoints.splice(i, 1); wizPush(screenName, true); draw(); } return; }
-      if (i >= 0) wizard.drag = { i, mask: true };
-      else {
-        const pt = [clamp(point[0], 0, 1), clamp(point[1], 0, 1)];
-        let at = maskPoints.length;
-        if (maskPoints.length >= 3) {
-          let bd = Infinity;
-          for (let k = 0; k < maskPoints.length; k++) { const a = maskPoints[k], b = maskPoints[(k + 1) % maskPoints.length]; const distance = Math.hypot(pt[0] - a[0], pt[1] - a[1]) + Math.hypot(pt[0] - b[0], pt[1] - b[1]) - Math.hypot(a[0] - b[0], a[1] - b[1]); if (distance < bd) { bd = distance; at = k + 1; } }
-        }
-        maskPoints.splice(at, 0, pt);
-        wizard.drag = { i: at, mask: true };
-        wizPush(screenName, false);
+  diagram.pad = 40; diagram.dpr = devicePixelRatio;
+  const maxW = Math.min(box.width - 4 - diagram.pad * 2, 700), maxH = 340;
+  diagram.width = maxW; diagram.hh = diagram.width / aspect; if (diagram.hh > maxH) { diagram.hh = maxH; diagram.width = diagram.hh * aspect; }
+  diagram.cv.style.width = (diagram.width + diagram.pad * 2) + 'px'; diagram.cv.style.height = (diagram.hh + diagram.pad * 2) + 'px';
+  diagram.cv.width = Math.round((diagram.width + diagram.pad * 2) * diagram.dpr); diagram.cv.height = Math.round((diagram.hh + diagram.pad * 2) * diagram.dpr);
+  diagram.context = diagram.cv.getContext('2d');
+  diagram.cv.oncontextmenu = (event) => event.preventDefault();
+  diagram.cv.onpointerdown = diagram.onpointerdown2;
+  diagram.cv.onpointermove = diagram.onpointermove2;
+  diagram.cv.onpointerup = () => { if (wizard && wizard.drag) { wizard.drag = null; wizPush(diagram.screenName, true); draw(diagram); } };
+  draw(diagram);
+}
+
+function toPixels(diagram, point) { return [(diagram.pad + point[0] * diagram.width) * diagram.dpr, (diagram.pad + point[1] * diagram.hh) * diagram.dpr]; }
+
+function inv(diagram, event) { const bounds = diagram.cv.getBoundingClientRect(); return [(event.clientX - bounds.left - diagram.pad) / diagram.width, (event.clientY - bounds.top - diagram.pad) / diagram.hh]; }
+
+function mapOfScreen(diagram) { return settings.map[diagram.screenName] = settings.map[diagram.screenName] || {}; }
+
+function draw(diagram) {
+  diagram.context.setTransform(1, 0, 0, 1, 0, 0); diagram.context.clearRect(0, 0, diagram.cv.width, diagram.cv.height);
+  // the screen itself
+  diagram.context.fillStyle = '#0c0c0c'; diagram.context.fillRect(...toPixels(diagram, [0, 0]), diagram.width * diagram.dpr, diagram.hh * diagram.dpr);
+  diagram.context.strokeStyle = '#3a3a3a'; diagram.context.lineWidth = diagram.dpr;
+  for (let i = 1; i < 8; i++) { diagram.context.beginPath(); diagram.context.moveTo(...toPixels(diagram, [i / 8, 0])); diagram.context.lineTo(...toPixels(diagram, [i / 8, 1])); diagram.context.stroke(); diagram.context.beginPath(); diagram.context.moveTo(...toPixels(diagram, [0, i / 8])); diagram.context.lineTo(...toPixels(diagram, [1, i / 8])); diagram.context.stroke(); }
+  diagram.context.strokeStyle = '#7d7d7d'; diagram.context.lineWidth = 2 * diagram.dpr; diagram.context.strokeRect(...toPixels(diagram, [0, 0]), diagram.width * diagram.dpr, diagram.hh * diagram.dpr);
+  diagram.context.fillStyle = '#7d7d7d'; diagram.context.font = `600 ${11 * diagram.dpr}px Segoe UI, sans-serif`; diagram.context.textAlign = 'left'; diagram.context.textBaseline = 'bottom';
+  diagram.context.fillText(diagram.u.label, ...toPixels(diagram, [0, -0.02]));
+  if (diagram.u.group) { diagram.context.strokeStyle = '#555'; diagram.context.setLineDash([4 * diagram.dpr, 4 * diagram.dpr]); for (const nm of diagram.u.names.slice(1)) { const sb = settings.sub[nm]; if (sb) { diagram.context.beginPath(); diagram.context.moveTo(...toPixels(diagram, [sb[0], 0])); diagram.context.lineTo(...toPixels(diagram, [sb[0], 1])); diagram.context.stroke(); } } diagram.context.setLineDash([]); }
+  const pins = mapOfScreen(diagram).pins || DEF_PINS();
+  // visible shape
+  const mask = mapOfScreen(diagram).mask || [];
+  if (mask.length) {
+    if (mask.length >= 3) { diagram.context.beginPath(); diagram.context.rect(...toPixels(diagram, [0, 0]), diagram.width * diagram.dpr, diagram.hh * diagram.dpr); mask.forEach((point, i) => (i ? diagram.context.lineTo : diagram.context.moveTo).apply(diagram.context, toPixels(diagram, point))); diagram.context.closePath(); diagram.context.fillStyle = 'rgba(0,0,0,0.7)'; diagram.context.fill('evenodd'); }
+    diagram.context.strokeStyle = '#4fd1ff'; diagram.context.lineWidth = 2 * diagram.dpr; diagram.context.setLineDash([6 * diagram.dpr, 4 * diagram.dpr]);
+    diagram.context.beginPath(); mask.forEach((point, i) => (i ? diagram.context.lineTo : diagram.context.moveTo).apply(diagram.context, toPixels(diagram, point))); if (mask.length > 2) diagram.context.closePath(); diagram.context.stroke(); diagram.context.setLineDash([]);
+    if (diagram.kind === 'hidden') for (const point of mask) { const [x, y] = toPixels(diagram, point); diagram.context.beginPath(); diagram.context.arc(x, y, 6 * diagram.dpr, 0, 7); diagram.context.fillStyle = '#4fd1ff'; diagram.context.fill(); }
+  }
+  // the picture's border
+  diagram.context.strokeStyle = '#e0b84a'; diagram.context.lineWidth = (diagram.kind === 'edges' ? 3 : 1.5) * diagram.dpr;
+  diagram.context.beginPath(); patchOutline(mapOfScreen(diagram)).forEach((point, i) => (i ? diagram.context.lineTo : diagram.context.moveTo).apply(diagram.context, toPixels(diagram, point))); diagram.context.closePath(); diagram.context.stroke();
+  // round handles along each edge: drag them to curve that edge
+  if (diagram.kind === 'edges') for (const point of mapHandles(mapOfScreen(diagram)).slice(4)) { const [x, y] = toPixels(diagram, point); diagram.context.beginPath(); diagram.context.arc(x, y, 7 * diagram.dpr, 0, Math.PI * 2); diagram.context.fillStyle = '#e0b84a'; diagram.context.fill(); diagram.context.strokeStyle = '#000'; diagram.context.lineWidth = diagram.dpr; diagram.context.stroke(); }
+  if (diagram.kind === 'edges') for (const point of pins) { const [x, y] = toPixels(diagram, point); diagram.context.fillStyle = '#e0b84a'; diagram.context.fillRect(x - 8 * diagram.dpr, y - 8 * diagram.dpr, 16 * diagram.dpr, 16 * diagram.dpr); diagram.context.strokeStyle = '#000'; diagram.context.lineWidth = diagram.dpr; diagram.context.strokeRect(x - 8 * diagram.dpr, y - 8 * diagram.dpr, 16 * diagram.dpr, 16 * diagram.dpr); }
+}
+
+function near(diagram, spot, list) { let best = -1, bd = 14 / Math.min(diagram.width, diagram.hh); list.forEach((point, i) => { const distance = Math.hypot((point[0] - spot[0]) * diagram.width, (point[1] - spot[1]) * diagram.hh) / Math.min(diagram.width, diagram.hh); if (distance < bd) { bd = distance; best = i; } }); return best; }
+
+function onpointerdown2(diagram, event) {
+  const point = inv(diagram, event);
+  if (diagram.kind === 'edges') {
+    const i = near(diagram, point, mapHandles(mapOfScreen(diagram))); if (i < 0) return;
+    wizard.drag = { i };
+  } else {
+    const maskPoints = mapOfScreen(diagram).mask || (mapOfScreen(diagram).mask = []);
+    const i = near(diagram, point, maskPoints);
+    if (event.button === 2) { if (i >= 0) { maskPoints.splice(i, 1); wizPush(diagram.screenName, true); draw(diagram); } return; }
+    if (i >= 0) wizard.drag = { i, mask: true };
+    else {
+      const pt = [clamp(point[0], 0, 1), clamp(point[1], 0, 1)];
+      let at = maskPoints.length;
+      if (maskPoints.length >= 3) {
+        let bd = Infinity;
+        for (let k = 0; k < maskPoints.length; k++) { const a = maskPoints[k], b = maskPoints[(k + 1) % maskPoints.length]; const distance = Math.hypot(pt[0] - a[0], pt[1] - a[1]) + Math.hypot(pt[0] - b[0], pt[1] - b[1]) - Math.hypot(a[0] - b[0], a[1] - b[1]); if (distance < bd) { bd = distance; at = k + 1; } }
       }
+      maskPoints.splice(at, 0, pt);
+      wizard.drag = { i: at, mask: true };
+      wizPush(diagram.screenName, false);
     }
-    cv.setPointerCapture(event.pointerId); draw();
-  };
-  cv.onpointermove = (event) => {
-    if (!wizard || !wizard.drag) return;
-    const point = inv(event);
-    if (wizard.drag.mask) screenMap().mask[wizard.drag.i] = [clamp(point[0], 0, 1), clamp(point[1], 0, 1)];
-    else moveMapHandle(screenMap(), wizard.drag.i, [clamp(point[0], -0.25, 1.25), clamp(point[1], -0.25, 1.25)]);
-    wizPush(screenName, false); draw();
-  };
-  cv.onpointerup = () => { if (wizard && wizard.drag) { wizard.drag = null; wizPush(screenName, true); draw(); } };
-  draw();
+  }
+  diagram.cv.setPointerCapture(event.pointerId); draw(diagram);
+}
+
+function onpointermove2(diagram, event) {
+  if (!wizard || !wizard.drag) return;
+  const point = inv(diagram, event);
+  if (wizard.drag.mask) mapOfScreen(diagram).mask[wizard.drag.i] = [clamp(point[0], 0, 1), clamp(point[1], 0, 1)];
+  else moveMapHandle(mapOfScreen(diagram), wizard.drag.i, [clamp(point[0], -0.25, 1.25), clamp(point[1], -0.25, 1.25)]);
+  wizPush(diagram.screenName, false); draw(diagram);
 }
 export function renderMapping() {
   const sec = dom('section', {}, dom('h3', {}, 'Mapping'));

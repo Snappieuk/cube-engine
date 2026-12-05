@@ -24,70 +24,78 @@ export function hookGL(win, cull) {
       if (counts && counts.onFrame) counts.onFrame();   // the frame is complete and still in the canvas: the engine takes it now
     });
   }
-  for (const ContextClass of [win.WebGL2RenderingContext, win.WebGLRenderingContext]) {
-    if (!ContextClass || ContextClass.prototype.__e3Hooked) continue;
-    const prototype = ContextClass.prototype; prototype.__e3Hooked = true;
-    const original = {};
-    for (const k of ['bindFramebuffer', 'framebufferTexture2D', 'drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'drawRangeElements', 'clear', 'viewport', 'enable', 'disable', 'scissor']) original[k] = prototype[k];
-    const FB = 0x8D40, SC = 0x0C11, CUBE0 = 0x8515;
-    const faces = new WeakMap();
-    const faceOf = (gl, fb) => {
-      if (!fb) return -1;
-      let face = faces.get(fb);
-      if (face === undefined) {
-        face = -1;
-        try {
-          if (gl.getFramebufferAttachmentParameter(FB, 0x8CE0, 0x8CD0) === 0x1702) {   // colour attachment is a texture
-            const cf = gl.getFramebufferAttachmentParameter(FB, 0x8CE0, 0x8CD3);       // which cube side, 0 if none
-            if (cf >= CUBE0 && cf < CUBE0 + 6) face = cf - CUBE0;
-          }
-        } catch (error) { face = -1; }
-        faces.set(fb, face);
-      }
-      return face;
-    };
-    const st = (gl) => gl.__cs || (gl.__cs = { face: -1, vp: [0, 0, 1, 1], sc: false, sr: [0, 0, 1, 1], key: '' });
-    prototype.bindFramebuffer = function (target, fb) { original.bindFramebuffer.call(this, target, fb); if (target === FB || target === 0x8CA9) { const state = st(this); state.fbo = fb; state.face = faceOf(this, fb); state.key = ''; } };
-    // three.js attaches the cube side it is about to draw to each time it switches to it
-    prototype.framebufferTexture2D = function (target, att, tt, tex, lvl) {
-      original.framebufferTexture2D.call(this, target, att, tt, tex, lvl);
-      if (att !== 0x8CE0) return;
-      const state = st(this), face = tt >= CUBE0 && tt < CUBE0 + 6 ? tt - CUBE0 : -1;
-      if (state.fbo) faces.set(state.fbo, face);
-      state.face = face; state.key = '';
-    };
-    prototype.viewport = function (x, y, width, height) { original.viewport.call(this, x, y, width, height); const state = st(this); state.vp = [x, y, width, height]; state.key = ''; };
-    prototype.enable = function (capability) { if (capability === SC) { const state = st(this); state.sc = true; state.key = ''; } return original.enable.call(this, capability); };
-    prototype.disable = function (capability) { if (capability === SC) { const state = st(this); state.sc = false; state.key = ''; } return original.disable.call(this, capability); };
-    prototype.scissor = function (x, y, width, height) { const state = st(this); state.sr = [x, y, width, height]; state.key = ''; return original.scissor.call(this, x, y, width, height); };
-    // false: skip this draw. Otherwise clip it to the part of the 360 picture on show.
-    const prep = (gl) => {
-      const drawCull = win.__e3Cull, state = st(gl);
-      if (!drawCull || !drawCull.on) { if (state.key !== 'off') { state.key = 'off'; state.sc ? original.enable.call(gl, SC) : original.disable.call(gl, SC); original.scissor.apply(gl, state.sr); } return true; }
-      if (drawCull.none) return false;
-      if (state.face >= 0) {
-        if (state.key !== 'cube') { state.key = 'cube'; state.sc ? original.enable.call(gl, SC) : original.disable.call(gl, SC); original.scissor.apply(gl, state.sr); }
-        return true;
-      }
-      const key = drawCull.gen + ':' + state.vp.join(',');
-      if (state.key === key) return true;
-      state.key = key;
-      const [x, y, width, height] = state.vp, cw = gl.drawingBufferWidth, ch = gl.drawingBufferHeight;
-      // the 360 picture and the bloom steps: the whole canvas, or the same shape at a half, a quarter...
-      let full = false;
-      for (let k = 0; k < 7 && !full; k++) full = Math.abs(width - (cw >> k)) <= 1 && Math.abs(height - (ch >> k)) <= 1;
-      if (!full || !drawCull.rect || state.sc) { state.sc ? original.enable.call(gl, SC) : original.disable.call(gl, SC); original.scissor.apply(gl, state.sr); return true; }
-      const [u0, v0, u1, v1] = drawCull.rect;
-      original.enable.call(gl, SC);
-      original.scissor.call(gl, Math.floor(x + u0 * width), Math.floor(y + v0 * height), Math.ceil((u1 - u0) * width) + 1, Math.ceil((v1 - v0) * height) + 1);
-      return true;
-    };
-    for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'drawRangeElements', 'clear']) {
-      if (!original[k]) continue;
-      const kept = original[k];
-      prototype[k] = function () { if (!prep(this)) return; const faceCull = win.__e3Cull; if (faceCull && faceCull.count) faceCull.count[st(this).face + 1]++; return kept.apply(this, arguments); };
-    }
+  for (const ContextClass of [win.WebGL2RenderingContext, win.WebGLRenderingContext]) hookContextClass(ContextClass, win);
+}
+
+// Wraps the drawing calls of one kind of WebGL context, so the page only draws what the screens show.
+function hookContextClass(ContextClass, win) {
+  // what the functions below share
+  const gate = { win };
+  if (!ContextClass || ContextClass.prototype.__e3Hooked) return;
+  const prototype = ContextClass.prototype; prototype.__e3Hooked = true;
+  gate.original = {};
+  for (const k of ['bindFramebuffer', 'framebufferTexture2D', 'drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'drawRangeElements', 'clear', 'viewport', 'enable', 'disable', 'scissor']) gate.original[k] = prototype[k];
+  gate.FB = 0x8D40; gate.SC = 0x0C11; gate.CUBE0 = 0x8515;
+  gate.faces = new WeakMap();
+  prototype.bindFramebuffer = function (target, fb) { gate.original.bindFramebuffer.call(this, target, fb); if (target === gate.FB || target === 0x8CA9) { const state = cullState(gate, this); state.fbo = fb; state.face = faceOf(gate, this, fb); state.key = ''; } };
+  // three.js attaches the cube side it is about to draw to each time it switches to it
+  prototype.framebufferTexture2D = function (target, att, tt, tex, lvl) {
+    gate.original.framebufferTexture2D.call(this, target, att, tt, tex, lvl);
+    if (att !== 0x8CE0) return;
+    const state = cullState(gate, this), face = tt >= gate.CUBE0 && tt < gate.CUBE0 + 6 ? tt - gate.CUBE0 : -1;
+    if (state.fbo) gate.faces.set(state.fbo, face);
+    state.face = face; state.key = '';
+  };
+  prototype.viewport = function (x, y, width, height) { gate.original.viewport.call(this, x, y, width, height); const state = cullState(gate, this); state.vp = [x, y, width, height]; state.key = ''; };
+  prototype.enable = function (capability) { if (capability === gate.SC) { const state = cullState(gate, this); state.sc = true; state.key = ''; } return gate.original.enable.call(this, capability); };
+  prototype.disable = function (capability) { if (capability === gate.SC) { const state = cullState(gate, this); state.sc = false; state.key = ''; } return gate.original.disable.call(this, capability); };
+  prototype.scissor = function (x, y, width, height) { const state = cullState(gate, this); state.sr = [x, y, width, height]; state.key = ''; return gate.original.scissor.call(this, x, y, width, height); };
+  for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'drawRangeElements', 'clear']) {
+    if (!gate.original[k]) continue;
+    const kept = gate.original[k];
+    prototype[k] = function () { if (!prep(gate, this)) return; const faceCull = gate.win.__e3Cull; if (faceCull && faceCull.count) faceCull.count[cullState(gate, this).face + 1]++; return kept.apply(this, arguments); };
   }
+}
+
+function faceOf(gate, gl, fb) {
+  if (!fb) return -1;
+  let face = gate.faces.get(fb);
+  if (face === undefined) {
+    face = -1;
+    try {
+      if (gl.getFramebufferAttachmentParameter(gate.FB, 0x8CE0, 0x8CD0) === 0x1702) {   // colour attachment is a texture
+        const cf = gl.getFramebufferAttachmentParameter(gate.FB, 0x8CE0, 0x8CD3);       // which cube side, 0 if none
+        if (cf >= gate.CUBE0 && cf < gate.CUBE0 + 6) face = cf - gate.CUBE0;
+      }
+    } catch (error) { face = -1; }
+    gate.faces.set(fb, face);
+  }
+  return face;
+}
+
+function cullState(gate, gl) { return gl.__cs || (gl.__cs = { face: -1, vp: [0, 0, 1, 1], sc: false, sr: [0, 0, 1, 1], key: '' }); }
+
+// false: skip this draw. Otherwise clip it to the part of the 360 picture on show.
+function prep(gate, gl) {
+  const drawCull = gate.win.__e3Cull, state = cullState(gate, gl);
+  if (!drawCull || !drawCull.on) { if (state.key !== 'off') { state.key = 'off'; state.sc ? gate.original.enable.call(gl, gate.SC) : gate.original.disable.call(gl, gate.SC); gate.original.scissor.apply(gl, state.sr); } return true; }
+  if (drawCull.none) return false;
+  if (state.face >= 0) {
+    if (state.key !== 'cube') { state.key = 'cube'; state.sc ? gate.original.enable.call(gl, gate.SC) : gate.original.disable.call(gl, gate.SC); gate.original.scissor.apply(gl, state.sr); }
+    return true;
+  }
+  const key = drawCull.gen + ':' + state.vp.join(',');
+  if (state.key === key) return true;
+  state.key = key;
+  const [x, y, width, height] = state.vp, cw = gl.drawingBufferWidth, ch = gl.drawingBufferHeight;
+  // the 360 picture and the bloom steps: the whole canvas, or the same shape at a half, a quarter...
+  let full = false;
+  for (let k = 0; k < 7 && !full; k++) full = Math.abs(width - (cw >> k)) <= 1 && Math.abs(height - (ch >> k)) <= 1;
+  if (!full || !drawCull.rect || state.sc) { state.sc ? gate.original.enable.call(gl, gate.SC) : gate.original.disable.call(gl, gate.SC); gate.original.scissor.apply(gl, state.sr); return true; }
+  const [u0, v0, u1, v1] = drawCull.rect;
+  gate.original.enable.call(gl, gate.SC);
+  gate.original.scissor.call(gl, Math.floor(x + u0 * width), Math.floor(y + v0 * height), Math.ceil((u1 - u0) * width) + 1, Math.ceil((v1 - v0) * height) + 1);
+  return true;
 }
 // which part of the 360 picture the screens show, from the same sums the screens use
 let cullGen = 1;
