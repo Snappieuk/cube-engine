@@ -7,20 +7,26 @@ import { ACCENT, LINE_COLOUR } from './page.js';
 
 export const CUBE = { width: 2, height: 1.25, depth: 2 };
 
+// The field reaches well past the window on every side, and its far rows fade into the dark, so it never ends
+// at a visible edge.
+const FIELD_ROWS = 64;
+const FIELD_HALF_WIDTH = 48;
 function drawWaveField(context, project, seconds) {
-  for (let row = 0; row < 26; row++) {
+  for (let row = 0; row < FIELD_ROWS; row++) {
     const z = 9 - row * 0.7;
     const gold = row % 4 === 1;
+    const fade = clamp((z + 35) / 34, 0, 1) ** 1.6;
+    if (fade <= 0) continue;
     context.beginPath();
     addPath(
       context,
       project,
-      samples(80, (u) => {
-        const x = -12 + 24 * u;
+      samples(240, (u) => {
+        const x = -FIELD_HALF_WIDTH + 2 * FIELD_HALF_WIDTH * u;
         return [x, -1.1 + 0.16 * Math.sin(x * 0.9 + seconds * 0.45 + row * 0.6) + 0.06 * Math.sin(x * 2.3 - seconds * 0.3 + row), z];
       }),
     );
-    strokePath(context, gold ? ACCENT : LINE_COLOUR, gold ? 1.2 : 1, gold ? 0.4 : 0.12);
+    strokePath(context, gold ? ACCENT : LINE_COLOUR, gold ? 1.2 : 1, (gold ? 0.4 : 0.12) * fade);
   }
 }
 
