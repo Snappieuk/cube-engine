@@ -2,7 +2,7 @@
 import { h } from '../dom.js';
 import { CODE_START } from '../ops.js';
 import { presets, MODEL_DEFAULTS } from '../shared.js';
-import { $, cfg, chan, fmt, lstat, selLayer, status } from './state.js';
+import { $, settings, channel, fmt, layerStatus, selectedLayer, status } from './state.js';
 import { updateLayer } from './pushing.js';
 import { resetLayer } from './layerslist.js';
 import { check, cmd, seg, slider } from './props.js';
@@ -80,7 +80,7 @@ export function renderVisualProps(box, l) {
       const ta = h('textarea', { class: 'code', spellcheck: 'false', rows: 14 }); ta.value = o.code || CODE_START;
       const apply = () => set({ code: ta.value }, true);
       ta.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); apply(); } if (e.key === 'Tab') { e.preventDefault(); ta.setRangeText('  ', ta.selectionStart, ta.selectionEnd, 'end'); } });
-      const err = lstat(l.id).error;
+      const err = layerStatus(l.id).error;
       box.append(ta, h('div', { class: 'transport' }, h('button', { onclick: apply }, 'Apply'), h('span', { class: 'muted' }, 'Ctrl+Enter'), h('button', { onclick: () => { ta.value = CODE_START; apply(); } }, 'Start again')),
         ...(err ? [codeError(err, ta)] : []),
         h('p', { class: 'hint' }, 'Write art(p, uv, t) returning a colour. Shadertoy shaders with mainImage also work. The node editor has a Shader code box too, for mixing code with other boxes.'));
@@ -90,7 +90,7 @@ export function renderVisualProps(box, l) {
   }
   box.append(seg('Fill', [['room', 'Whole room'], ['box', 'A box']], o.fill === 'box' ? 'box' : 'room', (v) => {
     // a new box starts as a frame in the middle of the main screen, so there is something to drag
-    const P = presets(cfg), whole = !l.rect || JSON.stringify(l.rect) === JSON.stringify(P.whole.rect);
+    const P = presets(settings), whole = !l.rect || JSON.stringify(l.rect) === JSON.stringify(P.whole.rect);
     const r = P.main.rect, small = [r[0] + r[2] * 0.25, r[1] + r[3] * 0.2, r[2] * 0.5, r[3] * 0.6];
     updateLayer(l.id, { visual: { ...l.visual, fill: v }, ...(v === 'box' && whole ? { rect: small } : {}) }, true);
   }),
@@ -114,7 +114,7 @@ export function renderLiveProps(box, l) {
     box.append(h('div', { class: 'row' }, h('label', {}, 'Device'), selEl));
   } else box.append(h('div', { class: 'transport' }, h('button', { onclick: () => pickScreen(l.id) }, 'Pick another window or screen')));
   const as = ['pano', 'game'].includes(l.as) ? l.as : 'flat';
-  box.append(seg('Show as', [['flat', 'Flat'], ['pano', '360°'], ['game', 'Game warp']], as, (v) => updateLayer(l.id, { as: v, rect: l.rect || presets(cfg).main.rect.slice() }, true)),
+  box.append(seg('Show as', [['flat', 'Flat'], ['pano', '360°'], ['game', 'Game warp']], as, (v) => updateLayer(l.id, { as: v, rect: l.rect || presets(settings).main.rect.slice() }, true)),
     h('p', { class: 'hint' }, l.type === 'camera'
       ? 'Webcams and HDMI capture cards both show up here. Pick 360° for a 360 camera in webcam mode.'
       : 'Shows a window or screen live, for example PowerPoint in slide show, a browser or an app. Keep the window open, and not minimised.'));
@@ -170,21 +170,21 @@ export function renderModelProps(box, l, st) {
   const setM = (patch, rerender = false) => updateLayer(l.id, { model: patch }, rerender);
   box.append(seg('Mode', [['showcase', 'Showcase'], ['walk', 'Walk through']], m.mode, (v) => {
     setM({ mode: v }, true);
-    if (v === 'walk') setTimeout(() => chan.postMessage({ t: 'walkStart', id: l.id }), 50);
+    if (v === 'walk') setTimeout(() => channel.postMessage({ t: 'walkStart', id: l.id }), 50);
   }));
   if (m.mode === 'showcase') {
     box.append(slider('Size', 0.2, 12, 0.1, m.size, (v) => setM({ size: v }), ' m', 1),
       slider('Height', 0, 4, 0.05, m.height, (v) => setM({ height: v }), ' m', 2),
       slider('Distance', 0.8, 20, 0.1, m.distance, (v) => setM({ distance: v }), ' m', 1),
       check('Auto-rotate', m.autoRotate, (v) => setM({ autoRotate: v })),
-      h('div', { class: 'transport' }, h('button', { onclick: () => chan.postMessage({ t: 'resetView', id: l.id }) }, 'Reset view')),
+      h('div', { class: 'transport' }, h('button', { onclick: () => channel.postMessage({ t: 'resetView', id: l.id }) }, 'Reset view')),
       h('p', { class: 'hint' }, 'Drag in the preview to turn the model. Scroll to move it closer or further. Distance is measured from the sweet spot, so under about 2.7 m the model comes out in front of the wall.'));
   } else {
     box.append(h('div', { class: 'row' }, h('label', {}, 'Model units'),
-      h('select', { onchange: (e) => { setM({ scale: +e.target.value }); setTimeout(() => chan.postMessage({ t: 'walkStart', id: l.id }), 50); } },
+      h('select', { onchange: (e) => { setM({ scale: +e.target.value }); setTimeout(() => channel.postMessage({ t: 'walkStart', id: l.id }), 50); } },
         UNITS.map(([v, t]) => h('option', { value: v, selected: Math.abs(m.scale - v) < 1e-9 }, t)))),
       slider('Walk speed', 0.3, 8, 0.1, m.speed, (v) => setM({ speed: v }), ' m/s', 1),
-      h('div', { class: 'transport' }, h('button', { onclick: () => chan.postMessage({ t: 'walkStart', id: l.id }) }, 'Back to the start')),
+      h('div', { class: 'transport' }, h('button', { onclick: () => channel.postMessage({ t: 'walkStart', id: l.id }) }, 'Back to the start')),
       h('p', { class: 'hint' }, 'Click the preview, then use W A S D to move, Q and E or the arrow keys to turn, R and C to go up and down. Dragging in the preview also turns. An Xbox controller plugged into the PC that runs the canvas works too.'));
   }
   box.append(seg('Lighting', [['studio', 'Studio'], ['outdoor', 'Outdoor'], ['pano', 'From 360°']], m.light, (v) => setM({ light: v }, true)),
@@ -194,9 +194,9 @@ export function renderModelProps(box, l, st) {
   if (status && status.gamepad) box.append(h('p', { class: 'hint ok' }, 'Controller connected.'));
 }
 export function updateLive() {
-  const l = selLayer();
+  const l = selectedLayer();
   if (!l || l.media !== 'video') return;
-  const st = lstat(l.id), seek = $('seek');
+  const st = layerStatus(l.id), seek = $('seek');
   if (seek && !seek.dataset.drag) { seek.max = Math.max(1, st.duration || 1); seek.value = st.time || 0; }
   const t = $('tcur'); if (t) t.textContent = fmt(st.time);
 }

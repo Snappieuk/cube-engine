@@ -25,9 +25,9 @@ let _idc = 0;
 export function newId() { return 'L' + Date.now().toString(36) + (++_idc).toString(36) + Math.floor(Math.random() * 1e4).toString(36); }
 
 // turn a library item into a new layer definition
-export function layerFromItem(item, cfg) {
+export function layerFromItem(item, settings) {
   const base = { id: newId(), name: item.name, src: item.src || null, url: item.url || null, files: item.files || null, media: item.media, visible: true, opacity: 1 };
-  const P = presets(cfg);
+  const P = presets(settings);
   switch (item.kind) {
     case 'pano': return { ...base, type: 'pano', yaw: 0, pitch: 0, loop: true };
     case 'model': return { ...base, type: 'model', model: { ...MODEL_DEFAULTS } };

@@ -1,6 +1,6 @@
 // Opening and closing the canvas window.
 import { autoAssign, matchScreen, rigNames } from '../shared.js';
-import { $, cfg, chan, layers, setLastSeen } from './state.js';
+import { $, settings, channel, layers, setLastSeen } from './state.js';
 import { saveNow } from './saving.js';
 import { renderSetup } from './setuptab.js';
 import { live } from './live.js';
@@ -11,10 +11,10 @@ export async function screenDetails() { const list = await window.engineShell.di
 export async function openOutput() {
   const sd = await screenDetails();
   let note = '';
-  if (cfg.layout === 'span' && !rigNames(cfg).every((s) => matchScreen(sd.screens, cfg.screens[s]))) {
-    const a = autoAssign(sd.screens, cfg);
-    if (a) { cfg.screens = a; chan.postMessage({ t: 'cfg', cfg: { ...cfg, canvas: { layers } } }); note = 'Displays were assigned automatically. Check them in Settings. '; }
-    else note = `Fewer than ${rigNames(cfg).length} displays were found, so the canvas opened as a normal window. Assign the displays in Settings. `;
+  if (settings.layout === 'span' && !rigNames(settings).every((s) => matchScreen(sd.screens, settings.screens[s]))) {
+    const a = autoAssign(sd.screens, settings);
+    if (a) { settings.screens = a; channel.postMessage({ t: 'cfg', cfg: { ...settings, canvas: { layers } } }); note = 'Displays were assigned automatically. Check them in Settings. '; }
+    else note = `Fewer than ${rigNames(settings).length} displays were found, so the canvas opened as a normal window. Assign the displays in Settings. `;
   }
   await saveNow();
   await window.engineShell.openCanvas();
@@ -22,5 +22,5 @@ export async function openOutput() {
   if ($('page-setup').style.display !== 'none') renderSetup();
 }
 // the canvas is gone: say so straight away, so the status and the preview do not wait to notice
-export function canvasGone() { setLastSeen(0); live.copies.clear(); perfLog.closed(); perfView.refresh(); chan.postMessage({ t: 'canvasBye' }); renderHeader(); }
+export function canvasGone() { setLastSeen(0); live.copies.clear(); perfLog.closed(); perfView.refresh(); channel.postMessage({ t: 'canvasBye' }); renderHeader(); }
 export function closeOutputs() { window.engineShell.closeCanvas(); canvasGone(); }

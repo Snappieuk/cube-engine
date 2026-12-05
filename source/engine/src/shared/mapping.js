@@ -1,5 +1,5 @@
 // Mapping: the four corners and the curved edges that fit a screen's picture to the real screen.
-import { stAxes } from './roompoints.js';
+import { screenCoordAxes } from './roompoints.js';
 
 // inverse of a four-corner (bilinear) warp: the point p inside the quad a (lower-left), b, c, d -> its (u, v)
 export function invBilinear(p, a, b, c, d) {
@@ -95,22 +95,22 @@ export function patchOutline(m, stepsPerEdge = 48) {
 export const bowsAreFlat = (bows) => !bows || bows.every((edge) => edge.every((b) => Math.abs(b[0]) < 1e-4 && Math.abs(b[1]) < 1e-4));
 
 // the corner pins of a screen in its display area (x right, y DOWN as saved), as lower-left, lower-right, upper-right, upper-left with y up
-export function pinsOf(cfg, n) {
-  const m = cfg.map && cfg.map[n];
+export function pinsOf(settings, n) {
+  const m = settings.map && settings.map[n];
   if (!m || !(m.pins || !bowsAreFlat(m.bows))) return null;
   return (m.pins || DEFAULT_PINS).map((p) => [p[0], 1 - p[1]]);
 }
 // how far each edge of a screen's mapping bows, with y up like pinsOf, or null when every edge is straight
-export function bowsOf(cfg, n) {
-  const m = cfg.map && cfg.map[n];
+export function bowsOf(settings, n) {
+  const m = settings.map && settings.map[n];
   if (!m || bowsAreFlat(m.bows)) return null;
   return m.bows.map((edge) => edge.map((b) => [b[0], -b[1]]));
 }
 // a point in a screen's display area (x right, y up, 0..1) -> the screen's own (s, t), following its pins and turn
-export function stAt(cfg, n, x, y, noMap) {
+export function screenCoordsAt(settings, n, x, y, noMap) {
   let q = [x, y];
-  const pins = !noMap && pinsOf(cfg, n);
-  if (pins) q = patchInverse(q, pins, bowsOf(cfg, n));
-  const ax = stAxes(cfg, n);
+  const pins = !noMap && pinsOf(settings, n);
+  if (pins) q = patchInverse(q, pins, bowsOf(settings, n));
+  const ax = screenCoordAxes(settings, n);
   return [ax.A[0] + q[0] * ax.B[0] + q[1] * ax.C[0], ax.A[1] + q[0] * ax.B[1] + q[1] * ax.C[1]];
 }

@@ -35,8 +35,6 @@ jobs:
           Rename-Item $d "Engine3"
           $v = (Get-Content ../engine/VERSION -Raw).Trim()
           Compress-Archive -Path "dist/Engine3" -DestinationPath "Engine3-$v-Windows.zip"
-          # the website still links to the old file name, so the same zip goes up under both names for now
-          Copy-Item "Engine3-$v-Windows.zip" "CubeEngine-$v-Windows.zip"
           "VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       # The app updates itself from these two files. latest.json names them and gives their addresses on the release.
       - name: Name the update packages
@@ -53,7 +51,6 @@ jobs:
           make_latest: true
           files: |
             source/app/Engine3-${{ env.VERSION }}-Windows.zip
-            source/app/CubeEngine-${{ env.VERSION }}-Windows.zip
             engine-*.tar.gz
             app-*.tar.gz
           body: |

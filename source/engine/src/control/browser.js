@@ -1,15 +1,15 @@
 // The Content tab: browsing, thumbnails, the bin and the examples.
 import { h } from '../dom.js';
 import { contentUrl, presets } from '../shared.js';
-import { $, GROUPS, cfg, layers, library } from './state.js';
+import { $, GROUPS, settings, layers, library } from './state.js';
 import { pushLayers } from './pushing.js';
 import { BADGE, groupOf, loadLibrary } from './library.js';
 import { addItem, showItem } from './additem.js';
 import { binRestore, deleteItem, moveItem, openItemMenu, renameItem } from './itemactions.js';
 import { ask } from './dialog.js';
-import { impStatus } from './importing.js';
+import { importStatus } from './importing.js';
 
-export let cbFolder = 'all', cbSel = null, cbQuery = '';
+export let browserFolder = 'all', browserSelection = null, cbQuery = '';
 export const MOVE_TO = [['360', '360°'], ['flat', 'Flat'], ['slides', 'Slides'], ['3d', '3D models'], ['web', 'Web pages'], ['volume', 'Volume pages'], ['visuals', 'Visuals']];
 const fmtSize = (b) => (!b ? '' : b < 1024 * 1024 ? Math.max(1, Math.round(b / 1024)) + ' KB' : b < 1024 ** 3 ? (b / 1024 / 1024).toFixed(b < 10 * 1024 * 1024 ? 1 : 0) + ' MB' : (b / 1024 ** 3).toFixed(1) + ' GB');
 const fmtDate = (t) => (t ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
@@ -68,7 +68,7 @@ async function makeThumb({ it, img, src, key }) {
 }
 function cbItems() {
   const q = cbQuery.trim().toLowerCase();
-  let list = library.filter((it) => (cbFolder === 'all' || groupOf(it) === cbFolder) && (!q || it.name.toLowerCase().includes(q) || it.id.toLowerCase().includes(q)));
+  let list = library.filter((it) => (browserFolder === 'all' || groupOf(it) === browserFolder) && (!q || it.name.toLowerCase().includes(q) || it.id.toLowerCase().includes(q)));
   const sort = $('cbsort').value;
   if (sort === 'new') list = list.sort((a, b) => (b.mtime || 0) - (a.mtime || 0));
   else if (sort === 'size') list = list.sort((a, b) => (b.size || 0) - (a.size || 0));
@@ -82,15 +82,15 @@ export function renderBrowser() {
   const count = (k) => (k === 'all' ? library.length : library.filter((it) => groupOf(it) === k).length);
   for (const [k, title] of [['all', 'All content'], ...GROUPS]) {
     if (k === '' && !count('')) continue;
-    nav.append(h('button', { class: cbFolder === k ? 'on' : '', onclick: () => { cbFolder = k; renderBrowser(); } }, title, h('span', { class: 'n' }, String(count(k)))));
+    nav.append(h('button', { class: browserFolder === k ? 'on' : '', onclick: () => { browserFolder = k; renderBrowser(); } }, title, h('span', { class: 'n' }, String(count(k)))));
   }
   nav.append(h('div', { class: 'fh' }, 'Get more'),
-    h('button', { class: cbFolder === '@samples' ? 'on' : '', onclick: () => { cbFolder = '@samples'; renderBrowser(); } }, 'Sample content'),
-    h('button', { class: cbFolder === '@bin' ? 'on' : '', onclick: () => { cbFolder = '@bin'; renderBrowser(); } }, 'Recently deleted'));
+    h('button', { class: browserFolder === '@samples' ? 'on' : '', onclick: () => { browserFolder = '@samples'; renderBrowser(); } }, 'Sample content'),
+    h('button', { class: browserFolder === '@bin' ? 'on' : '', onclick: () => { browserFolder = '@bin'; renderBrowser(); } }, 'Recently deleted'));
   const grid = $('cbgrid');
   grid.innerHTML = '';
-  if (cbFolder === '@samples') { renderSamples(grid); return; }
-  if (cbFolder === '@bin') { renderBin(grid); return; }
+  if (browserFolder === '@samples') { renderSamples(grid); return; }
+  if (browserFolder === '@bin') { renderBin(grid); return; }
   const list = cbItems();
   if (!list.length) grid.append(h('div', { class: 'cbempty' }, library.length ? 'Nothing here. Try another folder or search.' : 'No content yet. Press "+ Add" or drag files onto this window.'));
   for (const it of list) {
@@ -98,10 +98,10 @@ export function renderBrowser() {
     const img = h('img', { alt: '', draggable: 'false' });
     const ph = h('span', { class: 'ph' }, it.kind === 'model' ? (it.fmt || '3D').toUpperCase() : it.kind === 'web' ? (it.url ? 'LINK' : 'HTML') : it.kind === 'volume' ? 'PAGE' : '');
     img.addEventListener('load', () => { img.classList.add('ok'); ph.remove(); });
-    const card = h('div', { class: 'card' + (cbSel === it.id ? ' on' : ''), title: it.id,
-      onclick: () => { cbSel = it.id; grid.querySelectorAll('.card.on').forEach((x) => x.classList.remove('on')); card.classList.add('on'); renderCbInfo(); },
+    const card = h('div', { class: 'card' + (browserSelection === it.id ? ' on' : ''), title: it.id,
+      onclick: () => { browserSelection = it.id; grid.querySelectorAll('.card.on').forEach((x) => x.classList.remove('on')); card.classList.add('on'); renderCbInfo(); },
       ondblclick: () => showItem(it),
-      oncontextmenu: (e) => { e.preventDefault(); cbSel = it.id; renderBrowser(); renderCbInfo(); openItemMenu(e.clientX, e.clientY, it); } },
+      oncontextmenu: (e) => { e.preventDefault(); browserSelection = it.id; renderBrowser(); renderCbInfo(); openItemMenu(e.clientX, e.clientY, it); } },
     h('div', { class: 'thumb ' + bc }, ph, img, h('span', { class: 'bd' }, bt)),
     h('div', { class: 'cn' }, it.name),
     h('div', { class: 'cm' }, [typeName(it), it.kind === 'slides' && it.files ? it.files.length + ' slides' : '', fmtSize(it.size), fmtDate(it.mtime)].filter(Boolean).join(', ')));
@@ -116,7 +116,7 @@ async function renderBin(grid) {
   $('cbinfo').append(h('div', { class: 'empty' }, 'Deleted content stays here for 30 days. Put it back to return it to its folder in the library.'));
   let items = [];
   try { items = (await (await fetch('/api/bin', { cache: 'no-store' })).json()).items || []; } catch (e) { /* none */ }
-  if (cbFolder !== '@bin') return;
+  if (browserFolder !== '@bin') return;
   grid.innerHTML = '';
   if (!items.length) { grid.append(h('div', { class: 'cbempty' }, 'Nothing has been deleted.')); return; }
   grid.append(h('div', { class: 'cbgroup' }, h('b', {}, `${items.length} deleted`),
@@ -130,7 +130,7 @@ async function renderBin(grid) {
       h('div', { class: 'cn' }, it.name),
       h('div', { class: 'sd' }, `From ${it.from.includes('/') ? it.from.split('/')[0] : 'the library'}, deleted ${days ? days + (days === 1 ? ' day' : ' days') + ' ago' : 'today at ' + when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`),
       h('div', { class: 'sa' }, h('button', { class: 'primary', onclick: async () => {
-        try { await binRestore(it.id); await loadLibrary(); impStatus(`"${it.name}" is back in the library.`); renderBrowser(); } catch (e) { impStatus(e.message, true); }
+        try { await binRestore(it.id); await loadLibrary(); importStatus(`"${it.name}" is back in the library.`); renderBrowser(); } catch (e) { importStatus(e.message, true); }
       } }, 'Put back'))));
   }
 }
@@ -142,7 +142,7 @@ async function renderSamples(grid) {
   if (!sampleCache) {
     grid.append(h('div', { class: 'cbempty' }, 'Loading the sample list…'));
     try { const r = await fetch('/api/samples'); sampleCache = await r.json(); } catch (e) { sampleCache = { ok: false, error: String(e) }; }
-    if (cbFolder !== '@samples') return;
+    if (browserFolder !== '@samples') return;
     grid.innerHTML = '';
   }
   if (!sampleCache.ok) {
@@ -166,16 +166,16 @@ async function renderSamples(grid) {
         if (it.have) { const x = library.find((y) => y.id === it.folder + '/' + it.save); if (x) showItem(x); return; }
         btn.disabled = true; btn.textContent = 'Downloading…';
         const poll = setInterval(async () => {
-          try { const pr = await (await fetch('/api/samples/progress?id=' + encodeURIComponent(it.id), { cache: 'no-store' })).json(); if (pr.got) btn.textContent = pr.total ? `Downloading ${Math.floor(pr.got / pr.total * 100)}%` : `Downloading ${fmtSize(pr.got)}`; } catch (e) { /* next time */ }
+          try { const pr = await (await fetch('/api/samples/progress?id=' + encodeURIComponent(it.id), { cache: 'no-store' })).json(); if (pr.got) btn.textContent = pr.total ? `Downloading ${Math.floor(pr.got / pr.total * 100)}%` : `Downloading ${fmtSize(pr.got)}`; } catch (missed) { /* next time */ }
         }, 400);
         try {
           const r = await fetch('/api/samples/add', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: it.id }) });
           clearInterval(poll);
           const j = await r.json(); if (!j.ok) throw new Error(j.error || 'The download failed.');
           it.have = true; await loadLibrary();
-          impStatus(`${it.name} is in the library now.`);
+          importStatus(`${it.name} is in the library now.`);
           btn.disabled = false; btn.className = ''; btn.textContent = 'Show on canvas';
-        } catch (err) { clearInterval(poll); btn.disabled = false; btn.textContent = 'Add to library'; impStatus(`${it.name}: ${err.message || err}`, true); }
+        } catch (err) { clearInterval(poll); btn.disabled = false; btn.textContent = 'Add to library'; importStatus(`${it.name}: ${err.message || err}`, true); }
       });
       grid.append(h('div', { class: 'card sample', title: it.desc },
         h('div', { class: 'thumb ' + bc }, h('span', { class: 'ph' }, it.thumbUrl ? '' : bt), img, h('span', { class: 'bd' }, bt)),
@@ -203,7 +203,7 @@ export async function contentAction(kind, body) {
 function renderCbInfo() {
   const box = $('cbinfo');
   box.innerHTML = '';
-  const it = library.find((x) => x.id === cbSel);
+  const it = library.find((x) => x.id === browserSelection);
   if (!it) { box.append(h('div', { class: 'empty' }, 'Select something to see it here. Double-click to show it on the canvas.')); return; }
   const img = h('img', { alt: '' });
   img.addEventListener('load', () => img.classList.add('ok'));
@@ -219,7 +219,7 @@ function renderCbInfo() {
   const where = it.url ? it.url : 'content/' + it.id;
   box.append(h('div', { class: 'det' },
     h('div', { class: 't' }, it.name),
-    h('div', { class: 'k' }, [typeName(it), it.kind === 'slides' && it.files ? it.files.length + ' slides' + (it.place && it.place !== 'wall' && it.place !== 'main' ? ', ' + (presets(cfg)[it.place] || {}).label : '') : '', fmtSize(it.size), fmtDate(it.mtime)].filter(Boolean).join(', ')),
+    h('div', { class: 'k' }, [typeName(it), it.kind === 'slides' && it.files ? it.files.length + ' slides' + (it.place && it.place !== 'wall' && it.place !== 'main' ? ', ' + (presets(settings)[it.place] || {}).label : '') : '', fmtSize(it.size), fmtDate(it.mtime)].filter(Boolean).join(', ')),
     h('div', { class: 'k', title: where }, where),
     h('div', { class: 'acts' },
       h('button', { class: 'primary', onclick: () => showItem(it) }, 'Show on canvas'),
@@ -235,5 +235,5 @@ $('cbadd').addEventListener('click', (e) => { e.stopPropagation(); $('addmenu').
 $('cbopen').addEventListener('click', () => window.engineShell.openContentFolder());
 
 // other parts change these through here
-export function setCbFolder(value) { cbFolder = value; return value; }
-export function setCbSel(value) { cbSel = value; return value; }
+export function setBrowserFolder(value) { browserFolder = value; return value; }
+export function setBrowserSelection(value) { browserSelection = value; return value; }

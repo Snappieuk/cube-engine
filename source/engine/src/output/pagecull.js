@@ -1,12 +1,12 @@
 // 360 pages draw only the part the screens show. Also passes the mouse and keys to the page.
 import { clamp } from '../maths.js';
 import * as THREE from 'three';
-import { eyeOf, rigOf, surfacePx, surfacePos, stAt } from '../shared.js';
-import { EYE, cfg, settingsVersion } from './state.js';
+import { viewerOf, rigOf, surfacePx, surfacePos, screenCoordsAt } from '../shared.js';
+import { EYE, settings, settingsVersion } from './state.js';
 import { renderer } from './renderer.js';
-import { prepTex } from './loaders.js';
+import { prepareTexture } from './loaders.js';
 import { ptrRegions } from './surfaces.js';
-import { defs, fovK, rt, setDirty } from './layerbasics.js';
+import { layerList, fovK, layerParts, setDirty } from './layerbasics.js';
 
 // ---- only draw what the screens show
 // A 360 game draws a whole 360 picture (and its bloom) even where no screen is looking. The page is on our own
@@ -97,7 +97,7 @@ export function panoBand(d) {
   const zoom = fovK(d), yaw = (d.yaw || 0) * Math.PI / 180, pitch = (d.pitch || 0) * Math.PI / 180;
   const key = `${settingsVersion}:${zoom}:${yaw}:${pitch}`;
   if (bandCache.has(key)) return bandCache.get(key);
-  const rg = rigOf(cfg), lons = [];
+  const rg = rigOf(settings), lons = [];
   let la0 = 9, la1 = -9;
   const cp = Math.cos(pitch), sp = Math.sin(pitch);
   for (const n of rg.names) {
@@ -146,10 +146,10 @@ export function updateCull(d, r, showing) {
 }
 // pixels per degree the screens need from a 360 picture: the sharpest screen, allowing for the field of view
 export function panoPpd(d) {
-  const rg = rigOf(cfg), eye = eyeOf(cfg);
+  const rg = rigOf(settings), eye = viewerOf(settings);
   let ppd = 4;
   for (const n of rg.names) {
-    const g = rg.geo[n], px = surfacePx(cfg, n), sub = (cfg.sub && cfg.sub[n]) || [0, 0, 1, 1];
+    const g = rg.geo[n], px = surfacePx(settings, n), sub = (settings.sub && settings.sub[n]) || [0, 0, 1, 1];
     const dir = (p) => { const v = [p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]], l = Math.hypot(...v) || 1; return v.map((c) => c / l); };
     const a = dir(surfacePos(g, 0, 0.5)), m = dir(surfacePos(g, 0.5, 0.5)), b = dir(surfacePos(g, 1, 0.5));
     const ang = (p, q) => Math.acos(Math.max(-1, Math.min(1, p[0] * q[0] + p[1] * q[1] + p[2] * q[2])));
@@ -171,7 +171,7 @@ export function usePageCanvas(r, c) {
   if (hooked) {
     if (r.video) { r.video.srcObject = null; r.video = null; }
     if (r.tex) r.tex.dispose();
-    r.tex = prepTex(new THREE.Texture(c)); r.tex.generateMipmaps = false; r.tex.minFilter = THREE.LinearFilter;
+    r.tex = prepareTexture(new THREE.Texture(c)); r.tex.generateMipmaps = false; r.tex.minFilter = THREE.LinearFilter;
     r.page.cull.onFrame = () => {
       if (r.dead || !r.tex || r.tex.image !== c || !c.width) return;
       r.tex.needsUpdate = true;
@@ -190,13 +190,13 @@ export function usePageCanvas(r, c) {
   if (r.video !== v) {
     r.video = v;
     if (r.tex) r.tex.dispose();
-    r.tex = prepTex(new THREE.VideoTexture(v)); r.tex.generateMipmaps = false; r.tex.minFilter = THREE.LinearFilter;
+    r.tex = prepareTexture(new THREE.VideoTexture(v)); r.tex.generateMipmaps = false; r.tex.minFilter = THREE.LinearFilter;
   }
 }
 // the 360 page in front, if it is the 3D item showing
 export function frontPage() {
-  for (let i = defs.length - 1; i >= 0; i--) {
-    const d = defs[i], r = rt.get(d.id);
+  for (let i = layerList.length - 1; i >= 0; i--) {
+    const d = layerList[i], r = layerParts.get(d.id);
     if (!r || !r.loaded || d.visible === false) continue;
     if (r.kind === 'model') return null;
     if (r.kind === 'pano') return r.page ? { d, r } : null;
@@ -208,8 +208,8 @@ export function pagePointAt(x, y, d, r) {
   for (const v of ptrRegions()) {
     const R = v.rect;
     if (x < R.x || x > R.x + R.w || y < R.y || y > R.y + R.h) continue;
-    const st = stAt(cfg, v.name, (x - R.x) / R.w, 1 - (y - R.y) / R.h);
-    const P = new THREE.Vector3(...surfacePos(rigOf(cfg).geo[v.name], st[0], st[1]));
+    const st = screenCoordsAt(settings, v.name, (x - R.x) / R.w, 1 - (y - R.y) / R.h);
+    const P = new THREE.Vector3(...surfacePos(rigOf(settings).geo[v.name], st[0], st[1]));
     let dir = P.sub(EYE).normalize();
     const k = fovK(d);
     if (k !== 1) {
@@ -218,7 +218,7 @@ export function pagePointAt(x, y, d, r) {
     }
     const pt = (d.pitch || 0) * Math.PI / 180, cp = Math.cos(pt), sp = Math.sin(pt);
     const e = [dir.x, dir.y * cp - dir.z * sp, dir.y * sp + dir.z * cp];
-    let lon = Math.atan2(e[0], -e[2]) + (d.yaw || 0) * Math.PI / 180;
+    const lon = Math.atan2(e[0], -e[2]) + (d.yaw || 0) * Math.PI / 180;
     const lat = Math.asin(clamp(e[1], -1, 1));
     let pu = lon / (2 * Math.PI) + 0.5; pu -= Math.floor(pu);
     const pv = 0.5 - lat / Math.PI;

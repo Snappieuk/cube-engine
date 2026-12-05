@@ -13,7 +13,11 @@ Run `npm ci` in `engine/` and in `app/` first.
 - `engine/src/shared.js` and `engine/src/shared/` are what both use: the settings, the room and its screens, mapping, and layers.
 - `engine/src/output/kinds.js` lists the kinds of layer and how each is made. A new kind of layer starts there.
 - `engine/src/messages.js` lists every message the control panel and the canvas send each other. A test fails if the list and the code disagree.
-- `engine/src/styles/` holds the control panel's look. `tokens.css` has every colour, text size and corner rounding. `control.css` uses only those.
+- `engine/src/styles/` holds the control panel's look. `tokens.css` has every colour, text size and corner rounding. The other files use only those, one file for each area of the panel.
 - `engine/src/visual/` draws visual layers. `graphrunner.js` runs a graph of nodes, `nodeeditor.js` is the editor for one.
+
+`GLOSSARY.md` explains the words and short names the code uses.
+
+`engine/test/strict.test.mjs` counts the places that break the stricter rules (short functions, simple branches, longer names). The count can only go down.
 
 A value one file owns and another needs to change is changed through a function named `set...` at the bottom of the owning file.

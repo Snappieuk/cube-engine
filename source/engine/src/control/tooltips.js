@@ -1,7 +1,7 @@
 // Tooltips. "HEADING|text" shows a heading line.
 import { clamp } from '../maths.js';
 import { h } from '../dom.js';
-import { $, sel } from './state.js';
+import { $, selectedId } from './state.js';
 import { removeLayer } from './layerslist.js';
 
 // ---- tooltips: quicker and easier to read than the system ones. "HEADING|text" shows a heading line.
@@ -31,9 +31,9 @@ addEventListener('pointerdown', hideTip, true);
 addEventListener('wheel', hideTip, { passive: true, capture: true });
 // Delete removes the selected layer when the layers list or the preview has the focus
 addEventListener('keydown', (e) => {
-  if (e.key !== 'Delete' || !sel) return;
+  if (e.key !== 'Delete' || !selectedId) return;
   const t = e.target;
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
   const onCanvasTab = $('page-canvas') && $('page-canvas').style.display !== 'none';
-  if ((t && t.closest && t.closest('#layers')) || (t === document.body && onCanvasTab)) { e.preventDefault(); removeLayer(sel); }
+  if ((t && t.closest && t.closest('#layers')) || (t === document.body && onCanvasTab)) { e.preventDefault(); removeLayer(selectedId); }
 });

@@ -1,11 +1,11 @@
 // Updates (desktop app).
 import { h } from '../dom.js';
-import { $, cfg, library } from './state.js';
-import { pushCfg } from './pushing.js';
+import { $, settings, library } from './state.js';
+import { pushSettings } from './pushing.js';
 import { loadLibrary } from './library.js';
 import { contentAction } from './browser.js';
 import { check } from './props.js';
-import { impStatus, pdfToSlides } from './importing.js';
+import { importStatus, pdfToSlides } from './importing.js';
 
 export let upd = null;
 function updAction() {
@@ -39,11 +39,11 @@ export async function seedExamples() {
     const r = await fetch('/engine/samples/wrap-example.pdf'); if (!r.ok) return;
     await pdfToSlides(await r.arrayBuffer(), name, 'whole');
     localStorage.setItem('e3.seedWrap', '1');
-    impStatus('');
+    importStatus('');
     await loadLibrary();
   } catch (e) { /* the example is only a nicety */ }
 }
-export function applyCuesShown() { $('app').classList.toggle('nocues', !cfg.showCues); }
+export function applyCuesShown() { $('app').classList.toggle('nocues', !settings.showCues); }
 export function fillUpdates(box) {
   box.innerHTML = '';
   const st = upd || {};
@@ -54,6 +54,6 @@ export function fillUpdates(box) {
       h('button', { disabled: st.status === 'checking' || st.status === 'downloading', onclick: () => window.engineShell.checkUpdate() }, 'Check for updates'),
       a ? h('button', { class: 'primary', onclick: a.run }, a.label) : null),
     st.message ? h('p', { class: 'hint' }, st.message + (st.checkedAt ? ` (checked ${new Date(st.checkedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})` : '')) : null,
-    check('Check by itself', cfg.updateAuto !== false, (v) => { cfg.updateAuto = v; window.engineShell.setUpdateAuto(v); pushCfg(); }),
+    check('Check by itself', settings.updateAuto !== false, (v) => { settings.updateAuto = v; window.engineShell.setUpdateAuto(v); pushSettings(); }),
     h('p', { class: 'hint' }, 'Updates download in the background and wait for you to press Reload or Restart, so nothing changes in the middle of a show.'));
 }

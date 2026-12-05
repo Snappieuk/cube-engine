@@ -1,10 +1,10 @@
 // While the canvas window is open, the preview shows a copy of it and plays nothing itself.
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
-import { PREVIEW, cfg } from './state.js';
+import { PREVIEW, settings } from './state.js';
 import { renderer } from './renderer.js';
-import { defs, rt } from './layerbasics.js';
-import { createRt, disposeRt } from './layerruntime.js';
+import { layerList, layerParts } from './layerbasics.js';
+import { createLayerParts, disposeLayerParts } from './layerruntime.js';
 
 // ---- is the canvas window open? The preview hears its status messages, and a goodbye when it closes.
 export let canvasSeen = 0;
@@ -49,12 +49,12 @@ export function mirrorVideo() {
 function mirrorCorners(n) {
   const R = [[0, 0], [1, 0], [1, 1], [0, 1]];
   let order = [0, 1, 2, 3];
-  if (cfg.flip && cfg.flip[n]) order = [order[1], order[0], order[3], order[2]];
-  const k = ((Math.round(((cfg.rot && cfg.rot[n]) || 0) / 90) % 4) + 4) % 4;
+  if (settings.flip && settings.flip[n]) order = [order[1], order[0], order[3], order[2]];
+  const k = ((Math.round(((settings.rot && settings.rot[n]) || 0) / 90) % 4) + 4) % 4;
   order = [0, 1, 2, 3].map((i) => order[(i + k) % 4]);
-  const Q = [];
-  order.forEach((s, i) => { Q[s] = R[i]; });
-  return Q;
+  const QUERY = [];
+  order.forEach((s, i) => { QUERY[s] = R[i]; });
+  return QUERY;
 }
 export function drawMirror(n) {
   let g = null, L = null;
@@ -67,9 +67,9 @@ export function drawMirror(n) {
     tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.colorSpace = THREE.NoColorSpace; mirrorTex.set(g, tex);
   }
   if (v.tagName === 'CANVAS' && tex.userData.copyNo !== v.dataset.copyNo) { tex.userData.copyNo = v.dataset.copyNo; tex.needsUpdate = true; }
-  const R = L.vis.get(n), [W, H] = L.win, u = mirrorMat.uniforms, Q = mirrorCorners(n);
+  const R = L.vis.get(n), [W, H] = L.win, u = mirrorMat.uniforms, QUERY = mirrorCorners(n);
   u.uTex.value = tex; u.uRect.value.set(R[0] / W, R[1] / H, R[2] / W, R[3] / H);
-  u.uQ0.value.fromArray(Q[0]); u.uQ1.value.fromArray(Q[1]); u.uQ2.value.fromArray(Q[2]); u.uQ3.value.fromArray(Q[3]);
+  u.uQ0.value.fromArray(QUERY[0]); u.uQ1.value.fromArray(QUERY[1]); u.uQ2.value.fromArray(QUERY[2]); u.uQ3.value.fromArray(QUERY[3]);
   mirrorQuad.render(renderer);
   return true;
 }
@@ -81,16 +81,16 @@ export let nodeFocus = null;
 const previewWants = (d) => !canvasOpen() || (d.type === 'visual' && d.id === nodeFocus);
 export async function previewPlays(r) {
   while (performance.now() - previewBorn < 1500 && !canvasOpen()) await new Promise((res) => setTimeout(res, 100));
-  const d = defs.find((x) => x.id === r.id);
+  const d = layerList.find((x) => x.id === r.id);
   r.previewPlays = d ? previewWants(d) : !canvasOpen();
   return r.previewPlays;
 }
 // when the canvas opens or closes, or another visual is opened in the node editor, the preview drops or loads its copies
 export function recheckPreview() {
-  for (const d of defs) {
-    const r = rt.get(d.id);
+  for (const d of layerList) {
+    const r = layerParts.get(d.id);
     if (!r || r.previewPlays === undefined || r.dead) continue;
-    if (r.previewPlays !== previewWants(d)) { disposeRt(r); rt.delete(d.id); createRt(d); }
+    if (r.previewPlays !== previewWants(d)) { disposeLayerParts(r); layerParts.delete(d.id); createLayerParts(d); }
   }
 }
 if (PREVIEW) setInterval(recheckPreview, 1000);

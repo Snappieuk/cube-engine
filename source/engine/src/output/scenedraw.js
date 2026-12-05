@@ -1,10 +1,10 @@
 // Drawing the 3D scene for one screen: flat screens in one go, curved screens in slices.
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
-import { PERF, rigOf, surfacePx, surfacePos, stAxes } from '../shared.js';
-import { EYE, PREVIEW, cfg } from './state.js';
+import { PERF, rigOf, surfacePx, surfacePos, screenCoordAxes } from '../shared.js';
+import { EYE, PREVIEW, settings } from './state.js';
 import { MODEL_SAMPLES, renderer } from './renderer.js';
-import { SCENE_TO_SCREEN, SCENE_TO_SCREEN_SETUP, UNFOLD, sceneExposure, surfUniforms } from './shaders.js';
+import { SCENE_TO_SCREEN, SCENE_TO_SCREEN_SETUP, UNFOLD, sceneExposure, screenUniforms } from './shaders.js';
 import { V, scene, surfaceCamera } from './scene.js';
 import { NOROT } from './surfaces.js';
 import { fpsFrame, setSurfaceUniforms } from './loop.js';
@@ -52,7 +52,7 @@ function drawSceneThrough(key, width, height, pa, pb, pc) {
 }
 // A flat screen is itself the window: one drawing, the size of the screen at the quality setting's detail.
 export function drawSceneFlat(name, region, corners) {
-  const P = PERF[cfg.perf] || PERF.balanced, k = PREVIEW ? 1 : P.detail / P.canvas;   // the region is already at the canvas size
+  const P = PERF[settings.perf] || PERF.balanced, k = PREVIEW ? 1 : P.detail / P.canvas;   // the region is already at the canvas size
   sceneMat.uniforms.uScene.value = drawSceneThrough(name, Math.ceil(region.w * k), Math.ceil(region.h * k), V(corners.pa), V(corners.pb), V(corners.pc));
   sceneQuad.render(renderer);
 }
@@ -66,7 +66,7 @@ const SLICE_MAX_ANGLE = Math.PI / 3;   // one slice covers at most 60 degrees of
 const SLICE_OUTLINE_STEPS = 8;         // points checked along a slice's top and bottom edge to size its window
 const SLICE_MARGIN = 0.01;             // each window is drawn a little larger than needed, so neighbours meet cleanly
 const sliceMat = new THREE.ShaderMaterial({
-  uniforms: { ...surfUniforms(), uScene: { value: null }, uEye: { value: new THREE.Vector3() }, toneMappingExposure: sceneExposure,
+  uniforms: { ...screenUniforms(), uScene: { value: null }, uEye: { value: new THREE.Vector3() }, toneMappingExposure: sceneExposure,
     uFrom: { value: 0 }, uTo: { value: 1 }, uWinO: { value: new THREE.Vector3() }, uWinU: { value: new THREE.Vector3() }, uWinV: { value: new THREE.Vector3() }, uWinN: { value: new THREE.Vector3() } },
   vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.0,1.0); }`,
   fragmentShader: /* glsl */`
@@ -115,13 +115,13 @@ function sliceWindow(geo, from, to) {
 }
 // Draws the 3D scene onto a curved screen, slice by slice, onto the area set for that screen.
 export function drawSceneCurved(name, index, region, corners) {
-  const geo = rigOf(cfg).geo[name], u = sliceMat.uniforms;
+  const geo = rigOf(settings).geo[name], u = sliceMat.uniforms;
   const slices = Math.max(1, Math.ceil(Math.abs(geo.cyl.a1 - geo.cyl.a0) / SLICE_MAX_ANGLE));
   // each slice is drawn at the screen's own sharpness: its share of the screen's pixels across, and all of them up
-  const quality = (PERF[cfg.perf] || PERF.balanced).detail, pixels = surfacePx(cfg, name);
+  const quality = (PERF[settings.perf] || PERF.balanced).detail, pixels = surfacePx(settings, name);
   const width = PREVIEW ? Math.ceil(region.w / slices) : Math.ceil(pixels[0] * quality / slices), height = PREVIEW ? region.h : Math.ceil(pixels[1] * quality);
   // the part of the screen, across, that this display shows: slices outside it are not drawn
-  const ax = stAxes(PREVIEW ? NOROT() : cfg, name), ends = [ax.A[0], ax.A[0] + ax.B[0], ax.A[0] + ax.C[0], ax.A[0] + ax.B[0] + ax.C[0]];
+  const ax = screenCoordAxes(PREVIEW ? NOROT() : settings, name), ends = [ax.A[0], ax.A[0] + ax.B[0], ax.A[0] + ax.C[0], ax.A[0] + ax.B[0] + ax.C[0]];
   const shownFrom = Math.min(...ends), shownTo = Math.max(...ends);
   setSurfaceUniforms(u, name, index, corners);
   u.uEye.value.copy(EYE);
@@ -142,7 +142,7 @@ export function drawSceneCurved(name, index, region, corners) {
 }
 // black where a mapped screen has no picture, or a floor or ceiling corner falls behind a curved wall
 export const cutMat = new THREE.ShaderMaterial({
-  uniforms: surfUniforms(),
+  uniforms: screenUniforms(),
   vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.0,1.0); }`,
   fragmentShader: /* glsl */`
   precision highp float;

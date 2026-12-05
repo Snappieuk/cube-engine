@@ -1,13 +1,13 @@
 // Pages in frames: web pages and volume pages.
 import { buildParams, contentUrl, rigOf } from '../shared.js';
-import { $, MASTER, ROLE, cfg } from './state.js';
+import { $, MASTER, ROLE, settings } from './state.js';
 import { BL } from './surfaces.js';
-import { defs, rt, testOn } from './layerbasics.js';
+import { layerList, layerParts, testOn } from './layerbasics.js';
 import { directBox } from './directpages.js';
 import { arranging } from './pointer.js';
 
 let buildStream = null, feedId = 1, lastSource = null;
-export function volumeSrc(d) { const base = d.url || contentUrl(d.src); return base + (base.includes('?') ? '&' : '?') + buildParams(cfg, BL, ROLE === 'span' ? devicePixelRatio : 1); }
+export function volumeSrc(d) { const base = d.url || contentUrl(d.src); return base + (base.includes('?') ? '&' : '?') + buildParams(settings, BL, ROLE === 'span' ? devicePixelRatio : 1); }
 export function makeFrame(src, kind) {
   const f = document.createElement('iframe');
   f.src = src;
@@ -18,11 +18,11 @@ export function makeFrame(src, kind) {
   f.addEventListener('load', () => { f.style.opacity = '1'; if (kind === 'volume') buildStream = null; });
   return f;
 }
-export function activeVolume() { for (let i = defs.length - 1; i >= 0; i--) if (defs[i].type === 'volume' && defs[i].visible !== false) return defs[i]; return null; }
+export function activeVolume() { for (let i = layerList.length - 1; i >= 0; i--) if (layerList[i].type === 'volume' && layerList[i].visible !== false) return layerList[i]; return null; }
 export function placeFrames() {
   const vol = activeVolume();
-  defs.forEach((d, i) => {
-    const r = rt.get(d.id);
+  layerList.forEach((d, i) => {
+    const r = layerParts.get(d.id);
     if (!r || !r.iframe) return;
     if (r.direct) { placeDirect(d, r, i); return; }
     // a volume page: one frame covering every surface, shown in the canvas window (the preview shows a feed of it)
@@ -41,7 +41,7 @@ function placeDirect(d, r, i) {
 }
 function buildCanvas() {
   const vol = activeVolume();
-  const r = vol && rt.get(vol.id);
+  const r = vol && layerParts.get(vol.id);
   if (!r || !r.iframe) return null;
   let doc; try { doc = r.iframe.contentDocument; } catch (e) { return null; }
   if (!doc) return null;
@@ -86,7 +86,7 @@ export function volumeFeedFor(names) {
     if (!v) { v = document.createElement('video'); v.muted = true; v.autoplay = true; v.playsInline = true; v.className = 'feed'; $('feeds').appendChild(v); feedVideos[i] = v; }
     if (v.srcObject !== f.stream) { v.srcObject = f.stream; v.play().catch(() => {}); }
     const src = f.regions[n];
-    const c = rigOf(cfg).geo[n].canvas, dst = { x: c[0] * innerWidth, y: c[1] * innerHeight, w: c[2] * innerWidth, h: c[3] * innerHeight };
+    const c = rigOf(settings).geo[n].canvas, dst = { x: c[0] * innerWidth, y: c[1] * innerHeight, w: c[2] * innerWidth, h: c[3] * innerHeight };
     const sx = dst.w / src.w, sy = dst.h / src.h;
     Object.assign(v.style, { display: 'block', width: f.Wc * sx + 'px', height: f.Hc * sy + 'px', left: dst.x - src.x * sx + 'px', top: dst.y - src.y * sy + 'px',
       clipPath: `inset(${src.y * sy}px ${(f.Wc - src.x - src.w) * sx}px ${(f.Hc - src.y - src.h) * sy}px ${src.x * sx}px)` });

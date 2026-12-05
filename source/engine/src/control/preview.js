@@ -1,7 +1,7 @@
 // The preview on the Canvas tab, and moving layers in it with the mouse.
 import { clamp } from '../maths.js';
-import { canvasDims, rigOf, surfLabel, canvasDir, roomTextCovers, roomTextMoved } from '../shared.js';
-import { $, cfg, chan, kindOf, layers, lstat, outputOpen, sel, selLayer, setSel } from './state.js';
+import { canvasDims, rigOf, screenLabel, canvasDir, roomTextCovers, roomTextMoved } from '../shared.js';
+import { $, settings, channel, kindOf, layers, layerStatus, outputOpen, selectedId, selectedLayer, setSelectedId } from './state.js';
 import { pushLayers, updateLayer } from './pushing.js';
 import { layerAtUV, removeLayer, renderLayers } from './layerslist.js';
 import { openCtx } from './menus.js';
@@ -16,7 +16,7 @@ const pvframe = $('pvframe');
 { const yb = new URLSearchParams(location.search).get('ytbase'); if (yb) $('pvframe').src = '/output?role=preview&aa=1&ytbase=' + encodeURIComponent(yb); }
 // the preview is a tiny copy of the renderer (role=preview) drawing ceiling, wall and floor unfolded
 export function sizePreview() {
-  const { W, T } = canvasDims(cfg);
+  const { W, T } = canvasDims(settings);
   const box = $('pvwrap');
   const maxW = box.clientWidth - 24, maxH = Math.max(200, box.clientHeight - 24);
   let w = maxW, hh = w * T / W;
@@ -32,14 +32,14 @@ export function drawPreview() {
   const Wp = pv.width, Hp = pv.height, dpr = devicePixelRatio;
   pctx.setTransform(1, 0, 0, 1, 0, 0);
   pctx.clearRect(0, 0, Wp, Hp);
-  const rg = rigOf(cfg);
+  const rg = rigOf(settings);
   pctx.strokeStyle = 'rgba(255,255,255,0.35)'; pctx.lineWidth = dpr; pctx.setLineDash([6 * dpr, 4 * dpr]);
   for (const n of rg.names) { const c = rg.geo[n].canvas; pctx.strokeRect(c[0] * Wp + 0.5, c[1] * Hp + 0.5, c[2] * Wp - 1, c[3] * Hp - 1); }
   pctx.setLineDash([]);
   pctx.font = `600 ${11 * dpr}px system-ui`; pctx.textAlign = 'left'; pctx.textBaseline = 'top';
   for (const n of rg.names) {
     const c = rg.geo[n].canvas;
-    const t = surfLabel(cfg, n).toUpperCase(), x = c[0] * Wp + 4 * dpr, y = c[1] * Hp + 5 * dpr;
+    const t = screenLabel(settings, n).toUpperCase(), x = c[0] * Wp + 4 * dpr, y = c[1] * Hp + 5 * dpr;
     pctx.fillStyle = 'rgba(0,0,0,0.45)'; pctx.fillRect(x, y - 2 * dpr, pctx.measureText(t).width + 6 * dpr, 15 * dpr);
     pctx.fillStyle = 'rgba(255,255,255,0.8)'; pctx.fillText(t, x + 3 * dpr, y);
   }
@@ -47,7 +47,7 @@ export function drawPreview() {
     const k = kindOf(l);
     if (!(k === 'flat' || k === 'web') || !l.rect) continue;
     const [u, v, w, hh] = l.rect;
-    const on = l.id === sel;
+    const on = l.id === selectedId;
     pctx.strokeStyle = on ? '#c9a866' : 'rgba(170,175,185,0.5)'; pctx.lineWidth = (on ? 2 : 1) * dpr;
     pctx.setLineDash(l.visible === false ? [4 * dpr, 4 * dpr] : []);
     pctx.strokeRect(u * Wp, v * Hp, w * Wp, hh * Hp);
@@ -62,13 +62,13 @@ export function drawPreview() {
   // content still starting up says so where it will appear
   pctx.font = `600 ${12 * dpr}px system-ui`; pctx.textAlign = 'center'; pctx.textBaseline = 'middle';
   for (const l of shown()) {
-    if (l.visible === false || lstat(l.id).loaded !== false) continue;
+    if (l.visible === false || layerStatus(l.id).loaded !== false) continue;
     const r = (kindOf(l) === 'flat' || kindOf(l) === 'web') && l.rect ? l.rect : [0, 0, 1, 1];
     const t = `Loading ${l.name || ''}…`, tx = (r[0] + r[2] / 2) * Wp, ty = (r[1] + r[3] / 2) * Hp, tw = pctx.measureText(t).width + 16 * dpr;
     pctx.fillStyle = 'rgba(10,10,12,0.75)'; pctx.fillRect(tx - tw / 2, ty - 11 * dpr, tw, 22 * dpr);
     pctx.fillStyle = 'rgba(230,230,226,0.9)'; pctx.fillText(t, tx, ty);
   }
-  const s = selLayer();
+  const s = selectedLayer();
   if (s && (kindOf(s) === 'model' || kindOf(s) === 'pano') && s.type !== 'text') {
     pctx.font = `600 ${11 * dpr}px system-ui`; pctx.fillStyle = '#c9a866'; pctx.textAlign = 'center'; pctx.textBaseline = 'bottom';
     const walk = kindOf(s) === 'model' && (s.model || {}).mode === 'walk';
@@ -84,22 +84,22 @@ export let drag = null;
 // e.cuv: a canvas point given directly (from the 3D view)
 function pvUV(e) { if (e.cuv) return e.cuv; const r = pv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; }
 function snapLines() {
-  const rg = rigOf(cfg), u = new Set([0, 0.5, 1]), v = new Set([0, 1]);
+  const rg = rigOf(settings), u = new Set([0, 0.5, 1]), v = new Set([0, 1]);
   for (const n of rg.names) { const c = rg.geo[n].canvas; u.add(c[0]); u.add(c[0] + c[2]); v.add(c[1]); v.add(c[1] + c[3]); }
   return { u: [...u], v: [...v] };
 }
 function snap(val, lines, tolPx, sizePx) { for (const L of lines) if (Math.abs(val - L) * sizePx < tolPx) return L; return val; }
 function pvCapture(e) { if (!e.cuv) pv.setPointerCapture(e.pointerId); }
-function pvRect(e) { if (!e.cuv) return pv.getBoundingClientRect(); const { W, T } = canvasDims(cfg); return { width: 1400, height: 1400 * T / W }; }
+function pvRect(e) { if (!e.cuv) return pv.getBoundingClientRect(); const { W, T } = canvasDims(settings); return { width: 1400, height: 1400 * T / W }; }
 let pvClick = null, pvRight = null;   // Interact: a press on the flat preview that turns out to be a click goes to the content
-export function pvDown(e) {
+export function previewDown(e) {
   if (!e.cuv) pv.focus();
   if (e.button === 2 && !e.cuv) { pvRight = { x: e.clientX, y: e.clientY }; return; }
   const [u, v] = pvUV(e);
-  pvClick = !e.cuv && cfg.canvasMouse !== 'arrange' && e.button !== 1 ? { cuv: [u, v], x: e.clientX, y: e.clientY, button: e.button } : null;
+  pvClick = !e.cuv && settings.canvasMouse !== 'arrange' && e.button !== 1 ? { cuv: [u, v], x: e.clientX, y: e.clientY, button: e.button } : null;
   const rect = pvRect(e);
   const tolU = 9 / rect.width, tolV = 9 / rect.height;
-  const s = selLayer();
+  const s = selectedLayer();
   const boxy = (l) => l && (kindOf(l) === 'flat' || kindOf(l) === 'web') && l.rect;
   if (boxy(s)) {
     const ci = corners(s.rect).findIndex(([cu, cv]) => Math.abs(cu - u) < tolU && Math.abs(cv - v) < tolV);
@@ -109,24 +109,24 @@ export function pvDown(e) {
   const hit = boxy(s) && inside(s) ? s : [...layers].reverse().find((l) => l.visible !== false && inside(l));
   // Interact: pressing on a web page or game uses it (drag a map, scroll a page), like on the canvas window.
   // Arrange is for moving it.
-  if (hit && kindOf(hit) === 'web' && cfg.canvasMouse !== 'arrange') {
-    if (hit.id !== sel) { setSel(hit.id); renderLayers(); renderProps(); }
+  if (hit && kindOf(hit) === 'web' && settings.canvasMouse !== 'arrange') {
+    if (hit.id !== selectedId) { setSelectedId(hit.id); renderLayers(); renderProps(); }
     pvClick = null;
     drag = { mode: 'page', id: hit.id, button: e.button };
     vpointer('down', { cuv: [u, v], button: e.button });
     pvCapture(e); return;
   }
   if (hit) {
-    if (hit.id !== sel) { setSel(hit.id); renderLayers(); renderProps(); }
+    if (hit.id !== selectedId) { setSelectedId(hit.id); renderLayers(); renderProps(); }
     drag = { mode: 'move', id: hit.id, u0: u, v0: v, start: hit.rect.slice() };
     pvCapture(e); return;
   }
   // text placed in the room moves when the press lands on it
-  const dir = canvasDir(cfg, u, v);
-  const onText = (l) => l && l.type === 'text' && l.place === 'room' && l.visible !== false && dir && roomTextCovers(l, dir, lstat(l.id).aspect);
+  const dir = canvasDir(settings, u, v);
+  const onText = (l) => l && l.type === 'text' && l.place === 'room' && l.visible !== false && dir && roomTextCovers(l, dir, layerStatus(l.id).aspect);
   const txt = onText(s) ? s : [...layers].reverse().find(onText);
   if (txt) {
-    if (txt.id !== sel) { setSel(txt.id); renderLayers(); renderProps(); }
+    if (txt.id !== selectedId) { setSelectedId(txt.id); renderLayers(); renderProps(); }
     pvClick = null;
     drag = { mode: 'text', id: txt.id, dir };
     pvCapture(e); return;
@@ -134,12 +134,12 @@ export function pvDown(e) {
   const turns = (l) => l && l.visible !== false && (kindOf(l) === 'model' || kindOf(l) === 'pano') && l.type !== 'text';
   const target = turns(s) ? s : [...layers].reverse().find(turns);
   if (target) {
-    if (target.id !== sel) { setSel(target.id); renderLayers(); renderProps(); }
+    if (target.id !== selectedId) { setSelectedId(target.id); renderLayers(); renderProps(); }
     drag = { mode: 'spin', id: target.id, x: e.clientX, y: e.clientY };
     pvCapture(e);
   }
 }
-pv.addEventListener('pointerdown', pvDown);
+pv.addEventListener('pointerdown', previewDown);
 pv.addEventListener('contextmenu', (e) => {
   e.preventDefault();
   if (!pvRight || Math.hypot(e.clientX - pvRight.x, e.clientY - pvRight.y) > 5) { pvRight = null; return; }
@@ -147,7 +147,7 @@ pv.addEventListener('contextmenu', (e) => {
   const r = pv.getBoundingClientRect(), l = layerAtUV((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
   if (l) openCtx(e.clientX, e.clientY, l);
 });
-export function pvMove(e) {
+export function previewMove(e) {
   if (pvClick && Math.hypot(e.clientX - pvClick.x, e.clientY - pvClick.y) > 4) pvClick = null;
   if (!drag) return;
   if (drag.mode === 'page') { vpointer('move', { cuv: pvUV(e), button: drag.button }); return; }
@@ -176,7 +176,7 @@ export function pvMove(e) {
     l.rect = [nx0, ny0, Math.max(0.01, nx1 - nx0), Math.max(0.005, ny1 - ny0)];
     pushLayers(false);
   } else if (drag.mode === 'text') {
-    const [u, v] = pvUV(e), dir = canvasDir(cfg, u, v);
+    const [u, v] = pvUV(e), dir = canvasDir(settings, u, v);
     if (!dir) return;
     Object.assign(l, roomTextMoved(l, drag.dir, dir));
     drag.dir = dir;
@@ -188,38 +188,38 @@ export function pvMove(e) {
       l.yaw = (((l.yaw || 0) - dx * 0.4 + 540) % 360) - 180;
       l.pitch = clamp((l.pitch || 0) + dy * 0.2, -45, 45);
       pushLayers(false);
-    } else chan.postMessage({ t: 'spin', id: l.id, dyaw: dx * 0.01, dpitch: dy * 0.006 });
+    } else channel.postMessage({ t: 'spin', id: l.id, dyaw: dx * 0.01, dpitch: dy * 0.006 });
   }
 }
-pv.addEventListener('pointermove', pvMove);
-export function pvUp() { if (drag) renderProps(); drag = null; }
+pv.addEventListener('pointermove', previewMove);
+export function previewUp() { if (drag) renderProps(); drag = null; }
 pv.addEventListener('pointerup', (e) => {
   if (drag && drag.mode === 'page') { vpointer('up', { cuv: pvUV(e), button: drag.button }); drag = null; return; }
-  pvUp();
+  previewUp();
   if (pvClick) { const c = pvClick; pvClick = null; vpointer('down', c); vpointer('up', c); }
 });
 pv.addEventListener('wheel', (e) => {
   // scrolling over a web page or game scrolls or zooms it, as on the canvas window
-  if (cfg.canvasMouse !== 'arrange') {
+  if (settings.canvasMouse !== 'arrange') {
     const [u, v] = pvUV(e), l = layerAtUV(u, v);
-    if (l && kindOf(l) === 'web') { e.preventDefault(); chan.postMessage({ t: 'vpointer', to: outputOpen() ? 'canvas' : 'preview', type: 'wheel', cu: u, cv: v, deltaY: e.deltaY }); return; }
+    if (l && kindOf(l) === 'web') { e.preventDefault(); channel.postMessage({ t: 'vpointer', to: outputOpen() ? 'canvas' : 'preview', type: 'wheel', cu: u, cv: v, deltaY: e.deltaY }); return; }
     if (l && l.type === 'visual' && kindOf(l) === 'flat') {   // a visual box grows and shrinks around its middle
       e.preventDefault();
       const [x, y, w, hh] = l.rect, k = Math.exp(-e.deltaY * 0.0012), nw = clamp(w * k, 0.02, 3), nh = nw * hh / w;
       updateLayer(l.id, { rect: [x + (w - nw) / 2, y + (hh - nh) / 2, nw, nh] }); return;
     }
   }
-  const s = selLayer() || [...layers].reverse().find((l) => kindOf(l) === 'model');
+  const s = selectedLayer() || [...layers].reverse().find((l) => kindOf(l) === 'model');
   if (!s || kindOf(s) !== 'model') return;
   e.preventDefault();
-  if ((s.model || {}).mode === 'walk') chan.postMessage({ t: 'nav', id: s.id, v: { fwd: e.deltaY < 0 ? 1 : -1 } });
-  else chan.postMessage({ t: 'spin', id: s.id, dzoom: e.deltaY * 0.004 });
+  if ((s.model || {}).mode === 'walk') channel.postMessage({ t: 'nav', id: s.id, v: { fwd: e.deltaY < 0 ? 1 : -1 } });
+  else channel.postMessage({ t: 'spin', id: s.id, dzoom: e.deltaY * 0.004 });
 }, { passive: false });
 
 // walking with the keyboard while the preview has focus
 const held = new Set();
 function walkTarget() {
-  const s = selLayer();
+  const s = selectedLayer();
   if (s && kindOf(s) === 'model') return s;
   return [...layers].reverse().find((l) => kindOf(l) === 'model' && l.visible !== false);
 }
@@ -232,14 +232,14 @@ function sendNav() {
   const t = walkTarget();
   if (!t) return;
   const v = navVector();
-  if ((t.model || {}).mode === 'walk') chan.postMessage({ t: 'nav', id: t.id, v });
-  else if (v.turn || v.fwd) chan.postMessage({ t: 'spin', id: t.id, dyaw: -v.turn * 0.05, dzoom: -v.fwd * 0.08 });
+  if ((t.model || {}).mode === 'walk') channel.postMessage({ t: 'nav', id: t.id, v });
+  else if (v.turn || v.fwd) channel.postMessage({ t: 'spin', id: t.id, dyaw: -v.turn * 0.05, dzoom: -v.fwd * 0.08 });
 }
 const NAVKEYS = ['w', 'a', 's', 'd', 'q', 'e', 'r', 'c', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'];
 pv.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (NAVKEYS.includes(k)) { e.preventDefault(); e.stopPropagation(); if (!held.has(k)) { held.add(k); sendNav(); } return; }
-  if (k === 'delete' && sel) { removeLayer(sel); e.preventDefault(); }
+  if (k === 'delete' && selectedId) { removeLayer(selectedId); e.preventDefault(); }
 });
 pv.addEventListener('keyup', (e) => { const k = e.key.toLowerCase(); if (held.delete(k)) sendNav(); });
 pv.addEventListener('blur', () => { held.clear(); sendNav(); });

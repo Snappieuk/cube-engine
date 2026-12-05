@@ -68,7 +68,9 @@ export async function startApp({ displays = HALF_CUBE_ROOM_DISPLAYS, config = HA
   const watch = (page) => page.on('pageerror', (error) => errors.push(`${page.url().split('/').pop()}: ${error.message}`));
   browser.contexts().forEach((context) => { context.pages().forEach(watch); context.on('page', watch); });
   const control = await waitFor('the control panel', () => pages().find((page) => page.url().includes('/control')));
-  await waitFor('the control panel to load', () => control.evaluate(() => !!(window.__ctl && window.__ctl.library)).catch(() => false));
+  // if the page never loads, say what it reported: that is nearly always the reason
+  await waitFor('the control panel to load', () => control.evaluate(() => !!(window.__ctl && window.__ctl.library)).catch(() => false))
+    .catch((timeout) => { throw new Error(`${timeout.message} Page errors: ${errors.join(' | ') || 'none'}`); });
 
   return {
     control,

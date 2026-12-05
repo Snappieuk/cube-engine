@@ -1,7 +1,7 @@
 // 360 web pages: Igloo games and other pages that draw a whole surround.
 import { clamp } from '../maths.js';
-import { eyeOf, contentUrl, PERF, rigOf, surfacePx, surfacePos } from '../shared.js';
-import { cfg } from './state.js';
+import { viewerOf, contentUrl, PERF, rigOf, surfacePx, surfacePos } from '../shared.js';
+import { settings } from './state.js';
 import { fovK } from './layerbasics.js';
 import { hookGL, usePageCanvas } from './pagecull.js';
 
@@ -16,10 +16,10 @@ function pageCanvas(doc) {
 // Auto detail for a 360 page: no sharper than the screens can show. The sharpest screen's pixels per degree sets
 // the picture (360° across) and the game's cube camera (90° a face), so small setups never pay for an 8K render.
 function panoPageAuto(d) {
-  const P = PERF[cfg.perf] || PERF.balanced, rg = rigOf(cfg), eye = eyeOf(cfg);
+  const P = PERF[settings.perf] || PERF.balanced, rg = rigOf(settings), eye = viewerOf(settings);
   let ppd = 6;
   for (const n of rg.names) {
-    const g = rg.geo[n], px = surfacePx(cfg, n), sub = (cfg.sub && cfg.sub[n]) || [0, 0, 1, 1];
+    const g = rg.geo[n], px = surfacePx(settings, n), sub = (settings.sub && settings.sub[n]) || [0, 0, 1, 1];
     const dir = (p) => { const v = [p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]], l = Math.hypot(...v) || 1; return v.map((c) => c / l); };
     const a = dir(surfacePos(g, 0, 0.5)), m = dir(surfacePos(g, 0.5, 0.5)), b = dir(surfacePos(g, 1, 0.5));
     const ang = (p, q) => Math.acos(Math.max(-1, Math.min(1, p[0] * q[0] + p[1] * q[1] + p[2] * q[2])));

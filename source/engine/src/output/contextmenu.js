@@ -1,12 +1,12 @@
 // The right-click menu on the canvas window.
 import { clamp } from '../maths.js';
 import { roomTextMoved } from '../shared.js';
-import { MASTER, ROLE, SHELL, chan } from './state.js';
+import { MASTER, ROLE, SHELL, channel } from './state.js';
 import { roomText } from './scene.js';
-import { defs, rt } from './layerbasics.js';
+import { layerList, layerParts } from './layerbasics.js';
 import { forwardToFrame, frontPage, pagePointAt } from './pagecull.js';
 import { webHit } from './webstream.js';
-import { arranging, canvasCursor, canvasLocked, canvasPoint, cvDrag, flatUnder, lookDirAt, sendEdit, setCvDrag,
+import { arranging, canvasCursor, canvasLocked, canvasPoint, canvasDrag, flatUnder, lookDirAt, sendEdit, setCanvasDrag,
   setWheelT, turnTarget, wheelT } from './pointer.js';
 import { isVisBox } from './look.js';
 import { share } from './models.js';
@@ -22,12 +22,12 @@ function itemUnder(x, y) {
   if (!arranging() && SHELL && webHit(x, y)) return null;
   const f = flatUnder(cp); if (f) return f;
   const t = turnTarget(x, y); if (!t) return null;
-  const r = rt.get(t.id);
+  const r = layerParts.get(t.id);
   return !arranging() && r && (r.page || r.direct) ? null : t;
 }
 function openCmenu(x, y, d) {
   closeCmenu();
-  chan.postMessage({ t: 'layerAction', id: d.id, action: 'select' });
+  channel.postMessage({ t: 'layerAction', id: d.id, action: 'select' });
   const items = [['front', 'Bring to front'], ['back', 'Send to back'], ['hide', 'Hide'], ['dup', 'Duplicate']];
   if (d.type === 'web') items.push(['reload', 'Reload page']);
   items.push(null, ['delete', 'Delete']);
@@ -36,7 +36,7 @@ function openCmenu(x, y, d) {
   for (const it of items) {
     if (!it) { const sp = document.createElement('div'); sp.className = 'ctxsep'; cmenu.append(sp); continue; }
     const b = document.createElement('button'); b.className = 'ctxitem' + (it[0] === 'delete' ? ' danger' : ''); b.textContent = it[1];
-    b.addEventListener('click', () => { closeCmenu(); chan.postMessage({ t: 'layerAction', id: d.id, action: it[0] }); });
+    b.addEventListener('click', () => { closeCmenu(); channel.postMessage({ t: 'layerAction', id: d.id, action: it[0] }); });
     cmenu.append(b);
   }
   document.body.append(cmenu);
@@ -63,7 +63,7 @@ if (MASTER) {
     if (e.button === 2) {
       // right-drag: turn the view. The game or page is never told, so it carries on as it was made.
       const t = canvasPoint(e.clientX, e.clientY) && turnTarget();
-      if (t) { setCvDrag({ mode: 'turn', id: t.id, x: e.clientX, y: e.clientY, moved: true, look: true }); try { document.body.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } return; }
+      if (t) { setCanvasDrag({ mode: 'turn', id: t.id, x: e.clientX, y: e.clientY, moved: true, look: true }); try { document.body.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } return; }
     }
     if (!arranging() && SHELL && webHit(e.clientX, e.clientY)) return;
     const cp = canvasPoint(e.clientX, e.clientY);
@@ -71,36 +71,36 @@ if (MASTER) {
     const f = flatUnder(cp);
     const pg = !f && !arranging() && frontPage();
     // a 360 page: a click goes to the page, a drag turns the view. The press is held back until it is clear which.
-    if (pg) { const q = pagePointAt(e.clientX, e.clientY, pg.d, pg.r); if (q) setCvDrag({ mode: 'page', id: pg.d.id, q, x: e.clientX, y: e.clientY, button: e.button, moved: false }); return; }
-    if (f) setCvDrag({ mode: 'move', id: f.id, cp, rect: f.rect.slice(), x: e.clientX, y: e.clientY, moved: false, button: e.button });
-    else { const t = turnTarget(e.clientX, e.clientY); if (t) setCvDrag({ mode: 'turn', id: t.id, x: e.clientX, y: e.clientY, moved: false, text: roomText(t) }); }
-    if (cvDrag) { try { document.body.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } }
+    if (pg) { const q = pagePointAt(e.clientX, e.clientY, pg.d, pg.r); if (q) setCanvasDrag({ mode: 'page', id: pg.d.id, q, x: e.clientX, y: e.clientY, button: e.button, moved: false }); return; }
+    if (f) setCanvasDrag({ mode: 'move', id: f.id, cp, rect: f.rect.slice(), x: e.clientX, y: e.clientY, moved: false, button: e.button });
+    else { const t = turnTarget(e.clientX, e.clientY); if (t) setCanvasDrag({ mode: 'turn', id: t.id, x: e.clientX, y: e.clientY, moved: false, text: roomText(t) }); }
+    if (canvasDrag) { try { document.body.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } }
   });
   addEventListener('pointermove', (e) => {
-    const pg = !cvDrag && !arranging() && frontPage();
+    const pg = !canvasDrag && !arranging() && frontPage();
     if (pg && !activeVolume() && !(SHELL && webHit(e.clientX, e.clientY))) {
       const cp = canvasPoint(e.clientX, e.clientY);
-      if (cvDrag || (cp && !flatUnder(cp))) { const q = pagePointAt(e.clientX, e.clientY, pg.d, pg.r); if (q) forwardToFrame(pg.r.page.frame, { type: 'move', ...q, buttons: e.buttons }); if (!cvDrag) { document.body.style.cursor = 'default'; return; } }
+      if (canvasDrag || (cp && !flatUnder(cp))) { const q = pagePointAt(e.clientX, e.clientY, pg.d, pg.r); if (q) forwardToFrame(pg.r.page.frame, { type: 'move', ...q, buttons: e.buttons }); if (!canvasDrag) { document.body.style.cursor = 'default'; return; } }
     }
-    if (cvDrag && cvDrag.mode === 'page') {
-      if (Math.hypot(e.clientX - cvDrag.x, e.clientY - cvDrag.y) > 6) setCvDrag({ mode: 'turn', id: cvDrag.id, x: e.clientX, y: e.clientY, moved: true });
+    if (canvasDrag && canvasDrag.mode === 'page') {
+      if (Math.hypot(e.clientX - canvasDrag.x, e.clientY - canvasDrag.y) > 6) setCanvasDrag({ mode: 'turn', id: canvasDrag.id, x: e.clientX, y: e.clientY, moved: true });
       return;
     }
-    if (!cvDrag) { if (ROLE === 'span' || document.body.style.cursor !== 'none') document.body.style.cursor = canvasCursor(e); return; }
-    const dist = Math.hypot(e.clientX - cvDrag.x, e.clientY - cvDrag.y);
-    if (dist > 4) cvDrag.moved = true;
-    if (!cvDrag.moved || (canvasLocked() && cvDrag.mode === 'move' && !isVisBox(cvDrag.id))) return;
-    if (cvDrag.mode === 'move') {
+    if (!canvasDrag) { if (ROLE === 'span' || document.body.style.cursor !== 'none') document.body.style.cursor = canvasCursor(e); return; }
+    const dist = Math.hypot(e.clientX - canvasDrag.x, e.clientY - canvasDrag.y);
+    if (dist > 4) canvasDrag.moved = true;
+    if (!canvasDrag.moved || (canvasLocked() && canvasDrag.mode === 'move' && !isVisBox(canvasDrag.id))) return;
+    if (canvasDrag.mode === 'move') {
       const cp = canvasPoint(e.clientX, e.clientY); if (!cp) return;
-      const [x, y, w, h] = cvDrag.rect;
-      const nx = clamp(x + cp[0] - cvDrag.cp[0], -w * 0.9, 1 - w * 0.1), ny = clamp(y + cp[1] - cvDrag.cp[1], -h * 0.9, 1 - h * 0.1);
-      sendEdit(cvDrag.id, { rect: [nx, ny, w, h] });
+      const [x, y, w, h] = canvasDrag.rect;
+      const nx = clamp(x + cp[0] - canvasDrag.cp[0], -w * 0.9, 1 - w * 0.1), ny = clamp(y + cp[1] - canvasDrag.cp[1], -h * 0.9, 1 - h * 0.1);
+      sendEdit(canvasDrag.id, { rect: [nx, ny, w, h] });
     } else {
-      const dx = e.clientX - cvDrag.x, dy = e.clientY - cvDrag.y;
-      cvDrag.x = e.clientX; cvDrag.y = e.clientY;
-      const d = defs.find((z) => z.id === cvDrag.id), r = rt.get(cvDrag.id);
+      const dx = e.clientX - canvasDrag.x, dy = e.clientY - canvasDrag.y;
+      canvasDrag.x = e.clientX; canvasDrag.y = e.clientY;
+      const d = layerList.find((z) => z.id === canvasDrag.id), r = layerParts.get(canvasDrag.id);
       if (!d || !r) return;
-      if (cvDrag.text) {
+      if (canvasDrag.text) {
         // text in the room follows the pointer round the walls, floor and ceiling
         const a = lookDirAt(e.clientX, e.clientY), b = lookDirAt(e.clientX - dx, e.clientY - dy);
         if (a && b) sendEdit(d.id, roomTextMoved(d, b.toArray(), a.toArray()));
@@ -110,22 +110,22 @@ if (MASTER) {
     document.body.style.cursor = 'grabbing';
   });
   addEventListener('pointerup', (e) => {
-    const g = cvDrag; setCvDrag(null);
+    const g = canvasDrag; setCanvasDrag(null);
     if (!g) return;
     if (g.mode === 'page') {
       const pg = frontPage();
       if (pg) { forwardToFrame(pg.r.page.frame, { type: 'down', ...g.q, button: g.button, buttons: 1 }); forwardToFrame(pg.r.page.frame, { type: 'up', ...g.q, button: g.button }); }
       return;
     }
-    const d = defs.find((z) => z.id === g.id);
+    const d = layerList.find((z) => z.id === g.id);
     if (g.moved) { if (d && !(canvasLocked() && g.mode === 'move')) sendEdit(g.id, g.mode === 'move' ? { rect: d.rect } : { yaw: d.yaw, pitch: d.pitch }, true); return; }
     // a click, not a drag
     if (g.mode === 'move' && d) {
-      const r = rt.get(d.id);
+      const r = layerParts.get(d.id);
       if (arranging()) { /* only selects */ }
       else if (r && r.slides) layerCmd({ id: d.id, cmd: 'slide', delta: e.button === 2 ? -1 : 1 });
       else if (r && r.video && !r.live) layerCmd({ id: d.id, cmd: 'toggle' });
-      chan.postMessage({ t: 'canvasEdit', id: d.id, patch: {}, done: true });   // selects it in the control panel
+      channel.postMessage({ t: 'canvasEdit', id: d.id, patch: {}, done: true });   // selects it in the control panel
     }
   });
   addEventListener('wheel', (e) => {
@@ -147,6 +147,6 @@ if (MASTER) {
       return;
     }
     const t = turnTarget();
-    if (t && rt.get(t.id).kind === 'model') share('spin', { id: t.id, dzoom: e.deltaY * 0.002 });
+    if (t && layerParts.get(t.id).kind === 'model') share('spin', { id: t.id, dzoom: e.deltaY * 0.002 });
   }, { passive: true });
 }

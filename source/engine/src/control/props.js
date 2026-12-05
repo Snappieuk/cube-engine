@@ -2,7 +2,7 @@
 import { clamp } from '../maths.js';
 import { h } from '../dom.js';
 import { presets, panoCoverage, resolveProj, presetKeys } from '../shared.js';
-import { $, cfg, chan, fmt, kindOf, lstat, selLayer, status } from './state.js';
+import { $, settings, channel, fmt, kindOf, layerStatus, selectedLayer, status } from './state.js';
 import { saveConfig } from './saving.js';
 import { pushLayers, updateLayer } from './pushing.js';
 import { famOf } from './library.js';
@@ -56,7 +56,7 @@ export function slider(label, min, max, step, value, oninput, suffix = '', digit
   return h('div', { class: 'row' }, h('label', {}, label), field);
 }
 // a display as Windows numbers it (Settings > Display), with its model name when there is one
-export function dispName(d, i) {
+export function displayName(d, i) {
   if (d.num) return `Display ${d.num}` + (d.label && !/^Display \d+$/.test(d.label) ? ` · ${d.label}` : '');
   return d.label || `Display ${(i ?? 0) + 1}`;
 }
@@ -68,7 +68,7 @@ export function check(label, value, onchange) {   // an On / Off pair, the same 
   });
   return row;
 }
-export function cmd(id, c, extra = {}) { chan.postMessage({ t: 'layerCmd', id, cmd: c, ...extra }); }
+export function cmd(id, c, extra = {}) { channel.postMessage({ t: 'layerCmd', id, cmd: c, ...extra }); }
 // Parameters is rebuilt when something changes, but never under the mouse or while typing in it:
 // a drag on a slider, or text being typed, would be cut off. The rebuild waits until the mouse is let go.
 let propsHold = false, propsPending = false;
@@ -87,10 +87,10 @@ export function renderProps(force) {
   propsPending = false;
   const box = $('props');
   box.innerHTML = '';
-  const l = selLayer();
+  const l = selectedLayer();
   $('tab-nodes').hidden = !(l && l.type === 'visual');
   if (!l) { box.append(h('p', { class: 'hint' }, 'Select a layer to change it.')); return; }
-  const st = lstat(l.id);
+  const st = layerStatus(l.id);
   const kind = kindOf(l);
   const [ft, fc] = famOf(kind, l.media, l.type === 'text' ? 'text' : undefined);
   box.append(h('div', { class: 'ophead ' + fc }, h('span', { class: 'tag' }, ft), h('span', { class: 'ptitle' }, l.name),
@@ -106,7 +106,7 @@ export function renderProps(force) {
   if (l.type === 'web') renderPageProps(box, l, st);
 
   if (l.type === 'auto' || ((l.type === 'pano' || l.type === 'flat') && l.media !== 'slides')) {
-    box.append(seg('Show as', [['pano', '360°'], ['flat', 'Flat']], kind, (v) => updateLayer(l.id, { type: v, rect: l.rect || presets(cfg).main.rect.slice() }, true)));
+    box.append(seg('Show as', [['pano', '360°'], ['flat', 'Flat']], kind, (v) => updateLayer(l.id, { type: v, rect: l.rect || presets(settings).main.rect.slice() }, true)));
   }
   if (l.type === 'youtube') {
     const fmtv = l.as === 'flat' ? 'flat' : l.proj === 'auto' && l.stereo === 'auto' ? 'auto'
@@ -148,7 +148,7 @@ export function renderProps(force) {
     box.append(tr, h('div', { class: 'row' }, h('span', { class: 'val', id: 'tcur' }, fmt(st.time)), seek, h('span', { class: 'val' }, fmt(st.duration))),
       check('Loop', l.loop !== false, (v) => updateLayer(l.id, { loop: v })),
       check('Mute', !!st.muted, (v) => { l.muted = v; cmd(l.id, 'mute', { on: v }); pushLayers(false); }),
-      slider('Volume', 0, 100, 1, Math.round(cfg.volume * 100), (v) => { cfg.volume = v / 100; chan.postMessage({ t: 'volume', v: cfg.volume }); saveConfig(); }, '%'));
+      slider('Volume', 0, 100, 1, Math.round(settings.volume * 100), (v) => { settings.volume = v / 100; channel.postMessage({ t: 'volume', v: settings.volume }); saveConfig(); }, '%'));
   }
   if (l.media === 'slides') {
     box.append(h('div', { class: 'transport' },
@@ -159,9 +159,9 @@ export function renderProps(force) {
   if (OWN_PARAMETERS[l.type]) OWN_PARAMETERS[l.type](box, l);
   // where a flat layer sits, the same rows for every kind of layer
   if (kind === 'flat' || kind === 'web') {
-    const P = presets(cfg);
+    const P = presets(settings);
     box.append(head('Place'), h('div', { class: 'row' }, h('label', {}, 'Place on'),
-      h('div', { class: 'chips' }, presetKeys(cfg).map((k) => h('button', { onclick: () => updateLayer(l.id, { rect: P[k].rect.slice() }, true) }, P[k].label)))));
+      h('div', { class: 'chips' }, presetKeys(settings).map((k) => h('button', { onclick: () => updateLayer(l.id, { rect: P[k].rect.slice() }, true) }, P[k].label)))));
     if (kind === 'flat' && !['text', 'colour', 'visual'].includes(l.type)) {
       box.append(seg('Size', [['fit', 'Fit'], ['fill', 'Fill'], ['stretch', 'Stretch']], l.fit || 'fit', (v) => updateLayer(l.id, { fit: v }, true)),
         check('Glow', !!l.glow, (v) => updateLayer(l.id, { glow: v })));

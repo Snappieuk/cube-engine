@@ -4,9 +4,13 @@
   "parserOptions": { "ecmaVersion": 2022, "sourceType": "module" },
   "rules": {
     "no-undef": "error",
-    "no-unused-vars": ["warn", { "args": "none", "varsIgnorePattern": "^_" }],
-    "no-unreachable": "warn",
-    "no-constant-condition": "warn"
+    "no-unused-vars": ["error", { "args": "none", "varsIgnorePattern": "^_", "caughtErrors": "none" }],
+    "no-var": "error",
+    "prefer-const": ["error", { "destructuring": "all" }],
+    "eqeqeq": ["error", "smart"],
+    "no-shadow": "error",
+    "no-unreachable": "error",
+    "no-constant-condition": "error"
   },
   "overrides": [{ "files": ["test/**", "build.mjs"], "env": { "node": true } }]
 }

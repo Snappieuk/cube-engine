@@ -1,0 +1,8 @@
+{
+  "max-lines-per-function": 16,
+  "complexity": 74,
+  "max-depth": 8,
+  "max-params": 9,
+  "no-nested-ternary": 80,
+  "id-length": 2603
+}

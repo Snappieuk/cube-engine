@@ -86,14 +86,14 @@ export function createNodeEditor(host, api) {
     const keepCv = new Map([...E.boxes].map(([id, b]) => [id, b.cv]));
     for (const el of [...world.querySelectorAll('.ne-node')]) el.remove();
     E.boxes.clear();
-    const sel = api.selected();
+    const selectedId = api.selected();
     for (const n of g.nodes) {
       if (!OPS[n.type]) continue;
       const op = opOf(n), bh = bodyH(op);
       const cv = keepCv.get(n.id) || h('canvas', { width: 128, height: Math.round(128 * bh / NW), class: 'ne-pic' });
       const ins = op.ins.map((t, k) => h('span', { class: 'ne-port in', 'data-k': k, 'data-t': t, style: `top:${portY(op, k) - 7}px;--pc:${PORT[t][1]}`, title: (op.inNames ? op.inNames[k] + ': ' : op.ins.length > 1 ? 'Input ' + (k + 1) + ': ' : 'Input: ') + PORT[t][0] }));
       const outp = op.out ? h('span', { class: 'ne-port out', style: `top:${HEAD + bh / 2 - 7}px;--pc:${PORT[op.out][1]}`, title: 'Output: ' + PORT[op.out][0] + '. Drag from here to connect.' }) : null;
-      const box = h('div', { class: `ne-node fam-${op.fam}` + (n.id === sel || E.multi.has(n.id) ? ' on' : ''), style: `left:${n.x}px;top:${n.y}px;width:${NW}px;--fc:${FAMC[op.fam]}`, 'data-id': n.id },
+      const box = h('div', { class: `ne-node fam-${op.fam}` + (n.id === selectedId || E.multi.has(n.id) ? ' on' : ''), style: `left:${n.x}px;top:${n.y}px;width:${NW}px;--fc:${FAMC[op.fam]}`, 'data-id': n.id },
         h('div', { class: 'ne-head' }, h('span', { class: 'ne-name' }, nodeName(n)), h('span', { class: 'ne-tag' }, n.type === 'out' ? ((n.params && (n.params.show | 0)) ? 'hidden' : 'canvas') : op.kind)),
         h('div', { class: 'ne-body', style: `height:${bh}px` }, cv), ...ins, outp);
       world.append(box);
@@ -249,8 +249,8 @@ export function createNodeEditor(host, api) {
     list.push(act('Duplicate', () => { const c = JSON.parse(JSON.stringify(n)); c.id = newId(g); c.name = freshName(g, n.type); c.x += 30; c.y += 30; g.nodes.push(c); save(true); api.select(c.id); render(); }));
     list.push(act('Disconnect inputs', () => { g.links = g.links.filter((l) => l.to !== n.id || l.param); save(true); render(); }));
     if (g.links.some((l) => l.to === n.id && l.param)) list.push(act('Stop numbers changing its settings', () => { g.links = g.links.filter((l) => !(l.to === n.id && l.param)); save(true); render(); api.select(n.id); }));
-    list.push(act('Copy', () => { if (!E.multi.has(n.id)) setSel([n.id]); copySel(); }));
-    if (n.type !== 'out' || outCount() > 1) list.push(h('div', { class: 'ctxsep' }), act(E.multi.size > 1 && E.multi.has(n.id) ? `Delete ${E.multi.size} boxes` : 'Delete', () => { if (!E.multi.has(n.id)) setSel([n.id]); removeSelected(); }, true));
+    list.push(act('Copy', () => { if (!E.multi.has(n.id)) setSelectedId([n.id]); copySel(); }));
+    if (n.type !== 'out' || outCount() > 1) list.push(h('div', { class: 'ctxsep' }), act(E.multi.size > 1 && E.multi.has(n.id) ? `Delete ${E.multi.size} boxes` : 'Delete', () => { if (!E.multi.has(n.id)) setSelectedId([n.id]); removeSelected(); }, true));
     E.menu = h('div', { class: 'ctx' }, h('div', { class: 'ctxhead', style: `--c:${FAMC[OPS[n.type].fam]}` }, h('span', { class: 'ctxname' }, nodeName(n)), h('span', { class: 'tag' }, OPS[n.type].kind)), ...list);
     placeMenu(x, y);
   }
@@ -279,7 +279,7 @@ export function createNodeEditor(host, api) {
 
   // ---- selecting several boxes
   function markSel() { const one = api.selected(); for (const [id, b] of E.boxes) b.box.classList.toggle('on', E.multi.has(id) || id === one); }
-  function setSel(ids, focus) { E.multi = new Set(ids); api.select(focus !== undefined ? focus : ids.length === 1 ? ids[0] : null); markSel(); }
+  function setSelectedId(ids, focus) { E.multi = new Set(ids); api.select(focus !== undefined ? focus : ids.length === 1 ? ids[0] : null); markSel(); }
   function removeSelected() {
     let keepOut = outCount() - 1;   // at least one Out stays
     const ids = [...E.multi].filter((id) => { const n = G().nodes.find((x) => x.id === id); if (n && n.type === 'out') { if (keepOut <= 0) return false; keepOut--; } return !!n; });
@@ -339,8 +339,8 @@ export function createNodeEditor(host, api) {
       if (E.drag && E.drag.mode === 'wire') area.dataset.wire = OPS[E.drag.from.type].out;
     } else if (box) {
       const n = g.nodes.find((x) => x.id === box.dataset.id);
-      if (e.shiftKey || e.ctrlKey || e.metaKey) { const m = new Set(E.multi); if (api.selected()) m.add(api.selected()); if (m.has(n.id)) m.delete(n.id); else m.add(n.id); setSel([...m], n.id); return; }
-      if (!E.multi.has(n.id)) setSel([n.id]); else { api.select(n.id); markSel(); }
+      if (e.shiftKey || e.ctrlKey || e.metaKey) { const m = new Set(E.multi); if (api.selected()) m.add(api.selected()); if (m.has(n.id)) m.delete(n.id); else m.add(n.id); setSelectedId([...m], n.id); return; }
+      if (!E.multi.has(n.id)) setSelectedId([n.id]); else { api.select(n.id); markSel(); }
       const w = toWorld(e.clientX, e.clientY);
       const group = g.nodes.filter((m) => E.multi.has(m.id)).map((m) => ({ m, off: [w[0] - m.x, w[1] - m.y] }));
       E.drag = { mode: 'move', n, group };
@@ -370,11 +370,11 @@ export function createNodeEditor(host, api) {
     if (d.mode === 'move' && d.moved) save(true);
     if (d.mode === 'box') {
       marquee.hidden = true;
-      if (!d.moved) { if (!d.add) setSel([]); return; }
+      if (!d.moved) { if (!d.add) setSelectedId([]); return; }
       const a = toWorld(Math.min(d.x, e.clientX), Math.min(d.y, e.clientY)), b = toWorld(Math.max(d.x, e.clientX), Math.max(d.y, e.clientY));
       const hit = G().nodes.filter((n) => OPS[n.type] && n.x < b[0] && n.x + NW > a[0] && n.y < b[1] && n.y + HEAD + bodyH(opOf(n)) > a[1]).map((n) => n.id);
       const ids = d.add ? [...new Set([...E.multi, ...hit])] : hit;
-      setSel(ids);
+      setSelectedId(ids);
       return;
     }
     if (d.mode === 'wire') {
@@ -417,7 +417,7 @@ export function createNodeEditor(host, api) {
     if ((e.key === 'Delete' || e.key === 'Backspace') && (api.selected() || E.multi.size)) { e.preventDefault(); removeSelected(); }
     if (e.key === ' ') { E.space = true; area.classList.add('panning'); e.preventDefault(); }
     const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
-    if (mod && k === 'a') { e.preventDefault(); setSel(G().nodes.map((n) => n.id)); }
+    if (mod && k === 'a') { e.preventDefault(); setSelectedId(G().nodes.map((n) => n.id)); }
     if (mod && k === 'c') { e.preventDefault(); copySel(); }
     if (mod && k === 'v') { e.preventDefault(); paste(); }
     if (mod && k === 'd') { e.preventDefault(); copySel(); const n = G().nodes.find((x) => E.multi.has(x.id) || x.id === api.selected()); if (n) paste([n.x + 30, n.y + 30]); }

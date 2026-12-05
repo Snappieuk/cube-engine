@@ -1,0 +1,47 @@
+/* The node editor. */
+/* ---------- node editor, a small TouchDesigner ---------- */
+#page-nodes{flex:1;flex-direction:column;min-height:0;position:relative;background:var(--blue-5)}
+.ne-bar{display:flex;align-items:center;gap:6px;height:34px;padding:0 10px;border-bottom:1px solid var(--line)}
+.ne-title{font-size:var(--text-m);font-weight:600;color:var(--text)}
+.ne-area{flex:1;position:relative;overflow:hidden;outline:none;cursor:default;background:var(--blue-5) radial-gradient(var(--blue-13-2) 1px,transparent 1px) 0 0/20px 20px}
+.ne-area.panning{cursor:grab}.ne-area.panning:active{cursor:grabbing}
+.ne-marquee{position:absolute;border:1px solid rgba(255,255,255,.7);background:rgba(255,255,255,.06);pointer-events:none;z-index:3}
+.ne-world{position:absolute;left:0;top:0;transform-origin:0 0}
+.ne-links{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none}
+.ne-links path{fill:none;stroke:var(--dim);stroke-width:2}
+.ne-links path.drive{stroke-dasharray:6 5;stroke-width:1.6}
+.ne-links path.temp{stroke:var(--grey-91);stroke-dasharray:5 4}
+.ne-links text{font:600 var(--text-s) "Segoe UI",system-ui,sans-serif}
+.ne-node{position:absolute;border:1px solid var(--fill);border-radius:var(--radius);box-shadow:0 6px 18px rgba(0,0,0,.45);cursor:default;user-select:none}
+.ne-node.err{border-color:var(--red-55)}
+.ne-head{display:flex;align-items:center;gap:8px;height:30px;padding:0 9px;border-bottom:1px solid var(--blue-16-2);border-top:3px solid var(--fc)}
+.ne-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--text-m);font-weight:600;color:var(--grey-94)}
+.ne-tag{font-family:var(--mono);font-size:var(--text-xs);color:color-mix(in srgb,var(--fc) 70%,var(--grey-100));white-space:nowrap}
+.ne-body{display:flex;background:var(--gap);overflow:hidden}
+.ne-pic{width:100%;height:100%;display:block}
+.ne-port{position:absolute;width:14px;height:14px;border-radius:50%;background:var(--blue-5);border:2px solid var(--pc,var(--grey-60));cursor:crosshair}
+.ne-port.in{left:-8px}.ne-port.out{right:-8px}
+.ne-port:hover{background:var(--pc);box-shadow:0 0 0 3px rgba(255,255,255,.12)}
+.ne-area[data-wire] .ne-port.in{opacity:.25}
+.ne-area[data-wire=TOP] .ne-port.in[data-t=TOP],.ne-area[data-wire=CHOP] .ne-port.in[data-t=CHOP],.ne-area[data-wire=SOP] .ne-port.in[data-t=SOP],.ne-area[data-wire=MAT] .ne-port.in[data-t=MAT],
+.ne-area[data-wire=GEO] .ne-port.in[data-t=GEO],.ne-area[data-wire=CAM] .ne-port.in[data-t=CAM],.ne-area[data-wire=LIGHT] .ne-port.in[data-t=LIGHT]{opacity:1;box-shadow:0 0 0 3px rgba(255,255,255,.18)}
+.ne-tip{position:absolute;left:12px;bottom:10px;font-size:var(--text-s);color:var(--grey-49);pointer-events:none}
+.ne-menu{width:440px}
+.ne-mgrid button b{display:block;font-weight:600}
+.ne-mgrid button small{display:block;color:var(--faint);font-size:var(--text-s);line-height:1.3;white-space:normal}
+.ne-empty p{margin:0 0 12px}
+#page-nodes{position:relative}
+.ne-ftabs{display:flex;gap:2px;padding:2px 4px 6px}
+.ne-ftabs button{flex:1;height:26px;border:0;border-bottom:2px solid transparent;border-radius:0;background:none;font-size:var(--text-s);font-weight:600;color:var(--dim)}
+.ne-ftabs button:hover{color:var(--grey-100)}
+.ne-ftabs button.on{color:var(--grey-100);border-bottom-color:var(--fc);background:color-mix(in srgb,var(--fc) 14%,transparent)}
+.ne-search{width:calc(100% - 8px);margin:0 4px 4px}
+.ne-mlist{max-height:360px;overflow:auto}
+.ne-mcat{font-size:var(--text-s);font-weight:600;color:var(--faint);padding:8px 8px 4px}
+.ne-mgrid{display:grid;grid-template-columns:1fr 1fr;gap:2px;padding:0 2px 4px}
+.ne-mgrid button{display:flex;align-items:flex-start;gap:8px;border:0;background:none;text-align:left;height:auto;min-height:40px;padding:6px 8px;color:var(--grey-89-2);font-size:var(--text-m)}
+.ne-mgrid button i{width:8px;height:8px;border-radius:var(--radius);background:var(--fc);flex:none;margin-top:5px}
+.ne-ex{width:360px;max-height:80vh;overflow:auto}
+.ctxitem.tall{height:auto;padding:6px 8px}
+.ctxitem.tall b{display:block;font-weight:600}.ctxitem.tall small{display:block;color:var(--faint);font-size:var(--text-s);white-space:normal}
+.ne-empty{margin:auto;color:var(--dim);text-align:center;padding:40px}

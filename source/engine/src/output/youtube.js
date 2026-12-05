@@ -1,8 +1,8 @@
 // YouTube layers (desktop app only).
 import * as THREE from 'three';
-import { Q, cfg } from './state.js';
-import { prepTex } from './loaders.js';
-import { defs, muted, rt, setDirty } from './layerbasics.js';
+import { QUERY, settings } from './state.js';
+import { prepareTexture } from './loaders.js';
+import { layerList, muted, layerParts, setDirty } from './layerbasics.js';
 import { postStatus } from './commands.js';
 
 // Like Igloo's YouTube player: the normal YouTube embed plays in a hidden frame behind the canvas, adverts included,
@@ -16,7 +16,7 @@ export async function createYouTube(d, r) {
   f.referrerPolicy = 'strict-origin-when-cross-origin';
   // big enough that YouTube picks a sharp stream, and behind the canvas so it is never seen
   Object.assign(f.style, { position: 'fixed', left: '0px', top: '0px', width: '2560px', height: '1440px', border: '0', zIndex: '-1', pointerEvents: 'none' });
-  const base = Q.get('ytbase') || 'https://www.youtube.com/embed/';   // ytbase is only for testing
+  const base = QUERY.get('ytbase') || 'https://www.youtube.com/embed/';   // ytbase is only for testing
   f.src = `${base}${id}?autoplay=1&controls=0&loop=1&playlist=${id}&playsinline=1&enablejsapi=1&rel=0&iv_load_policy=3&disablekb=1&fs=0&vq=hd2160&origin=${encodeURIComponent(location.origin)}`;
   document.body.append(f);
   r.yt = { frame: f, ad: false, title: '', poll: 0 };
@@ -59,10 +59,10 @@ function ytStyle(f) {
 function ytUse(r, v) {
   if (r.video === v) return;
   if (r.tex) r.tex.dispose();
-  const d = defs.find((x) => rt.get(x.id) === r);
-  r.video = v; v.volume = cfg.volume; if (muted || r.userMuted || (d && d.muted)) v.muted = true;
+  const d = layerList.find((x) => layerParts.get(x.id) === r);
+  r.video = v; v.volume = settings.volume; if (muted || r.userMuted || (d && d.muted)) v.muted = true;
   r.aspect = v.videoWidth / Math.max(1, v.videoHeight);
-  r.tex = prepTex(new THREE.VideoTexture(v));
+  r.tex = prepareTexture(new THREE.VideoTexture(v));
   r.tex.generateMipmaps = false; r.tex.minFilter = THREE.LinearFilter;
 }
 // YouTube streams most 360 videos as a cubemap in a 16:9 frame, but some as a stretched equirectangular picture.
@@ -112,7 +112,7 @@ function ytQuality(r, d) {
     // again whenever it drops. The limit is the layer's own Resolution if it has one, otherwise YouTube quality in
     // Settings. 8K is too heavy for most PCs to play smoothly.
     const ORDER = ['highres', 'hd2880', 'hd2160', 'hd1440', 'hd1080', 'hd720', 'large', 'medium', 'small', 'tiny'];
-    const cap = ORDER.indexOf(d.ytQuality || cfg.ytQuality || 'hd2160');
+    const cap = ORDER.indexOf(d.ytQuality || settings.ytQuality || 'hd2160');
     const lv = p && p.getAvailableQualityLevels && p.getAvailableQualityLevels().filter((q) => ORDER.indexOf(q) >= cap);
     if (!lv || !lv.length) return;
     const want = lv.sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b))[0];
@@ -123,7 +123,7 @@ function ytQuality(r, d) {
   } catch (e) { /* ignore */ }
 }
 function ytPoll(id) {
-  const r = rt.get(id), d = defs.find((x) => x.id === id);
+  const r = layerParts.get(id), d = layerList.find((x) => x.id === id);
   if (!r || r.dead || !d) return;
   const doc = ytDoc(r);
   if (!doc) return;

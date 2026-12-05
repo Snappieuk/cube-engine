@@ -1,7 +1,7 @@
 // The network remote, for a phone or tablet.
 import { clamp } from '../maths.js';
 import { canvasDims, presets, presetKeys } from '../shared.js';
-import { $, cfg, chan, kindOf, layers, library, lstat, outputOpen, sel, sessionName } from './state.js';
+import { $, settings, channel, kindOf, layers, library, layerStatus, outputOpen, selectedId, sessionName } from './state.js';
 import { pushLayers, updateLayer } from './pushing.js';
 import { loadLibrary } from './library.js';
 import { addItem } from './additem.js';
@@ -16,20 +16,20 @@ let remoteT = null;
 function remoteState() {
   clearTimeout(remoteT);
   remoteT = setTimeout(() => {
-    const sl = [...shown()].reverse().find((l) => l.media === 'slides' && l.visible !== false), st = sl && lstat(sl.id);
+    const sl = [...shown()].reverse().find((l) => l.media === 'slides' && l.visible !== false), st = sl && layerStatus(sl.id);
     const state = {
       open: !!outputOpen(), session: sessionName || '',
       sessions: [...$('sessions').options].map((o) => o.value).filter(Boolean),
       steps: stepsOn() && stepCount() > 1 ? { n: stepCount(), cur: curStep() } : null,
       deck: sl && st && st.slides ? { name: sl.name, at: st.slide || 0, n: st.slides } : null,
       layers: [...shown()].reverse().map((l) => {
-        const k = kindOf(l), ls = lstat(l.id);
+        const k = kindOf(l), ls = layerStatus(l.id);
         return { id: l.id, name: l.name || l.type, kind: l.type, on: l.visible !== false, opacity: l.opacity ?? 1, box: (k === 'flat' || k === 'web') && !!l.rect,
           text: l.type === 'text' ? { value: (l.text || {}).value ?? '', size: (l.text || {}).size || 0, color: (l.text || {}).color || '#e6e6e6' } : undefined,
           slides: ls.slides ? { at: ls.slide || 0, n: ls.slides } : undefined, video: ls.playing !== undefined && (l.media === 'video' || l.type === 'youtube' || /\.(mp4|webm|mov|m4v|mkv)$/i.test(l.src || '')) ? { playing: !!ls.playing, muted: !!ls.muted } : undefined };
       }),
-      sel: sel || null, arrange: cfg.canvasMouse === 'arrange',
-      places: presetKeys(cfg).map((k) => [k, presets(cfg)[k].label]),
+      sel: selectedId || null, arrange: settings.canvasMouse === 'arrange',
+      places: presetKeys(settings).map((k) => [k, presets(settings)[k].label]),
     };
     const body = JSON.stringify(state);
     if (body === remoteState.last) return;
@@ -39,7 +39,7 @@ function remoteState() {
 }
 // the remote's trackpad: a pointer that moves around the canvas
 const rc = { u: 0.5, v: 0.5, buttons: 0 };
-function rcSend(type, button = 0, deltaY = 0) { chan.postMessage({ t: 'vpointer', to: outputOpen() ? 'canvas' : 'preview', type, cu: rc.u, cv: rc.v, button, buttons: rc.buttons, deltaY, remote: true }); }
+function rcSend(type, button = 0, deltaY = 0) { channel.postMessage({ t: 'vpointer', to: outputOpen() ? 'canvas' : 'preview', type, cu: rc.u, cv: rc.v, button, buttons: rc.buttons, deltaY, remote: true }); }
 {
   const es = new EventSource('/api/remote/events?role=control');
   es.onmessage = (e) => {
@@ -73,7 +73,7 @@ function rcSend(type, button = 0, deltaY = 0) { chan.postMessage({ t: 'vpointer'
       const l = layers.find((x) => x.id === m.id);
       if (l && l.rect) { let [x, y, w, hh] = l.rect; const k = m.ds ? (m.ds > 0 ? 1.1 : 1 / 1.1) : 1; const nw = clamp(w * k, 0.02, 3), nh = nw * hh / w; x += (w - nw) / 2 + (+m.dx || 0); y += (hh - nh) / 2 + (+m.dy || 0); updateLayer(l.id, { rect: [x, y, nw, nh] }, true); }
     }
-    else if (m.c === 'place') { const l = layers.find((x) => x.id === m.id), P = presets(cfg)[m.place]; if (l && P) updateLayer(l.id, { rect: P.rect.slice() }, true); }
+    else if (m.c === 'place') { const l = layers.find((x) => x.id === m.id), P = presets(settings)[m.place]; if (l && P) updateLayer(l.id, { rect: P.rect.slice() }, true); }
     else if (m.c === 'media' && layers.some((l) => l.id === m.id)) {
       if (m.cmd === 'slide') cmd(m.id, 'slide', { delta: m.delta > 0 ? 1 : -1 });
       else if (m.cmd === 'mute') { const l = layers.find((x) => x.id === m.id); l.muted = !!m.on; cmd(m.id, 'mute', { on: !!m.on }); pushLayers(false); }
@@ -81,10 +81,10 @@ function rcSend(type, button = 0, deltaY = 0) { chan.postMessage({ t: 'vpointer'
     }
     else if (m.c === 'mode') setMouseMode(m.arrange ? 'arrange' : 'interact');
     else if (m.c === 'uploaded' && typeof m.path === 'string') loadLibrary().then(() => { const it = library.find((x) => x.id === m.path); if (it) addItem(it); });
-    else if (m.c === 'ptr') { rc.u = clamp(rc.u + (+m.dx || 0) / 1500, 0, 1); const { W, T } = canvasDims(cfg); rc.v = clamp(rc.v + (+m.dy || 0) / (1500 * T / W), 0, 1); rcSend('move'); return; }
+    else if (m.c === 'ptr') { rc.u = clamp(rc.u + (+m.dx || 0) / 1500, 0, 1); const { W, T } = canvasDims(settings); rc.v = clamp(rc.v + (+m.dy || 0) / (1500 * T / W), 0, 1); rcSend('move'); return; }
     else if (m.c === 'btn') { const b = m.b | 0; if (m.down) { rc.buttons |= (b === 2 ? 2 : 1); rcSend('down', b); } else { rc.buttons &= ~(b === 2 ? 2 : 1); rcSend('up', b); } return; }
     else if (m.c === 'wheel') { rcSend('wheel', 0, +m.dy || 0); return; }
-    else if (m.c === 'key' && typeof m.key === 'string') { chan.postMessage({ t: 'rkey', to: outputOpen() ? 'canvas' : 'preview', type: m.up ? 'up' : 'down', key: m.key.slice(0, 20), code: String(m.code || '').slice(0, 20) }); return; }
+    else if (m.c === 'key' && typeof m.key === 'string') { channel.postMessage({ t: 'rkey', to: outputOpen() ? 'canvas' : 'preview', type: m.up ? 'up' : 'down', key: m.key.slice(0, 20), code: String(m.code || '').slice(0, 20) }); return; }
     remoteState();
   };
   setInterval(remoteState, 1500);

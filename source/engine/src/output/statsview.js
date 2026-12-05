@@ -1,10 +1,10 @@
 // The on-screen numbers, and showing or hiding the cursor.
 import * as THREE from 'three';
 import { rigMaster } from '../shared.js';
-import { MASTER, PREVIEW, ROLE, cfg } from './state.js';
+import { MASTER, PREVIEW, ROLE, settings } from './state.js';
 import { renderer } from './renderer.js';
 import { visible } from './surfaces.js';
-import { defs, rt } from './layerbasics.js';
+import { layerList, layerParts } from './layerbasics.js';
 import { ytPlayer } from './youtube.js';
 import { fpsNow, postStatus } from './commands.js';
 import { mapping } from './mapping.js';
@@ -17,19 +17,19 @@ export function setStats(on) {
   if (statsT) return;
   el = document.createElement('div'); el.id = 'stats'; document.body.append(el);
   const show = () => {
-    const v0 = visible.find((x) => x.name === rigMaster(cfg)) || visible[0];
+    const v0 = visible.find((x) => x.name === rigMaster(settings)) || visible[0];
     if (PREVIEW) { el.style.left = '8px'; el.style.top = '8px'; } else if (v0) { el.style.left = (v0.rect.x + 12) + 'px'; el.style.top = (v0.rect.y + 12) + 'px'; }
     const lines = [`${PREVIEW ? 'PREVIEW' : 'CANVAS'}  ${fpsNow.toFixed(0)} fps  ${renderer.getSize(new THREE.Vector2()).toArray().join('x')}`];
-    for (const d of defs) {
-      const r = rt.get(d.id); if (!r || !r.video) continue;
+    for (const d of layerList) {
+      const r = layerParts.get(d.id); if (!r || !r.video) continue;
       const v = r.video, q = v.getVideoPlaybackQuality ? v.getVideoPlaybackQuality() : null;
       let ahead = 0; try { for (let i = 0; i < v.buffered.length; i++) if (v.buffered.start(i) <= v.currentTime + 0.1) ahead = Math.max(ahead, v.buffered.end(i) - v.currentTime); } catch (e) { /* none */ }
       let ytq = ''; try { const p = r.yt && ytPlayer(r); if (p && p.getPlaybackQuality) ytq = '  youtube ' + p.getPlaybackQuality(); } catch (e) { /* none */ }
       lines.push(`${(d.name || d.type).slice(0, 28).toUpperCase()}  ${v.videoWidth}x${v.videoHeight}${ytq}`,
         `   ${v.paused ? 'paused' : 'playing'}  buffered ${ahead.toFixed(1)} s  dropped ${q ? q.droppedVideoFrames : '?'} of ${q ? q.totalVideoFrames : '?'} frames${v.readyState < 3 ? '  WAITING FOR DATA' : ''}`);
     }
-    for (const d of defs) {
-      const r = rt.get(d.id), c = r && r.page && r.page.cull; if (!c) continue;
+    for (const d of layerList) {
+      const r = layerParts.get(d.id), c = r && r.page && r.page.cull; if (!c) continue;
       const now = performance.now(), fps = c.lastT ? ((c.frames || 0) - c.lastF) * 1000 / (now - c.lastT) : 0;
       c.lastT = now; c.lastF = c.frames || 0;
       lines.push(`${(d.name || 'page').slice(0, 28).toUpperCase()}  game ${fps.toFixed(0)} fps  ${r.page.W}x${r.page.H}`,

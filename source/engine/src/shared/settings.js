@@ -126,7 +126,7 @@ export function mergeConfig(c) {
     if (Array.isArray(v.pins) && v.pins.length === 4 && v.pins.every(pt)) m.pins = v.pins.map(pt);
     if (Array.isArray(v.bows) && v.bows.length === 4) {
       // 1.7.0 saved one bow per edge and 1.7.2 saved three: both are redrawn as the same curve with today's points
-      const edge = (e) => (pt(e) ? resampleBows([0.75, 1, 0.75].map((k) => [e[0] * k, e[1] * k]))
+      const edge = (e) => (pt(e) ? resampleBows([0.75, 1, 0.75].map((scale) => [e[0] * scale, e[1] * scale]))
         : Array.isArray(e) && e.length >= 1 && e.length <= 9 && e.every(pt) ? resampleBows(e.map(pt)) : null);
       if (v.bows.every(edge)) m.bows = v.bows.map(edge);
     }

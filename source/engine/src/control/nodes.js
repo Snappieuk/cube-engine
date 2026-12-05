@@ -2,7 +2,7 @@
 import { h } from '../dom.js';
 import { createNodeEditor } from '../nodeeditor.js';
 import { OPS, FAMS, nodeName, graphFromVisual, MAT_CODE, CODE_START } from '../ops.js';
-import { $, chan, layers, sel, selLayer, setSel } from './state.js';
+import { $, channel, layers, selectedId, selectedLayer, setSelectedId } from './state.js';
 import { updateLayer } from './pushing.js';
 import { loadLibrary } from './library.js';
 import { addItem } from './additem.js';
@@ -11,16 +11,16 @@ import { renderProps, seg, slider } from './props.js';
 import { ask } from './dialog.js';
 import { nodeErrors, setNodeErrors, showNodeErrors } from './codeerrors.js';
 import { showTab } from './header.js';
-import { impStatus, upload } from './importing.js';
+import { importStatus, upload } from './importing.js';
 
 // ---- the node editor, for the selected visual layer
-export let nodeEd = null, nodeEdFor = null, nodeSel = null, nodeLayer = null;
+export let nodeEditor = null, nodeEdFor = null, nodeSel = null, nodeLayer = null;
 export const nodesOpen = () => $('page-nodes').style.display !== 'none';
 export function hasGraph(l) { return !!(l && l.type === 'visual' && l.visual && l.visual.graph); }
 // the layer the node editor shows: the selected visual if it has a network, otherwise the one edited last,
 // otherwise the first visual with a network
 function editLayer() {
-  const l = selLayer();
+  const l = selectedLayer();
   if (hasGraph(l)) return (nodeLayer = l.id, l);
   const last = layers.find((x) => x.id === nodeLayer && hasGraph(x)) || layers.find(hasGraph);
   if (last) nodeLayer = last.id;
@@ -28,8 +28,8 @@ function editLayer() {
 }
 export function openNodes() {
   const l = editLayer();
-  if (l && sel !== l.id) { setSel(l.id); renderLayers(); renderProps(); }
-  if (nodeEd && nodeEdFor === (l && l.id)) return;
+  if (l && selectedId !== l.id) { setSelectedId(l.id); renderLayers(); renderProps(); }
+  if (nodeEditor && nodeEdFor === (l && l.id)) return;
   closeNodes();
   const host = $('page-nodes');
   if (!l) {
@@ -41,8 +41,8 @@ export function openNodes() {
   }
   if (nodeSel && !l.visual.graph.nodes.some((x) => x.id === nodeSel)) nodeSel = null;
   nodeEdFor = l.id;
-  chan.postMessage({ t: 'nodeFocus', id: l.id });
-  nodeEd = createNodeEditor(host, {
+  channel.postMessage({ t: 'nodeFocus', id: l.id });
+  nodeEditor = createNodeEditor(host, {
     name: () => (layers.find((x) => x.id === nodeEdFor) || {}).name || '',
     back: () => showTab('canvas'),
     graph: () => { const x = layers.find((y) => y.id === nodeEdFor); return x && x.visual && x.visual.graph; },
@@ -59,17 +59,17 @@ export function openNodes() {
         const pic = pictureOf && pictureOf.width > 8 ? await new Promise((res) => pictureOf.toBlob(res, 'image/jpeg', 0.85)) : null;
         if (pic) await upload('visuals', base + '.jpg', pic, '&replace=1');
         await loadLibrary();
-        impStatus(`Saved "${base}" to the library, in Visuals.`);
-      } catch (e) { impStatus('Could not save it to the library: ' + (e.message || e), true); }
+        importStatus(`Saved "${base}" to the library, in Visuals.`);
+      } catch (e) { importStatus('Could not save it to the library: ' + (e.message || e), true); }
     },
     errors: (m) => { const a = JSON.stringify(m); if (a !== JSON.stringify(nodeErrors)) { setNodeErrors(m); showNodeErrors(); } },
     thumbs: async (bw, bh, ids, tw, th) => { try { const w = $('pvframe').contentWindow; return w.__visThumbs ? w.__visThumbs(nodeEdFor, tw || 128, th || 64, bw, bh, ids) : null; } catch (e) { return null; } },
   });
 }
-export function closeNodes() { if (nodeEd) { nodeEd.destroy(); nodeEd = null; nodeEdFor = null; chan.postMessage({ t: 'nodeFocus', id: null }); } }
+export function closeNodes() { if (nodeEditor) { nodeEditor.destroy(); nodeEditor = null; nodeEdFor = null; channel.postMessage({ t: 'nodeFocus', id: null }); } }
 export function editInNodes(l) {
   if (!l) return;
-  nodeLayer = l.id; setSel(l.id);
+  nodeLayer = l.id; setSelectedId(l.id);
   if (!(l.visual && l.visual.graph)) updateLayer(l.id, { visual: { ...l.visual, graph: graphFromVisual(l.visual || {}) } });
   nodeSel = null; closeNodes(); showTab('nodes');
 }
@@ -79,14 +79,14 @@ export function renderNodeProps(box, l, n) {
   const g = l.visual.graph;
   const fc = (FAMS.find((f) => f[0] === op.fam) || [])[2] || '#888';
   const setP = (k, v, re) => { n.params = { ...(n.params || {}), [k]: v }; updateLayer(l.id, { visual: { ...l.visual, graph: g } }, re); };
-  const saveG = () => { updateLayer(l.id, { visual: { ...l.visual, graph: g } }, true); if (nodeEd) nodeEd.render(); };
+  const saveG = () => { updateLayer(l.id, { visual: { ...l.visual, graph: g } }, true); if (nodeEditor) nodeEditor.render(); };
   const nm = h('input', { type: 'text', class: 'grow', value: nodeName(n), spellcheck: 'false' });
   nm.addEventListener('change', () => { const v = nm.value.trim().replace(/\s+/g, '_'); if (v && !g.nodes.some((x) => x !== n && nodeName(x) === v)) n.name = v; else nm.value = nodeName(n); saveG(); });
   nm.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') nm.blur(); });
   box.append(h('div', { class: 'ophead', style: `--c:${fc}` }, h('span', { class: 'tag', style: `color:${fc}` }, op.kind), h('span', { class: 'ptitle' }, op.name)),
     op.desc ? h('p', { class: 'hint' }, op.desc) : null,
     h('div', { class: 'row' }, h('label', {}, 'Name'), nm),
-    h('div', { class: 'transport' }, h('button', { onclick: () => { nodeSel = null; renderProps(); if (nodeEd) nodeEd.render(); } }, '← Layer settings')));
+    h('div', { class: 'transport' }, h('button', { onclick: () => { nodeSel = null; renderProps(); if (nodeEditor) nodeEditor.render(); } }, '← Layer settings')));
   const val = (p) => (n.params && n.params[p.k] !== undefined ? n.params[p.k] : p.def);
   const drivers = new Map(g.links.filter((x) => x.to === n.id && x.param).map((x) => [x.param, g.nodes.find((m) => m.id === x.from)]));
   const cols = op.params.filter((p) => p.type === 'col');
@@ -99,9 +99,9 @@ export function renderNodeProps(box, l, n) {
       continue;
     }
     if (p.type === 'num' && p.k === 'count' && op.dynIns) box.append(slider(p.label, p.min, p.max, p.step, val(p), (v) => {   // how many inputs: the box grows or shrinks to match
-      g.links = g.links.filter((x) => !(x.to === n.id && !x.param && (x.port | 0) >= v)); setP(p.k, v); if (nodeEd) nodeEd.render(); }, '', 0));
+      g.links = g.links.filter((x) => !(x.to === n.id && !x.param && (x.port | 0) >= v)); setP(p.k, v); if (nodeEditor) nodeEditor.render(); }, '', 0));
     else if (p.type === 'num') box.append(slider(p.label, p.min, p.max, p.step, val(p), (v) => setP(p.k, v), '', p.step < 0.01 ? 3 : p.step < 1 ? 2 : 0));
-    else if (p.type === 'seg') box.append(seg(p.label, p.opts.map((o, i) => [String(i), o]), String(val(p) | 0), (v) => { setP(p.k, +v, true); if (nodeEd) nodeEd.render(); }));
+    else if (p.type === 'seg') box.append(seg(p.label, p.opts.map((o, i) => [String(i), o]), String(val(p) | 0), (v) => { setP(p.k, +v, true); if (nodeEditor) nodeEditor.render(); }));
     else if (p.type === 'code') {
       const ta = h('textarea', { class: 'code', spellcheck: 'false', rows: 16 }); ta.value = val(p) || (n.type === 'glslmat' ? MAT_CODE : CODE_START);
       const apply = () => setP('code', ta.value, true);

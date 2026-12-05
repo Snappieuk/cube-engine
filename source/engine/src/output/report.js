@@ -1,16 +1,16 @@
 // What the Performance tab is told about each frame.
 import { GROUP } from './state.js';
-import { canvasCopier, contextLosses, copyChan, perfSampler, setPerfSample, setVideoDropsSeen,
+import { canvasCopier, contextLosses, copyChannel, perfSampler, setPerfSample, setVideoDropsSeen,
   setVideoFramesSeen, videoDropsSeen, videoFramesSeen } from './renderer.js';
-import { defs, rt, testOn } from './layerbasics.js';
+import { layerList, layerParts, testOn } from './layerbasics.js';
 import { visualSize } from './layerruntime.js';
 import { activeVolume } from './frames.js';
 
 // What is on the canvas, in a few words, for the performance log: "video 3840×2160, 2 × visual 2048×1024".
 function showingSummary() {
   const counts = new Map();
-  for (const d of defs) {
-    const r = rt.get(d.id);
+  for (const d of layerList) {
+    const r = layerParts.get(d.id);
     if (!r || !r.loaded || d.visible === false) continue;
     let what = d.type;
     if (r.video) what = `${r.kind === 'pano' ? '360 video' : 'video'} ${r.video.videoWidth}×${r.video.videoHeight}`;
@@ -25,7 +25,7 @@ function showingSummary() {
 // Video frames the player had to skip since the last sample, across every playing video.
 function videoDropsSinceLast() {
   let frames = 0, drops = 0;
-  for (const r of rt.values()) {
+  for (const r of layerParts.values()) {
     const q = r.video && r.video.getVideoPlaybackQuality ? r.video.getVideoPlaybackQuality() : null;
     if (q) { frames += q.totalVideoFrames; drops += q.droppedVideoFrames; }
   }
@@ -44,9 +44,9 @@ export function takePerfSample() {
 // picture, so the small copy does not have it and the control panel captures the window to show it.
 export function pageOnTop() {
   if (activeVolume() && !testOn) return true;
-  return defs.some((d) => { const r = rt.get(d.id); return !!(r && r.direct && r.loaded && d.visible !== false); });
+  return layerList.some((d) => { const r = layerParts.get(d.id); return !!(r && r.direct && r.loaded && d.visible !== false); });
 }
 export function sendCanvasCopy() {
   const copy = canvasCopier && canvasCopier.collect();
-  if (copy) copyChan.postMessage({ group: GROUP, width: copy.width, height: copy.height, pixels: copy.pixels.buffer });
+  if (copy) copyChannel.postMessage({ group: GROUP, width: copy.width, height: copy.height, pixels: copy.pixels.buffer });
 }

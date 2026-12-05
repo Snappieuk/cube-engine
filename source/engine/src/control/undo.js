@@ -1,10 +1,10 @@
 // Undo and redo.
-import { $, cfg, chan, layers, sel, setLayers, setSel } from './state.js';
+import { $, settings, channel, layers, selectedId, setLayers, setSelectedId } from './state.js';
 import { reopenCanvasSoon, saveConfig } from './saving.js';
 import { loadLibrary } from './library.js';
 import { renderLayers } from './layerslist.js';
 import { renderProps } from './props.js';
-import { nodeEd, nodeEdFor } from './nodes.js';
+import { nodeEditor, nodeEdFor } from './nodes.js';
 import { shown } from './cues.js';
 import { drawPreview, sizePreview } from './preview.js';
 import { renderHelp, roomCheck } from './help.js';
@@ -12,7 +12,7 @@ import { renderSetup } from './setuptab.js';
 import { roomSync } from './room.js';
 import { renderRoomProps } from './roomprops.js';
 import { showTab } from './header.js';
-import { impStatus } from './importing.js';
+import { importStatus } from './importing.js';
 
 // Three separate histories, so undoing never mixes them: the canvas content (layers, node networks included),
 // the settings, and the library (renames, moves and deletes). Ctrl+Z undoes whichever belongs to the tab on show:
@@ -20,7 +20,7 @@ import { impStatus } from './importing.js';
 const undo = { content: { past: [], future: [], last: null }, layout: { past: [], future: [], last: null }, t: 0, busy: false };
 const snapOf = {
   content: () => JSON.stringify(layers),
-  layout: () => { const { canvas, ...rest } = cfg; return JSON.stringify(rest); },   // eslint-disable-line no-unused-vars
+  layout: () => { const { canvas, ...rest } = settings; return JSON.stringify(rest); },   // eslint-disable-line no-unused-vars
 };
 export function undoBaseline() { for (const k of ['content', 'layout']) undo[k].last = snapOf[k](); }
 export function noteChange() {
@@ -42,14 +42,14 @@ function restoreState(k, json) {
   undo[k].last = json;
   if (k === 'content') {
     setLayers(st);
-    if (!layers.find((l) => l.id === sel)) setSel(null);
-    chan.postMessage({ t: 'state', layers: shown() });
+    if (!layers.find((l) => l.id === selectedId)) setSelectedId(null);
+    channel.postMessage({ t: 'state', layers: shown() });
     saveConfig();
     renderLayers(); renderProps();
-    if (nodeEd) { if (layers.some((l) => l.id === nodeEdFor)) nodeEd.render(); else showTab('canvas'); }
+    if (nodeEditor) { if (layers.some((l) => l.id === nodeEdFor)) nodeEditor.render(); else showTab('canvas'); }
   } else {
-    Object.assign(cfg, st);
-    chan.postMessage({ t: 'cfg', cfg: { ...cfg, canvas: { layers } } });
+    Object.assign(settings, st);
+    channel.postMessage({ t: 'cfg', cfg: { ...settings, canvas: { layers } } });
     saveConfig(); reopenCanvasSoon();      // the canvas window moves to the restored displays
     sizePreview(); drawPreview(); roomSync();
     if ($('page-setup').style.display !== 'none') renderSetup(); else renderRoomProps();
@@ -62,8 +62,8 @@ export function libDone(step) { libHist.past.push(step); if (libHist.past.length
 async function libStep(dir) {
   const from = dir < 0 ? libHist.past : libHist.future, to = dir < 0 ? libHist.future : libHist.past;
   const step = from.pop(); if (!step) return;
-  try { await (dir < 0 ? step.undo() : step.redo()); to.push(step); await loadLibrary(); impStatus((dir < 0 ? 'Undone: ' : 'Redone: ') + step.label + '.'); }
-  catch (e) { impStatus((dir < 0 ? 'Could not undo: ' : 'Could not redo: ') + (e.message || e), true); }
+  try { await (dir < 0 ? step.undo() : step.redo()); to.push(step); await loadLibrary(); importStatus((dir < 0 ? 'Undone: ' : 'Redone: ') + step.label + '.'); }
+  catch (e) { importStatus((dir < 0 ? 'Could not undo: ' : 'Could not redo: ') + (e.message || e), true); }
 }
 export function undoStep(dir, area) {
   if (!area && $('page-content').style.display !== 'none') { libStep(dir); return; }

@@ -2,9 +2,9 @@
 import { clamp } from '../maths.js';
 import { h } from '../dom.js';
 import { surfacePx, mapHandles, moveMapHandle, patchOutline, bowsAreFlat } from '../shared.js';
-import { $, cfg, chan, layers, outputOpen } from './state.js';
+import { $, settings, channel, layers, outputOpen } from './state.js';
 import { saveConfig } from './saving.js';
-import { pushCfg } from './pushing.js';
+import { pushSettings } from './pushing.js';
 import { ask } from './dialog.js';
 import { renderSetup } from './setuptab.js';
 import { displayUnits, fixGroups } from './room.js';
@@ -13,7 +13,7 @@ import { displayUnits, fixGroups } from './room.js';
 // ends. Drag that screen's corners here until the border sits on the real edges. Step 2 (hidden parts): if part of
 // the screen is missing or cut off, click round the part that is really there. The real screen updates as you go.
 export const DEF_PINS = () => [[0, 1], [1, 1], [1, 0], [0, 0]];   // lower-left, lower-right, upper-right, upper-left, y down
-export let wiz = null;          // { i: step index, steps: [...], drag }
+export let wizard = null;          // { i: step index, steps: [...], drag }
 function wizSteps() {
   const out = [{ kind: 'intro' }];
   // One step for each display: line its border up with the real screen. Everything outside the border is black
@@ -24,82 +24,82 @@ function wizSteps() {
 }
 function startWizard() {
   if (!outputOpen()) { ask('Open the canvas first, so the screens can show the test pattern while you map them.', { ok: 'OK', noCancel: true }); return; }
-  wiz = { i: 0, steps: wizSteps(), drag: null, maskOn: {} };
+  wizard = { i: 0, steps: wizSteps(), drag: null, maskOn: {} };
   renderWizard();
 }
 export function endWizard() {
-  wiz = null;
-  chan.postMessage({ t: 'mapMode', on: false });
+  wizard = null;
+  channel.postMessage({ t: 'mapMode', on: false });
   const el = $('mapwiz'); if (el) el.remove();
   if ($('page-setup').style.display !== 'none') renderSetup();
 }
 let wizSendT = 0;
 function wizPush(n, done) {
   // keep the map tidy: no entry for a screen with nothing changed
-  const m = cfg.map[n];
+  const m = settings.map[n];
   if (m && bowsAreFlat(m.bows)) delete m.bows;
   if (m && !m.bows && m.pins && m.pins.every((p, i) => Math.abs(p[0] - DEF_PINS()[i][0]) < 1e-4 && Math.abs(p[1] - DEF_PINS()[i][1]) < 1e-4)) delete m.pins;
-  if (m && !m.pins && !m.bows && !(m.mask && m.mask.length)) delete cfg.map[n];
+  if (m && !m.pins && !m.bows && !(m.mask && m.mask.length)) delete settings.map[n];
   const now = performance.now();
   fixGroups();
-  if (done || now - wizSendT > 60) { wizSendT = now; chan.postMessage({ t: 'cfg', cfg: { ...cfg, canvas: { layers } } }); }
+  if (done || now - wizSendT > 60) { wizSendT = now; channel.postMessage({ t: 'cfg', cfg: { ...settings, canvas: { layers } } }); }
   if (done) saveConfig();
 }
-addEventListener('keydown', (e) => { if (e.key === 'Escape' && wiz && !document.querySelector('.modal, .dlg')) endWizard(); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && wizard && !document.querySelector('.modal, .dlg')) endWizard(); });
 function renderWizard() {
   let el = $('mapwiz');
   if (!el) { el = h('div', { id: 'mapwiz' }); document.body.append(el); }
   el.innerHTML = '';
-  const st = wiz.steps[wiz.i];
+  const st = wizard.steps[wizard.i];
   const units = displayUnits(), nScreens = units.length;
   const screenNo = st.u ? units.findIndex((u) => u.key === st.u.key) + 1 : 0;
-  chan.postMessage({ t: 'mapMode', on: true, focus: st.u ? st.u.names : null, key: st.n || null, label: st.u ? st.u.label : '', wizard: true, tool: st.kind === 'hidden' ? 'mask' : 'pins' });
+  channel.postMessage({ t: 'mapMode', on: true, focus: st.u ? st.u.names : null, key: st.n || null, label: st.u ? st.u.label : '', wizard: true, tool: st.kind === 'hidden' ? 'mask' : 'pins' });
   const head = h('div', { class: 'wizhead' },
     h('span', { class: 'wiztitle' }, 'Mapping'),
     st.u ? h('span', { class: 'wizstep' }, `Display ${screenNo} of ${nScreens}: ${st.u.label}`) : null,
     h('span', { class: 'sp' }), h('button', { onclick: endWizard }, 'Close'));
   const body = h('div', { class: 'wizbody' });
   const nav = h('div', { class: 'wiznav' });
-  const back = h('button', { onclick: () => { wiz.i = Math.max(0, wiz.i - 1); renderWizard(); } }, '◀ Back');
-  const next = (label = 'Next ▶') => h('button', { class: 'primary', onclick: () => { if (st.n) wizPush(st.n, true); wiz.i = Math.min(wiz.steps.length - 1, wiz.i + 1); renderWizard(); } }, label);
+  const back = h('button', { onclick: () => { wizard.i = Math.max(0, wizard.i - 1); renderWizard(); } }, '◀ Back');
+  const next = (label = 'Next ▶') => h('button', { class: 'primary', onclick: () => { if (st.n) wizPush(st.n, true); wizard.i = Math.min(wizard.steps.length - 1, wizard.i + 1); renderWizard(); } }, label);
   if (st.kind === 'intro') {
     body.append(h('h2', {}, 'Line the picture up with the real screens'),
       h('p', {}, 'Use this when the picture does not sit exactly on a screen, or a screen has a curved edge.'),
       h('p', {}, `There are ${nScreens} displays to go through. On each, line up the yellow border with the edges of the real screen. Anything outside the border goes black. Press Next to skip a step.`));
     nav.append(h('span', { class: 'sp' }), next('Start ▶'));
   } else if (st.kind === 'done') {
-    const list = units.map((u) => { const m = (cfg.map || {})[u.key] || {}; return `${u.label}: ${[m.pins ? 'edges adjusted' : '', m.mask && m.mask.length >= 3 ? 'hidden parts blacked out' : ''].filter(Boolean).join(', ') || 'no changes'}`; });
+    const list = units.map((u) => { const m = (settings.map || {})[u.key] || {}; return `${u.label}: ${[m.pins ? 'edges adjusted' : '', m.mask && m.mask.length >= 3 ? 'hidden parts blacked out' : ''].filter(Boolean).join(', ') || 'no changes'}`; });
     body.append(h('h2', {}, 'Mapping done'), h('p', {}, 'Saved. The engine uses it from now on.'), h('ul', {}, list.map((t) => h('li', {}, t))),
       h('p', { class: 'hint' }, 'Run mapping again from Setup at any time to change it, or reset a screen there.'));
     nav.append(back, h('span', { class: 'sp' }), h('button', { class: 'primary', onclick: endWizard }, 'Finish'));
   } else {
     const n = st.n;
-    cfg.map = cfg.map || {};
-    const m = () => cfg.map[n] || (cfg.map[n] = {});
+    settings.map = settings.map || {};
+    const m = () => settings.map[n] || (settings.map[n] = {});
     const label = st.u.label + (st.u.sides ? ` (${st.u.sides})` : '');
     if (st.kind === 'edges') {
       body.append(h('p', { class: 'wizsay' }, `Look at ${label} in the room. The yellow border on it shows where the picture ends.`),
         h('p', { class: 'wizsay' }, 'Drag the yellow corners below until the border on the screen sits exactly on the screen\'s edges. If it already does, press Next.'),
         h('p', { class: 'wizsay' }, 'If an edge of the screen is curved, like a floor or ceiling that meets a curved wall, drag the round handles along that edge until the border follows the curve.'));
     } else {
-      const has = !!(m().mask && m().mask.length) || wiz.maskOn[n];
+      const has = !!(m().mask && m().mask.length) || wizard.maskOn[n];
       body.append(h('p', { class: 'wizsay' }, `Is any part of ${label} missing or hidden? For example, a corner cut off by a curved wall, or covered by a frame.`),
         h('div', { class: 'seg wizyn' },
-          h('button', { class: has ? '' : 'on', onclick: () => { wiz.maskOn[n] = false; if (cfg.map[n]) delete cfg.map[n].mask; wizPush(n, true); renderWizard(); } }, 'No, the whole screen shows'),
-          h('button', { class: has ? 'on' : '', onclick: () => { wiz.maskOn[n] = true; renderWizard(); } }, 'Yes, part is hidden')));
+          h('button', { class: has ? '' : 'on', onclick: () => { wizard.maskOn[n] = false; if (settings.map[n]) delete settings.map[n].mask; wizPush(n, true); renderWizard(); } }, 'No, the whole screen shows'),
+          h('button', { class: has ? 'on' : '', onclick: () => { wizard.maskOn[n] = true; renderWizard(); } }, 'Yes, part is hidden')));
       if (has) body.append(h('p', { class: 'wizsay' }, 'Click round the part of the screen that is really there, going round the edge. Drag a point to move it. Right-click a point to remove it. Everything outside the shape goes black.'));
     }
-    const showDiagram = st.kind === 'edges' || (m().mask && m().mask.length) || wiz.maskOn[n];
+    const showDiagram = st.kind === 'edges' || (m().mask && m().mask.length) || wizard.maskOn[n];
     if (showDiagram) {
       const cv = h('canvas', { class: 'wizcv' });
       body.append(cv);
       setTimeout(() => wizDiagram(cv, st.u, st.kind), 0);
     }
     const tools = h('div', { class: 'wiztools' });
-    if (st.kind === 'edges') tools.append(h('button', { onclick: () => { if (cfg.map[n]) { delete cfg.map[n].pins; delete cfg.map[n].bows; } wizPush(n, true); renderWizard(); } }, 'Reset edges'));
-    else if (showDiagram) tools.append(h('button', { onclick: () => { if (cfg.map[n]) delete cfg.map[n].mask; wizPush(n, true); renderWizard(); } }, 'Clear the shape'));
+    if (st.kind === 'edges') tools.append(h('button', { onclick: () => { if (settings.map[n]) { delete settings.map[n].pins; delete settings.map[n].bows; } wizPush(n, true); renderWizard(); } }, 'Reset edges'));
+    else if (showDiagram) tools.append(h('button', { onclick: () => { if (settings.map[n]) delete settings.map[n].mask; wizPush(n, true); renderWizard(); } }, 'Clear the shape'));
     body.append(tools);
-    nav.append(back, h('span', { class: 'sp' }), next(st.kind === 'hidden' && wiz.i + 1 < wiz.steps.length - 1 ? 'Next screen ▶' : 'Next ▶'));
+    nav.append(back, h('span', { class: 'sp' }), next(st.kind === 'hidden' && wizard.i + 1 < wizard.steps.length - 1 ? 'Next screen ▶' : 'Next ▶'));
   }
   el.append(h('div', { class: 'wizbox' }, head, body, nav));
 }
@@ -107,7 +107,7 @@ function renderWizard() {
 function wizDiagram(cv, u, kind) {
   const n = u.key;
   const box = cv.parentElement.getBoundingClientRect();
-  const px = surfacePx(cfg, u.names[0]), sub = (!u.group && cfg.sub && cfg.sub[n]) || [0, 0, 1, 1];
+  const px = surfacePx(settings, u.names[0]), sub = (!u.group && settings.sub && settings.sub[n]) || [0, 0, 1, 1];
   const aspect = (px[0] * sub[2]) / (px[1] * sub[3]);
   const pad = 40, dpr = devicePixelRatio;
   const maxW = Math.min(box.width - 4 - pad * 2, 700), maxH = 340;
@@ -117,7 +117,7 @@ function wizDiagram(cv, u, kind) {
   const g = cv.getContext('2d');
   const X = (p) => [(pad + p[0] * w) * dpr, (pad + p[1] * hh) * dpr];
   const inv = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left - pad) / w, (e.clientY - r.top - pad) / hh]; };
-  const m = () => (cfg.map[n] = cfg.map[n] || {});
+  const m = () => (settings.map[n] = settings.map[n] || {});
   const draw = () => {
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
     // the screen itself
@@ -127,7 +127,7 @@ function wizDiagram(cv, u, kind) {
     g.strokeStyle = '#7d7d7d'; g.lineWidth = 2 * dpr; g.strokeRect(...X([0, 0]), w * dpr, hh * dpr);
     g.fillStyle = '#7d7d7d'; g.font = `600 ${11 * dpr}px Segoe UI, sans-serif`; g.textAlign = 'left'; g.textBaseline = 'bottom';
     g.fillText(u.label, ...X([0, -0.02]));
-    if (u.group) { g.strokeStyle = '#555'; g.setLineDash([4 * dpr, 4 * dpr]); for (const nm of u.names.slice(1)) { const sb = cfg.sub[nm]; if (sb) { g.beginPath(); g.moveTo(...X([sb[0], 0])); g.lineTo(...X([sb[0], 1])); g.stroke(); } } g.setLineDash([]); }
+    if (u.group) { g.strokeStyle = '#555'; g.setLineDash([4 * dpr, 4 * dpr]); for (const nm of u.names.slice(1)) { const sb = settings.sub[nm]; if (sb) { g.beginPath(); g.moveTo(...X([sb[0], 0])); g.lineTo(...X([sb[0], 1])); g.stroke(); } } g.setLineDash([]); }
     const pins = m().pins || DEF_PINS();
     // visible shape
     const mask = m().mask || [];
@@ -150,12 +150,12 @@ function wizDiagram(cv, u, kind) {
     const q = inv(e);
     if (kind === 'edges') {
       const i = near(q, mapHandles(m())); if (i < 0) return;
-      wiz.drag = { i };
+      wizard.drag = { i };
     } else {
       const L = m().mask || (m().mask = []);
       const i = near(q, L);
       if (e.button === 2) { if (i >= 0) { L.splice(i, 1); wizPush(n, true); draw(); } return; }
-      if (i >= 0) wiz.drag = { i, mask: true };
+      if (i >= 0) wizard.drag = { i, mask: true };
       else {
         const pt = [clamp(q[0], 0, 1), clamp(q[1], 0, 1)];
         let at = L.length;
@@ -164,20 +164,20 @@ function wizDiagram(cv, u, kind) {
           for (let k = 0; k < L.length; k++) { const a = L[k], b = L[(k + 1) % L.length]; const d = Math.hypot(pt[0] - a[0], pt[1] - a[1]) + Math.hypot(pt[0] - b[0], pt[1] - b[1]) - Math.hypot(a[0] - b[0], a[1] - b[1]); if (d < bd) { bd = d; at = k + 1; } }
         }
         L.splice(at, 0, pt);
-        wiz.drag = { i: at, mask: true };
+        wizard.drag = { i: at, mask: true };
         wizPush(n, false);
       }
     }
     cv.setPointerCapture(e.pointerId); draw();
   };
   cv.onpointermove = (e) => {
-    if (!wiz || !wiz.drag) return;
+    if (!wizard || !wizard.drag) return;
     const q = inv(e);
-    if (wiz.drag.mask) m().mask[wiz.drag.i] = [clamp(q[0], 0, 1), clamp(q[1], 0, 1)];
-    else moveMapHandle(m(), wiz.drag.i, [clamp(q[0], -0.25, 1.25), clamp(q[1], -0.25, 1.25)]);
+    if (wizard.drag.mask) m().mask[wizard.drag.i] = [clamp(q[0], 0, 1), clamp(q[1], 0, 1)];
+    else moveMapHandle(m(), wizard.drag.i, [clamp(q[0], -0.25, 1.25), clamp(q[1], -0.25, 1.25)]);
     wizPush(n, false); draw();
   };
-  cv.onpointerup = () => { if (wiz && wiz.drag) { wiz.drag = null; wizPush(n, true); draw(); } };
+  cv.onpointerup = () => { if (wizard && wizard.drag) { wizard.drag = null; wizPush(n, true); draw(); } };
   draw();
 }
 export function renderMapping() {
@@ -185,10 +185,10 @@ export function renderMapping() {
   sec.append(h('p', { class: 'hint' }, 'Lines the picture up with the real screens, if it spills past an edge, stops short of one, or part of a screen is cut off. A guide takes you through each screen.'),
     h('div', { class: 'row' }, h('label', {}, 'Mapping'), h('button', { class: 'primary', onclick: startWizard }, 'Start mapping')));
   for (const u of displayUnits()) {
-    const n = u.key, m = (cfg.map || {})[n] || {};
+    const n = u.key, m = (settings.map || {})[n] || {};
     const what = [m.pins ? 'edges adjusted' : '', m.mask && m.mask.length >= 3 ? 'hidden parts blacked out' : ''].filter(Boolean).join(', ') || 'not mapped';
     sec.append(h('div', { class: 'row' }, h('label', {}, u.label), h('span', { class: 'muted' }, what),
-      cfg.map && cfg.map[n] ? h('button', { onclick: () => { delete cfg.map[n]; fixGroups(); pushCfg(); renderSetup(); } }, 'Reset') : null));
+      settings.map && settings.map[n] ? h('button', { onclick: () => { delete settings.map[n]; fixGroups(); pushSettings(); renderSetup(); } }, 'Reset') : null));
   }
   return sec;
 }

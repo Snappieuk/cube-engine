@@ -1,10 +1,10 @@
 // Making and removing the working parts of a layer: its texture, video, sound and material.
 import { clamp } from '../maths.js';
 import { PERF, rigMaster } from '../shared.js';
-import { $, LEAD, MASTER, PREVIEW, SPLIT, cfg } from './state.js';
+import { $, LEAD, MASTER, PREVIEW, SPLIT, settings } from './state.js';
 import { renderer } from './renderer.js';
 import { visible } from './surfaces.js';
-import { rt, setDirty } from './layerbasics.js';
+import { layerParts, setDirty } from './layerbasics.js';
 import { directMode, ownsDirect, pageMode } from './directpages.js';
 import { panoBand, panoPpd } from './pagecull.js';
 import { canvasOpen, previewPlays } from './mirror.js';
@@ -18,7 +18,7 @@ import { kindOf } from './kinds.js';
 // show is drawn. A box: the number of screen pixels it covers. The preview draws at half size.
 export function visualSize(d) {
   // a budget of pixels actually drawn, from the performance setting, so a visual never costs more than the card can take
-  const P = PERF[cfg.perf] || PERF.balanced, budget = (P.detail >= 1 ? 3.5e6 : P.detail >= 0.75 ? 2.0e6 : 1.1e6) * (PREVIEW ? 0.25 : 1);
+  const P = PERF[settings.perf] || PERF.balanced, budget = (P.detail >= 1 ? 3.5e6 : P.detail >= 0.75 ? 2.0e6 : 1.1e6) * (PREVIEW ? 0.25 : 1);
   const max = Math.min(8192, renderer.capabilities.maxTextureSize || 8192);
   if ((d.visual || {}).fill !== 'box') {
     const b = panoBand(d), frac = Math.max(0.05, (b[2] - b[0]) * (b[3] - b[1]));
@@ -51,17 +51,17 @@ export function soundLevel() {
   return sound.level;
 }
 export const visualFps = () => (PREVIEW && canvasOpen() ? 10 : 30);
-export function srcKey(d) { return [d.type === 'visual' ? 'vis-' + ((d.visual || {}).fill || 'room') : '', pageMode(d), directMode(d) ? (ownsDirect(d) ? 'direct' : 'away') : '', d.type === 'auto' || d.type === 'pano' || d.type === 'flat' ? 'media' : d.type, d.src, d.url, (d.files || []).join('|'), d.media, d.yt, d.type === 'web' ? (d.as === 'pano' ? 'pano' + (d.res || '') : 'flat') : ''].join('#'); }
+export function sourceKey(d) { return [d.type === 'visual' ? 'vis-' + ((d.visual || {}).fill || 'room') : '', pageMode(d), directMode(d) ? (ownsDirect(d) ? 'direct' : 'away') : '', d.type === 'auto' || d.type === 'pano' || d.type === 'flat' ? 'media' : d.type, d.src, d.url, (d.files || []).join('|'), d.media, d.yt, d.type === 'web' ? (d.as === 'pano' ? 'pano' + (d.res || '') : 'flat') : ''].join('#'); }
 // a short message in the middle of the main screen (canvas only)
 export function toast(msg, ms = 2500) {
   if (PREVIEW || !LEAD) return;
   const el = $('toast');
-  const v = visible.find((x) => x.name === rigMaster(cfg)) || visible[0];
+  const v = visible.find((x) => x.name === rigMaster(settings)) || visible[0];
   if (v) { el.style.left = (v.rect.x + v.rect.w / 2) + 'px'; el.style.top = (v.rect.y + v.rect.h * 0.82) + 'px'; }
   el.textContent = msg; el.classList.add('on');
   clearTimeout(toast._h); toast._h = setTimeout(() => el.classList.remove('on'), ms);
 }
-export function disposeRt(r) {
+export function disposeLayerParts(r) {
   if (!r) return;
   r.dead = true;
   if (r.live) { r.live.getTracks().forEach((t) => t.stop()); r.live = null; }
@@ -82,9 +82,9 @@ export function disposeRt(r) {
 }
 // One rule for every kind of content: the canvas window plays it. The preview plays it only while the canvas window
 // is closed. While the canvas is open the preview shows the canvas window itself (see the mirror), so it loads nothing.
-export async function createRt(d) {
-  const r = { id: d.id, key: srcKey(d), kind: d.type, loaded: false, error: '', aspect: 16 / 9, spin: { yaw: 0, pitch: 0, zoom: 0, auto: 0 } };
-  rt.set(d.id, r);
+export async function createLayerParts(d) {
+  const r = { id: d.id, key: sourceKey(d), kind: d.type, loaded: false, error: '', aspect: 16 / 9, spin: { yaw: 0, pitch: 0, zoom: 0, auto: 0 } };
+  layerParts.set(d.id, r);
   if (PREVIEW && !(await previewPlays(r))) { r.loaded = true; r.kind = 'none'; setDirty(true); return; }
   if (r.dead) return;
   try {

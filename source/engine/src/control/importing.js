@@ -1,8 +1,8 @@
 // Adding content: uploads, slide decks and links.
 import { surfacePx, canvasDims, presets, youtubeId, rigOf, MODEL_EXT } from '../shared.js';
-import { $, cfg, library } from './state.js';
+import { $, settings, library } from './state.js';
 import { loadLibrary } from './library.js';
-import { renderBrowser, setCbFolder } from './browser.js';
+import { renderBrowser, setBrowserFolder } from './browser.js';
 import { addItem } from './additem.js';
 import { pickCamera, pickScreen } from './pickers.js';
 import { ask } from './dialog.js';
@@ -14,11 +14,11 @@ const VID_EXT = ['.mp4', '.m4v', '.webm', '.mov', '.ogv'];
 const PPT_EXT = ['.pptx', '.ppt', '.pptm', '.ppsx', '.pps', '.potx', '.odp', '.key'];
 const extOf = (n) => { const i = n.lastIndexOf('.'); return i < 0 ? '' : n.slice(i).toLowerCase(); };
 const baseOf = (n) => { const i = n.lastIndexOf('.'); return i < 0 ? n : n.slice(0, i); };
-export function impStatus(text, err = false) {
+export function importStatus(text, err = false) {
   const el = $('impstat');
   el.hidden = !text; el.textContent = text || ''; el.classList.toggle('err', !!err);
-  clearTimeout(impStatus._t);
-  if (text && !text.endsWith('…')) impStatus._t = setTimeout(() => { el.hidden = true; }, err ? 15000 : 6000);
+  clearTimeout(importStatus._t);
+  if (text && !text.endsWith('…')) importStatus._t = setTimeout(() => { el.hidden = true; }, err ? 15000 : 6000);
 }
 export async function upload(folder, name, body, extra = '') {
   const r = await fetch(`/api/upload?folder=${encodeURIComponent(folder)}&name=${encodeURIComponent(name)}${extra}`, { method: 'POST', body });
@@ -43,8 +43,8 @@ function mediaAspect(file) {
 function deckPlace(aspect) {
   // a deck made from the template fills the whole setup. Anything else goes on the main screen (the wall, or the
   // middle screen), stretched to fit only if it was made for exactly that screen's shape.
-  const { W, T } = canvasDims(cfg);
-  const P = presets(cfg);
+  const { W, T } = canvasDims(settings);
+  const P = presets(settings);
   const fits = (k) => { if (!P[k]) return false; const a = (P[k].rect[2] * W) / (P[k].rect[3] * T); return Math.abs(aspect - a) / a < 0.04; };
   for (const k of ['whole', 'wallfloor', 'main']) if (fits(k)) return k;
   return 'main';
@@ -52,9 +52,9 @@ function deckPlace(aspect) {
 // how many pixels across to render slides at: the whole setup's width in real display pixels, so a slide that
 // covers every screen is still sharp on each of them
 function slideRenderWidth() {
-  const rg = rigOf(cfg);
+  const rg = rigOf(settings);
   let w = 0;
-  for (const n of rg.names) { const px = surfacePx(cfg, n), c = rg.geo[n].canvas; w = Math.max(w, px[0] / Math.max(0.01, c[2])); }
+  for (const n of rg.names) { const px = surfacePx(settings, n), c = rg.geo[n].canvas; w = Math.max(w, px[0] / Math.max(0.01, c[2])); }
   return Math.round(Math.min(12000, Math.max(1920, w)));
 }
 // a PDF, or a presentation drawn here, becomes a folder of slide pictures
@@ -65,7 +65,7 @@ export async function pdfToSlides(pdfData, name, placeAs) {
 async function deckToSlides(render, data, name, placeAs) {
   const { folder } = await upload('slides', name, '', '&dir=1');
   const res = await render(data, slideRenderWidth(), async (blob, i, n) => {
-    impStatus(`${name}: slide ${i + 1} of ${n}…`);
+    importStatus(`${name}: slide ${i + 1} of ${n}…`);
     await upload(folder, String(i + 1).padStart(3, '0') + '.jpg', blob);
   });
   const place = placeAs || deckPlace(res.aspect);
@@ -84,7 +84,7 @@ export async function importFiles(list) {
   for (const f of files) {
     const ext = extOf(f.name), name = f.name;
     try {
-      impStatus(`Adding ${name}…`);
+      importStatus(`Adding ${name}…`);
       if (modelMain && (f === modelMain || isModelPart(f))) {
         if (!modelDir) modelDir = (await upload('3d', baseOf(modelMain.name), '', '&dir=1')).folder;
         const j = await upload(modelDir, name, f, '&replace=1');
@@ -99,14 +99,14 @@ export async function importFiles(list) {
       } else if (PPT_EXT.includes(ext)) {
         // PowerPoint (or LibreOffice) when this PC has it, as that matches the original exactly.
         // Without either, a .pptx is drawn here instead.
-        impStatus(`${name}: opening the presentation…`);
+        importStatus(`${name}: opening the presentation…`);
         const r = await fetch('/api/convert?name=' + encodeURIComponent(name), { method: 'POST', body: f });
         if (r.ok) added.push((await pdfToSlides(await r.arrayBuffer(), baseOf(name))).id);
         else {
           let m = 'Could not convert this presentation.'; try { m = (await r.json()).error || m; } catch (e) { /* ignore */ }
           if (!/PowerPoint or LibreOffice/.test(m)) throw new Error(m);
           if (!['.pptx', '.pptm', '.ppsx', '.potx'].includes(ext)) throw new Error('Older PowerPoint files (.ppt) need PowerPoint on this PC. Save it as .pptx or as a PDF and add that instead.');
-          impStatus(`${name}: PowerPoint isn't on this PC, so the slides are being drawn here…`);
+          importStatus(`${name}: PowerPoint isn't on this PC, so the slides are being drawn here…`);
           const { renderPptx } = await loadMod('/engine/pptxrender.js');
           const d = await deckToSlides(renderPptx, await f.arrayBuffer(), baseOf(name));
           added.push(d.id); drawnHere.push(name);
@@ -122,8 +122,8 @@ export async function importFiles(list) {
     } catch (e) { problems.push(`${name}: ${e.message || e}`); }
   }
   await loadLibrary();
-  if (problems.length) impStatus(problems.join('  '), true);
-  else impStatus((added.length === 1 ? 'Added to the library and shown on the canvas.' : `Added ${added.length} items to the library.`)
+  if (problems.length) importStatus(problems.join('  '), true);
+  else importStatus((added.length === 1 ? 'Added to the library and shown on the canvas.' : `Added ${added.length} items to the library.`)
     + (drawnHere.length ? ' PowerPoint isn\'t on this PC, so the slides were drawn by Engine³. Fonts and effects may look slightly different from PowerPoint.' : ''));
   if (added.length === 1) { const it = library.find((x) => x.id === added[0]); if (it) addItem(it); }
 }
@@ -133,7 +133,7 @@ export async function saveLink(url, name, rename = false) {
 $('addbtn').addEventListener('click', (e) => { e.stopPropagation(); $('addmenu').hidden = !$('addmenu').hidden; });
 addEventListener('click', (e) => { if (!e.target.closest('#addmenu')) $('addmenu').hidden = true; });
 $('addfiles').addEventListener('click', () => { const fp = $('filepick'); fp.accept = ''; fp.value = ''; fp.click(); });
-$('addsamples').addEventListener('click', () => { $('addmenu').hidden = true; setCbFolder('@samples'); showTab('content'); renderBrowser(); });
+$('addsamples').addEventListener('click', () => { $('addmenu').hidden = true; setBrowserFolder('@samples'); showTab('content'); renderBrowser(); });
 $('addppt').addEventListener('click', () => { const fp = $('filepick'); fp.accept = [...PPT_EXT, '.pdf'].join(','); fp.value = ''; fp.click(); });
 $('filepick').addEventListener('change', (e) => importFiles(e.target.files));
 $('addweb').addEventListener('click', async () => {

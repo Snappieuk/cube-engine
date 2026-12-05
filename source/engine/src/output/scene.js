@@ -4,11 +4,11 @@ import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { panoCoverage, resolveProj } from '../shared.js';
-import { blankTex, renderer } from './renderer.js';
-import { ADJUST, UNFOLD, surfUniforms } from './shaders.js';
+import { blankTexture, renderer } from './renderer.js';
+import { ADJUST, UNFOLD, screenUniforms } from './shaders.js';
 import { sceneTargets } from './scenedraw.js';
-import { adjOf, fovK } from './layerbasics.js';
-import { texOf } from './layerlist.js';
+import { adjustmentsOf, fovK } from './layerbasics.js';
+import { textureOf } from './layerlist.js';
 
 export const scene = new THREE.Scene();
 export const roomGroup = new THREE.Group();          // showcase models: fixed in the room, in front of the viewer
@@ -151,7 +151,7 @@ const SKYFN = /* glsl */`
     return vec4(c, 1.0);
   }
 `;
-export const skyUniforms = { uTex: { value: blankTex }, uMode: { value: 0 }, uYaw: { value: 0 }, uPitch: { value: 0 }, uOpacity: { value: 1 }, uHf: { value: Math.PI * 2 }, uVf: { value: Math.PI }, uProj: { value: 0 }, uStereo: { value: 0 }, uPad: { value: new THREE.Vector2() }, uSrcRot: { value: 0 }, uZoom: { value: 1 }, uAdj: { value: new THREE.Vector4(0, 1, 1, 0) } };
+export const skyUniforms = { uTex: { value: blankTexture }, uMode: { value: 0 }, uYaw: { value: 0 }, uPitch: { value: 0 }, uOpacity: { value: 1 }, uHf: { value: Math.PI * 2 }, uVf: { value: Math.PI }, uProj: { value: 0 }, uStereo: { value: 0 }, uPad: { value: new THREE.Vector2() }, uSrcRot: { value: 0 }, uZoom: { value: 1 }, uAdj: { value: new THREE.Vector4(0, 1, 1, 0) } };
 // Each screen pixel works out which way it faces from the viewer and reads the sky directly. No sphere, no 3D scene
 // and no cube texture, so it is cheap and as sharp as it can be.
 // Glass in a model shows what is behind it. The 3D library works that out from a picture it takes of the solid
@@ -176,7 +176,7 @@ glassSky.renderOrder = -1000; glassSky.frustumCulled = false;
 glassSky.onBeforeRender = (drawer) => { glassSky.material.colorWrite = ![...sceneTargets.values()].includes(drawer.getRenderTarget()); };
 scene.add(glassSky);
 export const skyDirectMat = new THREE.ShaderMaterial({
-  uniforms: { ...skyUniforms, ...surfUniforms(), uEye: { value: new THREE.Vector3() }, uTurn: { value: 0 } },
+  uniforms: { ...skyUniforms, ...screenUniforms(), uEye: { value: new THREE.Vector3() }, uTurn: { value: 0 } },
   vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.0,1.0); }`,
   fragmentShader: /* glsl */`
   precision highp float;
@@ -199,7 +199,7 @@ export const skyDirectMat = new THREE.ShaderMaterial({
 export const skyDirectQuad = new FullScreenQuad(skyDirectMat);
 // a see-through 360 layer over the one below it: a chroma key and opacity, with its own values
 export const skyOverMat = new THREE.ShaderMaterial({
-  uniforms: { ...THREE.UniformsUtils.clone(skyUniforms), ...surfUniforms(), uEye: { value: new THREE.Vector3() },
+  uniforms: { ...THREE.UniformsUtils.clone(skyUniforms), ...screenUniforms(), uEye: { value: new THREE.Vector3() },
     uKey: { value: new THREE.Vector4(0, 1, 0, 0) }, uKeyT: { value: new THREE.Vector2(0.12, 0.08) }, uAlpha: { value: 1 }, uAim: { value: 0 } },
   vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.0,1.0); }`,
   fragmentShader: /* glsl */`
@@ -230,12 +230,12 @@ export const skyOverMat = new THREE.ShaderMaterial({
 export const skyOverQuad = new FullScreenQuad(skyOverMat);
 export function setSkyUniforms(U, p) {
   if (U.uAim) U.uAim.value = roomText(p.d) ? 1 : 0;
-    U.uMode.value = 1; U.uTex.value = texOf(p.r);
-  U.uAdj.value.fromArray(adjOf(p.d));
+    U.uMode.value = 1; U.uTex.value = textureOf(p.r);
+  U.uAdj.value.fromArray(adjustmentsOf(p.d));
   U.uZoom.value = fovK(p.d);
   U.uYaw.value = (p.d.yaw || 0) * Math.PI / 180; U.uPitch.value = (p.d.pitch || 0) * Math.PI / 180;
   const pr = resolveProj(p.d, p.r.aspect, p.r.yt && p.r.yt.proj);
-  const ptex = texOf(p.r), pimg = ptex && ptex.image;
+  const ptex = textureOf(p.r), pimg = ptex && ptex.image;
   const pw = pimg && (pimg.videoWidth || pimg.width), ph = pimg && (pimg.videoHeight || pimg.height);
   // the 2 pixel margin, measured in the cubemap's own (unturned) frame
   const ew = pw ? (pr.stereo === 'sbs' ? pw / 2 : pw) : 0, eh = ph ? (pr.stereo === 'tb' ? ph / 2 : ph) : 0;

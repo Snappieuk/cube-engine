@@ -1,0 +1,67 @@
+/* Later adjustments that sit on top of the look: the main tabs as boxes, corners, and the darker tone. */
+/* only what the open tab uses */
+#app:not([data-tab=canvas]) .canvasonly{display:none !important}
+#viewpane .ph .seg.mm{margin-left:8px}
+#props .transport>button{flex:1 1 auto}
+#props .transport{flex-wrap:wrap;gap:4px}
+#props .transport .muted{flex:none;padding:0 4px}
+#viewpane .ph #mousemode.mm button,#viewpane .ph #lookmode.mm button{height:22px}
+/* the main tabs look like tabs: boxes, the open one joined to the page below */
+#viewpane .ph.tabs{align-items:flex-end;height:36px;padding:0 8px;gap:2px;background:var(--blue-5-2)}
+#viewpane .ph.tabs .tab{height:28px;margin:0;padding:0 16px;border:1px solid var(--blue-16-3);border-bottom:0;font-size:var(--text-m);font-weight:500;box-shadow:none;position:relative;top:1px}
+#viewpane .ph.tabs .tab.on{z-index:1}
+#viewpane .ph.tabs>.seg,#viewpane .ph.tabs>.dim{align-self:center}
+/* node editor: the network on the left, a docked panel on the right */
+.ne-main{flex:1;display:flex;min-height:0}
+.ne-main .ne-area{flex:1;min-width:0}
+.ne-split{width:5px;flex:none;cursor:col-resize;border-left:1px solid var(--line);border-right:1px solid var(--line)}
+.ne-split:hover{background:var(--blue-13-3)}
+.ne-side{flex:none;display:flex;flex-direction:column;background:var(--pane);overflow:auto;min-height:0}
+.ne-shead{display:flex;align-items:center;justify-content:space-between;height:28px;flex:none;padding:0 8px;font-size:var(--text-m);font-weight:600;color:var(--text);border-bottom:1px solid var(--line)}
+.ne-shead button{height:20px;padding:0 8px}
+.ne-vpic{position:relative;background:var(--gap);border-bottom:1px solid var(--line)}
+.ne-vpic canvas{display:block;width:100%;aspect-ratio:2/1}
+.ne-vnote{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--faint);font-size:var(--text-m);pointer-events:none}
+.ne-vnote[hidden]{display:none}
+.ne-help{font-size:var(--text-m);line-height:1.5;color:var(--text)}
+.ne-help ol{margin:8px 10px 6px;padding-left:18px}.ne-help li{margin-bottom:5px}
+.ne-help p{margin:0 10px 10px;color:var(--dim)}
+/* square-ish corners and no heavy shadows */
+.ne-node{border-radius:var(--radius);box-shadow:none}
+.ne-head{border-radius:var(--radius) var(--radius) 0 0}.ne-body{border-radius:0 0 2px 2px}
+#tip,.ctx,.dlg{border-radius:var(--radius);box-shadow:0 6px 16px rgba(0,0,0,.5)}
+.ctxitem,.ne-mgrid button{border-radius:0}
+#viewpane .ph.tabs .tab{border-radius:var(--radius) var(--radius) 0 0}
+/* a faint brushed-metal feel: very low-contrast vertical gradients and a hairline highlight along the top edge */
+#top{background:linear-gradient(var(--blue-9-2),var(--blue-5-2))}
+.seg button{box-shadow:none}
+.ctxitem,.ne-mgrid button,.ne-ftabs button,.palpick button,.fold{box-shadow:none}
+/* darker and quieter: deeper blacks, softer text and family colours */
+html,body{background:var(--gap)}
+#top{background:linear-gradient(var(--blue-6),var(--blue-3))}
+.ph{background:linear-gradient(var(--blue-6-2),var(--pane))}
+#viewpane .ph.tabs{background:linear-gradient(var(--blue-5-3),var(--blue-3-2))}
+#viewpane .ph.tabs .tab{background:linear-gradient(var(--blue-8-2),var(--blue-5-3));border-color:var(--blue-12);color:var(--dim)}
+#viewpane .ph.tabs .tab:hover{background:linear-gradient(var(--blue-9-3),var(--blue-6-3));color:var(--text)}
+#viewpane .ph.tabs .tab.on{background:linear-gradient(var(--blue-9-4),var(--pane));border-color:var(--blue-16-2);color:var(--grey-91-4);box-shadow:inset 0 2px 0 var(--grey-76)}
+button{background:linear-gradient(var(--blue-9-2),var(--blue-6));border-color:var(--blue-16-2);box-shadow:inset 0 1px 0 rgba(255,255,255,.03)}
+button:hover{background:linear-gradient(var(--blue-11),var(--blue-8-2));border-color:var(--blue-21-2)}
+button.primary,#updbtn.upd{background:linear-gradient(var(--text),var(--grey-72));border-color:var(--text);color:var(--blue-4)}
+button.primary:hover,#updbtn.upd:hover{background:linear-gradient(var(--grey-89-3),var(--text))}
+.seg button{background:linear-gradient(var(--blue-7),var(--blue-5-3));color:var(--dim)}
+.seg button.on,.toggle.on{background:linear-gradient(var(--blue-15-2),var(--blue-10-2));border-color:var(--blue-36);color:var(--grey-91-4)}
+.field .fill{background:linear-gradient(var(--blue-20),var(--blue-15-3))}
+.field:hover .fill{background:linear-gradient(var(--blue-24),var(--fill))}
+.item,.layer{border-bottom-color:var(--blue-7-2)}
+.item:hover,.layer:hover{background:var(--blue-6-3)}
+.layer.on{background:linear-gradient(90deg,rgba(255,255,255,.05),rgba(255,255,255,.015));box-shadow:inset 2px 0 0 var(--grey-76)}
+.ne-area,#page-nodes{background-color:var(--blue-3-2)}
+.ne-area{background-image:radial-gradient(var(--blue-9-5) 1px,transparent 1px)}
+.ne-node{background:linear-gradient(var(--blue-7),var(--blue-5-3));border-color:var(--blue-14)}
+.ne-node.on{border-color:var(--grey-76);box-shadow:0 0 0 1px var(--grey-76)}
+.ne-head{background:linear-gradient(color-mix(in srgb,var(--fc) 14%,var(--blue-8-3)),color-mix(in srgb,var(--fc) 7%,var(--blue-5)))}
+.ne-shead{background:linear-gradient(var(--blue-7),var(--blue-5-3))}
+.ne-split{background:var(--blue-3-2)}
+.ctx,#tip,.dlg{background:linear-gradient(var(--blue-8-2),var(--blue-5-3));border-color:var(--blue-15-2)}
+.ctxitem:hover,.ne-mgrid button:hover{background:var(--blue-9-3)}
+.b-text{--c:#9fa2a6} .b-colour{--c:#a3713a} .b-live{--c:#a44a45} .b-visual{--c:#3f9184}

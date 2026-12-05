@@ -1,8 +1,8 @@
 // Saving and opening sessions.
 import { h } from '../dom.js';
-import { $, cfg, layers, sessionName, setLayers, setSel, setSessionName } from './state.js';
+import { $, settings, layers, sessionName, setLayers, setSelectedId, setSessionName } from './state.js';
 import { pushLayers } from './pushing.js';
-import { ctxEl, openMenu } from './menus.js';
+import { menuElement, openMenu } from './menus.js';
 import { cues, renderCueLoop, renderCues, setCues } from './cues.js';
 import { ask } from './dialog.js';
 
@@ -21,7 +21,7 @@ export async function saveSession(asNew) {
     if (!name) return;
   }
   if (!/^[\w\- .()']+$/.test(name)) { await ask('Use letters, numbers, spaces, dots, dashes or brackets in the name.', { ok: 'OK', noCancel: true }); return; }
-  const r = await fetch('/api/sessions/' + encodeURIComponent(name), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, layers, cues, steps: { count: cfg.cueSteps, step: cfg.cueStep, trans: cfg.cueTrans, dur: cfg.cueDur, auto: cfg.cueAuto, loop: cfg.cueLoop } }) });
+  const r = await fetch('/api/sessions/' + encodeURIComponent(name), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, layers, cues, steps: { count: settings.cueSteps, step: settings.cueStep, trans: settings.cueTrans, dur: settings.cueDur, auto: settings.cueAuto, loop: settings.cueLoop } }) });
   if (r.ok) { setSessionName(name); $('sessnote').textContent = `Saved "${name}"`; loadSessions(); }
 }
 export async function openSession(name) {
@@ -31,9 +31,9 @@ export async function openSession(name) {
   const s = await r.json();
   setLayers(Array.isArray(s.layers) ? s.layers : []);
   setCues(Array.isArray(s.cues) ? s.cues : []);
-  if (s.steps) { cfg.cueSteps = s.steps.count || 1; cfg.cueStep = 1; cfg.cueTrans = s.steps.trans || 'fade'; cfg.cueDur = s.steps.dur ?? 0.8; cfg.cueAuto = s.steps.auto || 0; cfg.cueLoop = !!s.steps.loop; renderCueLoop(); }
+  if (s.steps) { settings.cueSteps = s.steps.count || 1; settings.cueStep = 1; settings.cueTrans = s.steps.trans || 'fade'; settings.cueDur = s.steps.dur ?? 0.8; settings.cueAuto = s.steps.auto || 0; settings.cueLoop = !!s.steps.loop; renderCueLoop(); }
   renderCues();
-  setSel(layers.length ? layers[layers.length - 1].id : null);
+  setSelectedId(layers.length ? layers[layers.length - 1].id : null);
   setSessionName(name); $('sessnote').textContent = `Loaded "${name}"`;
   pushLayers();
 }
@@ -50,7 +50,7 @@ export async function sessionHistory(btn) {
     if (!r.ok) return;
     const st = await r.json();
     setLayers(Array.isArray(st.layers) ? st.layers : []); setCues(Array.isArray(st.cues) ? st.cues : []);
-    renderCues(); setSel(layers.length ? layers[layers.length - 1].id : null); setSessionName(name);
+    renderCues(); setSelectedId(layers.length ? layers[layers.length - 1].id : null); setSessionName(name);
     $('sessnote').textContent = `Opened "${name}" as it was before ${when(v)}. Press Save to keep this version.`;
     pushLayers();
   }]) : [['No earlier versions yet', () => {}]];
@@ -58,7 +58,7 @@ export async function sessionHistory(btn) {
   aboveBtn(b);
 }
 // a menu opened from a button sits just above it, so it never covers the button
-function aboveBtn(b) { if (ctxEl) ctxEl.style.top = Math.max(4, b.top - ctxEl.getBoundingClientRect().height - 4) + 'px'; }
+function aboveBtn(b) { if (menuElement) menuElement.style.top = Math.max(4, b.top - menuElement.getBoundingClientRect().height - 4) + 'px'; }
 export async function deleteSession() {
   const name = $('sessions').value;
   if (!name || !(await ask(`Delete the session "${name}"?`, { ok: 'Delete' }))) return;

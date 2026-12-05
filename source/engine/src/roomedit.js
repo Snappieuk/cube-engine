@@ -4,7 +4,7 @@ import { D2R } from './maths.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
-import { surfGeo, surfacePos } from './shared.js';
+import { screenGeometry, surfacePos } from './shared.js';
 
 const COLOURS = ['#4a7fc1', '#45a85f', '#b9a53c', '#8a62c4', '#c0618f', '#a07ad6', '#4aa8b8', '#c47a3d'];   // the engine's content colours
 
@@ -43,7 +43,7 @@ function faceTexture(x, i, info, picked) {
 
 // the surface in its own space (centred, unturned), so the group's position and rotation place it
 function localGeometry(x, world, cv) {
-  const loc = surfGeo({ ...x, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 });
+  const loc = screenGeometry({ ...x, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 });
   const N = 24, pos = [], uv = [], uv1 = [], idx = [];
   for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
     const s = i / N, t = j / N;
@@ -96,7 +96,7 @@ export function mountRoomEditor(el, api) {
   const stem = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, -1, 0)]), new THREE.LineBasicMaterial({ color: 0xe0b84a, transparent: true, opacity: 0.5 }));
   eyeG.add(head, stem); scene.add(eyeG);
 
-  let state = { surfs: [], eye: [0, 1.6, 3], info: {} }, sel = null, mode = 'translate';
+  let state = { surfs: [], eye: [0, 1.6, 3], info: {} }, selectedId = null, mode = 'translate';
   let tool = 'screens', contentTex = null, contentVideo = null, contentCopy = null;   // tool: 'screens' moves screens, 'content' works on the picture
   const groups = new Map();      // name -> { g, mesh, back, key }
 
@@ -110,9 +110,9 @@ export function mountRoomEditor(el, api) {
     state.surfs.forEach((x, i) => {
       seen.add(x.n);
       let o = groups.get(x.n);
-      const world = next.geo[x.n] || surfGeo(x);
+      const world = next.geo[x.n] || screenGeometry(x);
       const cvr = contentTex && world.canvas;
-      const key = JSON.stringify([!!cvr, cvr || 0, x.shape, x.w, x.h, x.bend, x.label, i, state.info[x.n] || '', sel === x.n, world.cut || null, world.cut ? [x.x, x.y, x.z, x.yaw, x.pitch, x.roll] : 0]);
+      const key = JSON.stringify([!!cvr, cvr || 0, x.shape, x.w, x.h, x.bend, x.label, i, state.info[x.n] || '', selectedId === x.n, world.cut || null, world.cut ? [x.x, x.y, x.z, x.yaw, x.pitch, x.roll] : 0]);
       if (!o) {
         const g = new THREE.Group();
         const mesh = new THREE.Mesh(undefined, new THREE.MeshBasicMaterial({ side: THREE.FrontSide }));
@@ -129,11 +129,11 @@ export function mountRoomEditor(el, api) {
         if (o.mesh.geometry) o.mesh.geometry.dispose();
         o.mesh.geometry = geo; o.back.geometry = geo;
         if (o.mesh.material.map && o.mesh.material.map !== contentTex) o.mesh.material.map.dispose();
-        o.mesh.material.map = cvr ? contentTex : faceTexture(x, i, state.info[x.n], sel === x.n); o.mesh.material.needsUpdate = true;
+        o.mesh.material.map = cvr ? contentTex : faceTexture(x, i, state.info[x.n], selectedId === x.n); o.mesh.material.needsUpdate = true;
         if (o.edge.geometry) o.edge.geometry.dispose();
         o.edge.geometry = new THREE.EdgesGeometry(geo, 30);
       }
-      o.edge.visible = sel === x.n || (!!contentTex && tool === 'screens');
+      o.edge.visible = selectedId === x.n || (!!contentTex && tool === 'screens');
       if (!(tc.dragging && tc.object === o.g)) place(o.g, x);
     });
     for (const [n, o] of groups) if (!seen.has(n)) { scene.remove(o.g); o.mesh.geometry && o.mesh.geometry.dispose(); groups.delete(n); }
@@ -143,10 +143,10 @@ export function mountRoomEditor(el, api) {
     attach();
   }
   function attach() {
-    const o = sel === '@eye' ? { g: eyeG } : groups.get(sel);
+    const o = selectedId === '@eye' ? { g: eyeG } : groups.get(selectedId);
     if (!o || tool === 'content') { tc.detach(); return; }
-    const x = state.surfs.find((q) => q.n === sel);
-    const m = sel === '@eye' ? 'translate' : mode;
+    const x = state.surfs.find((q) => q.n === selectedId);
+    const m = selectedId === '@eye' ? 'translate' : mode;
     tc.setMode(m);
     tc.setSpace(m === 'rotate' ? 'local' : 'world');
     const curved = x && x.shape === 'curved';
@@ -257,7 +257,7 @@ export function mountRoomEditor(el, api) {
   }
   return {
     sync, frame, view,
-    select(n) { sel = n; for (const [k, o] of groups) o.edge.visible = k === n; sync(state); },
+    select(n) { selectedId = n; for (const [k, o] of groups) o.edge.visible = k === n; sync(state); },
     setMode(m) { mode = m; attach(); },
     // show the live canvas on the screens (a <video> playing the preview's stream), or the labels again
     // src: the preview's canvas. It is copied every frame into a canvas of our own, which feeds the texture.

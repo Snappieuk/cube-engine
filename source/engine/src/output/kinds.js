@@ -4,10 +4,10 @@ import { clamp } from '../maths.js';
 import * as THREE from 'three';
 import { createVisual } from '../visual.js';
 import { contentUrl, buildsFit } from '../shared.js';
-import { LEAD, SPLIT, WEB, cfg } from './state.js';
+import { LEAD, SPLIT, WEB, settings } from './state.js';
 import { renderer } from './renderer.js';
 import { roomText } from './scene.js';
-import { loadImage, loadModel, prepTex } from './loaders.js';
+import { loadImage, loadModel, prepareTexture } from './loaders.js';
 import { muted } from './layerbasics.js';
 import { directMode, hookDirectFrame, ownsDirect, pageMode, pageUrl } from './directpages.js';
 import { visualSize } from './layerruntime.js';
@@ -62,7 +62,7 @@ async function makeWebPage(d, r) {
 }
 
 function makeVolumePage(d, r) {
-  if (!buildsFit(cfg)) throw new Error('Volume pages were made for the older one-wall layout and do not run on this setup yet.');
+  if (!buildsFit(settings)) throw new Error('Volume pages were made for the older one-wall layout and do not run on this setup yet.');
   r.iframe = makeFrame(volumeSrc(d), 'volume');   // a volume page is one hidden frame covering every surface
   r.loaded = true; placeFrames();
 }
@@ -89,7 +89,7 @@ async function makeSlides(d, r) {
 
 async function makeVideo(d, r) {
   const v = document.createElement('video');
-  v.src = contentUrl(d.src); v.loop = d.loop !== false; v.playsInline = true; v.preload = 'auto'; v.volume = cfg.volume; v.muted = muted || !!d.muted;
+  v.src = contentUrl(d.src); v.loop = d.loop !== false; v.playsInline = true; v.preload = 'auto'; v.volume = settings.volume; v.muted = muted || !!d.muted;
   await new Promise((res, rej) => {
     v.addEventListener('loadeddata', res, { once: true });
     v.addEventListener('error', () => rej(new Error('This video format could not be played. Try H.264 MP4.')), { once: true });
@@ -97,7 +97,7 @@ async function makeVideo(d, r) {
   if (r.dead) { v.removeAttribute('src'); return; }
   try { await v.play(); } catch (e) { v.muted = true; try { await v.play(); } catch (e2) { /* ignore */ } }
   r.video = v; r.aspect = v.videoWidth / v.videoHeight;
-  r.tex = prepTex(new THREE.VideoTexture(v));
+  r.tex = prepareTexture(new THREE.VideoTexture(v));
   r.tex.generateMipmaps = false; r.tex.minFilter = THREE.LinearFilter;   // mipmapping a 4K video every frame is expensive
   r.loaded = true;
 }

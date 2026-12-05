@@ -1,5 +1,5 @@
 // Points and directions: from a place on a screen to a place in the room and on the canvas, and back.
-import { eyeOf, rigOf } from './room.js';
+import { viewerOf, rigOf } from './room.js';
 
 // a point on a screen, from its own coordinates (s across, t up, both 0..1)
 export function surfacePos(g, s, t) {
@@ -13,8 +13,8 @@ export function surfaceCanvas(g, s, t) { return [g.canvas[0] + s * g.canvas[2], 
 // Text placed in the room (a text layer with place 'room') is drawn as seen from the viewer, like a camera picture
 // covering d.across degrees, aimed by d.yaw and d.pitch. These follow the same sums as the canvas window's shader.
 // which way the viewer looks to see a point (u, v) of the flat canvas, or null where no screen is
-export function canvasDir(cfg, u, v) {
-  const rg = rigOf(cfg), e = eyeOf(cfg);
+export function canvasDir(settings, u, v) {
+  const rg = rigOf(settings), e = viewerOf(settings);
   for (const n of rg.names) {
     const g = rg.geo[n], c = g.canvas;
     if (u < c[0] || u > c[0] + c[2] || v < c[1] || v > c[1] + c[3]) continue;
@@ -43,11 +43,11 @@ export function roomTextMoved(d, from, to) {
 }
 // how a screen's picture is turned on its display: maps the display area (x right, y up, 0..1) to the screen's own
 // coordinates. Returned as origin + two axes, so st = A + x * B + y * C.
-export function stAxes(cfg, n) {
+export function screenCoordAxes(settings, n) {
   const P = [[0, 0], [1, 0], [1, 1], [0, 1]];       // intrinsic corners: lower-left, lower-right, upper-right, upper-left
   let c = [0, 1, 2, 3];
-  if (cfg.flip && cfg.flip[n]) c = [c[1], c[0], c[3], c[2]];
-  const k = ((Math.round(((cfg.rot && cfg.rot[n]) || 0) / 90) % 4) + 4) % 4;
+  if (settings.flip && settings.flip[n]) c = [c[1], c[0], c[3], c[2]];
+  const k = ((Math.round(((settings.rot && settings.rot[n]) || 0) / 90) % 4) + 4) % 4;
   c = [0, 1, 2, 3].map((i) => c[(i + k) % 4]);
   const A = P[c[0]], B = P[c[1]], D = P[c[3]];
   return { A, B: [B[0] - A[0], B[1] - A[1]], C: [D[0] - A[0], D[1] - A[1]] };

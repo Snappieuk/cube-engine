@@ -1,8 +1,8 @@
 // The live canvas for the 3D views.
 import { h } from '../dom.js';
-import { $, cfg, chan, outputOpen } from './state.js';
-import { pvDown, pvMove, pvUp } from './preview.js';
-import { editSurf, room, roomPush, roomSync } from './room.js';
+import { $, settings, channel, outputOpen } from './state.js';
+import { previewDown, previewMove, previewUp } from './preview.js';
+import { editScreen, room, roomPush, roomSync } from './room.js';
 import { liveView } from './live.js';
 import { renderRoomProps } from './roomprops.js';
 import { loadMod } from './importing.js';
@@ -16,7 +16,7 @@ $('pvframe').addEventListener('load', () => { setTimeout(() => { if (view3d.ed) 
 export const view3d = { on: false, el: null, ed: null, tool: 'content' };
 const v3 = { live: false };
 // to the canvas window when it is open, else to the preview (which plays everything itself while the canvas is closed)
-export function vpointer(type, e) { chan.postMessage({ t: 'vpointer', to: outputOpen() ? 'canvas' : 'preview', type, cu: e.cuv[0], cv: e.cuv[1], button: e.button || 0 }); }
+export function vpointer(type, e) { channel.postMessage({ t: 'vpointer', to: outputOpen() ? 'canvas' : 'preview', type, cu: e.cuv[0], cv: e.cuv[1], button: e.button || 0 }); }
 // the preview may not be ready when a 3D view opens: keep trying until its picture is there
 setInterval(() => {
   const c = liveCanvas(); if (!c) return;
@@ -27,10 +27,10 @@ export function contentApi() {
   return {
     // Interact (with the canvas open): the press goes to the canvas window, like clicking the real screens.
     // Arrange, or no canvas window: move and resize things, as in the flat preview.
-    contentDown: (e) => { v3.live = cfg.canvasMouse !== 'arrange'; if (v3.live) vpointer('down', e); else pvDown(e); },
-    contentMove: (e) => { if (v3.live) vpointer('move', e); else pvMove(e); },
-    contentUp: (e) => { if (v3.live) vpointer('up', e); else pvUp(); v3.live = false; },
-    change: (n, patch) => editSurf(n, patch, 'gizmo'),
+    contentDown: (e) => { v3.live = settings.canvasMouse !== 'arrange'; if (v3.live) vpointer('down', e); else previewDown(e); },
+    contentMove: (e) => { if (v3.live) vpointer('move', e); else previewMove(e); },
+    contentUp: (e) => { if (v3.live) vpointer('up', e); else previewUp(); v3.live = false; },
+    change: (n, patch) => editScreen(n, patch, 'gizmo'),
     commit: () => { roomPush(true); renderRoomProps(); },
     select: (n) => { room.sel = n; for (const ed of [room.ed, view3d.ed]) if (ed) ed.select(n); renderRoomProps(); },
   };

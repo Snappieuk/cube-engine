@@ -16,12 +16,12 @@ const draco = new DRACOLoader().setDecoderPath('/engine/draco/');
 const ktx2 = new KTX2Loader().setTranscoderPath('/engine/basis/').detectSupport(renderer);
 const gltfLoader = new GLTFLoader().setDRACOLoader(draco).setKTX2Loader(ktx2).setMeshoptDecoder(MeshoptDecoder);
 const texLoader = new THREE.TextureLoader();
-export function prepTex(t) {
+export function prepareTexture(t) {
   t.anisotropy = maxAniso; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
   t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true;
   return t;
 }
-export async function loadImage(rel) { return prepTex(await texLoader.loadAsync(contentUrl(rel))); }
+export async function loadImage(rel) { return prepareTexture(await texLoader.loadAsync(contentUrl(rel))); }
 export async function loadModel(rel) {
   const url = contentUrl(rel);
   const ext = (rel.match(/\.[^.\/]+$/) || [''])[0].toLowerCase();

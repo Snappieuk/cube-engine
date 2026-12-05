@@ -1,7 +1,7 @@
 // The shaders that put a layer's picture on a screen.
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
-import { blankTex } from './renderer.js';
+import { blankTexture } from './renderer.js';
 
 export const UNFOLD = /* glsl */`
 // The screen being drawn. A pixel of its display area (vUv) goes through the screen's turn to the screen's own
@@ -23,7 +23,7 @@ float gridLine(vec2 c){
   return 1.0 - min(min(g.x, g.y), 1.0);
 }
 `;
-export function surfUniforms() {
+export function screenUniforms() {
   const v2 = (x = 0, y = 0) => ({ value: new THREE.Vector2(x, y) });
   return { uSurf: { value: 1 }, uShape: { value: 0 }, uO: { value: new THREE.Vector3() }, uU: { value: new THREE.Vector3(1, 0, 0) }, uV: { value: new THREE.Vector3(0, 1, 0) },
     uCyl: { value: new THREE.Vector4() }, uCyl2: { value: new THREE.Vector3() }, uCut: { value: new THREE.Vector4() },
@@ -35,7 +35,7 @@ const quadVS = `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position
 // idle + test pattern (full surface passes)
 export const baseMat = new THREE.ShaderMaterial({
   uniforms: {
-    uMode: { value: 0 }, ...surfUniforms(),
+    uMode: { value: 0 }, ...screenUniforms(),
     uPa: { value: new THREE.Vector3() }, uPb: { value: new THREE.Vector3() }, uPc: { value: new THREE.Vector3() },
     uEye: { value: new THREE.Vector3() }, uFade: { value: 1 }, uTime: { value: 0 },
   },
@@ -91,9 +91,9 @@ export const ADJUST = /* glsl */`
   }`;
 export const flatMat = new THREE.ShaderMaterial({
   uniforms: {
-    ...surfUniforms(),
+    ...screenUniforms(),
     uPa: { value: new THREE.Vector3() }, uPb: { value: new THREE.Vector3() }, uPc: { value: new THREE.Vector3() },
-    uTex: { value: blankTex }, uRect: { value: new THREE.Vector4(0, 0, 1, 1) }, uAspect: { value: 16 / 9 },
+    uTex: { value: blankTexture }, uRect: { value: new THREE.Vector4(0, 0, 1, 1) }, uAspect: { value: 16 / 9 },
     uFit: { value: 0 }, uGlow: { value: 0 }, uOpacity: { value: 1 }, uSwap: { value: 0 },
     uAdj: { value: new THREE.Vector4(0, 1, 1, 0) }, uCrop: { value: new THREE.Vector4() },
     uKey: { value: new THREE.Vector4(0, 1, 0, 0) }, uKeyT: { value: new THREE.Vector2(0.12, 0.08) },

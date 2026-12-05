@@ -2,17 +2,17 @@
 import { clamp } from '../maths.js';
 import * as THREE from 'three';
 import { mergeConfig, rigOf } from '../shared.js';
-import { GROUP, LEAD, MASTER, PREVIEW, Q, ROLE, SPLIT, cfg, chan, setCfg, setSettingsVersion, settingsVersion } from './state.js';
+import { GROUP, LEAD, MASTER, PREVIEW, QUERY, ROLE, SPLIT, settings, channel, setSettings, setSettingsVersion, settingsVersion } from './state.js';
 import { GPU_NAME, perfSample, renderer } from './renderer.js';
 import { computeLayout, visible } from './surfaces.js';
-import { defs, nav, rt, setDirty, setTestOn, startCue, testOn } from './layerbasics.js';
-import { createRt, disposeRt, srcKey, toast } from './layerruntime.js';
+import { layerList, nav, layerParts, setDirty, setTestOn, startCue, testOn } from './layerbasics.js';
+import { createLayerParts, disposeLayerParts, sourceKey, toast } from './layerruntime.js';
 import { forwardKey, frontPage } from './pagecull.js';
 import { canvasLayouts, canvasOpen, recheckPreview, setCanvasSeen, setNodeFocus } from './mirror.js';
 import { ytPlayer } from './youtube.js';
 import { gotoSlide } from './slides.js';
 import { setLayers } from './layerlist.js';
-import { arranging, clientOfCanvas, setVpSurf, surfPoint } from './pointer.js';
+import { arranging, clientOfCanvas, setVpSurf, screenPoint } from './pointer.js';
 import { cursorT, setStats } from './statsview.js';
 import { modelOpts, resetWalk } from './models.js';
 import { volumeSrc, framePointer, placeFrames } from './frames.js';
@@ -25,7 +25,7 @@ export let fpsNow = 0;
 export function ytDuration(r) { if (!r.yt) return 0; try { const p = ytPlayer(r); const t = p && p.getDuration && p.getDuration(); return isFinite(t) && t > 0 && !r.yt.ad ? t : 0; } catch (e) { return 0; } }
 // Space: pause or play every video that is showing
 export function togglePlay() {
-  for (const r of rt.values()) if (r.video) { if (r.video.paused) r.video.play().catch(() => {}); else r.video.pause(); }
+  for (const r of layerParts.values()) if (r.video) { if (r.video.paused) r.video.play().catch(() => {}); else r.video.pause(); }
   if (MASTER) postStatus();
 }
 export let statusAt = 0;
@@ -33,13 +33,13 @@ export function postStatus() {
   if (!MASTER) return;
   statusAt = performance.now();
   // every canvas window says where its screens are, so the preview can mirror each one from its own capture
-  const geo = rigOf(cfg).geo, map = {};
-  for (const v of visible) { const c = geo[v.name] && geo[v.name].canvas; if (c) map[v.name] = [surfPoint(v, c[0], c[1]), surfPoint(v, c[0] + c[2], c[1]), surfPoint(v, c[0], c[1] + c[3])]; }
-  chan.postMessage({ t: 'cvlayout', group: GROUP, win: [innerWidth, innerHeight], vis: visible.map((v) => [v.name, v.rect.x, v.rect.y, v.rect.w, v.rect.h]), map });
+  const geo = rigOf(settings).geo, map = {};
+  for (const v of visible) { const c = geo[v.name] && geo[v.name].canvas; if (c) map[v.name] = [screenPoint(v, c[0], c[1]), screenPoint(v, c[0] + c[2], c[1]), screenPoint(v, c[0], c[1] + c[3])]; }
+  channel.postMessage({ t: 'cvlayout', group: GROUP, win: [innerWidth, innerHeight], vis: visible.map((v) => [v.name, v.rect.x, v.rect.y, v.rect.w, v.rect.h]), map });
   if (!LEAD) return;
   const layers = {};
-  for (const d of defs) {
-    const r = rt.get(d.id);
+  for (const d of layerList) {
+    const r = layerParts.get(d.id);
     if (!r) continue;
     const v = r.video;
     layers[d.id] = {
@@ -50,31 +50,31 @@ export function postStatus() {
       size: r.size0 ? r.size0.toArray().map((x) => +x.toFixed(3)) : null, anim: !!r.mixer,
     };
   }
-  chan.postMessage({
-    t: 'status', role: ROLE, layers, test: testOn, windows: +Q.get('windows') || 1,
+  channel.postMessage({
+    t: 'status', role: ROLE, layers, test: testOn, windows: +QUERY.get('windows') || 1,
     outRes: [Math.round(innerWidth * devicePixelRatio), Math.round(innerHeight * devicePixelRatio)],
     hidden: document.visibilityState === 'hidden',
-    render: renderer.getSize(new THREE.Vector2()).toArray(), fps: Math.round(fpsNow), perf: cfg.perf, gpu: GPU_NAME, stats: perfSample, pageOnTop: pageOnTop(),
+    render: renderer.getSize(new THREE.Vector2()).toArray(), fps: Math.round(fpsNow), perf: settings.perf, gpu: GPU_NAME, stats: perfSample, pageOnTop: pageOnTop(),
     gamepad: !!([...(navigator.getGamepads ? navigator.getGamepads() : [])].find((p) => p && p.connected)),
   });
 }
 export function setConfig(c) {
-  const geo = () => JSON.stringify({ r: cfg.room, g: cfg.rig, u: cfg.sub, e: cfg.eye, l: cfg.layout, ro: cfg.rot, f: cfg.flip, s: cfg.screens, p: cfg.perf });
+  const geo = () => JSON.stringify({ r: settings.room, g: settings.rig, u: settings.sub, e: settings.eye, l: settings.layout, ro: settings.rot, f: settings.flip, s: settings.screens, p: settings.perf });
   const before = geo();
-  setCfg(mergeConfig(c)); setSettingsVersion(settingsVersion + 1);
+  setSettings(mergeConfig(c)); setSettingsVersion(settingsVersion + 1);
   computeLayout();
-  for (const r of rt.values()) if (r.video && MASTER) r.video.volume = cfg.volume;
-  if (MASTER && before !== geo()) for (const d of defs) { const r = rt.get(d.id); if (d.type === 'volume' && r && r.iframe) r.iframe.src = volumeSrc(d); }
-  for (const d of defs) { const r = rt.get(d.id); if (r && d.type === 'web' && r.key !== srcKey(d)) { disposeRt(r); rt.delete(d.id); createRt(d); } }
+  for (const r of layerParts.values()) if (r.video && MASTER) r.video.volume = settings.volume;
+  if (MASTER && before !== geo()) for (const d of layerList) { const r = layerParts.get(d.id); if (d.type === 'volume' && r && r.iframe) r.iframe.src = volumeSrc(d); }
+  for (const d of layerList) { const r = layerParts.get(d.id); if (r && d.type === 'web' && r.key !== sourceKey(d)) { disposeLayerParts(r); layerParts.delete(d.id); createLayerParts(d); } }
   placeFrames();
-  setStats(cfg.showStats);
+  setStats(settings.showStats);
   setDirty(true);
 }
 // the window playing the content: the canvas, or the preview while the canvas is closed
 // does this window play the content right now? The canvas window always, the preview only while the canvas is closed
 function hosting() { return MASTER || !canvasOpen(); }
 export function layerCmd(m) {
-  const r = rt.get(m.id);
+  const r = layerParts.get(m.id);
   if (!r) return;
   const v = r.video;
   const yp = r.yt && ytPlayer(r);
@@ -106,8 +106,8 @@ function pointAt(m, p) { fromAfar = true; try { pointAt1(m, p); } finally { from
 function pointAt1(m, p) {
   const btns = m.buttons !== undefined ? m.buttons : m.type === 'up' ? 0 : 1;
   // a page shown directly in a frame takes the point itself
-  for (let i = defs.length - 1; i >= 0; i--) {
-    const d = defs[i], r = rt.get(d.id);
+  for (let i = layerList.length - 1; i >= 0; i--) {
+    const d = layerList[i], r = layerParts.get(d.id);
     if (!r || !r.direct || !r.iframe || d.visible === false) continue;
     const b = r.iframe.getBoundingClientRect();
     if (p[0] < b.left || p[0] > b.right || p[1] < b.top || p[1] > b.bottom) continue;
@@ -156,7 +156,7 @@ export const commands = {
       if (fp) { forwardKey(fp.r.page.frame, ev, type); return; }
       if (type === 'keyup') return;
       if (m.key === ' ') { togglePlay(); return; }
-      if (['ArrowRight', 'ArrowLeft', 'PageDown', 'PageUp'].includes(m.key)) chan.postMessage({ t: 'canvasKey', dir: m.key === 'ArrowRight' || m.key === 'PageDown' ? 1 : -1 });
+      if (['ArrowRight', 'ArrowLeft', 'PageDown', 'PageUp'].includes(m.key)) channel.postMessage({ t: 'canvasKey', dir: m.key === 'ArrowRight' || m.key === 'PageDown' ? 1 : -1 });
       return;
     }
     const k = new KeyboardEvent(type, { key: m.key, code: m.code || '', bubbles: true, cancelable: true });
@@ -167,33 +167,33 @@ export const commands = {
   canvasBye: () => { if (PREVIEW) { setCanvasSeen(0); canvasLayouts.clear(); } },
   status: (m) => { if (PREVIEW && (m.role === 'span' || m.role === 'main')) setCanvasSeen(performance.now()); },
   cvlayout: (m) => { if (PREVIEW) canvasLayouts.set(m.group || 0, { win: m.win, vis: new Map(m.vis.map(([n, x, y, w, h]) => [n, [x, y, w, h]])) }); },
-  cfg: (m) => { const wasLook = cfg.lookMode; const was = cfg.canvasMouse; setConfig(m.cfg);
-    if (MASTER && wasLook && wasLook !== cfg.lookMode) { if (cfg.lookMode === 'drag' && document.pointerLockElement) document.exitPointerLock(); toast(cfg.lookMode === 'drag' ? 'Drag to look around' : 'Click to lock the mouse, Esc to unlock it'); } if (MASTER && was && was !== cfg.canvasMouse) toast(cfg.canvasMouse === 'arrange' ? 'Arrange: drag to move, scroll to resize' : 'Interact: clicks go to the content'); },
+  cfg: (m) => { const wasLook = settings.lookMode; const was = settings.canvasMouse; setConfig(m.cfg);
+    if (MASTER && wasLook && wasLook !== settings.lookMode) { if (settings.lookMode === 'drag' && document.pointerLockElement) document.exitPointerLock(); toast(settings.lookMode === 'drag' ? 'Drag to look around' : 'Click to lock the mouse, Esc to unlock it'); } if (MASTER && was && was !== settings.canvasMouse) toast(settings.canvasMouse === 'arrange' ? 'Arrange: drag to move, scroll to resize' : 'Interact: clicks go to the content'); },
   state: (m) => setLayers(m.layers || []),
   layerCmd: (m) => { if (hosting()) layerCmd(m); },
   nav: (m) => { if (!hosting()) return; nav.v = { fwd: 0, strafe: 0, turn: 0, rise: 0, ...(m.v || {}) }; nav.vt = performance.now(); if (m.id) nav.owner = m.id; },
   spin: (m) => {
     if (!hosting()) return;
-    const r = rt.get(m.id); if (!r) return;
-    const d = defs.find((x) => x.id === m.id);
+    const r = layerParts.get(m.id); if (!r) return;
+    const d = layerList.find((x) => x.id === m.id);
     if (d && modelOpts(d).mode === 'walk') { nav.yaw += (m.dyaw || 0); nav.owner = m.id; setDirty(true); return; }
     r.spin.yaw += m.dyaw || 0; r.spin.pitch = clamp(r.spin.pitch + (m.dpitch || 0), -1.3, 1.3); r.spin.zoom += m.dzoom || 0;
     setDirty(true);
   },
   resetView: (m) => {
     if (!hosting()) return;
-    const r = rt.get(m.id); const d = defs.find((x) => x.id === m.id);
+    const r = layerParts.get(m.id); const d = layerList.find((x) => x.id === m.id);
     if (!r || !d) return;
     r.spin = { yaw: 0, pitch: 0, zoom: 0, auto: 0 };
     if (r.loaded && modelOpts(d).mode === 'walk') resetWalk(d, r);
     setDirty(true);
   },
-  walkStart: (m) => { if (!hosting()) return; const r = rt.get(m.id); const d = defs.find((x) => x.id === m.id); if (r && d && r.loaded) resetWalk(d, r); },
-  volume: (m) => { cfg.volume = m.v; if (hosting()) for (const r of rt.values()) if (r.video) r.video.volume = m.v; },
+  walkStart: (m) => { if (!hosting()) return; const r = layerParts.get(m.id); const d = layerList.find((x) => x.id === m.id); if (r && d && r.loaded) resetWalk(d, r); },
+  volume: (m) => { settings.volume = m.v; if (hosting()) for (const r of layerParts.values()) if (r.video) r.video.volume = m.v; },
   test: (m) => { setTestOn(!!m.on); placeFrames(); if (MASTER) postStatus(); setDirty(true); },
   hello: () => { postStatus(); if (MASTER) setDirty(true); },   // a control panel that has just opened needs a fresh copy of the picture
 };
-chan.onmessage = (e) => { const m = e.data; if (m && commands[m.t]) commands[m.t](m); };
+channel.onmessage = (e) => { const m = e.data; if (m && commands[m.t]) commands[m.t](m); };
 
 // other parts change these through here
 export function setFpsNow(value) { fpsNow = value; return value; }

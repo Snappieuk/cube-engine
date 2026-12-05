@@ -1,6 +1,6 @@
 // Camera and screen capture layers.
 import * as THREE from 'three';
-import { prepTex } from './loaders.js';
+import { prepareTexture } from './loaders.js';
 import { setDirty } from './layerbasics.js';
 import { postStatus } from './commands.js';
 
@@ -26,7 +26,7 @@ export async function createLive(d, r) {
   r.video = v; r.live = stream;
   const upd = () => { if (v.videoWidth) { r.aspect = v.videoWidth / v.videoHeight; setDirty(true); } };
   upd(); v.addEventListener('resize', upd);
-  r.tex = prepTex(new THREE.VideoTexture(v)); r.tex.generateMipmaps = false; r.tex.minFilter = THREE.LinearFilter;
+  r.tex = prepareTexture(new THREE.VideoTexture(v)); r.tex.generateMipmaps = false; r.tex.minFilter = THREE.LinearFilter;
   stream.getVideoTracks()[0].addEventListener('ended', () => { r.error = d.type === 'screen' ? 'The captured window was closed.' : 'The camera was disconnected.'; postStatus(); });
   r.loaded = true;
 }

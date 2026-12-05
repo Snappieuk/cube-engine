@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  mergeConfig, PERF, rigOf, rigNames, stAt, pinsOf, bowsOf,
+  mergeConfig, PERF, rigOf, rigNames, screenCoordsAt, pinsOf, bowsOf,
   DEFAULT_PINS, BOW_POINTS, fromOlderNames, patchPoint, patchInverse, mapHandles, moveMapHandle, patchOutline,
 } from '../src/shared.js';
 
@@ -10,10 +10,10 @@ const close = (a, b, tolerance = 1e-6) => Math.abs(a - b) <= tolerance;
 const flatBows = () => Array.from({ length: 4 }, () => Array.from({ length: BOW_POINTS }, () => [0, 0]));
 
 test('settings with nothing saved get working defaults', () => {
-  const cfg = mergeConfig({});
-  assert.ok(PERF[cfg.perf], 'the quality setting names a preset');
-  assert.ok(rigNames(cfg).length > 0, 'the room has screens');
-  for (const name of rigNames(cfg)) assert.ok(rigOf(cfg).geo[name], `${name} has a place in the room`);
+  const settings = mergeConfig({});
+  assert.ok(PERF[settings.perf], 'the quality setting names a preset');
+  assert.ok(rigNames(settings).length > 0, 'the room has screens');
+  for (const name of rigNames(settings)) assert.ok(rigOf(settings).geo[name], `${name} has a place in the room`);
 });
 
 test('quality presets shrink the canvas only on Fastest', () => {
@@ -28,14 +28,14 @@ test('an unknown quality setting is ignored', () => {
 });
 
 test('a screen with no mapping has no pins or bows', () => {
-  const cfg = mergeConfig({}), name = rigNames(cfg)[0];
-  assert.equal(pinsOf(cfg, name), null);
-  assert.equal(bowsOf(cfg, name), null);
+  const settings = mergeConfig({}), name = rigNames(settings)[0];
+  assert.equal(pinsOf(settings, name), null);
+  assert.equal(bowsOf(settings, name), null);
 });
 
 test('the middle of an unmapped, unturned screen is the middle of its picture', () => {
-  const cfg = mergeConfig({}), name = rigNames(cfg)[0];
-  const st = stAt(cfg, name, 0.5, 0.5);
+  const settings = mergeConfig({}), name = rigNames(settings)[0];
+  const st = screenCoordsAt(settings, name, 0.5, 0.5);
   assert.ok(close(st[0], 0.5) && close(st[1], 0.5));
 });
 
@@ -72,8 +72,8 @@ test('a point bent by the mapping can be found again', () => {
 });
 
 test('an edge curve from version 1.7.0 keeps its shape', () => {
-  const cfg = mergeConfig({ map: { floor: { bows: [[0, 0.1], [0, 0], [0, 0], [0, 0]] } } });
-  const edge = cfg.map.floor.bows[0];
+  const settings = mergeConfig({ map: { floor: { bows: [[0, 0.1], [0, 0], [0, 0], [0, 0]] } } });
+  const edge = settings.map.floor.bows[0];
   assert.equal(edge.length, BOW_POINTS);
   const middle = edge[(BOW_POINTS - 1) / 2];
   assert.ok(close(middle[1], 0.1, 0.01), 'the middle of the edge is still pulled out by the same amount');
@@ -82,10 +82,10 @@ test('an edge curve from version 1.7.0 keeps its shape', () => {
 
 test('an edge curve saved with three handles keeps its shape', () => {
   const old = [[[0, 0.05], [0, 0.08], [0, 0.02]], [[0, 0], [0, 0], [0, 0]], [[0, 0], [0, 0], [0, 0]], [[0, 0], [0, 0], [0, 0]]];
-  const cfg = mergeConfig({ map: { floor: { pins: DEFAULT_PINS, bows: old } } });
+  const settings = mergeConfig({ map: { floor: { pins: DEFAULT_PINS, bows: old } } });
   let worst = 0;
   for (let t = 0; t <= 1.0001; t += 0.02) {
-    const was = patchPoint(DEFAULT_PINS, old, t, 0), now = patchPoint(DEFAULT_PINS, cfg.map.floor.bows, t, 0);
+    const was = patchPoint(DEFAULT_PINS, old, t, 0), now = patchPoint(DEFAULT_PINS, settings.map.floor.bows, t, 0);
     worst = Math.max(worst, Math.hypot(was[0] - now[0], was[1] - now[1]));
   }
   assert.ok(worst < 0.006, `the edge moved by at most ${worst.toFixed(4)} of the display`);

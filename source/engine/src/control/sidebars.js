@@ -1,6 +1,6 @@
 // Folding the side panels.
 import { mergeConfig } from '../shared.js';
-import { $, cfg, chan, layers, library, outputOpen, sel, selLayer, setCfg, setFilter, setLayers, setSel,
+import { $, settings, channel, layers, library, outputOpen, selectedId, selectedLayer, setSettings, setFilter, setLayers, setSelectedId,
   setSessionName, setShellInfo, status } from './state.js';
 import { undoBaseline } from './undo.js';
 import { pushLayers, updateLayer } from './pushing.js';
@@ -42,12 +42,12 @@ $('sidefold').addEventListener('click', () => setSideFold(!$('app').classList.co
 try { if (localStorage.getItem('e3.sideFold')) setSideFold(true); } catch (e) { /* ignore */ }
 $('search').addEventListener('input', (e) => { setFilter(e.target.value); renderLibrary(); });
 $('tab-canvas').addEventListener('click', () => showTab('canvas'));
-$('tab-nodes').addEventListener('click', () => { const l = selLayer(); if (l && l.type === 'visual') editInNodes(l); });
+$('tab-nodes').addEventListener('click', () => { const l = selectedLayer(); if (l && l.type === 'visual') editInNodes(l); });
 $('tab-help').addEventListener('click', () => showTab('help'));
 $('tab-setup').addEventListener('click', () => showTab('setup'));
 $('tab-perf').addEventListener('click', () => showTab('perf'));
 $('tab-content').addEventListener('click', () => showTab('content'));
-$('clear').addEventListener('click', async () => { if (!layers.length || await ask('Remove every layer from the canvas?', { ok: 'Clear canvas' })) { setLayers([]); setSel(null); setSessionName(''); pushLayers(); } });
+$('clear').addEventListener('click', async () => { if (!layers.length || await ask('Remove every layer from the canvas?', { ok: 'Clear canvas' })) { setLayers([]); setSelectedId(null); setSessionName(''); pushLayers(); } });
 $('sessions').addEventListener('change', (e) => openSession(e.target.value));
 $('savesess').addEventListener('click', () => saveSession(false));
 $('saveas').addEventListener('click', () => saveSession(true));
@@ -56,15 +56,15 @@ $('sesshist').addEventListener('click', (e) => sessionHistory(e.currentTarget));
 addEventListener('resize', drawPreview);
 
 (async () => {
-  try { const r = await fetch('/api/config', { cache: 'no-store' }); const raw = await r.json(); setCfg(mergeConfig(raw)); migrateHalfCube(); setLayers((cfg.canvas && cfg.canvas.layers) || []); setCues((cfg.canvas && cfg.canvas.cues) || []); } catch (e) { /* defaults */ }
+  try { const r = await fetch('/api/config', { cache: 'no-store' }); const raw = await r.json(); setSettings(mergeConfig(raw)); migrateHalfCube(); setLayers((settings.canvas && settings.canvas.layers) || []); setCues((settings.canvas && settings.canvas.cues) || []); } catch (e) { /* defaults */ }
   undoBaseline();
   // the window's own minimise, maximise and close buttons, in the top bar's colours
   if (window.engineShell.setTitleBar) window.engineShell.setTitleBar({ color: '#0a0b0d', symbolColor: '#b8bbbf', height: 38 });
   applyCuesShown(); renderCueLoop();
-  if (window.engineShell.updateOk) { window.engineShell.updateOk(); window.engineShell.setUpdateAuto(cfg.updateAuto !== false); }
-  setSel(layers.length ? layers[layers.length - 1].id : null);
+  if (window.engineShell.updateOk) { window.engineShell.updateOk(); window.engineShell.setUpdateAuto(settings.updateAuto !== false); }
+  setSelectedId(layers.length ? layers[layers.length - 1].id : null);
   setShellInfo(await window.engineShell.info());
-  if (cfg.layout !== 'tiled') cfg.layout = 'span';
+  if (settings.layout !== 'tiled') settings.layout = 'span';
   window.engineShell.onDisplaysChanged(async () => { await screenDetails(); if ($('page-setup').style.display !== 'none') renderSetup(); });
   screenDetails();
   await loadLibrary();
@@ -72,12 +72,12 @@ addEventListener('resize', drawPreview);
   seedExamples();
   renderLayers(); renderProps(); renderHeader(); renderCues();
   requestAnimationFrame(previewLoop);
-  chan.postMessage({ t: 'hello', from: 'control' });
-  chan.postMessage({ t: 'state', layers: shown() });
-  if (cfg.autoOpen) setTimeout(() => { if (!outputOpen()) openOutput(); }, 600);
+  channel.postMessage({ t: 'hello', from: 'control' });
+  channel.postMessage({ t: 'state', layers: shown() });
+  if (settings.autoOpen) setTimeout(() => { if (!outputOpen()) openOutput(); }, 600);
 })();
 window.__ctl = {
-  get status() { return status; }, get cfg() { return cfg; }, get library() { return library; }, get layers() { return layers; },
-  get sel() { return sel; },
+  get status() { return status; }, get cfg() { return settings; }, get library() { return library; }, get layers() { return layers; },
+  get sel() { return selectedId; },
   openOutput, closeOutputs, showItem, addItem, openSession, updateLayer, editInNodes, deleteItem, renameItem, resetLayer, saveSession, showTab, get cues() { return cues; },
 };

@@ -7,8 +7,9 @@ for (const name of ['output', 'control']) {
 }
 // the control panel's stylesheets go into its page, so it stays one file
 {
-  const styles = ['tokens', 'control'].map((name) => fs.readFileSync(`src/styles/${name}.css`, 'utf8')).join('\n');
-  const page = fs.readFileSync('src/control.html', 'utf8').replace('/* styles: tokens.css and control.css are put here by build.mjs */', () => styles);
+  // the order matters: a later file's rule wins over an earlier one
+  const styles = ['tokens', 'layout', 'panels', 'look', 'nodeeditor', 'finish', 'live-performance'].map((name) => fs.readFileSync(`src/styles/${name}.css`, 'utf8')).join('\n');
+  const page = fs.readFileSync('src/control.html', 'utf8').replace('/* styles: the files in src/styles are put here by build.mjs */', () => styles);
   fs.writeFileSync(out + 'control.html', page);
 }
 fs.copyFileSync('src/remote.html', out + 'remote.html');

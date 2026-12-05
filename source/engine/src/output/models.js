@@ -2,9 +2,9 @@
 import { clamp } from '../maths.js';
 import * as THREE from 'three';
 import { MODEL_DEFAULTS } from '../shared.js';
-import { EYE, LEAD, SPLIT, chan } from './state.js';
+import { EYE, LEAD, SPLIT, channel } from './state.js';
 import { roomGroup, setSkyTurn, world } from './scene.js';
-import { defs, nav, rt, setDirty } from './layerbasics.js';
+import { layerList, nav, layerParts, setDirty } from './layerbasics.js';
 import { commands } from './commands.js';
 
 export function modelOpts(d) { return { ...MODEL_DEFAULTS, ...(d.model || {}) }; }
@@ -41,8 +41,8 @@ export function applyModel(d, r) {
 // master only: move things on (auto-rotate, animations, walking)
 export function stepMaster(dt) {
   let moving = false;
-  for (const d of defs) {
-    const r = rt.get(d.id);
+  for (const d of layerList) {
+    const r = layerParts.get(d.id);
     if (!r || r.kind !== 'model' || !r.loaded || d.visible === false) continue;
     const m = modelOpts(d);
     if (m.mode !== 'walk' && m.autoRotate) { r.spin.auto += dt * 0.35; moving = true; }
@@ -65,20 +65,20 @@ export function stepMaster(dt) {
     const gp = readGamepad();
     const t = topModel();
     if (t && (gp.spinX || gp.spinY || gp.fwd)) {
-      const r = rt.get(t.id);
+      const r = layerParts.get(t.id);
       if (r) { r.spin.yaw -= gp.spinX * dt * 1.5; r.spin.pitch = clamp(r.spin.pitch + gp.spinY * dt, -1.3, 1.3); r.spin.zoom -= gp.fwd * dt * 2; moving = true; }
     }
   }
   return moving;
 }
-function walkOwner() { return defs.find((d) => d.id === nav.owner && d.type === 'model' && d.visible !== false && modelOpts(d).mode === 'walk') || null; }
+function walkOwner() { return layerList.find((d) => d.id === nav.owner && d.type === 'model' && d.visible !== false && modelOpts(d).mode === 'walk') || null; }
 export function applyNav() {
   if (!walkOwner()) { world.matrix.identity(); setSkyTurn(0); }
   else { world.matrix.copy(new THREE.Matrix4().makeRotationY(nav.yaw).setPosition(nav.pos)).invert(); setSkyTurn(-nav.yaw); }
   world.matrixWorldNeedsUpdate = true;
 }
 // run a command here and, when the canvas is several windows, in the others too
-export function share(name, m) { commands[name](m); if (SPLIT) chan.postMessage({ t: name, ...m }); }
+export function share(name, m) { commands[name](m); if (SPLIT) channel.postMessage({ t: name, ...m }); }
 let gpButtons = [];
 function readGamepad() {
   const out = { fwd: 0, strafe: 0, turn: 0, rise: 0, spinX: 0, spinY: 0 };
@@ -96,4 +96,4 @@ function readGamepad() {
   gpButtons = pressed;
   return out;
 }
-export function topModel() { for (let i = defs.length - 1; i >= 0; i--) if (defs[i].type === 'model' && defs[i].visible !== false) return defs[i]; return null; }
+export function topModel() { for (let i = layerList.length - 1; i >= 0; i--) if (layerList[i].type === 'model' && layerList[i].visible !== false) return layerList[i]; return null; }

@@ -1,19 +1,19 @@
 // Putting a library item on the canvas.
 import { contentUrl, layerFromItem, inStep } from '../shared.js';
-import { $, cfg, layers, outputOpen, setLayers, setSel, status } from './state.js';
+import { $, settings, layers, outputOpen, setLayers, setSelectedId, status } from './state.js';
 import { pushLayers } from './pushing.js';
 import { curStep, stepCount, stepNew, stepsOn } from './cues.js';
 import { ask } from './dialog.js';
-import { impStatus } from './importing.js';
+import { importStatus } from './importing.js';
 
 // a saved visual in the library is a node network in a file: read it, then add the layer
 const needsGraph = (it) => it.kind === 'visual' && it.src && !it.graph;
 async function withGraph(it) {
-  try { const j = await (await fetch(contentUrl(it.src), { cache: 'no-store' })).json(); return { ...it, graph: j.graph || j }; } catch (e) { impStatus(`${it.name}: this saved visual could not be read.`, true); return null; }
+  try { const j = await (await fetch(contentUrl(it.src), { cache: 'no-store' })).json(); return { ...it, graph: j.graph || j }; } catch (e) { importStatus(`${it.name}: this saved visual could not be read.`, true); return null; }
 }
 export function showItem(it) {
   if (needsGraph(it)) { withGraph(it).then((x) => x && showItem(x)); return; }
-  const l = layerFromItem(it, cfg);
+  const l = layerFromItem(it, settings);
   if (stepsOn() && stepCount() > 1) {   // replace only what is on this step
     const n = curStep(), N = stepCount();
     setLayers(layers.flatMap((x) => {
@@ -23,7 +23,7 @@ export function showItem(it) {
     }));
     l.steps = [n]; layers.push(l);
   } else setLayers([l]);
-  setSel(l.id);
+  setSelectedId(l.id);
   pushLayers();
   hintIfClosed();
 }
@@ -37,11 +37,11 @@ export function addItem(it) {
       .then((ok) => { if (ok) addItem({ ...it, sure: true }); });
     return null;
   }
-  const l = stepNew(layerFromItem(it, cfg));
+  const l = stepNew(layerFromItem(it, settings));
   if (l.type === 'volume') setLayers(layers.filter((x) => x.type !== 'volume'));
   // things that fill the room go underneath, everything else on top
   if (l.type === 'pano' || l.type === 'youtube' || l.type === 'colour' || l.as === 'pano') layers.unshift(l); else layers.push(l);
-  setSel(l.id);
+  setSelectedId(l.id);
   pushLayers();
   hintIfClosed();
   return l;

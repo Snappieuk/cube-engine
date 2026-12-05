@@ -1,9 +1,9 @@
 // A hidden web page arriving as a video stream.
 import * as THREE from 'three';
-import { rigOf, surfaceCanvas, stAt } from '../shared.js';
-import { LEAD, SPLIT, WEB, cfg } from './state.js';
+import { rigOf, surfaceCanvas, screenCoordsAt } from '../shared.js';
+import { LEAD, SPLIT, WEB, settings } from './state.js';
 import { ptrRegions } from './surfaces.js';
-import { defs, rt, setDirty } from './layerbasics.js';
+import { layerList, layerParts, setDirty } from './layerbasics.js';
 import { arranging } from './pointer.js';
 import { showCursor } from './statsview.js';
 import { activeVolume } from './frames.js';
@@ -68,7 +68,7 @@ if (WEB) {
   const ack = (id) => { if (window.engineShell.webAck && (!SPLIT || LEAD)) window.engineShell.webAck(id); };
   window.engineShell.onWebFrame((f) => {
     ack(f.id);
-    const r = rt.get(f.id);
+    const r = layerParts.get(f.id);
     if (!r || !r.web || !r.tex || r.web.stream) return;
     const img = r.tex.image;
     if (f.W !== img.width || f.H !== img.height) {     // page size changed: start a fresh texture and ask for a full frame
@@ -87,11 +87,11 @@ export function webHit(clientX, clientY) {
   for (const v of ptrRegions()) {
     const R = v.rect;
     if (clientX < R.x || clientX > R.x + R.w || clientY < R.y || clientY > R.y + R.h) continue;
-    const st = stAt(cfg, v.name, (clientX - R.x) / R.w, 1 - (clientY - R.y) / R.h);
+    const st = screenCoordsAt(settings, v.name, (clientX - R.x) / R.w, 1 - (clientY - R.y) / R.h);
     if (st[0] < 0 || st[0] > 1 || st[1] < 0 || st[1] > 1) return null;
-    const [cu, cv] = surfaceCanvas(rigOf(cfg).geo[v.name], st[0], st[1]);
-    for (let i = defs.length - 1; i >= 0; i--) {
-      const d = defs[i], r = rt.get(d.id);
+    const [cu, cv] = surfaceCanvas(rigOf(settings).geo[v.name], st[0], st[1]);
+    for (let i = layerList.length - 1; i >= 0; i--) {
+      const d = layerList[i], r = layerParts.get(d.id);
       if (!r || d.visible === false) continue;
       if (r.kind === 'flat' && d.rect) {
         const [x, y, w, h] = d.rect;

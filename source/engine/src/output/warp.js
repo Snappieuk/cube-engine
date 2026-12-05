@@ -1,7 +1,7 @@
 // Mapped screens: each is drawn flat, then bent to its shape by a mesh.
 import * as THREE from 'three';
 import { rigOf, patchPoint } from '../shared.js';
-import { cfg, settingsVersion } from './state.js';
+import { settings, settingsVersion } from './state.js';
 
 // ---- mapped screens
 // A screen whose corners or edges have been moved in mapping is first drawn flat into a picture of its own, exactly
@@ -59,7 +59,7 @@ export function freeFlatPicturesExcept(namesInUse) {
   }
 }
 // a curved screen (part of a cylinder), as against a flat one
-export function curvedSurface(n) { return rigOf(cfg).geo[n].shape === 'cyl'; }
+export function curvedSurface(n) { return rigOf(settings).geo[n].shape === 'cyl'; }
 // new video frames, as each playing video gets them
 export let videoFresh = false, lastVideoDraw = 0, lastPvDraw = 0, dirtyLater = false;
 export function hookVideo(v) {

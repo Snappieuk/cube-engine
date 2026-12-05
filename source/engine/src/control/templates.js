@@ -1,18 +1,18 @@
 // Saved layouts.
-import { mergeConfig, canvasDims, rigOf, rigMaster, surfLabel, halfCubeTemplate } from '../shared.js';
-import { $, cfg } from './state.js';
-import { impStatus, importFiles, loadMod } from './importing.js';
+import { mergeConfig, canvasDims, rigOf, rigMaster, screenLabel, halfCubeTemplate } from '../shared.js';
+import { $, settings } from './state.js';
+import { importStatus, importFiles, loadMod } from './importing.js';
 
 // PowerPoint templates. The two half-cube ones use the H9's shapes (a 32:9 wall, 16:9 ceiling and floor),
 // whatever is set up now. The third follows the screens in Settings.
 const H9_WALL = [3840, 1080], H9_CEIL = [1920, 1080];
 function screensFor(c) {
   const rg = rigOf(c), dims = canvasDims(c);
-  return { W: dims.W, T: dims.T, master: rigMaster(c), screens: rg.names.map((n) => ({ name: n, label: surfLabel(c, n), canvas: rg.geo[n].canvas })) };
+  return { W: dims.W, T: dims.T, master: rigMaster(c), screens: rg.names.map((n) => ({ name: n, label: screenLabel(c, n), canvas: rg.geo[n].canvas })) };
 }
 async function saveTemplate(which) {
   $('addmenu').hidden = true;
-  impStatus('Making the template…');
+  importStatus('Making the template…');
   try {
     const { makeTemplate } = await loadMod('/engine/pptxtemplate.js');
     let blob, name;
@@ -21,26 +21,26 @@ async function saveTemplate(which) {
       name = 'Room slides template - one back wall.pptx';
     } else if (which === 'wrap') {
       const t = halfCubeTemplate(H9_WALL, H9_CEIL, false, 1);
-      const c = mergeConfig({ ...cfg, rig: { ...cfg.rig, kind: 'custom', surfs: t.surfs, master: t.master, basic: 'halfcube', wallOuts: 1 }, eye: t.eye, screens: {}, sub: {}, map: {} });
+      const c = mergeConfig({ ...settings, rig: { ...settings.rig, kind: 'custom', surfs: t.surfs, master: t.master, basic: 'halfcube', wallOuts: 1 }, eye: t.eye, screens: {}, sub: {}, map: {} });
       blob = await makeTemplate(null, screensFor(c));
       name = 'Room slides template - wrap-around.pptx';
     } else {
-      const rg = rigOf(cfg);
-      blob = await makeTemplate(cfg.room, rg.kind === 'halfcube' ? null : screensFor(cfg));
+      const rg = rigOf(settings);
+      blob = await makeTemplate(settings.room, rg.kind === 'halfcube' ? null : screensFor(settings));
       name = 'Slides template - my screens.pptx';
     }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = name;
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-    impStatus('Template saved. When the slides are done, add the file with "+ Add" > "PowerPoint or PDF".');
-  } catch (e) { impStatus('Could not make the template: ' + (e.message || e), true); }
+    importStatus('Template saved. When the slides are done, add the file with "+ Add" > "PowerPoint or PDF".');
+  } catch (e) { importStatus('Could not make the template: ' + (e.message || e), true); }
 }
 $('gettpl-wrap').addEventListener('click', () => saveTemplate('wrap'));
 $('gettpl-one').addEventListener('click', () => saveTemplate('one'));
 $('gettpl').addEventListener('click', () => saveTemplate('mine'));
 // the "my screens" template only when the screens are not one of the two half-cube layouts
-function renderTplMenu() { const b = cfg.rig && cfg.rig.basic; $('gettpl').hidden = b === 'halfcube' || b === 'onewall'; }
+function renderTplMenu() { const b = settings.rig && settings.rig.basic; $('gettpl').hidden = b === 'halfcube' || b === 'onewall'; }
 $('addbtn').addEventListener('click', renderTplMenu, true);
 $('cbadd').addEventListener('click', renderTplMenu, true);
 // drag files from Explorer onto the control panel

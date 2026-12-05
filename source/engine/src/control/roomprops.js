@@ -1,13 +1,13 @@
 // Display setup, Advanced: the room model and the selected screen's settings.
 import { clamp } from '../maths.js';
 import { h } from '../dom.js';
-import { eyeOf, surfacePx, rigMaster, surfBand, halfCubeTemplate, groupSubs } from '../shared.js';
-import { $, cfg, chan, layers } from './state.js';
+import { viewerOf, surfacePx, rigMaster, screenBand, halfCubeTemplate, groupSubs } from '../shared.js';
+import { $, settings, channel, layers } from './state.js';
 import { saveConfig } from './saving.js';
-import { pushCfg } from './pushing.js';
+import { pushSettings } from './pushing.js';
 import { check, seg, slider } from './props.js';
 import { renderSetup } from './setuptab.js';
-import { ROOM_COL, TEMPLATES, addSurf, delSurf, dupSurf, editSurf, ensureCustom, room, roomPush, roomSurfs,
+import { ROOM_COL, TEMPLATES, addScreen, deleteScreen, duplicateScreen, editScreen, ensureCustom, room, roomPush, roomScreens,
   roomSync, useTemplate } from './room.js';
 import { contentApi, liveCanvas } from './roomview.js';
 import { loadMod } from './importing.js';
@@ -15,7 +15,7 @@ import { loadMod } from './importing.js';
 export function renderModel() {
   const sec = h('section', { class: 'roomsec' });
   sec.append(h('div', { class: 'ph roomhead' }, h('span', {}, 'Room model'), h('span', { class: 'sp' }), h('span', { class: 'dim' }, 'Start from'),
-    TEMPLATES.map(([k, t, rig]) => h('button', { class: 'mini', onclick: () => useTemplate(rig) }, t))));
+    TEMPLATES.map(([, t, rig]) => h('button', { class: 'mini', onclick: () => useTemplate(rig) }, t))));
   if (!room.el) {
     room.el = h('div', { class: 'roomview' });
     room.loading = true;
@@ -51,26 +51,26 @@ export function renderModel() {
 }
 // older half-cube setups had one flat wall: move them to the box with the wall wrapping round three sides
 export function migrateHalfCube() {
-  if (cfg.rig.kind === 'custom') {
+  if (settings.rig.kind === 'custom') {
     // earlier names for the wrapped wall's sides
-    cfg.rig.surfs = cfg.rig.surfs.map((x) => { const m = x.group && x.label.match(/^Wall (left|back|right)(?: · out (\d+))?$/); return m ? { ...x, label: `Wall (${m[1]}${m[2] ? `, output ${m[2]}` : ''})` } : x; });
+    settings.rig.surfs = settings.rig.surfs.map((x) => { const m = x.group && x.label.match(/^Wall (left|back|right)(?: · out (\d+))?$/); return m ? { ...x, label: `Wall (${m[1]}${m[2] ? `, output ${m[2]}` : ''})` } : x; });
     return;
   }
-  if (cfg.rig.kind !== 'halfcube') return;
-  const wallPx = cfg.screens.wall ? surfacePx(cfg, 'wall') : [3840, 1080], ceilPx = cfg.screens.ceiling ? surfacePx(cfg, 'ceiling') : [2560, 1440];
+  if (settings.rig.kind !== 'halfcube') return;
+  const wallPx = settings.screens.wall ? surfacePx(settings, 'wall') : [3840, 1080], ceilPx = settings.screens.ceiling ? surfacePx(settings, 'ceiling') : [2560, 1440];
   const t = halfCubeTemplate(wallPx, ceilPx);
-  cfg.rig = { ...cfg.rig, kind: 'custom', surfs: t.surfs, master: t.master, basic: 'halfcube' };
-  if (!cfg.eye) cfg.eye = t.eye;
-  if (cfg.screens.wall) { cfg.screens.wl = cfg.screens.wall; cfg.screens.wr = cfg.screens.wall; }
-  for (const k of ['wl', 'wr']) { if (cfg.rot && cfg.rot.wall) cfg.rot[k] = cfg.rot.wall; if (cfg.flip && cfg.flip.wall) cfg.flip[k] = cfg.flip.wall; }
-  cfg.sub = { ...(cfg.sub || {}), ...groupSubs(cfg) };
-  setTimeout(() => { chan.postMessage({ t: 'cfg', cfg: { ...cfg, canvas: { layers } } }); saveConfig(); }, 0);
+  settings.rig = { ...settings.rig, kind: 'custom', surfs: t.surfs, master: t.master, basic: 'halfcube' };
+  if (!settings.eye) settings.eye = t.eye;
+  if (settings.screens.wall) { settings.screens.wl = settings.screens.wall; settings.screens.wr = settings.screens.wall; }
+  for (const k of ['wl', 'wr']) { if (settings.rot && settings.rot.wall) settings.rot[k] = settings.rot.wall; if (settings.flip && settings.flip.wall) settings.flip[k] = settings.flip.wall; }
+  settings.sub = { ...(settings.sub || {}), ...groupSubs(settings) };
+  setTimeout(() => { channel.postMessage({ t: 'cfg', cfg: { ...settings, canvas: { layers } } }); saveConfig(); }, 0);
 }
 function turnSel(d) {
-  const x = roomSurfs().find((q) => q.n === room.sel); if (!x) return;
-  editSurf(x.n, { yaw: ((((x.yaw + d) + 180) % 360) + 360) % 360 - 180 }, 'panel');
+  const x = roomScreens().find((q) => q.n === room.sel); if (!x) return;
+  editScreen(x.n, { yaw: ((((x.yaw + d) + 180) % 360) + 360) % 360 - 180 }, 'panel');
 }
-function turnPic(n, d) { cfg.rot[n] = (((cfg.rot[n] || 0) + d) % 360 + 360) % 360; pushCfg(); renderRoomProps(); }
+function turnPic(n, d) { settings.rot[n] = (((settings.rot[n] || 0) + d) % 360 + 360) % 360; pushSettings(); renderRoomProps(); }
 addEventListener('keydown', (e) => {
   // Q / E turn the picked screen by 15° (90° with Shift) while the pointer is over a 3D view
   if (e.ctrlKey || e.metaKey || e.altKey || !room.sel || room.sel === '@eye') return;
@@ -90,22 +90,22 @@ export function renderRoomProps() {
   // keep a field the user is typing in
   if (box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
   box.innerHTML = '';
-  const surfs = roomSurfs(), master = rigMaster(cfg);
+  const surfs = roomScreens(), master = rigMaster(settings);
   const pick = (n) => { room.sel = n; room.ed && room.ed.select(n); renderRoomProps(); };
   box.append(h('div', { class: 'ph' }, h('span', {}, 'Screens'), h('span', { class: 'sp' }), h('span', { class: 'dim' }, `${surfs.length}`)));
   const list = h('div', { class: 'roomlist' });
   surfs.forEach((x, i) => list.append(h('div', { class: 'layer' + (room.sel === x.n ? ' on' : ''), style: `--c:${ROOM_COL[i % ROOM_COL.length]}`, onclick: () => pick(x.n) },
     h('span', { class: 'lname' }, x.label), x.n === master ? h('span', { class: 'tag main', title: 'Main screen' }, 'MAIN') : null,
-    h('span', { class: 'tag' }, x.shape === 'curved' ? 'CURVED' : surfBand(x) === 'top' ? 'CEILING' : surfBand(x) === 'bottom' ? 'FLOOR' : 'FLAT'))));
+    h('span', { class: 'tag' }, x.shape === 'curved' ? 'CURVED' : screenBand(x) === 'top' ? 'CEILING' : screenBand(x) === 'bottom' ? 'FLOOR' : 'FLAT'))));
   list.append(h('div', { class: 'layer' + (room.sel === '@eye' ? ' on' : ''), style: '--c:var(--sel)', onclick: () => pick('@eye') },
-    h('span', { class: 'lname' }, 'Viewer'), h('span', { class: 'tag' }, cfg.eye ? 'SET' : 'AUTO')));
+    h('span', { class: 'lname' }, 'Viewer'), h('span', { class: 'tag' }, settings.eye ? 'SET' : 'AUTO')));
   box.append(list, h('div', { class: 'roomadd' }, h('span', {}, 'Add'),
-    ...[['flat', 'Flat'], ['curved', 'Curved'], ['floor', 'Floor'], ['ceiling', 'Ceiling']].map(([k, t]) => h('button', { title: 'Add a ' + t.toLowerCase() + ' screen in front of the viewer', onclick: () => addSurf(k) }, t))));
+    ...[['flat', 'Flat'], ['curved', 'Curved'], ['floor', 'Floor'], ['ceiling', 'Ceiling']].map(([k, t]) => h('button', { title: 'Add a ' + t.toLowerCase() + ' screen in front of the viewer', onclick: () => addScreen(k) }, t))));
   if (room.sel === '@eye') {
-    const e = eyeOf(cfg), set = (k, v) => { const c = cfg.eye || { x: e[0], y: e[1], z: e[2] }; editSurf('@eye', { eye: k === 0 ? [v, c.y, c.z] : k === 1 ? [c.x, v, c.z] : [c.x, c.y, v] }, 'slider'); };
+    const e = viewerOf(settings), set = (k, v) => { const c = settings.eye || { x: e[0], y: e[1], z: e[2] }; editScreen('@eye', { eye: k === 0 ? [v, c.y, c.z] : k === 1 ? [c.x, v, c.z] : [c.x, c.y, v] }, 'slider'); };
     box.append(h('div', { class: 'ophead', style: '--c:var(--sel)' }, h('span', { class: 'tag' }, 'VIEW'), h('span', { class: 'ptitle' }, 'Viewer')),
       h('div', { class: 'roomrows' },
-        check('Automatic', !cfg.eye, (v) => { if (v) cfg.eye = null; else cfg.eye = { x: e[0], y: e[1], z: e[2] }; roomSync(); roomPush(true); renderRoomProps(); }),
+        check('Automatic', !settings.eye, (v) => { if (v) settings.eye = null; else settings.eye = { x: e[0], y: e[1], z: e[2] }; roomSync(); roomPush(true); renderRoomProps(); }),
         slider('Across', -15, 15, 0.01, e[0], (v) => set(0, v), '', 2),
         slider('Height', 0, 6, 0.01, e[1], (v) => set(1, v), '', 2),
         slider('Forward/back', -15, 15, 0.01, e[2], (v) => set(2, v), '', 2),
@@ -114,8 +114,8 @@ export function renderRoomProps() {
   }
   const i = surfs.findIndex((q) => q.n === room.sel), x = surfs[i];
   if (!x) { box.append(h('p', { class: 'hint pad' }, 'Pick a screen in the model or the list.')); return; }
-  const set = (patch) => editSurf(x.n, patch, 'slider');
-  const setP = (patch) => editSurf(x.n, patch, 'panel');
+  const set = (patch) => editScreen(x.n, patch, 'slider');
+  const setP = (patch) => editScreen(x.n, patch, 'panel');
   const name = h('input', { type: 'text', value: x.label, maxlength: 32 });
   name.addEventListener('change', () => { if (name.value.trim()) { name.blur(); set({ label: name.value.trim() }); renderSetup(); } });
   const curvedOnes = surfs.filter((q) => q.shape === 'curved' && q.n !== x.n);
@@ -135,8 +135,8 @@ export function renderRoomProps() {
     h('div', { class: 'row quick' }, h('label', {}, 'Picture'),
       h('button', { title: 'Rotate the picture on this display', onclick: () => turnPic(x.n, -90) }, '⟲'),
       h('button', { title: 'Rotate the picture on this display', onclick: () => turnPic(x.n, 90) }, '⟳'),
-      h('button', { class: cfg.flip[x.n] ? 'on' : '', title: 'Mirror the picture on this display', onclick: () => { cfg.flip[x.n] = !cfg.flip[x.n]; pushCfg(); renderRoomProps(); } }, 'Mirror'),
-      h('span', { class: 'dim' }, `${cfg.rot[x.n] || 0}°`)),
+      h('button', { class: settings.flip[x.n] ? 'on' : '', title: 'Mirror the picture on this display', onclick: () => { settings.flip[x.n] = !settings.flip[x.n]; pushSettings(); renderRoomProps(); } }, 'Mirror'),
+      h('span', { class: 'dim' }, `${settings.rot[x.n] || 0}°`)),
     h('div', { class: 'sub fold' + (room.fine ? ' open' : ''), onclick: () => { room.fine = !room.fine; renderRoomProps(); } }, (room.fine ? '▾ ' : '▸ ') + 'Fine-tune'),
     ...(room.fine ? [
       slider('Across', -15, 15, 0.01, x.x, (v) => set({ x: v }), '', 2),
@@ -149,15 +149,15 @@ export function renderRoomProps() {
         h('select', { title: 'Cuts off the parts outside a curved screen, like floor corners behind a curved wall', onchange: (e) => setP({ trim: e.target.value }) }, h('option', { value: '' }, 'Nothing'),
           curvedOnes.map((q) => h('option', { value: q.n, selected: x.trim === q.n }, `Inside ${q.label}`)))) : null] : []),
     h('div', { class: 'acts' },
-      h('button', { disabled: x.n === master, title: 'The main screen leads: flat content and slides go here first', onclick: () => { ensureCustom(); cfg.rig = { ...cfg.rig, master: x.n }; roomPush(true); renderSetup(); } }, x.n === master ? 'Main' : 'Make main'),
-      h('button', { onclick: () => dupSurf(x.n) }, 'Duplicate'),
-      h('button', { disabled: surfs.length <= 1, onclick: () => delSurf(x.n) }, 'Delete')),
+      h('button', { disabled: x.n === master, title: 'The main screen leads: flat content and slides go here first', onclick: () => { ensureCustom(); settings.rig = { ...settings.rig, master: x.n }; roomPush(true); renderSetup(); } }, x.n === master ? 'Main' : 'Make main'),
+      h('button', { onclick: () => duplicateScreen(x.n) }, 'Duplicate'),
+      h('button', { disabled: surfs.length <= 1, onclick: () => deleteScreen(x.n) }, 'Delete')),
   ].filter(Boolean)));
 }
 // width / height of the picture this screen shows (its part of its display, turned if the screen is rotated)
 function areaAspect(n) {
-  if (!cfg.screens[n]) return 0;
-  const p = surfacePx(cfg, n), s = (cfg.sub && cfg.sub[n]) || [0, 0, 1, 1];
+  if (!settings.screens[n]) return 0;
+  const p = surfacePx(settings, n), s = (settings.sub && settings.sub[n]) || [0, 0, 1, 1];
   const w = p[0] * s[2], hh = p[1] * s[3];
-  return ((cfg.rot && cfg.rot[n]) || 0) % 180 === 90 ? hh / w : w / hh;
+  return ((settings.rot && settings.rot[n]) || 0) % 180 === 90 ? hh / w : w / hh;
 }

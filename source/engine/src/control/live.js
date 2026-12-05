@@ -1,7 +1,7 @@
 // Live: a copy of the canvas window shown here.
 import { h } from '../dom.js';
-import { canvasDims, rigOf, rigNames, surfLabel } from '../shared.js';
-import { $, cfg, chan, status } from './state.js';
+import { canvasDims, rigOf, rigNames, screenLabel } from '../shared.js';
+import { $, settings, channel, status } from './state.js';
 
 // For a desk that faces away from the screens: this shows what is really on the screens, and the mouse and keyboard
 // here are passed to the canvas window, the same as using it in person.
@@ -12,8 +12,8 @@ import { $, cfg, chan, status } from './state.js';
 const LARGE_CANVAS_PIXELS = 10e6;      // a canvas window with more pixels than this is only captured while the Live view is open
 const LARGE_CANVAS_CAPTURE_FPS = 8;    // and then this often
 export const live = { on: false, caps: new Map(), copies: new Map(), raf: 0 };   // caps: group -> { src, stream, video, bounds }, copies: group -> canvas
-const copyChan = new BroadcastChannel('engine3-canvas-copy');
-copyChan.onmessage = (e) => {
+const copyChannel = new BroadcastChannel('engine3-canvas-copy');
+copyChannel.onmessage = (e) => {
   const m = e.data;
   let copy = live.copies.get(m.group);
   if (!copy) { copy = document.createElement('canvas'); live.copies.set(m.group, copy); }
@@ -69,9 +69,9 @@ async function liveConnect() {
 // The Live view is laid out like the room itself (the unfolded canvas: ceiling above the wall, floor below, side walls
 // beside it), whatever order the displays are in. Each canvas window says where each of its surfaces' corners are in its
 // own pixels, and the surface is copied from that window's capture into its place, turned the right way up.
-export const liveLay = new Map();   // canvas window group -> { win, map: { surface: [top-left, top-right, bottom-left] } }
+export const liveLayout = new Map();   // canvas window group -> { win, map: { surface: [top-left, top-right, bottom-left] } }
 function liveFit() {
-  const box = $('pvlive'), { W, T } = canvasDims(cfg);
+  const box = $('pvlive'), { W, T } = canvasDims(settings);
   const k = Math.min(box.clientWidth / W, box.clientHeight / T);
   return { cw: Math.max(1, Math.round(W * k)), ch: Math.max(1, Math.round(T * k)) };
 }
@@ -80,10 +80,10 @@ function liveDraw() {
   if (!live.on) return;
   const cv = $('livecv'), dpr = devicePixelRatio, { cw, ch } = liveFit();
   if (cv.width !== cw * dpr || cv.height !== ch * dpr) { cv.width = cw * dpr; cv.height = ch * dpr; cv.style.width = cw + 'px'; cv.style.height = ch + 'px'; }
-  const x = cv.getContext('2d'), CW = cv.width, CH = cv.height, geo = rigOf(cfg).geo;
+  const x = cv.getContext('2d'), CW = cv.width, CH = cv.height, geo = rigOf(settings).geo;
   x.setTransform(1, 0, 0, 1, 0, 0);
   x.fillStyle = '#000'; x.fillRect(0, 0, CW, CH);
-  for (const [g, L] of liveLay) {
+  for (const [g, L] of liveLayout) {
     const v = canvasPicture(g);
     if (!v) continue;
     const s = (v.videoWidth || v.width) / L.win[0];   // the picture is smaller or larger than the window itself
@@ -107,10 +107,10 @@ function liveDraw() {
   }
   // the surfaces' outlines and names, faintly, so the room's shape reads even where a surface is dark
   x.strokeStyle = 'rgba(255,255,255,.16)'; x.lineWidth = dpr; x.fillStyle = 'rgba(255,255,255,.45)'; x.font = `600 ${10 * dpr}px system-ui`;
-  for (const n of rigNames(cfg)) {
+  for (const n of rigNames(settings)) {
     const r = geo[n] && geo[n].canvas; if (!r) continue;
     x.strokeRect(r[0] * CW + 0.5, r[1] * CH + 0.5, r[2] * CW - 1, r[3] * CH - 1);
-    x.fillText(surfLabel(cfg, n).toUpperCase(), r[0] * CW + 6 * dpr, r[1] * CH + 14 * dpr);
+    x.fillText(screenLabel(settings, n).toUpperCase(), r[0] * CW + 6 * dpr, r[1] * CH + 14 * dpr);
   }
   live.raf = requestAnimationFrame(liveDraw);
 }
@@ -126,8 +126,8 @@ setInterval(liveConnect, 2000);
 function liveSend(type, e, extra = {}) {
   const r = $('livecv').getBoundingClientRect(); if (!r.width) return;
   const cu = (e.clientX - r.left) / r.width, cv = (e.clientY - r.top) / r.height;
-  const k = canvasDims(cfg).W / r.width;   // canvas units per pixel here, for mouse movement
-  chan.postMessage({ t: 'vpointer', to: 'canvas', type, cu, cv, button: e.button || 0, buttons: e.buttons || 0, mx: (e.movementX || 0) * k, my: (e.movementY || 0) * k, ...extra });
+  const k = canvasDims(settings).W / r.width;   // canvas units per pixel here, for mouse movement
+  channel.postMessage({ t: 'vpointer', to: 'canvas', type, cu, cv, button: e.button || 0, buttons: e.buttons || 0, mx: (e.movementX || 0) * k, my: (e.movementY || 0) * k, ...extra });
 }
 {
   const el = $('pvlive'), cv = $('livecv');
@@ -139,7 +139,7 @@ function liveSend(type, e, extra = {}) {
   const key = (e, type) => {
     if (e.ctrlKey && ['s', 'z', 'y'].includes(e.key.toLowerCase())) return;   // the control panel's own shortcuts still work
     e.preventDefault(); e.stopPropagation();
-    chan.postMessage({ t: 'rkey', to: 'canvas', type, key: e.key, code: e.code });
+    channel.postMessage({ t: 'rkey', to: 'canvas', type, key: e.key, code: e.code });
   };
   el.addEventListener('keydown', (e) => key(e, 'down'));
   el.addEventListener('keyup', (e) => key(e, 'up'));

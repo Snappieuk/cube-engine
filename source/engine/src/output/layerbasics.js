@@ -2,14 +2,14 @@
 import { clamp } from '../maths.js';
 import * as THREE from 'three';
 import { rigOf, rigMaster, surfacePos } from '../shared.js';
-import { EYE, cfg, settingsVersion } from './state.js';
+import { EYE, settings, settingsVersion } from './state.js';
 import { setLayers } from './layerlist.js';
 
-export let defs = [];
-export const rt = new Map();
+export let layerList = [];
+export const layerParts = new Map();
 export let testOn = false;
 export let fade = 0;
-export let muted = false;
+export const muted = false;
 export let dirty = true;
 export const nav = { pos: new THREE.Vector3(), yaw: 0, v: { fwd: 0, strafe: 0, turn: 0, rise: 0 }, vt: 0, owner: null };
 
@@ -37,7 +37,7 @@ export async function startCue(m) {
   if (!(await fadeTo(0, half * fade, gen))) return;
   setLayers(m.layers || []);
   const t1 = performance.now();
-  while (performance.now() - t1 < 4000 && defs.some((d) => { const r = rt.get(d.id); return r && !r.loaded && !r.error; })) { await sleep(60); if (gen !== cueGen) return; }
+  while (performance.now() - t1 < 4000 && layerList.some((d) => { const r = layerParts.get(d.id); return r && !r.loaded && !r.error; })) { await sleep(60); if (gen !== cueGen) return; }
   await fadeTo(1, half, gen);
 }
 // Field of view for 360 layers: 100% is true perspective. Auto keeps true perspective when the screens surround the
@@ -48,7 +48,7 @@ export function surrounds() {
   if (surroundAt === settingsVersion) return surroundVal;
   surroundAt = settingsVersion;
   // how far round the viewer the screens reach, from the left-most to the right-most edge
-  const rg = rigOf(cfg), az = [];
+  const rg = rigOf(settings), az = [];
   for (const n of rg.names) {
     const g = rg.geo[n];
     for (let k = 0; k <= 8; k++) { const p = surfacePos(g, k / 8, 0.5); if (Math.abs(p[1] - EYE.y) < 50) az.push(Math.atan2(p[0] - EYE.x, -(p[2] - EYE.z))); }
@@ -59,18 +59,18 @@ export function surrounds() {
 export function fovK(d) {
   if (d.fov) return clamp(d.fov / 100, 0.3, 4);
   if (surrounds()) return 1;
-  const g = rigOf(cfg).geo[rigMaster(cfg)];
+  const g = rigOf(settings).geo[rigMaster(settings)];
   const top = surfacePos(g, 0.5, 1), bot = surfacePos(g, 0.5, 0);
   const ang = (p) => Math.atan2(p[1] - EYE.y, Math.hypot(p[0] - EYE.x, p[2] - EYE.z));
   const v = ang(top) - ang(bot);
   return clamp((70 * Math.PI / 180) / Math.max(0.05, v), 1, 4);
 }
-export function adjOf(d) { const a = d.adj || {}; return [(a.b || 0) / 100, 1 + (a.c || 0) / 100, 1 + (a.s || 0) / 100, (a.h || 0) * Math.PI / 180]; }
+export function adjustmentsOf(d) { const a = d.adj || {}; return [(a.b || 0) / 100, 1 + (a.c || 0) / 100, 1 + (a.s || 0) / 100, (a.h || 0) * Math.PI / 180]; }
 export function cropOf(d) { const c = d.crop || [0, 0, 0, 0]; return c.map((x) => clamp((x || 0) / 100, 0, 0.45)); }
 export function hexRgb(hx) { const n = parseInt(String(hx || '#00ff00').replace('#', ''), 16) || 0; return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; }
 
 // other parts change these through here
-export function setDefs(value) { defs = value; return value; }
+export function setLayerList(value) { layerList = value; return value; }
 export function setDirty(value) { dirty = value; return value; }
 export function setFade(value) { fade = value; return value; }
 export function setTestOn(value) { testOn = value; return value; }
