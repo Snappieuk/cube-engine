@@ -56,8 +56,8 @@ export async function startApp({ displays = CUBE_ROOM_DISPLAYS, config = CUBE_RO
   const headless = process.platform === 'linux' && !process.env.DISPLAY;
   const width = Math.max(...displays.map((d) => d.left + d.width)) + 80, height = Math.max(...displays.map((d) => d.height)) + 100;
   const child = headless
-    ? spawn('xvfb-run', ['-a', '-s', `-screen 0 ${width}x${height}x24`, electron, ...args], { cwd: APP_FOLDER, env: appEnv(), stdio: 'ignore' })
-    : spawn(electron, args, { cwd: APP_FOLDER, env: appEnv(), stdio: 'ignore' });
+    ? spawn('xvfb-run', ['-a', '-s', `-screen 0 ${width}x${height}x24`, electron, ...args], { cwd: APP_FOLDER, env: appEnv(), stdio: 'ignore', detached: true })
+    : spawn(electron, args, { cwd: APP_FOLDER, env: appEnv(), stdio: 'ignore', detached: process.platform !== 'win32' });
   function appEnv() { return { ...process.env, CUBE_DATA: data, CUBE_DEBUG_PORT: String(port), CUBE_FAKE_DISPLAYS: JSON.stringify(displays) }; }
 
   const browser = await connect(port);
@@ -76,8 +76,8 @@ export async function startApp({ displays = CUBE_ROOM_DISPLAYS, config = CUBE_RO
     status: () => control.evaluate(() => window.__ctl.status),
     async close() {
       await browser.close().catch(() => {});
-      child.kill('SIGKILL');
-      if (headless) spawn('pkill', ['-f', `remote-debugging-port=${port}`]);
+      // the app starts helper processes of its own: stop the whole group, so none is left holding the app's lock
+      try { if (process.platform === 'win32') child.kill(); else process.kill(-child.pid, 'SIGKILL'); } catch (e) { /* already gone */ }
       fs.rmSync(data, { recursive: true, force: true });
     },
   };

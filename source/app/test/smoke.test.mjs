@@ -50,4 +50,33 @@ test('the preview and Live view get a small copy of the canvas', async () => {
   assert.ok(copy[0] > 0 && copy[0] <= 1920 && copy[1] > 0);
 });
 
+test('a hidden web page can be made and recorded as a stream', async () => {
+  const result = await app.control.evaluate(async () => {
+    const shell = window.cubeShell;
+    const made = await shell.webCreate({ id: 'test-page', url: 'data:text/html,<body style="background:rgb(0,200,80)">', width: 800, height: 400, zoom: 1, stream: true });
+    const source = await shell.webStream('test-page');
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: 'tab', chromeMediaSourceId: source, maxWidth: made.width, maxHeight: made.height } } });
+    const video = Object.assign(document.createElement('video'), { muted: true, srcObject: stream });
+    video.play().catch(() => {});
+    // a stream has its first picture once the video knows its size. A still page is asked to draw again until then.
+    // If that is not enough it is loaded again once, as the canvas does.
+    for (let i = 0; i < 40 && !video.videoWidth; i++) {
+      if (i === 6) shell.webNav('test-page', 'reload'); else shell.webInvalidate('test-page');
+      await new Promise((done) => setTimeout(done, 200));
+    }
+    const size = [video.videoWidth, video.videoHeight];
+    stream.getTracks().forEach((track) => track.stop());
+    await shell.webDestroy('test-page');
+    return { made, size };
+  });
+  assert.equal(result.made.stream, true);
+  assert.deepEqual(result.size, [result.made.width, result.made.height]);
+});
+
+test('the app reports the graphics card and displays', async () => {
+  const graphics = await app.control.evaluate(() => window.cubeShell.graphics());
+  assert.equal(graphics.displays.length, 4);
+  assert.ok(graphics.features, 'which features run on the card');
+});
+
 test('nothing threw an error along the way', () => assert.deepEqual(app.errors, []));

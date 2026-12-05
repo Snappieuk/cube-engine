@@ -2,7 +2,7 @@
   "name": "engine3-app",
   "private": true,
   "scripts": {
-    "test": "node --test --test-concurrency=1 \"test/*.test.mjs\""
+    "test": "node --test --test-concurrency=1 --test-timeout=180000 \"test/*.test.mjs\""
   },
   "dependencies": {
     "electron": "^45.5.0"

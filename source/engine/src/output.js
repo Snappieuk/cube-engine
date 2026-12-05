@@ -1828,6 +1828,7 @@ function webPageSize(d) {
 // the page as raw pixels (onWebFrame below), which copies every picture through the processor.
 const WEB_STREAM = WEB && !!window.cubeShell.webStream;
 const WEB_STREAM_WAIT_MS = 4000;   // how long to wait for the page to exist and for its first picture
+const WEB_STREAM_RELOAD_MS = 1200;  // with no picture after this long, the page is loaded again to make it draw
 function stopWebStream(r) {
   if (!r.web || !r.web.stream) return;
   r.web.stream.getTracks().forEach((track) => track.stop());
@@ -1847,10 +1848,18 @@ async function startWebStream(id, r) {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: false,
       video: { mandatory: { chromeMediaSource: 'tab', chromeMediaSourceId: source, minWidth: w, maxWidth: w, minHeight: h, maxHeight: h, maxFrameRate: 30 } } });
     const video = Object.assign(document.createElement('video'), { muted: true, playsInline: true, srcObject: stream });
-    const firstPicture = new Promise((seen) => video.requestVideoFrameCallback(() => seen(true)));
-    await video.play();
-    const shown = await Promise.race([firstPicture, new Promise((late) => setTimeout(() => late(false), Math.max(0, giveUpAt - performance.now())))]);
-    if (!shown || r.dead || !r.web) { stream.getTracks().forEach((track) => track.stop()); return false; }
+    video.play().catch(() => {});   // not waited for: it only finishes once a picture has arrived
+    // The stream has its first picture once the video knows its size. A page that is not changing sends nothing by
+    // itself, so it is asked to draw again until that picture arrives.
+    // If that is not enough the page is loaded again once, which always makes it draw.
+    const reloadAt = performance.now() + WEB_STREAM_RELOAD_MS;
+    let reloaded = false;
+    while (!video.videoWidth && !r.dead && performance.now() < giveUpAt) {
+      if (!reloaded && performance.now() > reloadAt && (!SPLIT || LEAD)) { reloaded = true; window.cubeShell.webNav(id, 'reload'); }
+      else window.cubeShell.webInvalidate(id);
+      await new Promise((done) => setTimeout(done, 200));
+    }
+    if (!video.videoWidth || r.dead || !r.web) { stream.getTracks().forEach((track) => track.stop()); return false; }
     const redraw = () => { if (r.web && r.web.stream === stream) { dirty = true; video.requestVideoFrameCallback(redraw); } };
     video.requestVideoFrameCallback(redraw);
     r.web.stream = stream;

@@ -1,17 +1,17 @@
 {
   "engine": {
-    "version": "1.8.4",
-    "file": "engine/1.8.4.tar.gz",
-    "sha256": "395dde8ec00179d1c1d442d17a855b1631226b150c339b9ddd27ea4bb894ae80",
+    "version": "1.8.5",
+    "file": "engine/1.8.5.tar.gz",
+    "sha256": "75ecb8786f7bf67268d644f1c6e8da0a0920da1148301e551ff30b6a4e9869de",
     "minShell": "1.1.0",
-    "size": 2016084
+    "size": 2016118
   },
   "shell": {
-    "version": "1.5.0",
-    "file": "shell/1.5.0.tar.gz",
-    "sha256": "63056e01ba16cff4e4168786f469cfd537ca9b381468feca05a573668f50e870",
-    "size": 40396
+    "version": "1.5.1",
+    "file": "shell/1.5.1.tar.gz",
+    "sha256": "4384d8033a437e90bfd1625fa5b00f9c3c1a5d30c10c0042ff11b56d52a8324a",
+    "size": 42371
   },
-  "published": "2026-12-04T23:41:07.787Z",
-  "notes": "Web pages on curved, mapped or turned screens now reach the canvas as a video stream that stays on the graphics card. If a stream cannot start, the page falls back to the old way by itself. Needs app 1.5.0. The Performance log says which way each page is using."
+  "published": "2026-12-05T00:21:22.073Z",
+  "notes": "Fixes a still web page on a curved or mapped screen waiting four seconds and then using the slow way. The app's main file is split into smaller files, with no change to how it behaves."
 }
